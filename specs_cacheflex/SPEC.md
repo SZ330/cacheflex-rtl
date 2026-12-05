@@ -38,7 +38,7 @@ This project supports **both human-in-the-loop and fully autonomous execution**:
 
 ## 3. Authoritative Specification Map (9 Non-Overlapping Specs)
 
-Every specification file in `specs/` has a single domain owner. There are no unlinked or superseded spec files.
+Every specification file in `specs_cacheflex/` has a single domain owner. There are no unlinked or superseded spec files.
 
 | File | Domain | Authoritative Scope |
 |---|---|---|

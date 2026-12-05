@@ -12,7 +12,7 @@ The parent repository tracks the project-selected `SZ330` forks as pinned Git su
 cacheflex-minipncel/
 ├── .gitmodules
 ├── .minipncel/coordination.json          # MiniPNCEL project components, specs, checks & read-only submodules
-├── specs/                                # 9 authoritative technical specifications
+├── specs_cacheflex/                      # 9 authoritative technical specifications
 ├── contracts/                            # Phase-0 ratified interface_registry.json & generated headers/tables
 ├── 3rdparty/
 │   ├── chipyard/                         # https://github.com/SZ330/chipyard @ pinned SHA (bobtail/main)
@@ -36,7 +36,7 @@ cacheflex-minipncel/
 - **Single Canonical CPU Source (`PLAT-01..06`):**
   - Chipyard's canonical compiled CPU is **`3rdparty/chipyard/generators/boom`**. All Ocelot implementation changes land there (or via versioned overlays in `hw/`).
   - `3rdparty/riscv-ocelot` is marked **read-only during active MiniPNCEL task execution** to avoid dual-submodule merge conflicts, and is fast-forward synchronized to `3rdparty/chipyard/generators/boom`'s SHA at release milestones. Never attribute a build to `generators/boom` if another tree was compiled.
-  - Pin exact commit SHAs (never moving branch heads), record all required nested Chipyard dependency SHAs (`rocket-chip`, `sifive-cache`, `sifive-blocks`, `testchipip`, `firemarshal`, `tools/*`), and preserve upstream licenses and all existing `SZ330` corrective work (`VLEN=128..2048` + Wave 1–2 RVV fixes).
+  - Pin exact commit SHAs (never moving branch heads), record all required nested Chipyard dependency SHAs (`rocket-chip`, `rocket-chip/hardfloat`, `rocket-chip/cde`, `sifive-cache`, `sifive-blocks`, `testchipip`, `fpga/fpga-shells`, `firemarshal` + its `linux`/`opensbi`/`buildroot`/`busybox` nested submodules, `tools/*`), and preserve upstream licenses and all existing `SZ330` corrective work (`VLEN=128..2048` + Wave 1–2 RVV fixes).
 - **L2 & Integration Provenance (`PLAT-07..10`):**
   - Document the exact `3rdparty/chipyard/generators/sifive-cache` (`InclusiveCache`) topology and the ratified Phase-0 L2 decision; prove line/way capacity, dirty eviction, non-allocating `spm_cp`, normal-way preservation, precise ROB/PNR/LSU ordering, and unchanged BL behavior when CacheFlex is disabled.
 

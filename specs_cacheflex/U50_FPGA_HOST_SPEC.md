@@ -10,6 +10,7 @@
   - Production **U50** (`A-U50-P00G-PQ-G`, 0.85 V, Vivado part `XCU50-FSVH2104-2-E`, PCIe Gen3x16/Gen4x8)
   - Low-voltage **U50LV** (`A-U50-P00G-LV-G`, 0.72 V, Vivado part `XCU50-FSVH2104-2LV-E`, Gen3x4 with LV shell)
   - Never treat U50 and U50LV shells, clocks, or power limits as interchangeable. Archive `lspci`, `xbutil examine`, `platforminfo`, and firmware versions.
+  - The physical Alveo U50 host is `user@u50-board-host.local` (authoritative for Phase 4; preflight probes on that host are read-only).
 
 | Resource (AMD DS965 / UG1120) | Whole-Chip Total | `base_5` Dynamic SLR0 | `base_5` Dynamic SLR1 | `base_5` Combined Dynamic |
 |---|---:|---:|---:|---:|
