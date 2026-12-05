@@ -1,0 +1,56 @@
+# COMPILER_SW_SPEC.md — RISC-V RVV Toolchain, CacheFlex Backend & Guest Benchmark Software
+
+**Scope:** End-to-end RISC-V guest compiler/assembler/intrinsics toolchain, backend isolation (Arm SVE reference vs RVV BL vs RVV CF vs high-precision oracle), bare-metal and Linux guest runtime libraries, and FP16 GEMM/attention kernels.
+
+---
+
+## 1. Backend Separation & Capability Probing (`BE-01` – `BE-07`)
+
+Always distinguish four backends in binaries, manifests, and receipts:
+1. `arm_sve_reference` — Unmodified AArch64 GCC 15.2 (`-O3 -march=armv8.2-a+sve+fp16`) for `3rdparty/cacheflex-ae` gem5 only.
+2. `riscv_rvv_baseline` — RV64/RVV FP16 kernels using conventional coherent loads/stores on Ocelot.
+3. `riscv_rvv_cacheflex` — Same mathematical algorithm using ratified CacheFlex SPM instructions and runtime.
+4. `scalar_or_high_precision_oracle` — Independent FP32/FP64 reference (never reported as a performance baseline).
+
+- `BE-01` Provide a capability probe compiling and executing at each width (`128 → 256 → 512 → 1024 → 2048`), checking actual `vlenb` and RVV/FP16 support, and failing closed on mismatch.
+- `BE-02` Emit legal vector arithmetic, masks, tails, and stripmining for arbitrary M/N/K edges.
+- `BE-03` Verify deterministic source → object → disassembly round-trip for all seven ratified custom opcodes; silent assembly to NOP is forbidden.
+- `BE-04..06` Keep separate lowering paths for `spm_ld`, `spm_st`, `spm_cp`, `spm_wb` with explicit memory clobbers, aliasing barriers, and side-effect annotations so the optimizer never CSEs, speculates, or reorders bridges unsafely; never emit privileged management ops in user binaries.
+- `BE-07` Produce readable disassembly and instruction histograms proving BL has zero SPM ops and CF executes actual SPM/bridge instructions.
+
+---
+
+## 2. Compiler & Toolchain Requirements (`CC-001` – `CC-021`)
+
+- `CC-001..005` Reproducible C/C++ → ELF → loadable image pipeline recording exact compiler commit, target triple, `-march`, `-mabi`, flags, linker script, and SHA-256. Extending LLVM/GCC (plus exact-encoding assembler/intrinsic support generated from `contracts/interface_registry.json`) is the primary path; an independent from-scratch compiler (`CC-018`) is optional and must never block reference-compiler execution. Distinguish fixed `VLEN` from dynamic `vl`/`SEW`/`LMUL`; match mathematical operations and FP16 rounding between BL and CF.
+- `CC-006..011` Consume the ratified Phase-0 instruction/CSR table (`ISA_ABI_SPEC.md`); support assembler/disassembler or verified exact-encoding shim; lower `spm_cp`/`spm_wb` as ordered cross-domain memory ops honoring post-retirement fences; preserve privilege separation; reject ABI/ISA/VLEN mismatches, unmapped segments, and oversized images at link/package time.
+- `CC-012..015` Support FP16 conversion, load/store, and FMA (if hardware FP16 lacks an op, document emulation and mark performance non-equivalent); support VLEN-aware output-stationary register-blocked GEMM (`Mc/Nc/Kc` tuning; Arm's `mr=8, nr=3*(VLEN/16)` is a reference, not an RVV instruction-count requirement) and fused/unfused attention.
+- `CC-016..017` Test before and after `-O3`, against an independent sequential oracle (emulators must model custom SPM ops if used for coverage; authoritative ISA verification is Ocelot RTL). Emit a build/compiler capability report with toolchain versions, supported/unsupported ops, golden disassemblies, and test receipts.
+- `CC-019..021` **Mandatory Linux userspace toolchain:** Build RV64 Linux user ELF binaries against the guest Linux sysroot/libc (distinct from bare-metal CRT/linker scripts), provide `libcacheflex` headers/library wrapping `/dev/cacheflex`, verify ELF `hwcap`/VLEN discovery and RVV context preservation across signals/preemption, and label scalar-only Linux builds `LINUX_SCALAR_ONLY` until precise RVV traps are closed.
+
+**Compiler Unit Tests (`CC-T01..T10`):** `CC-T01` compile/link/disassemble round-trip; `CC-T02` `vlenb` = `16/32/64/128/256` across `128 → 2048`; `CC-T03` `vsetvli`/zero/tail/mask/SEW/LMUL on RTL; `CC-T04` FP16 FMA/rounding/NaN/Inf vs oracle; `CC-T05` all 7 CF ops decode & user privileged ops trap; `CC-T06` `-O3` alias/fence/bridge ordering matches golden trace; `CC-T07` irregular GEMM & FlashAttention vs oracle; `CC-T08` bad ISA/ABI/memory fails closed; `CC-T09` BL/CF instruction & SPM counter evidence; `CC-T10` unavailable ISA feature rejected rather than silently emulated.
+
+---
+
+## 3. Guest Software, Runtime & FP16 Kernels (`SW-001` – `SW-016`)
+
+```c
+typedef struct { uint32_t abi_version; uint32_t flags; uint32_t vlen_bits; } cf_caps_t;
+int cf_query_caps(cf_caps_t *caps);
+int cf_gemm_fp16(const uint16_t *A, const uint16_t *B, uint16_t *C,
+                 size_t M, size_t N, size_t K, size_t lda, size_t ldb, size_t ldc,
+                 unsigned algorithm, void *workspace, size_t workspace_bytes);
+int cf_attention_fp16(const void *Q, const void *K, const void *V,
+                      void *Out, size_t tokens, size_t heads, size_t head_dim,
+                      unsigned algorithm, void *workspace, size_t workspace_bytes);
+```
+
+- `SW-001..004` Bare-metal RV64 guest support library (startup, memory map, exception mailbox, cycle/perf counters, deterministic seeded input generator with input/output SHA-256 — never assume Linux/UART/disk on U50). Stable CacheFlex runtime API returning `NOT_SUPPORTED` cleanly when unavailable. Strictly distinguish guest binaries, host tools, oracles, and Arm reference binaries.
+- `SW-005..008` Kernel modes: `SCALAR_ORACLE`, `RVV_BL`, `RVV_CF`, plus `UNFUSED_ATTN` / `FUSED_FLASH_ATTN`. Implement all seven canonical GEMM shapes **W1–W7** (`BENCHMARK_PERF_SPEC.md` §2) plus edge shapes (`M/N/K=1`, odd dims, short tails, non-unit strides, misalignment) with no pad-data bleed across slot boundaries. Allow independent optimal `Mc/Nc/Kc` tiling for BL and CF with full sweep logs. Compose single-layer metrics from named constituent operators without claiming end-to-end LLM text generation.
+- `SW-009` **Numerical Tolerance Policy (proposed Phase-0 default for ratification):**
+  - Independent FP32/FP64 oracle computes max absolute error (`atol`), max relative error (`rtol`, guarded near zero with `denom = max(|ref|, 1e-4)`), Frobenius norm error, and NaN/Inf counts (must be 0 for finite inputs).
+  - Proposed ratification thresholds for FP16 storage with FP16/FP32 accumulation: exact bitwise or `atol <= 1e-3, rtol <= 2e-3` for elementwise/small GEMM (`K <= 64`); `atol <= 1e-2 * sqrt(K/64), rtol <= 1e-2` for large FP16-accumulated GEMM/attention (exact per-operator policy frozen in `contracts/interface_registry.json`). Never reuse the Arm gem5 plotter's 1.5% checksum check as an FPGA arithmetic oracle.
+- `SW-010..013` Enforce guest memory bounds and host/guest DMA ownership handoff; never execute privileged SPM ops from user mode; handle SPM capacity exhaustion via documented smaller legal tile, explicit cache-only fallback status, or error (never claim CF traffic without SPM ops); flush/fence/clean up on exit, trap, or host cancellation.
+- `SW-014..016` **Mandatory Linux guest software:** Build RV64 Linux user binaries + shared `libcacheflex` against guest Linux sysroot; execute W1–W7 GEMM, L2 microbenchmarks, and attention under guest Linux separating syscall/driver/scheduler overhead from core cycles; add multi-process, multi-thread, signal, `fork`/`exec`, and interrupted-bridge stress tests.
+
+**Software Acceptance Tests (`SW-T01..T10`):** `SW-T01` startup/mailbox/memory integrity; `SW-T02` capability discovery vs hardware profile; `SW-T03` W1–W7 numeric & edge tests across `128 → 2048` (BL/CF); `SW-T04` fused/unfused attention & K/V bounds; `SW-T05` dirty-source & writeback visibility; `SW-T06` allocation failure/fallback classification; `SW-T07` repeat-run determinism; `SW-T08` injected checksum error produces `FAIL`; `SW-T09` host ownership handoff; `SW-T10` disassembly + counter proof of SPM/bridge execution.

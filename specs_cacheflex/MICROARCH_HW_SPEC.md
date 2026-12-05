@@ -1,0 +1,90 @@
+# MICROARCH_HW_SPEC.md — Ocelot Readiness, Microarchitecture, Private L2 & Hardware Profiles
+
+**Scope:** Authoritative hardware RTL specification for Ocelot (`3rdparty/chipyard/generators/boom`), CacheFlex microarchitecture (dual-LSQ, bridges, private L2 way repurposing), HBM/SoC memory contract, readiness gates, and the 10-profile VLEN configuration matrix.
+
+---
+
+## 1. Current `SZ330` Ocelot/Chipyard Baseline & Architectural Reality
+
+Do not assume upstream Tenstorrent limitations remain unfixed, and do not assume local fixes are bug-free—independently verify everything on the pinned `SZ330` SHAs:
+
+- **VLEN parameterization:** `SZ330/riscv-ocelot` + `SZ330/chipyard` already parameterize `WithVector(coreWidth, vLen)` for **`128, 256, 512, 1024, 2048`** (`SmallBobcatV128Config`, `SmallBobcatConfig`, `SmallBobcatV512Config`, `SmallBobcatV1024Config`, `SmallBobcatV2048Config`). However, Ocelot currently instantiates **`DLEN == VLEN` (`NUM_LANE = VLEN / 64`, i.e. 2/4/8/16/32 lanes)**. For U50 FPGA fit at `1024/2048`, record actual SLR utilization and evaluate micro-beat lane decoupling (`HW-015`) if full-width lanes fail placement/timing.
+- **RVV correctness & exceptions:** `SZ330/riscv-ocelot` includes Wave 1–2 fixes for RVV illegal decode, `vstart`, `VS=Off`, LSU address canonicalization, and FPU edge cases. Independently revalidate FP16 (`Zvfh` / `tt_vfp_unit.sv`) end-to-end and prove precise vector+bridge trap rollback across BOOM ROB, OVI request queue/PNR, detached vector LSU, and the new SPM LSQ.
+- **L2 Cache Reality (Phase-0 Mandatory Decision):** `AbstractConfig.scala` in Chipyard currently instantiates **SiFive `WithInclusiveCache`** on the SystemBus (`3rdparty/chipyard/generators/sifive-cache`), which is an **outer inclusive TileLink L2** outside the BOOM tile—not a tile-private L2 with a direct core read port.
+  - **Phase-0 L2 Strategy Gate:** Inspect `3rdparty/chipyard/generators/sifive-cache` and BOOM's TileLink boundary. Prefer reusing/extending `InclusiveCache` (in single-core SoC configuration where L2 is effectively core-private, adding way-mode bitmaps, `X` state, owner tags, lazy clean/dirty conversion, non-allocating `spm_cp` read, and a dedicated bank-arbitrated direct SPM sideband port). If concrete technical evidence proves `InclusiveCache`'s inclusivity invariants or SystemBus boundary prevent mechanism-equivalent CacheFlex, propose a **tile-private 512 KiB, 8-way, 64 B-line L2** and obtain **human or review-agent approval** before implementation. Never count a separate extra SRAM scratchpad as repurposed L2 (`HW-006`, `MEM-002`).
+
+---
+
+## 2. Configuration Profile Matrix (`CFG-01` – `CFG-09`, `CFG-LNX-01`)
+
+| Build Profile | Mode | `VLEN` (bits) | `vlenb` (B) | FP16 (LMUL=1) | 64B SPM Slots / Vec | Category |
+|---|---|---:|---:|---:|---|---|
+| `OcelotReference128` | BL | 128 | 16 | 8 | n/a | Diagnostic bring-up |
+| `U50CacheFlexVLEN128` | CF | 128 | 16 | 8 | 1/4 slot (sub-slot) | Diagnostic bring-up |
+| `OcelotReference256` | BL | 256 | 32 | 16 | n/a | Diagnostic bring-up |
+| `U50CacheFlexVLEN256` | CF | 256 | 32 | 16 | 1/2 slot (sub-slot) | Diagnostic bring-up |
+| `U50CacheBaselineVLEN512` | BL | 512 | 64 | 32 | n/a | Research target |
+| `U50CacheFlexVLEN512` | CF | 512 | 64 | 32 | 1 | Research target |
+| `U50CacheBaselineVLEN1024` | BL | 1024 | 128 | 64 | n/a | Research target |
+| `U50CacheFlexVLEN1024` | CF | 1024 | 128 | 64 | 2 | Research target |
+| `U50CacheBaselineVLEN2048` | BL | 2048 | 256 | 128 | n/a | Research target |
+| `U50CacheFlexVLEN2048` | CF | 2048 | 256 | 128 | 4 | Research target |
+
+- `CFG-01..05` Parameterize `VLEN` from a single source-of-truth config (`WithVector(coreWidth, vLen)` where `coreWidth` is issue width, not VLEN); audit all Chisel/SV widths, counters, `vstart`, masks, and memory burst segmentation; report `setvMemDataBits`, DCache `rowBits`, and physical lane count separately; keep disabled-CF baseline untouched.
+- `CFG-06..09` Emit a versioned profile manifest matching guest `vlenb` CSR and host `VLEN_BITS` register; treat widths as distinct physical hardware builds; require legal LSQ/OVI/bridge precision when CF enabled.
+- `CFG-LNX-01` Track per-profile Linux readiness (`linux_kernel_build`, `linux_boot_pid1_rtl`, `linux_boot_pid1_u50`, `linux_rvv_userspace`, `linux_cacheflex_userspace`, `linux_two_task_preemption`, `linux_bl_cf_benchmark`) independently for all profiles.
+
+---
+
+## 3. Core Hardware & Microarchitecture Requirements (`HW-001` – `HW-019`)
+
+- `HW-001..005` Canonical BOOM/Ocelot core from `3rdparty/chipyard/generators/boom`; single versioned parameter manifest propagated into Chisel, SV, guest `vlenb`, and host registers; full RVV 1.0 needed by kernels (`vsetvli`/`vsetvl`, FP16 FMA if advertised, tails, masks, `vstart`, `vl=0`, stripmining); preserve scalar and non-SPM vector behavior identically when CF disabled.
+- `HW-006..008` Repurpose actual on-chip private-L2 SRAM ways (`512 KiB`, `8 ways`, `64 B lines`, `1,024 sets`, `8,192 slots`, `64 KiB/way` reference geometry; measure actual BRAM/URAM mapping). Lazy conversion on first SPM touch: clean victims invalidate; dirty victims write back coherently; line enters `X` state with `owner_id`. Full-transaction bounds check across all 1/2/4 slots (or sub-slot at 128/256).
+- `HW-009..010` Pure `spm_ld`/`spm_st` use the dedicated SPM LSQ and bypass TLB/tag/coherence. `spm_cp`/`spm_wb` allocate paired entries in **both** regular LSU/LSQ and SPM LSQ and enforce all RAW/WAW/WAR hazards:
+
+| Hazard / Scenario | Required Microarchitectural Behavior |
+|---|---|
+| `spm_cp`: older coherent store → source | Read newest legally ordered coherent value (non-allocating) |
+| `spm_cp`: pending dest → younger `spm_ld` (RAW) | Hold or squash/replay until installed; never read stale slot |
+| `spm_cp`: pending dest → younger `spm_st` (WAW) | Order younger store behind pending install |
+| `spm_cp`: older regular load → bridge (WAR) | Architectural destination update cannot precede older retirement |
+| `spm_wb`: older `spm_st` → source | Capture newest legally ordered SPM value |
+| `spm_wb`: pending regular dest → younger load/store | Block until coherent installation; no forwarding from placeholder |
+| `spm_wb`: source → younger conflicting `spm_st` (WAR) | Preserve read-before-overwrite ordering |
+| Branch squash / exception / reset | Zero architectural destination effect; no orphaned ordering metadata |
+| Barrier / context switch / deallocate | Drain retained post-retirement bridge records, not just ROB slot |
+
+- `HW-011..013` Precise trap rollback across ROB/PNR/OVI/regular-LSQ/SPM-LSQ (including mid-multibeat traps); privilege-check `spm_config`/`spm_allocate`/`spm_deallocate`; bounds+owner-check all user ops; drain/revoke/wipe-or-spill cleanly on deallocation, context switch, or reset with zero cross-owner leakage.
+- `HW-014..017` Strictly synthesizable hardware top (no DPI/behavioral models); legal AXI/TileLink backpressure, CDC, and 4 KiB burst splitting; keep architectural `VLEN` decoupled from external memory beat width (serialize legally over narrower buses); expose host control/reset/counters without overflow; include protocol/ordering assertions.
+- `HW-018..019` Mandatory Linux hardware readiness: S/U privilege modes, Sv39 MMU, `satp`/`sfence.vma`, TLBs, trap/interrupt delegation, timer/PLIC/CLINT, SBI path, console/mailbox, and full preemptive RVV+SPM state capture.
+
+**Arm Reference Microarchitecture (Comparison Only — Not FPGA Targets):** Single-core 2.5 GHz Armv8-A OoO, 5-wide fetch/commit, 8-wide issue/WB, 128 ROB, 80 IQ, 32 reg LQ / 48 reg SQ, 32 SPM LQ / 48 SPM SQ, 64 KiB 4-way L1I/L1D, 512 KiB 8-way private L2 (AMPM prefetcher), 4 MiB shared L3, dual-channel DDR4-2400; 12 nm ASIC overhead = `8,377 µm²` (`2.02%` of L2 area). If U50 reduces queue depths or SPM port counts (`spmLoadPorts`), record as a documented `PROJECT_EXTENSION`.
+
+---
+
+## 4. Memory System, HBM2, and Host DMA Contract (`MEM-001` – `MEM-021`, `MEM-LNX-01`)
+
+```text
+Host XRT / PCIe DMA  <====>  Host-visible HBM2 buffers  (NON-COHERENT: explicit flush/inv handoff)
+                                     ^
+Ocelot L1I / L1D  --->  Private 512 KiB 8-way L2 (normal ways + X-state SPM ways) ---> TileLink-AXI/CDC ---> U50 HBM2 (SLR0, 32 PCs, 8 GB)
+Ocelot SPM LSQ    --->  Dedicated bank-arbitrated SPM read/write path ----^
+Bridge Engine     --->  Coordinated regular + SPM queues ----------------^
+```
+
+- `MEM-001..009` Core-private L2 SRAM reuse (ways disjoint between cache and SPM); non-SPM ways maintain normal coherence/replacement; host DMA never touches SPM slots; lazy clean-invalidate / dirty-writeback on first SPM touch; `X` state invisible to normal cache; owner+bounds check before side effects; drain+spill/discard on release with zero leakage.
+- `MEM-010..011` Multi-slot (`1/2/4` slots at `512/1024/2048`) and sub-slot (`16B/32B` at `128/256`) transfers act as single architecturally ordered ops with legal byte-enables and no adjacent-byte corruption.
+- `MEM-012..017` Guard all HBM master requests against out-of-range guest addresses; hold CPU reset until `HBM_READY`; enforce AXI 4 KiB burst boundaries, strobes, IDs, timeouts, explicit SLR0/SLR1 CDC constraints, documented HBM ECC policy, and mandatory `HBM_CATTRIP_LS` wiring.
+  - *Proposed guest physical map (ratify against generated Chipyard DTB & U50 shell in Phase 0):* BootROM/local SRAM `< 0x0010_0000`; MMIO/CLINT/PLIC `0x0200_0000`–`0x1FFF_FFFF`; guest HBM RAM starting `0x8000_0000` (bounded by actual shell aperture).
+- `MEM-018..021` Prove alternating host/guest DMA ownership at cold and warm cache; reset/cancel cannot expose uninitialized buffers; isolate SPM from guest physical HBM/MMIO; `spm_cp`/`spm_wb` handle dirty L1/L2 lines coherently.
+- `MEM-LNX-01` Provide valid Linux RAM/reserved-memory DTB entries (firmware, kernel, initramfs, DTB, DMA, spill backing); SPM ways remain a kernel-managed slot namespace, never Linux page frames.
+
+---
+
+## 5. CPU & U50 Readiness Checklist (`CPU-01` – `CPU-18`, `U50-CPU-01` – `U50-CPU-07`)
+
+Record `YES + evidence`, `NO`, or `UNKNOWN` per item; never collapse readiness into a single Boolean (use `NOT_EVALUATED | SOFTWARE_ONLY | RTL_SIM_READY | FPGA_SYNTHESIS_READY | FPGA_FUNCTIONAL_READY | CACHEFLEX_MECHANISM_COMPATIBLE`):
+
+- `CPU-01` RV64 base + S/U privilege + Sv39 MMU; `CPU-02` Full RVV + FP16 arithmetic verified against oracle; `CPU-03` Elaboration & datapath scaling across `128 → 2048`; `CPU-04` Tails/masks/stripmining at all widths; `CPU-05` OoO ROB/rename/LSU hooks for SPM LSQ; `CPU-06` Private 512 KiB 8-way 64 B-line L2 way control (`InclusiveCache` extension vs private L2 ratified); `CPU-07` Bank-arbitrated SPM path without corrupting normal ways; `CPU-08` Fault/flush/squash/bridge hooks; `CPU-09` Privileged CSR & context save/restore; `CPU-10` Toolchain + bare-metal image build; `CPU-11` Per-VLEN U50 resource/timing fit; `CPU-12` Cycle/SPM/cache/HBM counters; `CPU-13` Submodule & nested `generators/boom` SHA alignment; `CPU-14` Revalidated `128 → 2048` end-to-end RVV/FP16/multi-beat execution; `CPU-15` Precise vector+bridge traps across OVI/PNR/ROB/LSU; `CPU-16` Verified private-L2 topology; `CPU-17` Ocelot S-mode/Sv39/SBI/DTB Linux boot to PID 1 (RTL + U50); `CPU-18` Scalar Linux → RVV Linux → preemptive CacheFlex Linux progression.
+- `U50-CPU-01..07` Card SKU/shell/PCIe ID; Vivado part/XDC/CATTRIP/HBM/cooling; bare-metal host boot/halt/readback; core-private L2 proof; per-SLR synth & post-route timing ascending `128 → 2048`; physical bus beat-segmentation measurement; full exception/owner/ordering check.
+- **Memory Subsystem Acceptance (`MS-01..12`):** `MS-01` normal cache + conflict eviction; `MS-02` dirty-victim first SPM takeover; `MS-03` sub-slot & 1/2/4-slot roundtrip (`128 → 2048`); `MS-04` `spm_cp` dirty-source visibility; `MS-05` `spm_wb` host DMA visibility; `MS-06` branch squash & precise fault; `MS-07` two-owner isolation; `MS-08` queue-full backpressure stress; `MS-09` 4 KiB & HBM/SLR boundary; `MS-10` reset mid-traffic; `MS-11` randomized bank conflicts; `MS-12` alternating host/guest DMA ownership.

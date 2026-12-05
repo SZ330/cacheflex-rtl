@@ -1,0 +1,108 @@
+# VERIFICATION_SPEC.md — Oracles, RTL/Sim/Integration/U50 Test Suites & Result Receipt Schema
+
+**Scope:** Authoritative verification methodology, independent oracles, directed/randomized RTL and dual-LSQ ordering tests, simulation rules, cross-stack integration gates, physical U50 acceptance tests, and the machine-readable `RESULT_SCHEMA` receipt contract.
+
+---
+
+## 1. Independent Oracles & Verification Principles
+
+No specification, elaboration, synthesis, or figure constitutes functional proof. Maintain four independent oracle layers:
+1. **Architectural Instruction Reference Model (`SIM-003`):** Standalone sequential interpreter/TLM modeling all seven CacheFlex instructions, 64 B slots, sub-slot 128/256 byte-enables, owner/bounds checks, lazy conversion, bridge ordering, and zero-effect-on-fault traps—independently tested against hand-calculated vectors.
+2. **Numerical Oracle:** Independent FP32/FP64 scalar FP16 GEMM/attention reference reporting `atol`, guarded `rtol`, norm error, NaN/Inf count, and SHA-256 against Phase-0 ratified tolerances (`COMPILER_SW_SPEC.md` §3).
+3. **Memory-Order Scoreboard (`SIM-006`):** Address-keyed transaction history across regular LSU, SPM LSQ, ROB/PNR, vector regfile, L2 `X`/owner tags, AXI/TileLink, and host DMA.
+4. **Arm Reference Comparator (`SIM-004`):** Unmodified `3rdparty/cacheflex-ae` 5% JSON comparator + `CHECKSUM_LOGICAL*` receipts for the 191-cell Arm gem5 suite only.
+
+All width-dependent verification runs in **ascending VLEN order `128 → 256 → 512 → 1024 → 2048`** independently within each stage and variant (BL before CF).
+
+---
+
+## 2. Directed ISA & Datapath Suite (`V-001` – `V-018`)
+
+| ID | Stimulus | Required Observable Result |
+|---|---|---|
+| `V-001` | Legal & illegal SPM way bitmaps | Only selected ways change; illegal bitmap traps atomically |
+| `V-002` | `spm_st` → `spm_ld` at each width (`128 → 2048`) | Exact bytes (`16/32/64/128/256 B`), unaffected sub-slot bytes preserved; bypasses regular TLB/tag |
+| `V-003` | Last legal slot & upper-bound crossing | Last slot passes; crossing traps with zero partial write |
+| `V-004` | Multi-slot (`1/2/4` slots) & bank boundaries under stalls | Exact concatenation & byte order; no truncation |
+| `V-005` | First SPM touch on clean L2 line | Clean victim invalidated; slot acquires `X` state + owner |
+| `V-006` | First SPM touch on dirty L2 line | Dirty victim coherently written back once before takeover |
+| `V-007` | Normal cache traffic while SPM ways active | Conventional tag/coherence/replacement unaffected |
+| `V-008` | `spm_cp` from L1 hit, L2 hit, and full HBM/DRAM miss | Newest coherent value copied; source non-allocating/non-destructive |
+| `V-009` | `spm_wb` to normal memory incl. cached copies | Coherent write visible on ack; matches SPM source |
+| `V-010` | User mode executes `spm_config`/`allocate`/`deallocate` | Privilege trap; zero management state change |
+| `V-011` | Faulting regular VA in `spm_cp`/`spm_wb` | Precise trap; zero architectural destination effect |
+| `V-012` | Branch mispredict or exception squashes bridge | Zero destination side effect; no leaked metadata |
+| `V-013` | Repeated alloc/dealloc & same-way reuse | No stale owner data or residual `X` state in cache mode |
+| `V-014` | Variable latency & bus backpressure | No drop, duplication, deadlock, or premature ack |
+| `V-015` | Normal-cache vs SPM read bank contention | Arbitration matches configured port architecture |
+| `V-016` | Thread preemption while bridge install pending | Drain/retained-state preserves old data & new isolation |
+| `V-017` | Preserve (spill/fill) vs discard backing policy | Exact preservation or wipe; zero cross-owner leak |
+| `V-018` | Scalar/non-SPM workload with CacheFlex idle | Identical results; zero spurious SPM counters |
+
+Run both directed and seeded randomized variants; exercise at least `V-002/003/004/008/009/011/012/014/016` across all 5 widths (`128 → 2048`).
+
+---
+
+## 3. Cross-Domain Dual-LSQ Memory Ordering Suite (`O-01` – `O-12`)
+
+Mandatory for `CACHEFLEX_MECHANISM_EQUIVALENT` (mark `BLOCKED` if OoO dual-LSQ is unimplemented rather than substituting software-serial tests):
+
+| ID | Older Event → Newer Event | Required Ordering Invariant |
+|---|---|---|
+| `O-01` | Ordinary store `A` → `spm_cp(A → a)` | Copy reads newest legally ordered `A` |
+| `O-02` | Pending `spm_cp(A → a)` → `spm_ld(a)` (RAW) | Younger load holds/replays until install; never reads stale `a` |
+| `O-03` | Pending `spm_cp(A → a)` → `spm_st(a)` (WAW) | Younger store ordered behind pending install |
+| `O-04` | Older regular load → `spm_cp` (WAR) | Commit-gated destination cannot precede older retirement |
+| `O-05` | `spm_st(a)` → `spm_wb(a → A)` | Writeback captures ordered SPM value |
+| `O-06` | Pending `spm_wb(a → A)` → load `A` (RAW) | Blocks until coherent install; no placeholder forwarding |
+| `O-07` | Pending `spm_wb(a → A)` → store `A` (WAW) | Newer coherent store ordered behind install |
+| `O-08` | `spm_wb(a → A)` → younger `spm_st(a)` (WAR) | Source `a` captured before overwrite |
+| `O-09` | Bridge on `(a, A)` + unrelated `(b, B)` | Unrelated accesses progress without false global stall |
+| `O-10` | Retired-but-pending bridge → fence / context switch | Retained destination record blocks completion until visible |
+| `O-11` | Faulting/squashed bridge mid-multibeat transfer | Architectural destination unchanged |
+| `O-12` | Multiple in-flight bridges with out-of-order source latency | Legal final state; no double completion or stale data |
+
+---
+
+## 4. Simulation, Linux & Cross-Stack Integration Gates (`SIM-*`, `V-LNX-*`, `IT-*`)
+
+- **Simulation (`SIM-001` – `SIM-011`, `SIM-T01` – `SIM-T13`):**
+  - `SIM-001..002` Qualify supplied `SZ330` Ocelot/Chipyard in RTL sim ascending `128 → 256 → 512 → 1024 → 2048` (BL then CF); elaboration alone is `build_only`, never functional `PASS`.
+  - `SIM-003..005` Independent architectural SPM model; isolated 191-cell Arm gem5 tree; custom-op emulator validation if used.
+  - `SIM-006..011` Scoreboards/monitors; random latency/backpressure/squash/preemption stress; liveness watchdog + exactly-once assertions; mid-multibeat 2048-bit trap check; host-register/firmware RTL tests; stable test catalog (`SIM-T01` RVV smoke, `SIM-T02` `vlenb`+FP16, `SIM-T03` mask/tail/trap, `SIM-T04` SPM roundtrip, `SIM-T05` dirty conversion, `SIM-T06` alias hazards, `SIM-T07` squashed/faulting zero-effect, `SIM-T08` two-owner isolation, `SIM-T09` randomized backpressure, `SIM-T10` host reg/FW protocol, `SIM-T11` BL/CF numeric equality, `SIM-T12` GEMM/attention sim, `SIM-T13` Arm gem5 comparator).
+- **Linux Verification (`V-LNX-01..03`):** Boot RV64 Linux to PID 1 (`normal L2` → `CF-disabled` → `CF-enabled`) ascending `128 → 2048` in RTL and U50; run two-task preemption, bridge page faults, signals, `fork`/`exec`, teardown, and all `LNX-T01..T16` (`OS_LINUX_SPEC.md`).
+- **Cross-Stack Integration (`IT-001` – `IT-007`, `IT-101` – `IT-120`):**
+  - `IT-001..007` Strict single-environment labeling; paired BL/CF inputs & disclosure of any HW delta; ascending `128/256` diagnostic before `512/1024/2048` research pairs; edge/stall/trap cases per width; Arm reference matrix never silently expanded; numeric oracle + nonzero SPM counters mandatory for CF claims; reproducible raw logs & causal failure tags.
+  - `IT-101` Git/nested SHA match; `IT-102` Config↔RTL↔ISA `vlenb`; `IT-103` Compiler↔RTL decode; `IT-104` Compiler↔guest ABI; `IT-105` OS↔L2 owner/bounds; `IT-106` RVV↔SPM LSQ; `IT-107` Bridge↔L2/HBM coherence; `IT-108` OoO↔precise traps; `IT-109` FW↔host control; `IT-110` Guest cache↔HBM↔PCIe DMA; `IT-111` RTL↔U50 synth/timing; `IT-112` Host↔U50 card receipt; `IT-113` GEMM W1–W7 BL/CF; `IT-114` Attention BL/CF; `IT-115` 191-cell Arm gem5; `IT-116` U50 power/BW telemetry; `IT-117` FW→SBI→Linux PID 1; `IT-118` Linux kernel→CF ISA; `IT-119` Linux scheduler→RVV/SPM preemption; `IT-120` Linux `libcacheflex`→W1–W7/L2 BL vs CF.
+
+---
+
+## 5. Physical Alveo U50 Acceptance Suites (`U50-*`, `FPGA-HW-01..12`)
+
+Run in RTL simulation first, then on physical U50 ascending `128 → 256 → 512 → 1024 → 2048`:
+- **Board Preflight (`U50-B01..B08`, hard gate before any board claim):** `B01` SKU/serial/PCIe ID; `B02` Vivado part/XDC/shell; `B03` `HBM_CATTRIP_LS` wiring; `B04` airflow/75 W/telemetry; `B05` PCIe/XRT link; `B06` volatile golden-safe load; `B07` HBM calibration + 4 KiB AXI stress; `B08` host reset/recovery.
+- **Core Baseline (`U50-C00..C04`):** `C00` supplied-fork RVV bring-up starting at `VLEN=128` then `256`; `C01` FPGA scalar SoC/timing/HBM/host ABI; `C02` PCIe-loaded scalar run + oracle; `C03` warm-cache HBM host↔guest handoff; `C04` trap/privilege receipts.
+- **Per-Width Vector Gate (`U50-V01..V09` & `FPGA-HW-01..12`):** `V01` elaboration; `V02` runtime `vlenb` (`16/32/64/128/256 B`); `V03` full-register roundtrip; `V04` FP16 FMA vs oracle; `V05` mask/tail/LMUL/stripmine; `V06` vector LSU backpressure; `V07` Vivado synthesis; `V08` place-and-route (`WNS/TNS >= 0`, per-SLR legal); `V09` on-card execution of `V02..V06` (`FPGA-HW-01..12` directed on-board checks including W1–W7 and fused attention).
+- **CacheFlex On-Card (`U50-S01..S15`):** `S01` way alloc/dealloc; `S02/S03` clean/dirty 64 B conversion; `S04` `spm_st`/`spm_ld`; `S05/S06` coherent `spm_cp`/`spm_wb`; `S07` concurrent normal+SPM; `S08/S09` branch squash & faulting bridge; `S10` `O-01..12` hazards; `S11` HBM backpressure; `S12` owner reuse; `S13` OS context switch; `S14` mid-bridge reset; `S15` BL=0 vs CF>0 SPM counters.
+- **Linux On-Card (`U50-LNX-01..05`):** `01` Normal-L2 Linux PID 1 on U50; `02` VM/timers/scheduler/`fork`/`exec`/reboot; `03` CF driver/UAPI/privilege checks; `04` Guest Linux BL/CF GEMM & attention; `05` Forced preemption & exit mid-bridge ascending `128 → 2048`.
+- **Workload & Physical Sign-off (`U50-W01..W06`, `U50-P01..P07`):** `W01..W06` scalar/FP16, W1–W7 BL/CF, odd edge GEMM, FlashAttention, layer composition, optional port sweeps; `P01..P07` per-width Vivado reports, timing/CDC (`WNS/TNS >= 0` at stated clock — 300 MHz not required), per-SLR utilization, CATTRIP/XDC audit, temperature/power <= 75 W, stress/recovery, golden QSPI protection.
+
+---
+
+## 6. Machine-Readable Result Receipt Contract (`RESULT_SCHEMA`)
+
+Generate JSON schema & validator directly from this section. Every test/experiment emits an immutable receipt JSON alongside raw logs:
+
+- **Enumerations:**
+  - `environment` (exactly one): `build_only | arm_reference_gem5 | isa_model | rtl_sim | fpga_hardware_emulation | fpga_synthesis | fpga_placed_routed | u50_board`
+  - `runtime_mode`: `none | bare_metal | linux_guest | arm_reference`
+  - `status`: `PASS | FAIL | BLOCKED | NOT_RUN | UNSUPPORTED` (timeout after launch = `FAIL`, not missing row)
+  - `classification`: `REFERENCE_REPRODUCTION | PROJECT_EXTENSION | DIAGNOSTIC_BRINGUP | FUNCTIONAL_SUBSET`
+- **Mandatory Top-Level Keys:** `schema_version`, `run_id`, `test_id`, `cell_id`, `timestamp_utc` (ISO-8601), `environment`, `runtime_mode`, `status`, `classification`, `architecture`, `backend_id`, `build_profile`, `variant`, `source_revisions` (parent, Chipyard, nested/direct Ocelot, patch hash), `spec_revisions` (ISA/ABI/spec hashes), `tools` (compiler, simulator, Vivado/XRT, host OS), `vector` (`VLEN_bits`, `vlenb`, `SEW`, `LMUL`, `vl`, FP16/ISA flags, physical lane/bus width), `config` (L2/SPM ways, clock, HBM map, tiling), `workload` (shape, layout, precision, seed, input/output/binary SHA-256), `execution` (argv, cwd, timeout, exit code, start/end), `correctness` (oracle, tolerances, `atol`/`rtol`/norm/checksums, verdict), `measurements` (cycles, duration, clock Hz, GFLOPS, BW, counters, repetition index, ROI), `artifacts` (`[{path, sha256, kind, description}]`), `blockers` (`[{reason, prerequisite, evidence, next_action}]`).
+- **Conditional PASS Rules:**
+  - `rtl_sim`/`isa_model`: requires executable hash, oracle verdict, assertion/coverage logs, SPM/LSQ counters, and `vlenb == VLEN_bits / 8`.
+  - `fpga_synthesis`/`fpga_placed_routed`: requires part, shell, XDC, netlist hash, per-SLR LUT/FF/DSP/BRAM/URAM, CDC, and `WNS/TNS >= 0` for placed-and-routed.
+  - `u50_board`: requires SKU/serial, PCIe BDF, shell/XRT versions, bitstream + guest image SHA-256, measured clock, host transfer time, HBM/SPM telemetry, and power/thermal status.
+  - `linux_guest`: requires OpenSBI/Image/DTB/initramfs/ELF SHA-256, full PID-1 boot log, and (for CF) driver/UAPI/two-task preemption receipts.
+  - `arm_reference_gem5`: requires pinned `cacheflex-ae` SHA, `config.ini`, `stats.txt`, `CHECKSUM_LOGICAL*`, and 5% comparator log.
+  - Reject any `PASS` with missing artifacts, hash mismatch, wrong environment, or failed numeric check.

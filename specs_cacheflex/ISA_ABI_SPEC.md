@@ -1,0 +1,104 @@
+# ISA_ABI_SPEC.md — CacheFlex Custom ISA, Runtime ABI, Linux UAPI & Interface Registry
+
+**Scope:** Single source of truth for the seven CacheFlex instructions, SPM address/domain semantics, narrow diagnostic sub-slot semantics, privileged CSRs, guest runtime ABI, Linux `/dev/cacheflex` UAPI, and cross-stack interface freeze rules.
+
+**Ratification Rule:** Proposed concrete defaults in §§1–4 below must be verified for zero encoding/CSR conflicts against `3rdparty/chipyard/generators/boom` and the RISC-V toolchain in **Phase 0**, then frozen in a versioned machine-readable registry (`contracts/interface_registry.json`) with **human or designated review-agent approval**. No downstream RTL, compiler, OS, or host task may invent ad-hoc encodings or duplicate constants.
+
+---
+
+## 1. Seven Required CacheFlex Instructions
+
+| Mnemonic | Operands (semantic) | Privilege | Architectural Effect | Proposed Phase-0 Encoding Space |
+|---|---|---|---|---|
+| `spm_config` | `rs1` (cfg selector/addr), `rs2` (data) | S/M privileged | Update SPM control/status configuration | `custom-1` (`0x2B`), `funct3=000`, `funct7=0000000` (or CSR write) |
+| `spm_allocate` | `rs1` (L2-way bitmap), `rd` (status) | S/M privileged | Assign selected private-L2 ways to current thread SPM mode | `custom-1` (`0x2B`), `funct3=001`, `funct7=0000000` |
+| `spm_deallocate` | `rs1` (L2-way bitmap + flags), `rd` (status) | S/M privileged | Drain pending SPM/bridge state, spill/discard per policy, return ways to cache mode | `custom-1` (`0x2B`), `funct3=010`, `funct7=0000000` |
+| `spm_ld` | `vd`, `rs1` (spm_off), `vm` | User | Load vector register `vd` from thread-private SPM slot(s) | `custom-0` (`0x0B`), `funct3=000` |
+| `spm_st` | `vs3`, `rs1` (spm_off), `vm` | User | Store vector register `vs3` to thread-private SPM slot(s) | `custom-0` (`0x0B`), `funct3=001` |
+| `spm_cp` | `rs1` (reg_va), `rs2` (spm_off) | User | Coherent regular-memory read → install into SPM slot(s) | `custom-0` (`0x0B`), `funct3=010` |
+| `spm_wb` | `rs1` (spm_off), `rs2` (reg_va) | User | Read SPM slot(s) → coherent regular-memory write | `custom-0` (`0x0B`), `funct3=011` |
+
+*Notes:* Exact `funct7`/bit-field layouts, `vm` (mask bit) encoding, and `spm_cp`/`spm_wb` transfer granularity (`64B` single-slot vs `VLEN`-wide multi-slot; default proposal: `64B` per bridge op or `vlenb`-wide via `funct3`/`imm` selector) are ratified in Phase 0 and emitted into golden assembler/disassembler/RTL decoder tables. Any overlap with RVV 1.0 or existing Tenstorrent custom encodings is forbidden.
+
+---
+
+## 2. SPM Address Space, Way Conversion, and Narrow Sub-Slot Semantics
+
+- **Independent thread-private namespace:** Each converted 64-byte L2 line is one **SPM slot** addressed by logical offset within `[spm_base, spm_bound)` owned by `owner_id`. SPM offsets are **not** guest virtual or physical memory pointers; pure `spm_ld`/`spm_st` bypass regular TLB, associative tag match, and coherence probes.
+- **Bounds & multi-slot span:** Bounds checks cover the **entire** byte range `[spm_off, spm_off + access_bytes)` before any architectural side effect.
+  - At `VLEN = 512 / 1024 / 2048` (`LMUL=1`): full-width vector = `64 / 128 / 256` bytes = `1 / 2 / 4` contiguous 64-byte slots.
+- **Diagnostic narrow widths (`VLEN = 128 / 256`) sub-slot contract (proposed default for Phase-0 ratification):**
+  - The physical SPM slot size remains **64 bytes** across all widths.
+  - At `VLEN = 128` (`vlenb = 16 B`) and `VLEN = 256` (`vlenb = 32 B`), `spm_ld`/`spm_st` access naturally aligned `16 B` / `32 B` sub-slots within a 64-byte slot (`spm_off % vlenb == 0`; misaligned access traps).
+  - Write byte-enables update only active unmasked bytes within the addressed sub-slot; **unaffected bytes in the same 64-byte slot and inactive/tail elements must be preserved** according to RVV `vta`/`vma` policy (default: tail-undisturbed / mask-undisturbed for memory writes).
+  - `spm_cp`/`spm_wb` at diagnostic widths operate on either `64 B` slot granularity or naturally aligned `vlenb` granularity (ratified in Phase 0), preserving unaffected bytes on partial slot updates and enforcing identical bounds, owner, and zero-partial-effect-on-fault atomicity.
+- **Lazy way conversion & `X` state:**
+  - `spm_allocate` must not bulk-flush L2. On first SPM access to a slot in an allocated way, a clean resident cache line invalidates and a dirty resident line performs coherent writeback before acquiring state `X` and current `owner_id`.
+  - Non-SPM ways remain conventional coherent cache ways.
+  - `spm_deallocate` blocks new SPM issue, drains all SPM LSQ entries and post-retirement retained bridge records, spills live slots to `spm_backing_ptr` (if `preserve`) or wipes/invalidates (if `discard`), and returns ways lazily to cache mode where residual `X` lines are treated as invalid.
+
+---
+
+## 3. Ordering, Speculation, and Precise Exception Rules
+
+- **Dual-LSQ discipline:** `spm_ld`/`spm_st` enter only the dedicated SPM LSQ. `spm_cp`/`spm_wb` allocate coordinated entries in **both** the regular LSU/LSQ and SPM LSQ.
+- **Coherence & visibility:**
+  - `spm_cp` performs a normal permission/TLB-checked, **non-allocating / non-destructive** coherent read (seeing newest older coherent stores) and cannot architecturally update SPM until commit.
+  - `spm_wb` reads newest older SPM stores and performs a normal coherent write visible under RVWMO.
+  - Bridges may retire from the ROB before data installation completes, **provided** destination-side ordering records are retained until installation completes so younger conflicting loads/stores, fences, and context switches never observe stale data.
+- **Precise traps & zero torn state:** A squashed or faulting instruction (page fault, bounds fault, owner mismatch, privilege fault, interrupt, or branch mispredict — including mid-transfer on multi-beat 1024/2048-bit accesses) must leave **zero architectural destination side effects**.
+  - Until Ocelot's BOOM/OVI/LSU precise vector+bridge trap path is verified, preemptive OS/Linux CacheFlex claims are marked `BLOCKED` (while non-preemptive bare-metal or `LINUX_SCALAR_ONLY` may proceed and be labeled explicitly).
+
+---
+
+## 4. Privileged SPM State & Proposed CSR Map
+
+| Logical Register | Proposed Phase-0 CSR (Supervisor R/W) | Purpose & Save/Restore Rule |
+|---|---|---|
+| `spm_ctl` | `0x5C0` | Enable, active way bitmap, preservation policy, generation/owner ID, fault flags; saved at precise boundary |
+| `spm_base` | `0x5C1` | Base logical SPM byte/slot offset; bounds-checked on every access |
+| `spm_bound` | `0x5C2` | Exclusive upper SPM byte/slot bound; bounds-checked across full vector span |
+| `spm_backing_ptr` | `0x5C3` | Page-aligned physical/kernel backing address for spill/fill; validated for ownership & lifetime |
+| `spm_status` (RO) | `0x5C4` | Hardware `vlenb`, max L2 ways, active way bitmap, pending bridge count, `spm_isa_version` |
+
+*Note:* If supervisor custom CSRs `0x5C0..0x5C4` conflict with any Chipyard/Ocelot CSR, Phase 0 selects the next free custom S-mode CSR block (`0x5C0..0x5FF`) and freezes it in `contracts/interface_registry.json`. User-mode access to management instructions or privileged CSRs must raise an illegal-instruction trap.
+
+---
+
+## 5. Guest Runtime ABI & Linux `/dev/cacheflex` UAPI
+
+Maintain two separately versioned contracts: **(A) Guest RV64/RVV ABI** (standard Linux RV64/RVV calling convention, stack alignment, caller/callee vector preservation, `vl`/`vtype`/`vstart` save/restore; full LMUL=1 register = `16/32/64/128/256` bytes across `128..2048` bits), and **(B) CacheFlex SPM ABI** (bare-metal monitor calls + Linux `/dev/cacheflex` ioctl UAPI implementing identical seven-instruction hardware semantics).
+
+```c
+// Stable user-facing runtime API (inline intrinsics permitted for hot path)
+int cf_spm_alloc(size_t bytes, unsigned flags, cf_spm_handle_t *out);
+int cf_spm_release(cf_spm_handle_t handle, unsigned preserve);
+int cf_spm_copy_in(cf_spm_handle_t h, size_t spm_off, const void *regular_src, size_t bytes);
+int cf_spm_copy_out(void *regular_dst, cf_spm_handle_t h, size_t spm_off, size_t bytes);
+int cf_spm_load_vector(cf_spm_handle_t h, size_t spm_off, void *vector_result, size_t active_bytes);
+int cf_spm_store_vector(cf_spm_handle_t h, size_t spm_off, const void *vector_src, size_t active_bytes);
+int cf_spm_fence(cf_spm_handle_t h);
+```
+
+- **Linux UAPI (`ABI-LNX-01..03`):** Expose `/dev/cacheflex` with versioned `ioctl` commands (`QUERY_CAPS`, `ALLOC`, `COPY_IN`, `COPY_OUT`, `FENCE`, `RELEASE`, `STATUS`) generated from a single UAPI header. Validate user pointers, sizes, alignment, handle generations, `fork`/`exec` policy (handles closed/invalidated on `exec`; not shared unsafely across `fork`), and fail closed (`ENOTSUP`) on hardware lacking CacheFlex.
+- **Host vs. Guest Boundary:** Host PCIe/XRT control registers (`U50_FPGA_HOST_SPEC.md`) are completely distinct from guest CacheFlex CSRs. Host DMA into guest HBM is non-coherent; explicit cache clean/invalidate and DMA sync handoffs are mandatory.
+
+---
+
+## 6. Cross-Stack Interface Registry Requirements (`IC-001` – `IC-007`)
+
+- `IC-001` All binaries, hardware manifests, and runtimes embed `project_abi_version`, `spm_isa_version`, `hardware_profile_id`, `vlen_bits`, `source_sha`, `build_id`, and `schema_version`; mismatches fail closed.
+- `IC-002` Maintain a single versioned machine-readable registry (`contracts/interface_registry.json`) covering: SPM custom ISA/CSRs, guest RVV ABI, SPM runtime/Linux UAPI, hardware profiles, memory map, host control registers, image manifest format, and receipt schema.
+- `IC-003` Generate C headers, Scala parameter constants, and assembler/disassembler tables from the registry rather than hand-editing duplicate constants; validate generated outputs against golden fixtures.
+- `IC-004` Enforce thread-private SPM handle/slot separation; host PCIe never accesses SPM slots as HBM addresses.
+- `IC-005` Freeze exact byte/mask/tail/alignment/sub-slot and no-partial-update-on-fault semantics across RTL, compiler, OS, and oracle before opcode freeze completes.
+- `IC-006` Enforce two-sided host/guest HBM ownership handoff (clean/invalidate + DMA sync) before guest consumption or host completion readback.
+- `IC-007` OS context-switch contract covers full RVV + CacheFlex CSR/owner/spill state and requires precise traps; mark full OS profile `BLOCKED` if unmet rather than weakening semantics.
+
+---
+
+## 7. Required ISA, ABI & Interface Conformance Tests
+
+- **ISA (`ISA-01..10`):** `ISA-01` user privilege trap on mgmt ops; `ISA-02` legal/illegal way bitmaps; `ISA-03` bounds fault incl. last-slot crossing; `ISA-04` cross-thread owner trap; `ISA-05` coherent source page/protection fault with zero SPM update; `ISA-06` squashed bridge with zero update; `ISA-07` SPM register round-trip; `ISA-08` `spm_cp`/`spm_wb` with dirty cache lines; `ISA-09` normal cache ways unaffected while SPM active; `ISA-10` fences wait on retained post-retirement records. Repeat `ISA-03/07/08/10` across all 5 widths (`128 → 2048`) and bank/slot boundaries.
+- **ABI (`ABI-01..10`):** `ABI-01` C/C++ codegen calls; `ABI-02` cross-object linking; `ABI-03` user-mode privilege denial; `ABI-04` save/restore across interrupts/preemption; `ABI-05` two competing threads; `ABI-06` vector register preservation across calls; `ABI-07` restart after page fault without double commit; `ABI-08` repeated alloc/dealloc across widths; `ABI-09` unsupported-hardware fallback capability report; `ABI-10` zero stale data leak on owner reuse.
+- **Interface (`IC-T01..T10`):** `IC-T01` compiler/assembler vs RTL decoder agreement; `IC-T02` CSR/privilege vs monitor/kernel; `IC-T03` host register map vs RTL/API; `IC-T04` image manifest vs hardware profile; `IC-T05` shared memory map across linker/host/OS/RTL; `IC-T06` byte/mask/tail/sub-slot oracle vs RTL; `IC-T07` error codes & state transitions; `IC-T08` ABI version mismatch fail-closed; `IC-T09` BL/CF bitstream profile readback; `IC-T10` receipt validator rejects missing evidence.
