@@ -12,7 +12,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 RES = os.path.join(ROOT, "results", "phase1")
 WIDTHS = [128, 256, 512, 1024, 2048]
-TESTS = ["scalar", "vcfg", "traps", "arith_int", "arith_fp", "strip", "vmem", "vload_lmul8", "vstart"]
+TESTS = ["scalar", "vcfg", "traps", "arith_int", "arith_fp", "strip", "vmem", "vload_lmul8", "vlse_directed",
+         "vstart"]
 
 
 def load(p):
@@ -54,8 +55,12 @@ def main():
             order_ok = False
         widths[vl] = q
         widths[vl]["ext_failures"] = ext_failures(vl)
-        if q["qualification"] != "PASS" and stop_reason is None:
-            stop_reason = f"VLEN={vl} qualification {q['qualification']}"
+        # SYS-22: advance only past a width that passed or whose exact failure is captured (every failing
+        # gating test lists its failing cases with evidence)
+        uncaptured = [t for t, tt in q.get("tests", {}).items()
+                      if tt.get("gating") and tt.get("status") != "PASS" and not tt.get("gate_failures")]
+        if q["qualification"] != "PASS" and uncaptured and stop_reason is None:
+            stop_reason = f"VLEN={vl} qualification {q['qualification']} without captured failure: {uncaptured}"
     trap_scalar = {}
     for vl in WIDTHS:
         s = load(os.path.join(RES, f"vlen_{vl}", "verdicts", "scalar.json"))
@@ -105,9 +110,10 @@ def render(summary, widths):
         a(f"| {vl} | {q['vlenb']} | `{q['config']}` | {q['build_status']} | " + " | ".join(cells)
           + f" | **{q['qualification']}** |")
     a("")
-    a("Gating tests: scalar, vcfg, traps, arith_int, arith_fp, strip, vmem (gate tier) and the directed "
-      "LMUL-group load check vload_lmul8. `ext` cases (integer divide/permute, FP divide/sqrt, optional-trap "
-      "conformance) and the vstart probe are reported but do not gate the width.\n")
+    a("Gating tests: scalar, vcfg, traps, arith_int, arith_fp, strip and vmem (gate tier), plus the "
+      "directed load checks vload_lmul8 and vlse_directed. Those two were added after vmem gate failures at "
+      "1024 and 2048 and run at every width. `ext` cases (integer divide/permute, FP divide/sqrt, "
+      "optional-trap conformance) and the vstart probe are reported but do not gate the width.\n")
     a("## Gating failures\n")
     nf = 0
     for vl in WIDTHS:
@@ -122,6 +128,7 @@ def render(summary, widths):
         a("None.")
     a("")
     a(LMUL8_NOTE)
+    a(VLSE_NOTE)
     a("## Build (elaboration → Verilog → Verilator → C++)\n")
     a("| VLEN | elab s | verilog s | verilate s | compile s | simulator SHA-256 | Verilog tree SHA-256 |")
     a("|---:|---:|---:|---:|---:|---|---|")
@@ -134,6 +141,8 @@ def render(summary, widths):
         a(f"| {vl} | {s.get('elab')} | {s.get('verilog')} | {s.get('verilate')} | {s.get('compile')} | "
           f"`{b['simulator_sha256'][:16]}…` | `{b['generated_verilog_tree_sha256'][:16]}…` |")
     a("")
+    a("Elaboration at 256+ reuses the Chipyard classes sbt compiled during the first (VLEN=128) build; "
+      "128's elab time includes that Scala compile.\n")
     a("## Findings (non-gating `ext` failures, RTL assertions)\n")
     for vl in WIDTHS:
         q = widths[vl]
@@ -163,8 +172,8 @@ def render(summary, widths):
         a("## Scalar FP16 (Zfhmin) absence\n")
         a("BOOM's scalar FPU decode has no half-precision ops and the DTS ISA string is "
           "`rv64imafdcvZicsr_Zifencei_Zihpm` (no Zfh/Zfhmin/Zvfh). All images are built with "
-          "`-march=rv64imafdv` (MICROARCH_HW_SPEC §1 FP16 policy; no C, no zvfh/zfhmin/zfh); FP16 vector arithmetic is emitted as plain V mnemonics on uint16_t data with "
-          "NaN-boxed `.vf` scalars (`fmv.d.x`), and `build_tests.sh` rejects any image containing scalar FP16 "
+          "`-march=rv64imafdv` (MICROARCH_HW_SPEC §1 FP16 policy; no C, no zvfh/zfhmin/zfh); FP16 vector "
+          "arithmetic is emitted as plain V mnemonics on uint16_t data with NaN-boxed `.vf` scalars (`fmv.d.x`), and `build_tests.sh` rejects any image containing scalar FP16 "
           "instructions. Raw-encoded probes in `scalar.c`:\n")
         for vl, v in z.items():
             a(f"- VLEN={vl}: zfhmin_absent={v.get('zfhmin_absent')} {json.dumps(v.get('zfhmin_probes'))}")
@@ -190,12 +199,39 @@ bit-identically from a cold start at case 10 and in a full rerun (`logs/diag_vme
   - e16 m8 at 1024: v13–v15, or v21–v23 for a v16 group.
 - **Not seen in these cases.** vl = VLMAX−1 gives the same result as VLMAX. An e8 **m4** group with
   vl = 512 at 1024 (v15 starts at element 384) is clean, as are 128/256, where vl ≤ 256.
+- **Width-specific: VLEN=2048 is clean.** All 62 records pass at 2048, including e8 m8 at vl = 2048 and
+  e16 m8 at vl = 1024 from line offset 2. So the defect depends on the 512/1024 build parameters
+  (lane count / OVI beat width), not on the RVV-visible vl alone.
 - **Where the suite stood.** The 512 suite's random cases never hit this case and the directed check
   catches it. 1024's vmem#10 hit it.
 - **Not root-caused in RTL.** The location in the Ocelot OVI load-data/sequence path (element index or
   partial-beat handling) is still open; that is Phase-2 work.
 
-This is a gating load-correctness defect for 512+. The regression is `diag_lmul8.py`.
+This is a gating load-correctness defect at VLEN 512 and 1024. The regression is `diag_lmul8.py`.
+"""
+
+
+VLSE_NOTE = """### Root cause: strided loads with a negative stride (every width)
+
+Found by vmem gate case 34 at VLEN=2048 (`vlse8.v` vl=256, stride −2): elements 131–255 held the data
+that case 32 (`vlse8.v`, stride +64, two instructions earlier) had loaded at the same indices.
+`scripts/diag_vlse.py` (`tests/diag_vlse.c`, results in `vlen_N/diag_vlse.json`) runs every target after a
+stride-64 "prime" load and reproduces the failure deterministically, including from a cold start:
+
+- **|stride| ≥ 32 B, negative:** every element reads **zero** at every width. Covered: e8 at −32/−63/
+  −64/−65/−128, and e16/e32/e64 at −64.
+- **Small negative strides:** only elements more than about 256 B below the base go wrong, so the bad
+  region begins mid-line. Seen at 2048 with stride −2 (from element 131, or 129 with a line-aligned base)
+  and at 1024/2048 with stride −4 (from element 64/66). Those elements read zeros or stale load-buffer
+  data. At 128–512, e8 m1 never spans more than 256 B with these strides.
+- **Clean:** positive strides +1/2/4/64 at every width; e16 at stride −4; strided stores (`vsse`),
+  including negative strides, in the vmem suite.
+- **Why the suite missed it at 128–1024:** its negative-stride cases (−2/−8/−16) stayed inside the
+  256 B window. The directed check catches the defect at every width.
+- **Not root-caused in RTL.** Likely in the negative-stride address/sequence handling of the Ocelot
+  strided-load path (VGen/OVI); still open, Phase-2 work.
+
+This is a gating load-correctness defect at every width. The regression is `diag_vlse.py`.
 """
 
 
@@ -222,7 +258,9 @@ BOOM's "Pipeline has hung" idle watchdog, `core.scala:1479`) turns assertions of
 arith_int / arith_fp (full-register `.vv/.vx/.vf` at SEW 8..64, LMUL mf2..m4, masks, vta/vma, FP16/32/64
 including vfmacc/vfadd/vfmul), strip (odd-length stripmining, vl = 0), vmem (unit/strided/indexed/segment/
 whole-register/mask loads & stores + streaming backpressure kernels), vstart (vstart ≠ 0 probe matrix with
-re-launch past each hang).
+re-launch past each hang). Generated tests re-launch past any case that wedges the core or trips an RTL
+assertion (`gen_first`), so every case gets a verdict. Directed gating checks: `scripts/diag_lmul8.py`
+(full LMUL-group unit-stride loads) and `scripts/diag_vlse.py` (strided loads, ± strides, primed buffers).
 
 **Oracle** (`scripts/oracle.py`, `scripts/oracle_hand.py`, `scripts/p1lib.py`): independent Python model;
 FP via exact rational arithmetic with a single IEEE-754 RNE rounding (subnormals, overflow, canonical NaN);

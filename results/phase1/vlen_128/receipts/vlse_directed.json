@@ -1,0 +1,312 @@
+{
+ "schema_version": "RESULT_SCHEMA/VERIFICATION_SPEC-6 (phase1-bl-qual 1)",
+ "timestamp_utc": "2026-12-19T06:26:38+00:00",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "architecture": "riscv64 BOOM (SmallBoom) + Ocelot RVV VPU (OVI)",
+ "backend_id": "chipyard:SmallBobcatV128Config",
+ "build_profile": "BL-VLEN128-rtl_sim-verilator",
+ "variant": "BL",
+ "source_revisions": {
+  "parent": "fc9798de327cd583f4e161bcc1e29ca8e4589555",
+  "parent_dirty": true,
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "chipyard_tracked_diff": false,
+  "ocelot_nested_generators_boom": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "ocelot_direct_gitlink": [
+   "419cb9491079f2362eb6d404791c2f588dc84243"
+  ],
+  "patch_hash": null,
+  "patch_note": "no Chipyard/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual/scripts (firtool shim, Verilator flags)"
+ },
+ "spec_revisions": {
+  "BENCHMARK_PERF_SPEC.md": "32e5c15c1c546583ae18d922c62e6b0006bfd68e8346cb69d0d8b3b437c1928f",
+  "BUILD_REPRO_SPEC.md": "02db27713580fa8ea6aae5bb12013efe37576338cd400484b8c36141efde7f52",
+  "COMPILER_SW_SPEC.md": "6a8ebc7440fc364db5e3957b48ce695e61acbd2afda3b9bb20a1fa9ef1aa9919",
+  "ISA_ABI_SPEC.md": "4a3dcdea81c1ed848cb89333fc390f3aaa73573c3cb4912c4b9c23e9628170d1",
+  "MICROARCH_HW_SPEC.md": "7c503d6aec7cd9b3686b30a6528dfbc0335402a3520e147beb96e8378a1e01d1",
+  "OS_LINUX_SPEC.md": "8c9094e14c5dc8b9b30191bea3294787f97acf2821f521dd3191b8015e38f268",
+  "SPEC.md": "6c4690b35cd6d149c6f520bf2885018930ac2d38a50f82ecc104e1443c9f31d9",
+  "U50_FPGA_HOST_SPEC.md": "556a9faa06337d110cecd5be4bee84156436fe7cfd6c11468dd9f3b5a930692a",
+  "VERIFICATION_SPEC.md": "4c5f53edc866ba6cff9b29d26de8a61aad6258b688ed1101bec21f3eda5b2336"
+ },
+ "tools": {
+  "riscv_gcc": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "march": "rv64imafdv",
+  "mabi": "lp64d",
+  "verilator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)",
+  "firtool": "LLVM (http://llvm.org/):",
+  "java": "Picked up JAVA_TOOL_OPTIONS: -Xmx8g -Xss8m -Dsbt.supershell=false -Djava.io.tmpdir=/workspace/tmp/p1_java_tmp",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64"
+ },
+ "config": {
+  "chipyard_config": "SmallBobcatV128Config",
+  "l2": "InclusiveCache (Chipyard default, BL)",
+  "spm_ways": null,
+  "clock": "sim cycle (mbus 100 MHz nominal in DTS)",
+  "hbm_map": null,
+  "tiling": null,
+  "dram": "0x80000000 + 256 MiB (DTS memory@80000000)"
+ },
+ "run_id": "p1-bl-128-vlse_directed-b8bda26b55c1",
+ "test_id": "vlse_directed",
+ "cell_id": "P1-BL-128-vlse_directed",
+ "environment": "rtl_sim",
+ "runtime_mode": "bare_metal",
+ "status": "FAIL",
+ "gating": true,
+ "vector": {
+  "VLEN_bits": 128,
+  "vlenb": 16,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf8",
+   "mf4",
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "per case (see verdicts)",
+  "fp16": "vector FP16 arithmetic exercised; Zvfh/Zfh/Zfhmin not advertised",
+  "isa_string_dts": "rv64imafdcvZicsr_Zifencei_Zihpm",
+  "lanes": 2,
+  "ovi_data_width_bits": 512
+ },
+ "workload": {
+  "description": "directed strided loads vlse8..64: strides +-1/2/4/64, -32/-63/-65/-128, VLMAX and vl sweep, each target after a stride-64 prime to attribute stale data (scripts/diag_vlse.py)",
+  "cases": 38,
+  "binary_sha256": "b8bda26b55c1b33184fd32928e163ac82dd74853b756142b114112b20ad88c30",
+  "binary_note": "loaded +loadmem image; the ELF embeds GCC temp-object names in its debug info, so a rebuild changes only those bytes",
+  "elf_sha256_at_run": "4d9e840f0e4bc48366da9f286e5a4ac87a11dbf90a49bd11fd97a0bd31458326"
+ },
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/simulator-SmallBobcatV128Config +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/diag/diag_vlse.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=2000000 +max-cycles=20000000 +dump=80001280:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/diag/diag_vlse.dump"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3",
+  "sim_verdict": "[p1] RESULT verdict=PASS exit_code=0 cycles=57590 wall_s=18.75 khz=3.072 rtl_errors=0",
+  "attempts": 1
+ },
+ "correctness": {
+  "oracle": "byte-exact: source pattern for elements < vl, prior contents (tu) above",
+  "tolerances": "exact",
+  "atol": 0.0,
+  "rtol": 0.0,
+  "verdict": "FAIL",
+  "corrupt_records": [
+   17,
+   25,
+   27,
+   29,
+   31,
+   33,
+   35,
+   37
+  ],
+  "corrupt_detail": [
+   {
+    "id": 17,
+    "role": "target",
+    "eew": 8,
+    "stride": -64,
+    "base_line_off": 52,
+    "avl": 16,
+    "vl": 16,
+    "traps": 0,
+    "status": "CORRUPT",
+    "bad_elems": 16,
+    "first_bad": 0,
+    "last_bad": 15,
+    "bad_zero": 16,
+    "stale_from_record": {},
+    "bad_other": 0
+   },
+   {
+    "id": 25,
+    "role": "target",
+    "eew": 8,
+    "stride": -32,
+    "base_line_off": 52,
+    "avl": 16,
+    "vl": 16,
+    "traps": 0,
+    "status": "CORRUPT",
+    "bad_elems": 16,
+    "first_bad": 0,
+    "last_bad": 15,
+    "bad_zero": 16,
+    "stale_from_record": {},
+    "bad_other": 0
+   },
+   {
+    "id": 27,
+    "role": "target",
+    "eew": 8,
+    "stride": -63,
+    "base_line_off": 52,
+    "avl": 16,
+    "vl": 16,
+    "traps": 0,
+    "status": "CORRUPT",
+    "bad_elems": 16,
+    "first_bad": 0,
+    "last_bad": 15,
+    "bad_zero": 16,
+    "stale_from_record": {},
+    "bad_other": 0
+   },
+   {
+    "id": 29,
+    "role": "target",
+    "eew": 8,
+    "stride": -65,
+    "base_line_off": 52,
+    "avl": 16,
+    "vl": 16,
+    "traps": 0,
+    "status": "CORRUPT",
+    "bad_elems": 16,
+    "first_bad": 0,
+    "last_bad": 15,
+    "bad_zero": 16,
+    "stale_from_record": {},
+    "bad_other": 0
+   },
+   {
+    "id": 31,
+    "role": "target",
+    "eew": 8,
+    "stride": -128,
+    "base_line_off": 52,
+    "avl": 16,
+    "vl": 16,
+    "traps": 0,
+    "status": "CORRUPT",
+    "bad_elems": 16,
+    "first_bad": 0,
+    "last_bad": 15,
+    "bad_zero": 16,
+    "stale_from_record": {},
+    "bad_other": 0
+   },
+   {
+    "id": 33,
+    "role": "target",
+    "eew": 16,
+    "stride": -64,
+    "base_line_off": 0,
+    "avl": 8,
+    "vl": 8,
+    "traps": 0,
+    "status": "CORRUPT",
+    "bad_elems": 8,
+    "first_bad": 0,
+    "last_bad": 7,
+    "bad_zero": 8,
+    "stale_from_record": {},
+    "bad_other": 0
+   },
+   {
+    "id": 35,
+    "role": "target",
+    "eew": 32,
+    "stride": -64,
+    "base_line_off": 0,
+    "avl": 4,
+    "vl": 4,
+    "traps": 0,
+    "status": "CORRUPT",
+    "bad_elems": 4,
+    "first_bad": 0,
+    "last_bad": 3,
+    "bad_zero": 4,
+    "stale_from_record": {},
+    "bad_other": 0
+   },
+   {
+    "id": 37,
+    "role": "target",
+    "eew": 64,
+    "stride": -64,
+    "base_line_off": 0,
+    "avl": 2,
+    "vl": 2,
+    "traps": 0,
+    "status": "CORRUPT",
+    "bad_elems": 2,
+    "first_bad": 0,
+    "last_bad": 1,
+    "bad_zero": 2,
+    "stale_from_record": {},
+    "bad_other": 0
+   }
+  ],
+  "rtl_assertions": [],
+  "vlenb_check": {
+   "expected": 16,
+   "observed": 16
+  }
+ },
+ "measurements": {
+  "cycles": 57590,
+  "clock_hz": null,
+  "gflops": null,
+  "bw": null,
+  "counters": {
+   "spm_lsq": {
+    "applicable": false,
+    "reason": "BL variant has no SPM/LSQ hardware"
+   }
+  },
+  "repetition_index": 0,
+  "roi": "whole program"
+ },
+ "artifacts": [
+  {
+   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/diag/diag_vlse.hex",
+   "sha256": "b8bda26b55c1b33184fd32928e163ac82dd74853b756142b114112b20ad88c30",
+   "kind": "loadmem",
+   "description": "+loadmem image (as run)"
+  },
+  {
+   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/diag/diag_vlse.elf",
+   "sha256": "4d9e840f0e4bc48366da9f286e5a4ac87a11dbf90a49bd11fd97a0bd31458326",
+   "kind": "elf",
+   "description": "diagnostic ELF (debug info not reproducible)"
+  },
+  {
+   "path": "results/phase1/vlen_128/logs/diag_vlse.log",
+   "sha256": "25d449568239dae2e5dd6c32a01e13ed9cfb63d5697bcaa06887d983c084c788",
+   "kind": "log",
+   "description": "simulation log"
+  },
+  {
+   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/diag/diag_vlse.dump",
+   "sha256": "ecf342391b8b03b2c83fc8b88f1a2b6fb52099c6bf189c24463f65a4ba04c733",
+   "kind": "dump",
+   "description": "coherent result-buffer dump"
+  },
+  {
+   "path": "results/phase1/vlen_128/diag_vlse.json",
+   "sha256": "efd66710d730c2f1a0db0f89e6fdcd99050b1da73da73198b3093aa4585b3729",
+   "kind": "oracle_verdict",
+   "description": "byte-exact check per record"
+  }
+ ],
+ "blockers": [
+  {
+   "reason": "strided loads with a negative stride return wrong data: at stride -64 every element reads zero; at small negative strides the elements more than ~256 B below the base receive the previous load's data (stale load buffer); positive strides are clean; see corrupt_detail",
+   "prerequisite": "RVV vector load correctness",
+   "evidence": "results/phase1/vlen_128/diag_vlse.json",
+   "next_action": "Phase-2: root-cause in the Ocelot OVI/VGen load path; regression = scripts/diag_vlse.py"
+  }
+ ]
+}

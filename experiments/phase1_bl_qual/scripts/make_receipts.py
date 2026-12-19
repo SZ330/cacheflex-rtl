@@ -27,7 +27,7 @@ sys.path.insert(0, HERE)
 from run_suite import CONFIGS, ALL_TESTS  # noqa: E402
 
 SCHEMA_VERSION = "RESULT_SCHEMA/VERIFICATION_SPEC-6 (phase1-bl-qual 1)"
-GATING = ["scalar", "vcfg", "traps", "arith_int", "arith_fp", "strip", "vmem", "vload_lmul8"]
+GATING = ["scalar", "vcfg", "traps", "arith_int", "arith_fp", "strip", "vmem", "vload_lmul8", "vlse_directed"]
 DIAGNOSTIC = ["vstart"]
 TEST_DESC = {
     "scalar": "TT-02 scalar smoke: RV64IM ALU, RV64D FPU, loads/stores/AMO, CSRs, scalar traps, Zfhmin probe",
@@ -40,6 +40,8 @@ TEST_DESC = {
     "vstart": "HW-SAFE-01.3 diagnostic: vstart != 0 restart probes (Phase-2 evidence)",
     "vload_lmul8": "directed unit-stride vle8/16/32/64 into full m8/m4 groups at source line offsets 0/2/8/64, "
                    "vl = VLMAX and VLMAX-1, readback via vs8r/vs4r and per-register vse8 (scripts/diag_lmul8.py)",
+    "vlse_directed": "directed strided loads vlse8..64: strides +-1/2/4/64, -32/-63/-65/-128, VLMAX and vl sweep, "
+                     "each target after a stride-64 prime to attribute stale data (scripts/diag_vlse.py)",
 }
 
 
@@ -239,7 +241,8 @@ def main():
                         gate_failures=[dict(id=c["id"], desc=c.get("desc"), errors=c.get("errors", [])[:3])
                                        for c in ver.get("cases", []) or []
                                        if c.get("tier") == "gate" and c.get("status") != "PASS"])
-    tests["vload_lmul8"] = _vload_lmul8(res, w, base, vec, build, vlen)
+    for t in DIRECTED:
+        tests[t] = _directed(t, res, w, base, vec, build, vlen)
     gating_ok = all(tests.get(t, {}).get("status") == "PASS" for t in GATING)
     q = dict(vlen_bits=vlen, vlenb=vlen // 8, config=cfg, classification=classification,
              build_status=build_status, qualification="PASS" if build_status == "PASS" and gating_ok else "FAIL",
@@ -254,16 +257,41 @@ def main():
                           tests={k: v["status"] for k, v in tests.items()})))
 
 
-def _vload_lmul8(res, w, base, vec, build, vlen):
-    """Receipt for the directed LMUL-group load check (scripts/diag_lmul8.py)."""
-    t = "vload_lmul8"
-    dp = os.path.join(res, "diag_lmul8.json")
+# Directed checks: test id -> (diag program, blocker reason, per-record description, per-record errors)
+DIRECTED = {
+    "vload_lmul8": dict(
+        diag="diag_lmul8",
+        reason="unit-stride load into an LMUL=8 group with vl > 256 and a base that is not 8-byte aligned "
+               "leaves the first (8 - base%8) bytes of the upper destination registers (first element index "
+               ">= 320) unwritten (previous contents kept; identical with vs8r and per-register vse8 readback)",
+        desc=lambda r: f"vle{r['eew']} m{r['lmul']} {r['group']} off={r['src_line_off']} vl={r['vl']} "
+                       f"rb={r['readback']}",
+        errors=lambda r: [f"{k}: {v['bytes']} B wrong from byte {v['first']} (got {v['got']} exp {v['exp']})"
+                          for k, v in r["bad_regs"].items()][:3]),
+    "vlse_directed": dict(
+        diag="diag_vlse",
+        reason="strided loads with a negative stride return wrong data: at stride -64 every element reads "
+               "zero; at small negative strides the elements more than ~256 B below the base receive the "
+               "previous load's data (stale load buffer); positive strides are clean",
+        desc=lambda r: f"vlse{r['eew']} stride={r['stride']} off={r['base_line_off']} vl={r['vl']}",
+        errors=lambda r: [f"{r['bad_elems']} element(s) wrong [{r['first_bad']}..{r['last_bad']}]: "
+                          f"{r.get('bad_zero')} read zero, "
+                          f"{sum(r['stale_from_record'].values())} = preceding prime load's data, "
+                          f"{r.get('bad_other')} other"]),
+}
+
+
+def _directed(t, res, w, base, vec, build, vlen):
+    """Receipt for a directed gating check run by scripts/<diag>.py."""
+    spec = DIRECTED[t]
+    name = spec["diag"]
+    dp = os.path.join(res, f"{name}.json")
     if not os.path.exists(dp):
         return dict(status="NOT_RUN", gating=True)
     dg = json.load(open(dp))
     recs = dg["records"]
     bad = [r for r in recs if r["status"] != "OK"]
-    dump = os.path.join(w, "diag", "diag_lmul8.dump")
+    dump = os.path.join(w, "diag", f"{name}.dump")
     vlenb_obs = None
     if os.path.exists(dump):
         with open(dump, "rb") as f:
@@ -277,27 +305,28 @@ def _vload_lmul8(res, w, base, vec, build, vlen):
     if vlenb_obs != vlen // 8:
         status = "FAIL"
     if bad:
-        blockers.append(dict(
-            reason="unit-stride load into an LMUL=8 group with vl > 256 and a base that is not 8-byte aligned "
-                   "leaves the first (8 - base%8) bytes of the upper destination registers (first element index "
-                   ">= 320) unwritten (previous contents kept; identical with vs8r and per-register vse8 "
-                   "readback); see corrupt_detail",
-            prerequisite="RVV unit-stride load correctness", evidence=os.path.relpath(dp, ROOT),
-            next_action="Phase-2: root-cause in the Ocelot OVI load-data/element-index path; regression = "
-                        "scripts/diag_lmul8.py"))
-    arts = [artifact(os.path.join(w, "diag", "diag_lmul8.elf"), "elf", "diagnostic image"),
+        blockers.append(dict(reason=spec["reason"] + "; see corrupt_detail",
+                             prerequisite="RVV vector load correctness", evidence=os.path.relpath(dp, ROOT),
+                             next_action=f"Phase-2: root-cause in the Ocelot OVI/VGen load path; regression = "
+                                         f"scripts/{name}.py"))
+    hexf = os.path.join(w, "diag", f"{name}.hex")
+    arts = [artifact(hexf, "loadmem", "+loadmem image (as run)"),
+            artifact(os.path.join(w, "diag", f"{name}.elf"), "elf", "diagnostic ELF (debug info not reproducible)"),
             artifact(os.path.join(ROOT, dg["log"]), "log", "simulation log"),
             artifact(dump, "dump", "coherent result-buffer dump"),
             artifact(dp, "oracle_verdict", "byte-exact check per record")]
     cyc = next((int(x.split("=")[1]) for x in dg["sim_result"].split() if x.startswith("cycles=")), None)
-    rec = dict(base, run_id=f"p1-bl-{vlen}-{t}-{dg['elf_sha256'][:12]}", test_id=t, cell_id=f"P1-BL-{vlen}-{t}",
+    rec = dict(base, run_id=f"p1-bl-{vlen}-{t}-{sha256(hexf)[:12]}", test_id=t, cell_id=f"P1-BL-{vlen}-{t}",
                environment="rtl_sim", runtime_mode="bare_metal", status=status, gating=True, vector=vec,
-               workload=dict(description=TEST_DESC[t], cases=len(recs), binary_sha256=dg["elf_sha256"]),
+               workload=dict(description=TEST_DESC[t], cases=len(recs), binary_sha256=sha256(hexf),
+                             binary_note="loaded +loadmem image; the ELF embeds GCC temp-object names in its "
+                                         "debug info, so a rebuild changes only those bytes",
+                             elf_sha256_at_run=dg["elf_sha256"]),
                execution=dict(argv=[open(os.path.join(ROOT, dg["log"])).readline().lstrip("# ").strip()], cwd=ROOT,
                               sim_verdict=dg["sim_result"], attempts=1),
                correctness=dict(oracle="byte-exact: source pattern for elements < vl, prior contents (tu) above",
                                 tolerances="exact", atol=0.0, rtol=0.0, verdict=status,
-                                corrupt_records=[r["id"] for r in bad], corrupt_detail=bad[:8],
+                                corrupt_records=[r["id"] for r in bad], corrupt_detail=bad[:12],
                                 rtl_assertions=[], vlenb_check=dict(expected=vlen // 8, observed=vlenb_obs)),
                measurements=dict(cycles=cyc, clock_hz=None, gflops=None, bw=None,
                                  counters=dict(spm_lsq=dict(applicable=False,
@@ -305,14 +334,10 @@ def _vload_lmul8(res, w, base, vec, build, vlen):
                                  repetition_index=0, roi="whole program"),
                artifacts=arts, blockers=blockers)
     json.dump(rec, open(os.path.join(res, "receipts", f"{t}.json"), "w"), indent=1)
-    return dict(status=status, gating=True, sim_verdict=next((x.split("=")[1] for x in dg["sim_result"].split()
-                                        if x.startswith("verdict=")), None),
+    return dict(status=status, gating=True,
+                sim_verdict=next((x.split("=")[1] for x in dg["sim_result"].split() if x.startswith("verdict=")), None),
                 gate=f"{len(recs) - len(bad)}/{len(recs)}", ext="0/0", cycles=cyc, rtl_asserts=[],
-                gate_failures=[dict(id=r["id"], desc=f"vle{r['eew']} m{r['lmul']} {r['group']} off={r['src_line_off']} "
-                                                     f"vl={r['vl']} rb={r['readback']}",
-                                    errors=[f"{k}: {v['bytes']} B wrong from byte {v['first']} "
-                                            f"(got {v['got']} exp {v['exp']})" for k, v in r["bad_regs"].items()][:3])
-                               for r in bad])
+                gate_failures=[dict(id=r["id"], desc=spec["desc"](r), errors=spec["errors"](r)) for r in bad])
 
 
 def _stage_seconds(build):

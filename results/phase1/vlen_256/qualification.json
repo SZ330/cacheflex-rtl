@@ -4,7 +4,7 @@
  "config": "SmallBobcatConfig",
  "classification": "DIAGNOSTIC_BRINGUP",
  "build_status": "PASS",
- "qualification": "PASS",
+ "qualification": "FAIL",
  "gating_tests": [
   "scalar",
   "vcfg",
@@ -13,7 +13,8 @@
   "arith_fp",
   "strip",
   "vmem",
-  "vload_lmul8"
+  "vload_lmul8",
+  "vlse_directed"
  ],
  "diagnostic_tests": [
   "vstart"
@@ -133,6 +134,73 @@
    "cycles": 140732,
    "rtl_asserts": [],
    "gate_failures": []
+  },
+  "vlse_directed": {
+   "status": "FAIL",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "30/38",
+   "ext": "0/0",
+   "cycles": 71413,
+   "rtl_asserts": [],
+   "gate_failures": [
+    {
+     "id": 17,
+     "desc": "vlse8 stride=-64 off=52 vl=32",
+     "errors": [
+      "32 element(s) wrong [0..31]: 32 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 25,
+     "desc": "vlse8 stride=-32 off=52 vl=32",
+     "errors": [
+      "32 element(s) wrong [0..31]: 32 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 27,
+     "desc": "vlse8 stride=-63 off=52 vl=32",
+     "errors": [
+      "32 element(s) wrong [0..31]: 32 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 29,
+     "desc": "vlse8 stride=-65 off=52 vl=32",
+     "errors": [
+      "32 element(s) wrong [0..31]: 32 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 31,
+     "desc": "vlse8 stride=-128 off=52 vl=32",
+     "errors": [
+      "32 element(s) wrong [0..31]: 32 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 33,
+     "desc": "vlse16 stride=-64 off=0 vl=16",
+     "errors": [
+      "16 element(s) wrong [0..15]: 16 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 35,
+     "desc": "vlse32 stride=-64 off=0 vl=8",
+     "errors": [
+      "8 element(s) wrong [0..7]: 8 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 37,
+     "desc": "vlse64 stride=-64 off=0 vl=4",
+     "errors": [
+      "4 element(s) wrong [0..3]: 4 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    }
+   ]
   }
  },
  "build": {
@@ -148,7 +216,7 @@
   "chirrtl_fir_sha256": "2c1ba800646f5064be6279fcf5e7245fe6b5c05facbbc50c6e2c84eb0ef191cb"
  },
  "source_revisions": {
-  "parent": "ff54ed2e69e9ad770c1969e48758f55342d47793",
+  "parent": "fc9798de327cd583f4e161bcc1e29ca8e4589555",
   "parent_dirty": true,
   "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
   "chipyard_tracked_diff": false,
@@ -159,5 +227,5 @@
   "patch_hash": null,
   "patch_note": "no Chipyard/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual/scripts (firtool shim, Verilator flags)"
  },
- "generated_utc": "2026-12-19T04:43:04+00:00"
+ "generated_utc": "2026-12-19T06:26:38+00:00"
 }

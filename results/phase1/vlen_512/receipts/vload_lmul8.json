@@ -1,13 +1,13 @@
 {
  "schema_version": "RESULT_SCHEMA/VERIFICATION_SPEC-6 (phase1-bl-qual 1)",
- "timestamp_utc": "2026-12-19T04:43:04+00:00",
+ "timestamp_utc": "2026-12-19T06:26:39+00:00",
  "classification": "FUNCTIONAL_SUBSET",
  "architecture": "riscv64 BOOM (SmallBoom) + Ocelot RVV VPU (OVI)",
  "backend_id": "chipyard:SmallBobcatV512Config",
  "build_profile": "BL-VLEN512-rtl_sim-verilator",
  "variant": "BL",
  "source_revisions": {
-  "parent": "ff54ed2e69e9ad770c1969e48758f55342d47793",
+  "parent": "fc9798de327cd583f4e161bcc1e29ca8e4589555",
   "parent_dirty": true,
   "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
   "chipyard_tracked_diff": false,
@@ -49,7 +49,7 @@
   "tiling": null,
   "dram": "0x80000000 + 256 MiB (DTS memory@80000000)"
  },
- "run_id": "p1-bl-512-vload_lmul8-1124418e1f65",
+ "run_id": "p1-bl-512-vload_lmul8-9cd5220b1f2e",
  "test_id": "vload_lmul8",
  "cell_id": "P1-BL-512-vload_lmul8",
  "environment": "rtl_sim",
@@ -83,7 +83,9 @@
  "workload": {
   "description": "directed unit-stride vle8/16/32/64 into full m8/m4 groups at source line offsets 0/2/8/64, vl = VLMAX and VLMAX-1, readback via vs8r/vs4r and per-register vse8 (scripts/diag_lmul8.py)",
   "cases": 62,
-  "binary_sha256": "1124418e1f65c1ae3c31f5b3c7a1f6096c80ec5c5005b54a0006e4ab85e6931e"
+  "binary_sha256": "9cd5220b1f2e20b394ecca1845bf5c4ff1c03d592dd6194d0b55cb42e2827c68",
+  "binary_note": "loaded +loadmem image; the ELF embeds GCC temp-object names in its debug info, so a rebuild changes only those bytes",
+  "elf_sha256_at_run": "1124418e1f65c1ae3c31f5b3c7a1f6096c80ec5c5005b54a0006e4ab85e6931e"
  },
  "execution": {
   "argv": [
@@ -273,10 +275,16 @@
  },
  "artifacts": [
   {
+   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/diag/diag_lmul8.hex",
+   "sha256": "9cd5220b1f2e20b394ecca1845bf5c4ff1c03d592dd6194d0b55cb42e2827c68",
+   "kind": "loadmem",
+   "description": "+loadmem image (as run)"
+  },
+  {
    "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/diag/diag_lmul8.elf",
    "sha256": "1124418e1f65c1ae3c31f5b3c7a1f6096c80ec5c5005b54a0006e4ab85e6931e",
    "kind": "elf",
-   "description": "diagnostic image"
+   "description": "diagnostic ELF (debug info not reproducible)"
   },
   {
    "path": "results/phase1/vlen_512/logs/diag_lmul8.log",
@@ -300,9 +308,9 @@
  "blockers": [
   {
    "reason": "unit-stride load into an LMUL=8 group with vl > 256 and a base that is not 8-byte aligned leaves the first (8 - base%8) bytes of the upper destination registers (first element index >= 320) unwritten (previous contents kept; identical with vs8r and per-register vse8 readback); see corrupt_detail",
-   "prerequisite": "RVV unit-stride load correctness",
+   "prerequisite": "RVV vector load correctness",
    "evidence": "results/phase1/vlen_512/diag_lmul8.json",
-   "next_action": "Phase-2: root-cause in the Ocelot OVI load-data/element-index path; regression = scripts/diag_lmul8.py"
+   "next_action": "Phase-2: root-cause in the Ocelot OVI/VGen load path; regression = scripts/diag_lmul8.py"
   }
  ]
 }

@@ -1,0 +1,290 @@
+{
+ "vlen_bits": 2048,
+ "vlenb": 256,
+ "config": "SmallBobcatV2048Config",
+ "classification": "FUNCTIONAL_SUBSET",
+ "build_status": "PASS",
+ "qualification": "FAIL",
+ "gating_tests": [
+  "scalar",
+  "vcfg",
+  "traps",
+  "arith_int",
+  "arith_fp",
+  "strip",
+  "vmem",
+  "vload_lmul8",
+  "vlse_directed"
+ ],
+ "diagnostic_tests": [
+  "vstart"
+ ],
+ "tests": {
+  "scalar": {
+   "status": "PASS",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "11/11",
+   "ext": "0/0",
+   "cycles": 142800,
+   "wall_s": 207.2,
+   "rtl_asserts": [],
+   "outcome_counts": null,
+   "gate_failures": []
+  },
+  "vcfg": {
+   "status": "PASS",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "7/7",
+   "ext": "0/0",
+   "cycles": 76007,
+   "wall_s": 106.3,
+   "rtl_asserts": [],
+   "outcome_counts": null,
+   "gate_failures": []
+  },
+  "traps": {
+   "status": "PASS",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "15/15",
+   "ext": "0/2",
+   "cycles": 85537,
+   "wall_s": 150.4,
+   "rtl_asserts": [
+    "LoadGen.sv:870 assert__assert_15 @[loadgen.scala:298:{11,12}]"
+   ],
+   "outcome_counts": null,
+   "gate_failures": []
+  },
+  "arith_int": {
+   "status": "PASS",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "340/340",
+   "ext": "26/48",
+   "cycles": 1744005,
+   "wall_s": 2611.0,
+   "rtl_asserts": [
+    "BoomCore.sv:1505 assert__assert_13 @[Counters.scala:50:31, core.scala:1479:{10,11,30}]"
+   ],
+   "outcome_counts": null,
+   "gate_failures": []
+  },
+  "arith_fp": {
+   "status": "PASS",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "126/126",
+   "ext": "6/6",
+   "cycles": 542130,
+   "wall_s": 803.4,
+   "rtl_asserts": [],
+   "outcome_counts": null,
+   "gate_failures": []
+  },
+  "strip": {
+   "status": "PASS",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "70/70",
+   "ext": "0/0",
+   "cycles": 211641,
+   "wall_s": 329.1,
+   "rtl_asserts": [],
+   "outcome_counts": null,
+   "gate_failures": []
+  },
+  "vmem": {
+   "status": "FAIL",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "93/94",
+   "ext": "0/0",
+   "cycles": 1693608,
+   "wall_s": 2502.2,
+   "rtl_asserts": [],
+   "outcome_counts": null,
+   "gate_failures": [
+    {
+     "id": 34,
+     "desc": "vlse e8 m1 vl=256  stride=-2",
+     "errors": [
+      "elem 131: got 0x3f allowed ['0xcb']",
+      "elem 132: got 0xd8 allowed ['0x92']",
+      "elem 133: got 0x9 allowed ['0x8']"
+     ]
+    }
+   ]
+  },
+  "vstart": {
+   "status": "FAIL",
+   "gating": false,
+   "sim_verdict": "PASS",
+   "gate": "0/None",
+   "ext": "0/None",
+   "cycles": 2161533,
+   "wall_s": 3319.5,
+   "rtl_asserts": [
+    "BoomCore.sv:1505 assert__assert_13 @[Counters.scala:50:31, core.scala:1479:{10,11,30}]"
+   ],
+   "outcome_counts": {
+    "OK": 80,
+    "HANG": 96
+   },
+   "gate_failures": []
+  },
+  "vload_lmul8": {
+   "status": "PASS",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "62/62",
+   "ext": "0/0",
+   "cycles": 804434,
+   "rtl_asserts": [],
+   "gate_failures": []
+  },
+  "vlse_directed": {
+   "status": "FAIL",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "35/50",
+   "ext": "0/0",
+   "cycles": 463738,
+   "rtl_asserts": [],
+   "gate_failures": [
+    {
+     "id": 0,
+     "desc": "vlse8 stride=-2 off=52 vl=256",
+     "errors": [
+      "123 element(s) wrong [131..255]: 123 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 3,
+     "desc": "vlse8 stride=-2 off=52 vl=256",
+     "errors": [
+      "123 element(s) wrong [131..255]: 123 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 5,
+     "desc": "vlse8 stride=-2 off=52 vl=256",
+     "errors": [
+      "125 element(s) wrong [131..255]: 0 read zero, 125 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 13,
+     "desc": "vlse8 stride=-4 off=52 vl=256",
+     "errors": [
+      "190 element(s) wrong [66..255]: 0 read zero, 0 = preceding prime load's data, 190 other"
+     ]
+    },
+    {
+     "id": 17,
+     "desc": "vlse8 stride=-64 off=52 vl=256",
+     "errors": [
+      "256 element(s) wrong [0..255]: 256 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 29,
+     "desc": "vlse8 stride=-2 off=52 vl=132",
+     "errors": [
+      "1 element(s) wrong [131..131]: 1 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 31,
+     "desc": "vlse8 stride=-2 off=52 vl=192",
+     "errors": [
+      "61 element(s) wrong [131..191]: 2 read zero, 0 = preceding prime load's data, 59 other"
+     ]
+    },
+    {
+     "id": 33,
+     "desc": "vlse8 stride=-2 off=0 vl=256",
+     "errors": [
+      "125 element(s) wrong [129..255]: 123 read zero, 0 = preceding prime load's data, 2 other"
+     ]
+    },
+    {
+     "id": 37,
+     "desc": "vlse8 stride=-32 off=52 vl=256",
+     "errors": [
+      "254 element(s) wrong [0..255]: 254 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 39,
+     "desc": "vlse8 stride=-63 off=52 vl=256",
+     "errors": [
+      "256 element(s) wrong [0..255]: 256 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 41,
+     "desc": "vlse8 stride=-65 off=52 vl=256",
+     "errors": [
+      "255 element(s) wrong [0..255]: 255 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 43,
+     "desc": "vlse8 stride=-128 off=52 vl=256",
+     "errors": [
+      "254 element(s) wrong [0..255]: 254 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 45,
+     "desc": "vlse16 stride=-64 off=0 vl=128",
+     "errors": [
+      "128 element(s) wrong [0..127]: 128 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 47,
+     "desc": "vlse32 stride=-64 off=0 vl=64",
+     "errors": [
+      "64 element(s) wrong [0..63]: 64 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    },
+    {
+     "id": 49,
+     "desc": "vlse64 stride=-64 off=0 vl=32",
+     "errors": [
+      "32 element(s) wrong [0..31]: 32 read zero, 0 = preceding prime load's data, 0 other"
+     ]
+    }
+   ]
+  }
+ },
+ "build": {
+  "stage_seconds": {
+   "compile": 369.5,
+   "elab": 31.4,
+   "verilate": 107.5,
+   "verilog": 148.5
+  },
+  "simulator": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/simulator-SmallBobcatV2048Config",
+  "simulator_sha256": "de92247788d8e2b92d311175495eb2ad42b35856632c53b42e0308a82aeceac3",
+  "generated_verilog_tree_sha256": "fe3693d25dca1918359fc6b765ff35eac8bbc28249769211f99db5c8c7180945",
+  "chirrtl_fir_sha256": "40e984f7744d3575fb4bb538d8f5f8e796a61f43c8640ee815fb138b0fe0bf65"
+ },
+ "source_revisions": {
+  "parent": "fc9798de327cd583f4e161bcc1e29ca8e4589555",
+  "parent_dirty": true,
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "chipyard_tracked_diff": false,
+  "ocelot_nested_generators_boom": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "ocelot_direct_gitlink": [
+   "419cb9491079f2362eb6d404791c2f588dc84243"
+  ],
+  "patch_hash": null,
+  "patch_note": "no Chipyard/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual/scripts (firtool shim, Verilator flags)"
+ },
+ "generated_utc": "2026-12-19T06:26:41+00:00"
+}

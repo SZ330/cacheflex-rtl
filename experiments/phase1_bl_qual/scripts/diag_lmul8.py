@@ -28,20 +28,21 @@ def old_byte(j):
     return (0xC3 ^ (j * 7) ^ (j >> 7)) & 0xFF
 
 
-def build(vlen, d):
+def build(vlen, d, name="diag_lmul8", test_id=9):
+    """Build tests/<name>.c with the qualification flags; return (elf, symbols)."""
     p1 = os.path.dirname(HERE)
-    elf = os.path.join(d, "diag_lmul8.elf")
+    elf = os.path.join(d, f"{name}.elf")
     cflags = ["-march=rv64imafdv", "-mabi=lp64d", "-mcmodel=medany", "-O2", "-g", "-ffreestanding",
               "-fno-builtin", "-fno-tree-vectorize", "-fno-common", "-nostdlib", "-nostartfiles", "-static",
-              "-Wall", "-Wno-unused-function", f"-DVLEN_BITS={vlen}", "-DP1_TEST_ID=9",
+              "-Wall", "-Wno-unused-function", f"-DVLEN_BITS={vlen}", f"-DP1_TEST_ID={test_id}",
               f"-I{p1}/tests/common", "-Wl,--no-warn-rwx-segments", "-T", f"{p1}/tests/common/link.ld"]
     subprocess.run([os.environ["RV_GCC"], *cflags, "-o", elf, f"{p1}/tests/common/crt.S",
-                    f"{p1}/tests/common/p1_rt.c", f"{p1}/tests/diag_lmul8.c"], check=True)
-    with open(os.path.join(d, "diag_lmul8.dis"), "w") as f:
+                    f"{p1}/tests/common/p1_rt.c", f"{p1}/tests/{name}.c"], check=True)
+    with open(os.path.join(d, f"{name}.dis"), "w") as f:
         subprocess.run([os.environ["RV_OBJDUMP"], "-d", elf], stdout=f, check=True)
-    subprocess.run([os.environ["RV_OBJCOPY"], "-O", "binary", elf, os.path.join(d, "diag_lmul8.bin")], check=True)
-    subprocess.run([sys.executable, os.path.join(HERE, "elf2hex.py"), os.path.join(d, "diag_lmul8.bin"),
-                    os.path.join(d, "diag_lmul8.hex")], check=True)
+    subprocess.run([os.environ["RV_OBJCOPY"], "-O", "binary", elf, os.path.join(d, f"{name}.bin")], check=True)
+    subprocess.run([sys.executable, os.path.join(HERE, "elf2hex.py"), os.path.join(d, f"{name}.bin"),
+                    os.path.join(d, f"{name}.hex")], check=True)
     nm = subprocess.run([os.environ["RV_NM"], elf], capture_output=True, text=True, check=True).stdout
     syms = {p[2]: int(p[0], 16) for p in (ln.split() for ln in nm.splitlines()) if len(p) == 3}
     return elf, syms
@@ -96,7 +97,8 @@ def main():
                          status="OK" if not bad and vlo == avl and not traps else "CORRUPT",
                          bad_bytes=len(bad), bad_regs=regs))
     out = dict(vlen=vlen, purpose="localize LMUL-group unit-stride load corruption (vmem case 10 at VLEN=1024)",
-               simulator_sha256=sha256(sim), elf_sha256=sha256(elf), log=os.path.relpath(log, ROOT),
+               simulator_sha256=sha256(sim), elf_sha256=sha256(elf), image_sha256=sha256(elf[:-4] + ".hex"),
+               log=os.path.relpath(log, ROOT),
                sim_result=verdict.strip(), records=rows,
                corrupt=[r["id"] for r in rows if r["status"] != "OK"])
     json.dump(out, open(os.path.join(res, "diag_lmul8.json"), "w"), indent=1)

@@ -1,13 +1,13 @@
 {
  "schema_version": "RESULT_SCHEMA/VERIFICATION_SPEC-6 (phase1-bl-qual 1)",
- "timestamp_utc": "2026-12-19T04:43:05+00:00",
+ "timestamp_utc": "2026-12-19T06:26:40+00:00",
  "classification": "FUNCTIONAL_SUBSET",
  "architecture": "riscv64 BOOM (SmallBoom) + Ocelot RVV VPU (OVI)",
  "backend_id": "chipyard:SmallBobcatV1024Config",
  "build_profile": "BL-VLEN1024-rtl_sim-verilator",
  "variant": "BL",
  "source_revisions": {
-  "parent": "ff54ed2e69e9ad770c1969e48758f55342d47793",
+  "parent": "fc9798de327cd583f4e161bcc1e29ca8e4589555",
   "parent_dirty": true,
   "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
   "chipyard_tracked_diff": false,
@@ -49,7 +49,7 @@
   "tiling": null,
   "dram": "0x80000000 + 256 MiB (DTS memory@80000000)"
  },
- "run_id": "p1-bl-1024-vload_lmul8-381fe9d0591d",
+ "run_id": "p1-bl-1024-vload_lmul8-607c2eb6ad8d",
  "test_id": "vload_lmul8",
  "cell_id": "P1-BL-1024-vload_lmul8",
  "environment": "rtl_sim",
@@ -83,7 +83,9 @@
  "workload": {
   "description": "directed unit-stride vle8/16/32/64 into full m8/m4 groups at source line offsets 0/2/8/64, vl = VLMAX and VLMAX-1, readback via vs8r/vs4r and per-register vse8 (scripts/diag_lmul8.py)",
   "cases": 62,
-  "binary_sha256": "381fe9d0591dd305b5b59abf75ff6ef3d0e7d3b09eaa5cadab60d16ed70ea87f"
+  "binary_sha256": "607c2eb6ad8d6145686a551b1615f2fdc6455c9a303b172aaf9b9def39b667f9",
+  "binary_note": "loaded +loadmem image; the ELF embeds GCC temp-object names in its debug info, so a rebuild changes only those bytes",
+  "elf_sha256_at_run": "381fe9d0591dd305b5b59abf75ff6ef3d0e7d3b09eaa5cadab60d16ed70ea87f"
  },
  "execution": {
   "argv": [
@@ -455,6 +457,78 @@
       "exp": "4deb8927c563019f"
      }
     }
+   },
+   {
+    "id": 56,
+    "eew": 16,
+    "src_line_off": 2,
+    "lmul": 8,
+    "group": "v16",
+    "vl": 512,
+    "avl": 512,
+    "readback": "vs8r",
+    "traps": 0,
+    "status": "CORRUPT",
+    "bad_bytes": 18,
+    "bad_regs": {
+     "v21": {
+      "bytes": 6,
+      "first": 0,
+      "last": 5,
+      "got": "464148535a65c462",
+      "exp": "10ae4cea8826c462"
+     },
+     "v22": {
+      "bytes": 6,
+      "first": 0,
+      "last": 5,
+      "got": "c5c2cbd0d9e6019f",
+      "exp": "4deb8927c563019f"
+     },
+     "v23": {
+      "bytes": 6,
+      "first": 0,
+      "last": 5,
+      "got": "44434a515867019f",
+      "exp": "4deb8927c563019f"
+     }
+    }
+   },
+   {
+    "id": 59,
+    "eew": 16,
+    "src_line_off": 2,
+    "lmul": 8,
+    "group": "v16",
+    "vl": 512,
+    "avl": 512,
+    "readback": "vse8 per register",
+    "traps": 0,
+    "status": "CORRUPT",
+    "bad_bytes": 18,
+    "bad_regs": {
+     "v21": {
+      "bytes": 6,
+      "first": 0,
+      "last": 5,
+      "got": "464148535a65c462",
+      "exp": "10ae4cea8826c462"
+     },
+     "v22": {
+      "bytes": 6,
+      "first": 0,
+      "last": 5,
+      "got": "c5c2cbd0d9e6019f",
+      "exp": "4deb8927c563019f"
+     },
+     "v23": {
+      "bytes": 6,
+      "first": 0,
+      "last": 5,
+      "got": "44434a515867019f",
+      "exp": "4deb8927c563019f"
+     }
+    }
    }
   ],
   "rtl_assertions": [],
@@ -479,10 +553,16 @@
  },
  "artifacts": [
   {
+   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/diag/diag_lmul8.hex",
+   "sha256": "607c2eb6ad8d6145686a551b1615f2fdc6455c9a303b172aaf9b9def39b667f9",
+   "kind": "loadmem",
+   "description": "+loadmem image (as run)"
+  },
+  {
    "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/diag/diag_lmul8.elf",
    "sha256": "381fe9d0591dd305b5b59abf75ff6ef3d0e7d3b09eaa5cadab60d16ed70ea87f",
    "kind": "elf",
-   "description": "diagnostic image"
+   "description": "diagnostic ELF (debug info not reproducible)"
   },
   {
    "path": "results/phase1/vlen_1024/logs/diag_lmul8.log",
@@ -506,9 +586,9 @@
  "blockers": [
   {
    "reason": "unit-stride load into an LMUL=8 group with vl > 256 and a base that is not 8-byte aligned leaves the first (8 - base%8) bytes of the upper destination registers (first element index >= 320) unwritten (previous contents kept; identical with vs8r and per-register vse8 readback); see corrupt_detail",
-   "prerequisite": "RVV unit-stride load correctness",
+   "prerequisite": "RVV vector load correctness",
    "evidence": "results/phase1/vlen_1024/diag_lmul8.json",
-   "next_action": "Phase-2: root-cause in the Ocelot OVI load-data/element-index path; regression = scripts/diag_lmul8.py"
+   "next_action": "Phase-2: root-cause in the Ocelot OVI/VGen load path; regression = scripts/diag_lmul8.py"
   }
  ]
 }
