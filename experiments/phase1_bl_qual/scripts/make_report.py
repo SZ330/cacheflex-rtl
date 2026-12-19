@@ -1,280 +1,401 @@
 #!/usr/bin/env python3
-"""Aggregate per-width Phase-1 results into
-results/phase1/bl_qualification_summary.json and bl_qualification_report.md.
+"""Aggregate the per-width Phase-1 receipts into
+results/phase1/bl_qualification_summary.json, results/phase1/readiness_matrix.json
+and results/phase1/bl_qualification_report.md.
 
   make_report.py
 """
+import collections
 import datetime
 import json
 import os
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+sys.path.insert(0, HERE)
+from make_receipts import KNOWN_BL_GAPS, SYS22_EXCEPTION, TIER_RULE, IMAGE_PROVENANCE, TIMEOUT_POLICY  # noqa: E402
+from run_suite import ALL_TESTS, ROOT, WIDTHS  # noqa: E402
+
 RES = os.path.join(ROOT, "results", "phase1")
-WIDTHS = [128, 256, 512, 1024, 2048]
-TESTS = ["scalar", "vcfg", "traps", "arith_int", "arith_fp", "strip", "vmem", "vload_lmul8", "vlse_directed",
-         "vstart"]
 
 
 def load(p):
     return json.load(open(p)) if os.path.exists(p) else None
 
 
-def ext_failures(vlen):
-    out = []
-    for t in TESTS:
-        v = load(os.path.join(RES, f"vlen_{vlen}", "verdicts", f"{t}.json"))
-        if not v:
-            continue
-        for c in v.get("cases", []) or []:
-            if c.get("tier") == "ext" and c.get("status") != "PASS":
-                out.append(dict(test=t, id=c["id"], desc=c.get("desc"), errors=c.get("errors", [])[:2],
-                                observed=c.get("observed")))
-    return out
-
-
-def vstart_matrix(vlen):
-    v = load(os.path.join(RES, f"vlen_{vlen}", "verdicts", "vstart.json"))
-    if not v:
-        return None
-    return v.get("probes", [])
+def verdict(vl, t):
+    return load(os.path.join(RES, f"vlen_{vl}", "verdicts", f"{t}.json")) or {}
 
 
 def main():
-    widths = {}
-    order_ok = True
-    stop_reason = None
+    W = {}
     for vl in WIDTHS:
         q = load(os.path.join(RES, f"vlen_{vl}", "qualification.json"))
-        if q is None:
-            widths[vl] = dict(qualification="NOT_RUN")
-            if stop_reason is None:
-                stop_reason = f"VLEN={vl} not run"
+        m = load(os.path.join(RES, f"vlen_{vl}", "manifest.json"))
+        b = load(os.path.join(RES, f"vlen_{vl}", "build_receipt.json"))
+        W[vl] = dict(q=q, m=m, b=b)
+    order = []
+    for i, vl in enumerate(WIDTHS):
+        q = W[vl]["q"]
+        if not q:
             continue
-        if stop_reason is not None:
-            order_ok = False
-        widths[vl] = q
-        widths[vl]["ext_failures"] = ext_failures(vl)
-        # SYS-22: advance only past a width that passed or whose exact failure is captured (every failing
-        # gating test lists its failing cases with evidence)
-        uncaptured = [t for t, tt in q.get("tests", {}).items()
-                      if tt.get("gating") and tt.get("status") != "PASS" and not tt.get("gate_failures")]
-        if q["qualification"] != "PASS" and uncaptured and stop_reason is None:
-            stop_reason = f"VLEN={vl} qualification {q['qualification']} without captured failure: {uncaptured}"
-    trap_scalar = {}
-    for vl in WIDTHS:
-        s = load(os.path.join(RES, f"vlen_{vl}", "verdicts", "scalar.json"))
-        if s:
-            trap_scalar[vl] = dict(zfhmin_absent=s.get("zfhmin_absent"), zfhmin_probes=s.get("zfhmin_probes"))
+        s = q["sys22"]
+        order.append(dict(vlen=vl, **s["this_width"], **{k: v for k, v in s["checks"].items()}))
     summary = dict(
-        task="Phase 1: independent BL (SZ330 Ocelot/Chipyard) RVV qualification in Verilator",
-        generated_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-        order=WIDTHS, ascending_order_respected=order_ok,
-        widths={str(k): {kk: vv for kk, vv in v.items() if kk not in ("source_revisions",)}
-                for k, v in widths.items()},
-        source_revisions=next((v.get("source_revisions") for v in widths.values() if v.get("source_revisions")),
-                              None),
-        zfhmin=trap_scalar,
-        vstart_probes={str(vl): vstart_matrix(vl) for vl in WIDTHS if vstart_matrix(vl) is not None},
+        task="Phase 1: independent qualification of the supplied SZ330 Ocelot BL RTL in Verilator",
+        generated_utc=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        order=WIDTHS, tier_rule=TIER_RULE, sys22_diagnostic_exception=SYS22_EXCEPTION,
+        image_provenance=IMAGE_PROVENANCE, timeout_policy=TIMEOUT_POLICY, known_bl_gaps=KNOWN_BL_GAPS,
+        sys22_ordering=order,
+        widths={str(vl): (dict(full_rvv=W[vl]["q"]["full_rvv"], core_subset=W[vl]["q"]["core_subset"],
+                               classification=W[vl]["q"]["classification"], build_profile=W[vl]["q"]["build_profile"],
+                               config=W[vl]["q"]["config"], build_status=W[vl]["q"]["build_status"],
+                               receipt_validation_errors=W[vl]["q"]["receipt_validation_errors"],
+                               simulator_sha256=W[vl]["b"]["build"]["simulator_sha256"],
+                               lowering_determinism=(W[vl]["b"]["build"]["lowering"].get("determinism") or {}).get(
+                                   "deterministic"),
+                               tests={t: {k: v for k, v in W[vl]["q"]["tests"][t].items() if k != "failures"}
+                                      for t in ALL_TESTS},
+                               failures={t: W[vl]["q"]["tests"][t].get("failures") for t in ALL_TESTS
+                                         if W[vl]["q"]["tests"][t].get("failures")})
+                          if W[vl]["q"] else dict(full_rvv="NOT_RUN", core_subset="NOT_RUN"))
+                for vl in WIDTHS},
+        source_revisions=next((W[vl]["m"]["source_revisions"] for vl in WIDTHS if W[vl]["m"]), None),
     )
+    rm = readiness(W)
     json.dump(summary, open(os.path.join(RES, "bl_qualification_summary.json"), "w"), indent=1)
-    open(os.path.join(RES, "bl_qualification_report.md"), "w").write(render(summary, widths))
-    print(json.dumps({vl: widths[vl].get("qualification") for vl in WIDTHS}))
+    json.dump(rm, open(os.path.join(RES, "readiness_matrix.json"), "w"), indent=1)
+    open(os.path.join(RES, "bl_qualification_report.md"), "w").write(render(summary, W, rm))
+    print(json.dumps({vl: (summary["widths"][str(vl)]["full_rvv"], summary["widths"][str(vl)]["core_subset"])
+                      for vl in WIDTHS}))
 
 
-def render(summary, widths):
+# ---------------------------------------------------------------------------
+def per_width(W, fn):
+    return {str(vl): fn(vl, W[vl]["q"]) for vl in WIDTHS if W[vl]["q"]}
+
+
+def readiness(W):
+    """Phase-1 evidence for the MICROARCH_HW_SPEC.md section 5 rows this phase owns (same answer/level
+    vocabulary as contracts/readiness_matrix.json; that file is Phase-0 owned and is not edited here)."""
+    def tests_ok(q, ts, key="core_status"):
+        return all(q["tests"][t][key] == "PASS" for t in ts)
+
+    def row(rid, title, ts, gaps_fn, notes=""):
+        per = per_width(W, lambda vl, q: dict(core=("PASS" if tests_ok(q, ts) else "FAIL"),
+                                              full_rvv=("PASS" if tests_ok(q, ts, "full_status") else "FAIL"),
+                                              gaps=gaps_fn(vl, q)))
+        all_core = per and all(v["core"] == "PASS" for v in per.values()) and len(per) == len(WIDTHS)
+        all_full = per and all(v["full_rvv"] == "PASS" for v in per.values()) and len(per) == len(WIDTHS)
+        return dict(id=rid, title=title, answer="YES" if all_full else ("NO" if per else "UNKNOWN"),
+                    core_subset_answer="YES" if all_core else "NO",
+                    level="RTL_SIM_READY" if all_core else "NOT_EVALUATED", tests=ts, per_width=per,
+                    evidence=[f"results/phase1/vlen_{vl}/manifest.json" for vl in WIDTHS if W[vl]["q"]],
+                    notes=notes)
+
+    def gaps(ts):
+        def f(vl, q):
+            out = []
+            for t in ts:
+                fs = q["tests"][t].get("failures") or []
+                c = collections.Counter(f"{x['tier']}:{x['mode']}" for x in fs)
+                if c:
+                    out.append(f"{t}: " + ", ".join(f"{n} {k}" for k, n in sorted(c.items())))
+            return out
+        return f
+
+    rows = [
+        row("CPU-01", "RV64 base (scalar smoke, CSRs, precise scalar traps)", ["scalar"], gaps(["scalar"]),
+            "S-mode/Sv39 not exercised in Phase 1 (bare-metal M-mode)"),
+        row("CPU-02", "Full RVV + FP16 arithmetic verified against oracle",
+            ["vcfg", "traps", "arith_int", "arith_div", "arith_fp", "vmem", "vload_lmul8", "vlse_directed"],
+            gaps(["traps", "arith_int", "arith_div", "arith_fp", "vmem", "vload_lmul8", "vlse_directed", "vstart"]),
+            "answer = full RVV (G1); core_subset_answer = kernel-required subset (FUNCTIONAL_SUBSET); vstart != 0 "
+            "store restart is a full-RVV gap (diagnostic probe)"),
+        row("CPU-03", "Elaboration & datapath scaling across VLEN 128 -> 2048", ["vcfg"], gaps(["vcfg"]),
+            "all five supplied configs elaborate, build and report vlenb == VLEN/8"),
+        row("CPU-04", "Tails/masks/stripmining at all widths", ["arith_int", "arith_fp", "strip"],
+            gaps(["arith_int", "arith_fp", "strip"])),
+        row("CPU-14", "Revalidated 128 -> 2048 end-to-end RVV/FP16/multi-beat execution",
+            ["arith_fp", "strip", "vmem", "vload_lmul8", "vlse_directed"],
+            gaps(["arith_fp", "strip", "vmem", "vload_lmul8", "vlse_directed"])),
+    ]
+    for r in rows:
+        if r["id"] == "CPU-02":
+            r["answer"] = "NO" if any(v["full_rvv"] != "PASS" for v in r["per_width"].values()) else r["answer"]
+    return dict(matrix_version=1, phase="Phase 1 (supplied BL RTL simulation, Verilator 5.026)",
+                spec="MICROARCH_HW_SPEC.md section 5 rows CPU-01..04, CPU-14; SPEC.md G1",
+                answers=["YES", "NO", "UNKNOWN"],
+                rule="answer = full RVV at every width; core_subset_answer = 100% core at every width; level "
+                     "RTL_SIM_READY only when the core subset passes at all five widths",
+                items=rows, known_bl_gaps=KNOWN_BL_GAPS, tier_rule=TIER_RULE,
+                sys22_diagnostic_exception=SYS22_EXCEPTION)
+
+
+# ---------------------------------------------------------------------------
+def render(S, W, rm):
     L = []
     a = L.append
-    a("# Phase 1 — BL (SZ330 Ocelot) RVV qualification in Verilator\n")
-    a(f"Generated {summary['generated_utc']} by `experiments/phase1_bl_qual/scripts/make_report.py`.\n")
-    src = summary.get("source_revisions") or {}
-    a("Sources: parent `{}`, Chipyard `{}`, Ocelot (nested `generators/boom`) `{}` — no Chipyard/Ocelot "
-      "source modified.\n".format(src.get("parent"), src.get("chipyard"), src.get("ocelot_nested_generators_boom")))
-    a("## Per-width verdicts (ascending order, SYS-22)\n")
-    a("| VLEN | vlenb | config | build | " + " | ".join(TESTS) + " | qualification |")
-    a("|---:|---:|---|---|" + "---|" * len(TESTS) + "---|")
+    src = S.get("source_revisions") or {}
+    a("# Phase 1: BL (SZ330 Ocelot) RVV qualification in Verilator\n")
+    a(f"Generated {S['generated_utc']} by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width "
+      "receipts.\n")
+    a(f"Sources: parent `{src.get('parent')}` (commit the runs used), Chipyard `{src.get('chipyard')}`, Ocelot "
+      f"(nested `generators/boom`) `{src.get('ocelot')}`. No Chipyard, BOOM or Ocelot source was modified.\n")
+    a("## Verdicts\n")
+    a("Each width has two verdicts:\n")
+    a("- **Full RVV (G1 / CPU-02 / TT-03|TT-04)**, in `vlen_N/manifest.json`. It passes only if every core "
+      "*and* ext check passes. While any ext gap is open it stays **FAIL**, and the G1 full-RVV gate stays "
+      "open until the supplied-BL RTL is fixed in Phase 2.")
+    a("- **Core subset**, in `vlen_N/core_subset.json`. It passes only if 100% of the kernel-required core "
+      "checks pass; ext failures are documented. It is classified `FUNCTIONAL_SUBSET` at 512–2048. At "
+      "128/256 it is classified `DIAGNOSTIC_BRINGUP`, because the registry validator accepts only "
+      "`DIAGNOSTIC_BRINGUP`/`PROJECT_EXTENSION` at those widths.\n")
+    a("| VLEN | vlenb | build profile (config) | build | full RVV (G1) | core subset | core checks | ext checks | "
+      "vstart≠0 probe | suite run (UTC) |")
+    a("|---:|---:|---|---|---|---|---|---|---|---|")
     for vl in WIDTHS:
-        q = widths[vl]
-        if q.get("qualification") == "NOT_RUN" and "tests" not in q:
-            a(f"| {vl} | {vl // 8} | — | NOT_RUN |" + " NOT_RUN |" * len(TESTS) + " NOT_RUN |")
+        q = W[vl]["q"]
+        if not q:
+            a(f"| {vl} | {vl // 8} | — | NOT_RUN | NOT_RUN | NOT_RUN | | | | |")
             continue
+        core = ext = [0, 0]
+        cp, ct, ep, et = 0, 0, 0, 0
+        for t in ALL_TESTS:
+            tt = q["tests"][t]
+            for key, acc in (("core", "c"), ("ext", "e")):
+                s = tt.get(key) or ""
+                if "/" in s and "None" not in s:
+                    p, n = (int(x) for x in s.split("/"))
+                    if acc == "c":
+                        cp, ct = cp + p, ct + n
+                    else:
+                        ep, et = ep + p, et + n
+        oc = q["tests"]["vstart"].get("outcome_counts") or {}
+        s22 = q["sys22"]["this_width"]
+        a(f"| {vl} | {vl // 8} | `{q['build_profile']}` (`{q['config']}`) | {q['build_status']} | "
+          f"**{q['full_rvv']}** | **{q['core_subset']}** ({q['classification']['core_subset']}) | {cp}/{ct} | "
+          f"{ep}/{et} | " + ", ".join(f"{k} {v}" for k, v in sorted(oc.items())) +
+          f" | {(s22['run_started_utc'] or '')[:19]} → {(s22['run_finished_utc'] or '')[11:19]} |")
+    a("")
+    a(f"Tiering: {TIER_RULE}.\n")
+    a(f"**SYS-22 diagnostic exception.** {SYS22_EXCEPTION}\n")
+    a("### Per-test verdicts (full RVV / core)\n")
+    a("| test | " + " | ".join(str(vl) for vl in WIDTHS) + " |")
+    a("|---|" + "---|" * len(WIDTHS))
+    for t in ALL_TESTS:
         cells = []
-        for t in TESTS:
-            tt = q["tests"].get(t, {})
-            st = tt.get("status", "NOT_RUN")
-            if t == "vstart":
-                oc = tt.get("outcome_counts") or {}
-                cells.append("diag: " + ", ".join(f"{k} {v}" for k, v in sorted(oc.items())))
-            else:
-                cells.append(f"{st} (gate {tt.get('gate')}, ext {tt.get('ext')})")
-        a(f"| {vl} | {q['vlenb']} | `{q['config']}` | {q['build_status']} | " + " | ".join(cells)
-          + f" | **{q['qualification']}** |")
+        for vl in WIDTHS:
+            q = W[vl]["q"]
+            if not q:
+                cells.append("NOT_RUN")
+                continue
+            tt = q["tests"][t]
+            cells.append(f"{tt['full_status']} / {tt['core_status']} (core {tt.get('core')}, ext {tt.get('ext')})")
+        a(f"| `{t}` | " + " | ".join(cells) + " |")
     a("")
-    a("Gating tests: scalar, vcfg, traps, arith_int, arith_fp, strip and vmem (gate tier), plus the "
-      "directed load checks vload_lmul8 and vlse_directed. Those two were added after vmem gate failures at "
-      "1024 and 2048 and run at every width. `ext` cases (integer divide/permute, FP divide/sqrt, "
-      "optional-trap conformance) and the vstart probe are reported but do not gate the width.\n")
-    a("## Gating failures\n")
-    nf = 0
+    a("## Phase-1 readiness matrix\n")
+    a("This matrix covers the MICROARCH_HW_SPEC §5 rows Phase 1 owns (`results/phase1/readiness_matrix.json`). "
+      "`contracts/readiness_matrix.json` is Phase-0 owned and is not edited here.\n")
+    a("| id | title | answer (full RVV) | core subset | level | open gaps (per width) |")
+    a("|---|---|---|---|---|---|")
+    for r in rm["items"]:
+        g = "; ".join(f"{vl}: " + " / ".join(v["gaps"]) for vl, v in r["per_width"].items() if v["gaps"]) or "none"
+        a(f"| {r['id']} | {r['title']} | {r['answer']} | {r['core_subset_answer']} | {r['level']} | {g} |")
+    a("")
+    a("### Known supplied-BL baseline gaps (confirmed)\n")
+    for k in KNOWN_BL_GAPS:
+        a(f"- **{k['id']}** (tier `{k['tier']}`): {k['gap']}. {k['policy']}. Evidence: {', '.join(k['evidence'])}.")
+    a("")
+    a("## Full-RVV gaps (ext tier and diagnostics) per width\n")
     for vl in WIDTHS:
-        q = widths[vl]
-        for t, tt in (q.get("tests") or {}).items():
-            if tt.get("gating") and tt.get("status") != "PASS":
-                nf += 1
-                a(f"- VLEN={vl} `{t}`: {tt.get('status')}")
-                for g in tt.get("gate_failures") or []:
-                    a(f"  - #{g['id']} {g['desc']}: {'; '.join(map(str, g['errors']))}")
-    if not nf:
-        a("None.")
-    a("")
+        q = W[vl]["q"]
+        if not q:
+            continue
+        a(f"### VLEN={vl}\n")
+        any_ = False
+        for t in ALL_TESTS:
+            fs = q["tests"][t].get("failures") or []
+            if not fs:
+                continue
+            any_ = True
+            if t == "vstart":
+                c = collections.Counter((f["desc"].split()[0], f["mode"]) for f in fs)
+                a(f"- `vstart` (diagnostic): " + ", ".join(f"{k[0]} {k[1]} ×{n}" for k, n in sorted(c.items())))
+                continue
+            for f in fs[:40]:
+                a(f"- `{t}` #{f['id']} [{f['tier']}, {f['mode']}] {f['desc']}: {f['error']}")
+            if len(fs) > 40:
+                a(f"- `{t}`: … {len(fs) - 40} more in `vlen_{vl}/receipts/{t}.json`")
+        asserts = sorted({x for t in ALL_TESTS for x in (q["tests"][t].get("rtl_asserts") or [])})
+        for x in asserts:
+            a(f"- RTL assertion fired: `{x}`")
+        if not any_ and not asserts:
+            a("None.")
+        a("")
+    a(DIV_NOTE)
     a(LMUL8_NOTE)
     a(VLSE_NOTE)
-    a("## Build (elaboration → Verilog → Verilator → C++)\n")
-    a("| VLEN | elab s | verilog s | verilate s | compile s | simulator SHA-256 | Verilog tree SHA-256 |")
-    a("|---:|---:|---:|---:|---:|---|---|")
-    for vl in WIDTHS:
-        q = widths[vl]
-        if "build" not in q:
-            continue
-        b = q["build"]
-        s = b["stage_seconds"]
-        a(f"| {vl} | {s.get('elab')} | {s.get('verilog')} | {s.get('verilate')} | {s.get('compile')} | "
-          f"`{b['simulator_sha256'][:16]}…` | `{b['generated_verilog_tree_sha256'][:16]}…` |")
+    a("## SYS-22 ordering evidence\n")
+    a("| VLEN | build started | simulator compiled | last build change | suite run started | suite run finished | "
+      "build after previous build | run after previous run |")
+    a("|---:|---|---|---|---|---|---|---|")
+    for o in S["sys22_ordering"]:
+        a(f"| {o['vlen']} | {o['build_started_utc']} | {o['build_compiled_utc']} | {o['build_last_change_utc']} | "
+          f"{(o['run_started_utc'] or '')[:19]} | {(o['run_finished_utc'] or '')[:19]} | "
+          f"{o.get('build_after_previous_build', '—')} | {o.get('run_after_previous_run', '—')} |")
     a("")
-    a("Elaboration at 256+ reuses the Chipyard classes sbt compiled during the first (VLEN=128) build; "
-      "128's elab time includes that Scala compile.\n")
-    a("## Findings (non-gating `ext` failures, RTL assertions)\n")
+    a("The per-stage rule (owner ruling) is that width N+1 may be built once width N's build passes, and N+1's "
+      "suite runs only after N's run has completed, with N's full failure receipt captured. `run_suite.py` "
+      "refuses to start width N until width N−1's `run_results.json` records a finished run and a status for "
+      "every test.\n")
+    a("## Build, lowering and determinism\n")
+    a("| VLEN | elab s | verilog s | verilate s | compile s | simulator SHA-256 | firtool re-run deterministic | "
+      "re-emitted files identical to build |")
+    a("|---:|---:|---:|---:|---:|---|---|---|")
     for vl in WIDTHS:
-        q = widths[vl]
-        if "tests" not in q:
+        b = W[vl]["b"]
+        if not b:
             continue
-        ef = q.get("ext_failures", [])
-        asserts = sorted({x for t in q["tests"].values() for x in (t.get("rtl_asserts") or [])})
-        if not ef and not asserts:
+        st = b["execution"]["stages"]
+        det = b["build"]["lowering"].get("determinism") or {}
+        vb = det.get("vs_build") or {}
+        a(f"| {vl} | {st.get('elab', {}).get('seconds')} | {st.get('verilog', {}).get('seconds')} | "
+          f"{st.get('verilate', {}).get('seconds')} | {st.get('compile', {}).get('seconds')} | "
+          f"`{b['build']['simulator_sha256'][:16]}…` | {det.get('deterministic', 'not run')} | "
+          f"{vb.get('identical')}/{vb.get('compared')} |")
+    a("")
+    b0 = next((W[vl]["b"] for vl in WIDTHS if W[vl]["b"]), None)
+    if b0:
+        lo = b0["build"]["lowering"]
+        a("Lowering path (also recorded in every `manifest.json` → `lowering`):\n")
+        for i, s in enumerate(lo["path"], 1):
+            a(f"{i}. {s}")
+        a("")
+        a(f"Shim `{lo['shim']['path']}` sha256 `{lo['shim']['sha256']}`; annotation fixer sha256 "
+          f"`{lo['anno_fix']['sha256']}`; `{lo['firtool']['version']}` sha256 `{lo['firtool']['sha256']}`.")
+        a(f"Synthesizability: {' '.join(lo['synthesizability']['evidence'])}. Limits: "
+          f"{lo['synthesizability']['limits']}.\n")
+        a("Elaboration at 256 and above reuses the Chipyard classes that sbt compiled during the first "
+          "(VLEN=128) build, so 128's elab time includes that Scala compile. Sources other than the harness "
+          "were not rebuilt for this rerun; the simulators are the ones the build receipts hash.\n")
+    a("## vstart ≠ 0 diagnostic probe\n")
+    a("| VLEN | kind | < 32 B: OK / CORRUPT / HANG | ≥ 32 B: OK / CORRUPT / HANG |")
+    a("|---:|---|---|---|")
+    for vl in WIDTHS:
+        v = verdict(vl, "vstart")
+        if not v:
             continue
-        a(f"### VLEN={vl}\n")
-        for e in ef:
-            a(f"- `{e['test']}` #{e['id']} {e['desc']}: {'; '.join(map(str, e['errors']))}")
-        for x in asserts:
-            a(f"- RTL assertion: `{x}`")
-        a("")
-    a("## vstart ≠ 0 diagnostic probe (Phase-2 evidence)\n")
-    for vl, probes in summary["vstart_probes"].items():
-        a(f"### VLEN={vl}\n")
-        a("| kind | SEW | LMUL | vstart | byte offset | ≥32 B | outcome | detail |")
-        a("|---|---:|---|---:|---:|---|---|---|")
-        for p in probes:
-            a(f"| {p['kind']} | {p['sew']} | {p['lmul']} | {p['vstart']} | {p['byte_off']} | "
-              f"{'yes' if p['ge32B'] else 'no'} | {p['outcome']} | {p['detail']} |")
-        a("")
-    z = summary.get("zfhmin") or {}
-    if z:
-        a("## Scalar FP16 (Zfhmin) absence\n")
-        a("BOOM's scalar FPU decode has no half-precision ops and the DTS ISA string is "
-          "`rv64imafdcvZicsr_Zifencei_Zihpm` (no Zfh/Zfhmin/Zvfh). All images are built with "
-          "`-march=rv64imafdv` (MICROARCH_HW_SPEC §1 FP16 policy; no C, no zvfh/zfhmin/zfh); FP16 vector "
-          "arithmetic is emitted as plain V mnemonics on uint16_t data with NaN-boxed `.vf` scalars (`fmv.d.x`), and `build_tests.sh` rejects any image containing scalar FP16 "
-          "instructions. Raw-encoded probes in `scalar.c`:\n")
-        for vl, v in z.items():
-            a(f"- VLEN={vl}: zfhmin_absent={v.get('zfhmin_absent')} {json.dumps(v.get('zfhmin_probes'))}")
-        a("")
+        c = collections.Counter((p["kind"], p["ge32B"], p["outcome"]) for p in v.get("probes", []))
+        for kind in ("vse", "vse_m", "vle", "vadd"):
+            cell = lambda ge: " / ".join(str(c[(kind, ge, o)]) for o in ("OK", "CORRUPT", "HANG"))  # noqa: E731
+            a(f"| {vl} | {kind} | {cell(False)} | {cell(True)} |")
+    a("")
+    a("Full probe lists are in `bl_qualification_summary.json` → `widths.N.failures.vstart` and in "
+      "`vlen_N/verdicts/vstart.json`.\n")
     a(METHOD)
     return "\n".join(L) + "\n"
 
 
-LMUL8_NOTE = """### Root cause: unit-stride load into the upper registers of an LMUL=8 group
+DIV_NOTE = """### Integer divide (`arith_div`, ext): failure modes
 
-Found by vmem gate case 10 at VLEN=1024 (`vle16.v` e16 m8 vl=512, source 2 B past a 64 B line): the first
-6 B of v13, v14 and v15 kept their previous contents. The failure is deterministic: it reproduces
-bit-identically from a cold start at case 10 and in a full rerun (`logs/diag_vmem10_{cold,rerun}.log`).
-`scripts/diag_lmul8.py` (`tests/diag_lmul8.c`, results in `vlen_N/diag_lmul8.json`) isolates it:
-
-- **Load side, not store side.** Per-register `vse8.v` readback shows the same bytes as `vs8r.v`.
-- **Trigger: base address not 8-byte aligned.** Line offset 2 fails; offsets 0, 8 and 64 are clean at
-  every EEW.
-- **Seen only with LMUL=8 and vl > 256.** The registers whose first element index is ≥ 320 lose their
-  first `8 - (base mod 8)` bytes, which keep their old value:
-  - e8 m8 at 512: v13–v15;
-  - e8 m8 at 1024: v11–v15;
-  - e16 m8 at 1024: v13–v15, or v21–v23 for a v16 group.
-- **Not seen in these cases.** vl = VLMAX−1 gives the same result as VLMAX. An e8 **m4** group with
-  vl = 512 at 1024 (v15 starts at element 384) is clean, as are 128/256, where vl ≤ 256.
-- **Width-specific: VLEN=2048 is clean.** All 62 records pass at 2048, including e8 m8 at vl = 2048 and
-  e16 m8 at vl = 1024 from line offset 2. So the defect depends on the 512/1024 build parameters
-  (lane count / OVI beat width), not on the RVV-visible vl alone.
-- **Where the suite stood.** The 512 suite's random cases never hit this case and the directed check
-  catches it. 1024's vmem#10 hit it.
-- **Not root-caused in RTL.** The location in the Ocelot OVI load-data/sequence path (element index or
-  partial-beat handling) is still open; that is Phase-2 work.
-
-This is a gating load-correctness defect at VLEN 512 and 1024. The regression is `diag_lmul8.py`.
+`vdiv*`/`vrem*` run in their own image, `arith_div` (test id 11), so a divider hang cannot touch a core run.
+The watchdogs are the same as for every test: BOOM's `Pipeline has hung` assertion (`core.scala:1479`, 8192
+idle cycles) and the harness's `+stall`/`+max-cycles` limits. The harness then re-launches the image past
+the hung case. Each case's mode (`wrong_result` or `hang`) is listed above and recorded in
+`vlen_N/receipts/arith_div.json` → `qualification.failures`.
 """
 
 
-VLSE_NOTE = """### Root cause: strided loads with a negative stride (every width)
+LMUL8_NOTE = """### Root cause: unit-stride load into the upper registers of an LMUL=8 group (ext)
 
-Found by vmem gate case 34 at VLEN=2048 (`vlse8.v` vl=256, stride −2): elements 131–255 held the data
-that case 32 (`vlse8.v`, stride +64, two instructions earlier) had loaded at the same indices.
-`scripts/diag_vlse.py` (`tests/diag_vlse.c`, results in `vlen_N/diag_vlse.json`) runs every target after a
-stride-64 "prime" load and reproduces the failure deterministically, including from a cold start:
+This was found by vmem case 10 at VLEN=1024 (`vle16.v` e16 m8 vl=512, source 2 B past a 64 B line): the
+first 6 B of v13–v15 kept their previous contents. The directed check `vload_lmul8` (`tests/diag_lmul8.c`)
+isolates it:
 
-- **|stride| ≥ 32 B, negative:** every element reads **zero** at every width. Covered: e8 at −32/−63/
-  −64/−65/−128, and e16/e32/e64 at −64.
-- **Small negative strides:** only elements more than about 256 B below the base go wrong, so the bad
-  region begins mid-line. Seen at 2048 with stride −2 (from element 131, or 129 with a line-aligned base)
-  and at 1024/2048 with stride −4 (from element 64/66). Those elements read zeros or stale load-buffer
-  data. At 128–512, e8 m1 never spans more than 256 B with these strides.
-- **Clean:** positive strides +1/2/4/64 at every width; e16 at stride −4; strided stores (`vsse`),
-  including negative strides, in the vmem suite.
-- **Why the suite missed it at 128–1024:** its negative-stride cases (−2/−8/−16) stayed inside the
-  256 B window. The directed check catches the defect at every width.
-- **Not root-caused in RTL.** Likely in the negative-stride address/sequence handling of the Ocelot
-  strided-load path (VGen/OVI); still open, Phase-2 work.
+- It is on the load side. Per-register `vse8.v` readback shows the same bytes as `vs8r.v`.
+- The trigger is a base address that is not 8-byte aligned. Line offset 2 fails; offsets 0, 8 and 64 are
+  clean.
+- It needs LMUL=8 with vl > 256. The registers whose first element index is ≥ 320 lose their first
+  `8 − (base mod 8)` bytes, which keep their old value. vl = VLMAX−1 behaves like VLMAX. An e8 m4 group with
+  vl = 512 is clean.
+- Per the owner ruling, LMUL=8 with vl > 256 is ext. These records stay full-RVV failures, while every core
+  record (LMUL ≤ 4, or LMUL=8 with vl ≤ 256) must pass.
+- The RTL location (Ocelot OVI load data/sequence path) is still open and is Phase-2 work.
+"""
 
-This is a gating load-correctness defect at every width. The regression is `diag_vlse.py`.
+
+VLSE_NOTE = """### Root cause: strided loads with a negative stride (ext)
+
+This was found by vmem case 34 at VLEN=2048 (`vlse8.v` vl=256, stride −2). The directed check
+`vlse_directed` (`tests/diag_vlse.c`) runs each target after a stride-64 "prime" load:
+
+- With a negative stride of magnitude ≥ 32 B, every element reads zero at every width.
+- With small negative strides, the elements more than about 256 B below the base read zeros or stale
+  load-buffer data. At 128–512, e8 m1 never spans that far.
+- Positive strides, the stride-64 primes and the suite's strided stores are clean.
+- Per the owner ruling, negative-stride strided accesses are ext.
+- The RTL location (negative-stride address/sequence handling in the Ocelot VGen/OVI strided-load path) is
+  still open and is Phase-2 work.
 """
 
 
 METHOD = """## Method
 
-**Build** (`scripts/build_sim.sh <vlen>`): unmodified Chipyard `sims/verilator` make targets (`-j1`:
-host GNU make 4.2.1 lacks grouped targets) with `ENABLE_CUSTOM_FIRRTL_PASS=1` (SFC lowers to Low FIRRTL),
-then the host firtool-1.99.1 through `scripts/bin/firtool` (drops `--dedup/--emit-metadata/
---repl-seq-mem-circuit`, relabels FIRRTL 1.1.0 → 2.0.0, remaps DontTouch annotations onto Low-FIRRTL
-leaves; every rewrite logged in `logs/firtool_argv.log.gz` and `firtool_dontouch_remap_report.txt`).
-Verilator 5.026 adds `--no-timing` (SimJTAG `#0.1` delays) and `-Wno-ENUMVALUE` (Ocelot `tt_id.sv:367`).
-Caps: `make -j8`, `SBT_OPTS=-Xmx8g -Xss8m`, ≤ 8 concurrent simulations, TMPDIR on /data2.
+**Build** (`scripts/build_sim.sh <vlen>`) uses the unmodified Chipyard `sims/verilator` make targets
+(`-j1`, because host GNU make 4.2.1 lacks grouped targets) with `ENABLE_CUSTOM_FIRRTL_PASS=1`, then the host
+firtool-1.99.1 through the logged shim. Verilator 5.026 runs with `--no-timing` and `-Wno-ENUMVALUE`.
+Server-safety caps: `make -j8`, `SBT_OPTS=-Xmx8g -Xss8m`, at most 8 concurrent simulations, TMPDIR on /data2.
+The firtool determinism re-check (`scripts/firtool_recheck.py`) is pinned to one CPU.
 
-**Harness** (`harness/`): fesvr is absent on this host, so the Chipyard TSI host/DRAM/DTM C++ is replaced by
-a minimal TSI host (`p1_tsi.cc`, testchipip SerialAdapter protocol) that wakes hart 0 via CLINT MSIP,
-serves a tohost/fromhost mailbox (putchar/puts/exit), watches a progress word (stall watchdog), and dumps the
-program's result buffer coherently over TSI after exit (or after a hang/assertion storm). DRAM is preloaded
-via `+loadmem` into the testchipip `mm_magic_t` model. RTL assertions run enabled (`--assert`); failures
-are counted, attributed to the current probe via the progress word, and reported; a per-cycle storm (e.g.
-BOOM's "Pipeline has hung" idle watchdog, `core.scala:1479`) turns assertions off and triggers the dump.
+**Harness** (`harness/`). fesvr is absent on this host, so a minimal TSI host (`p1_tsi.cc`, testchipip
+SerialAdapter protocol) replaces the Chipyard TSI/DTM C++. It:
+- starts hart 0 via CLINT MSIP and serves the tohost/fromhost mailbox over TSI;
+- runs the cycle watchdogs;
+- dumps the program's result buffer coherently over TSI after exit, a hang, or an assertion storm.
 
-**Tests** (`tests/`, `scripts/gen_tests.py`, seed 0xCAFEF1E5 ^ VLEN): GCC 13.2.0 `-march=rv64imafdv
--mabi=lp64d`, bare-metal M-mode. scalar (TT-02), vcfg (vlenb, vsetvl rules), traps (precise vector traps),
-arith_int / arith_fp (full-register `.vv/.vx/.vf` at SEW 8..64, LMUL mf2..m4, masks, vta/vma, FP16/32/64
-including vfmacc/vfadd/vfmul), strip (odd-length stripmining, vl = 0), vmem (unit/strided/indexed/segment/
-whole-register/mask loads & stores + streaming backpressure kernels), vstart (vstart ≠ 0 probe matrix with
-re-launch past each hang). Generated tests re-launch past any case that wedges the core or trips an RTL
-assertion (`gen_first`), so every case gets a verdict. Directed gating checks: `scripts/diag_lmul8.py`
-(full LMUL-group unit-stride loads) and `scripts/diag_vlse.py` (strided loads, ± strides, primed buffers).
+RTL assertions are enabled (`--assert`) and each failure is attributed to the running case through the
+progress word.
+""" + IMAGE_PROVENANCE + "\n\n" + TIMEOUT_POLICY + """.
 
-**Oracle** (`scripts/oracle.py`, `scripts/oracle_hand.py`, `scripts/p1lib.py`): independent Python model;
-FP via exact rational arithmetic with a single IEEE-754 RNE rounding (subnormals, overflow, canonical NaN);
-elementwise FP is compared bit-exactly (0 ULP; atol = rtol = 0); tail/mask-agnostic elements accept
-"undisturbed or all-ones" per RVV 1.0.
+**Tests** (`tests/`, `scripts/gen_tests.py`, seed 0xCAFEF1E5 ^ VLEN) are built with GCC 13.2.0
+`-march=rv64imafdv -mabi=lp64d` (MICROARCH_HW_SPEC §1: no zvfh/zfhmin/zfh). Vector FP16 is issued as
+SEW=16 V encodings on `uint16_t` data with NaN-boxed `.vf` scalars, and `build_tests.sh` rejects any image
+that contains scalar FP16 instructions. The suite is:
 
-**Receipts**: `results/phase1/vlen_N/receipts/<test>.json` (RESULT_SCHEMA, `rtl_sim`/`bare_metal`),
-`build_receipt.json` (`build_only`), `qualification.json`, simulation logs and oracle verdicts.
-`128/256` are `DIAGNOSTIC_BRINGUP`; `512/1024/2048` functional qualification is `FUNCTIONAL_SUBSET`.
+| test | id | contents |
+|---|---:|---|
+| `scalar` | 1 | scalar smoke (TT-02) |
+| `vcfg` | 2 | vlenb, vsetvl rules |
+| `traps` | 3 | precise vector traps |
+| `arith_int` | 4 | integer arithmetic, SEW 8..64, LMUL mf2..m4, masks, vta/vma, permutes |
+| `arith_fp` | 5 | FP16/32/64 arithmetic, FMA, div/sqrt |
+| `strip` | 6 | stripmining, vl = 0 |
+| `vmem` | 7 | unit/strided/indexed/segment/whole-register/mask memory forms, backpressure kernels |
+| `vstart` | 8 | vstart ≠ 0 probe matrix (diagnostic) |
+| `vload_lmul8` | 9 | directed check |
+| `vlse_directed` | 10 | directed check |
+| `arith_div` | 11 | ext tier |
 
-Reproduce one width: `bash experiments/phase1_bl_qual/scripts/build_sim.sh N && bash
-experiments/phase1_bl_qual/scripts/build_tests.sh N && (source experiments/phase1_bl_qual/env.sh &&
-python3 experiments/phase1_bl_qual/scripts/run_suite.py --vlen N && python3
-experiments/phase1_bl_qual/scripts/make_receipts.py --vlen N)`.
+**Oracle** (`scripts/oracle.py`, `oracle_hand.py`, `p1lib.py`, `diag_*.py`) is an independent Python model.
+FP uses exact rational arithmetic with a single IEEE-754 RNE rounding, and results are compared bit-exactly
+(policy `exact_bitwise`: atol = rtol = 0). Tail- or mask-agnostic elements accept "undisturbed or all-ones".
+
+**Receipts** (RESULT_SCHEMA 1.0.0) are written under `results/phase1/vlen_N/`:
+- `manifest.json` (full RVV) and `core_subset.json`;
+- `build_receipt.json` (`build_only`);
+- `receipts/<test>.json` (`rtl_sim`, `bare_metal`).
+
+Each is validated by `contracts/cfcontracts` (schema and registry rules, artifact hashes on disk). The
+supplied BL has no SPM/LSQ hardware, so its SPM counters are uninstrumented integer 0 with
+`measurements.spm_counters_instrumented: false`.
+
+Reproduce, in ascending order:
+`bash experiments/phase1_bl_qual/scripts/build_sim.sh N`, then
+`bash experiments/phase1_bl_qual/scripts/qualify_width.sh N` for N = 128 256 512 1024 2048, then
+`python3 experiments/phase1_bl_qual/scripts/make_report.py`.
+Re-validate with `python3 contracts/validate_receipt.py results/phase1/vlen_*/manifest.json
+results/phase1/vlen_*/core_subset.json results/phase1/vlen_*/build_receipt.json results/phase1/vlen_*/receipts/*.json`.
 """
 
 
