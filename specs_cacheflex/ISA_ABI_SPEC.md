@@ -51,22 +51,19 @@
   - Until Ocelot's BOOM/OVI/LSU precise vector+bridge trap path is verified, preemptive OS/Linux CacheFlex claims are marked `BLOCKED` (while non-preemptive bare-metal or `LINUX_SCALAR_ONLY` may proceed and be labeled explicitly).
 
 ## 4. Privileged SPM State & Proposed CSR Map
-
 | Logical Register | Proposed Phase-0 CSR (Supervisor R/W) | Purpose & Save/Restore Rule |
 |---|---|---|
-| `spm_ctl` | `0x5C0` | Enable, active way bitmap, preservation policy, generation/owner ID, fault flags; saved at precise boundary |
+| `spm_ctl` | `0x5C0` | `[0]` ENABLE, `[8:1]` ACTIVE_WAYS (RO), `[9]` PRESERVE_DEFAULT, `[15:10]=0`, `[31:16]` OWNER_ID, `[39:32]` FAULTS (W1C), `[63:40]=0` (WARL) |
 | `spm_base` | `0x5C1` | Base logical SPM byte/slot offset; bounds-checked on every access |
 | `spm_bound` | `0x5C2` | Exclusive upper SPM byte/slot bound; bounds-checked across full vector span |
 | `spm_backing_ptr` | `0x5C3` | Page-aligned physical/kernel backing address for spill/fill; validated for ownership & lifetime |
-| `spm_status` (RO) | `0x5C4` | Hardware `vlenb`, max L2 ways, active way bitmap, pending bridge count, `spm_isa_version` |
+| `spm_status` (RO) | `0x5C4` | `[15:0]` VLENB (`16..256`), `[23:16]` MAX_WAYS, `[31:24]` ACTIVE_WAYS, `[39:32]` PENDING_BRIDGES, `[55:40]` ISA_VER (`0x0100`), `[63:56]` NUM_SETS_LOG2 (`10`); write traps `illegal_instruction` |
 
 *Note:* If supervisor custom CSRs `0x5C0..0x5C4` conflict with any Chipyard/Ocelot CSR, Phase 0 selects the next free custom S-mode CSR block (`0x5C0..0x5FF`) and freezes it in `contracts/interface_registry.json`. User-mode access to management instructions or privileged CSRs must raise an illegal-instruction trap.
 - **Strict CSR & Exception Delivery Rules (`ISA-CSR-01`):**
   - `spm_ctl.faults` bits MUST be hardware-set and software sticky **W1C** (writing `1` clears, writing `0` preserves; software MUST NOT be able to write/forge `1` into fault bits).
-  - `csrrw`/`csrrs`/`csrrc` RMW operations MUST read and update live hardware engine state synchronously (never stale shadow registers).
-  - Synchronous `spm_fault` traps MUST deliver full 64-bit XLEN `mtval`/`stval` faulting address/metadata, exact `mepc`/`sepc`, and support standard `medeleg` delegation to S-mode for Linux kernel handling.
-
----
+  - `csrrw`/`csrrs`/`csrrc` act synchronously on live state; writes to RO `0x5C4` trap `illegal_instruction`. **Context switch (`OSK-012`):** never write raw `spm_ctl` or save global `ACTIVE_WAYS` as `ctx.way_mask`. *Save (drained):* store `ENABLE`/`PRESERVE_DEFAULT`/`OWNER_ID`/`base/bound/backing` in `ctx`, verify `ctx.way_mask` subset of `ACTIVE_WAYS[8:1]`, OR `FAULTS[39:32]` into `ctx.latched_faults`, W1C-clear HW `FAULTS` (`0xFF<<32`), then retain `ctx.way_mask` or zero-fill the in-window backing buffer (defining deterministic zeros for unwritten/untouched slots, or maintain spill-valid tracking) before `spm_deallocate(ctx.way_mask, preserve=1)`. *Restore (retained):* skip `spm_allocate`/refill; write `base/bound/backing` + `spm_ctl` with incoming `ENABLE`/`PRESERVE_DEFAULT`/`OWNER_ID` & `FAULTS=0`. *Restore (spilled):* write `base/bound/backing`, `spm_allocate(ctx.way_mask)`, install incoming `OWNER_ID`/`PRESERVE_DEFAULT` + `ENABLE=1` (`FAULTS=0`) **before** refilling in-window `[spm_base, spm_bound)` slots via `spm_cp` (zero-filled/tracked so untouched slots never install stale backing bytes — tested in `V-017` & `LNX-T08`), drain `PENDING_BRIDGES==0`, then restore final `ctx.enable`; fault history stays in `ctx.latched_faults`.
+  - `spm_fault` uses `Causes.spm_fault=24` (`CSR.scala` unmasks `medeleg[24]`), exact `mepc/sepc`, and full 64-bit `mtval/stval` (`boom/exu/core.scala`, not truncated vaddr): `[63:56]`=subcode (`0x01..0x08`), `[55:52]`=`op_id` (`0..6`), `[47:0]`=faulting offset/PA/operand.
 
 ## 5. Guest Runtime ABI & Linux `/dev/cacheflex` UAPI
 
