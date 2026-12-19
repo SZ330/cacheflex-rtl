@@ -1,0 +1,6314 @@
+{
+ "manifest_version": 1,
+ "id": "ARMREF-191",
+ "spec": "BENCHMARK_PERF_SPEC.md section 4; SPEC.md SYS-06/SYS-08/SYS-15; VERIFICATION_SPEC.md SIM-004, SIM-T13, IT-115, RESULT_SCHEMA",
+ "environment": "arm_reference_gem5",
+ "runtime_mode": "arm_reference",
+ "classification": "REFERENCE_REPRODUCTION",
+ "backend_id": "arm_sve_reference",
+ "architecture": "aarch64",
+ "cacheflex_ae": {
+  "path": "3rdparty/cacheflex-ae",
+  "sha": "96084d8f693a87e13efaa1bcd9fec24f52c57643"
+ },
+ "rerun_command": [
+  "bash",
+  "run_all.sh",
+  "-j",
+  "8"
+ ],
+ "comparator": {
+  "path": "scripts/compare_results.py",
+  "limit_percent": 5.0,
+  "pass_line": "RESULT COMPARISON PASSED",
+  "checksum_tolerance_percent": 1.5
+ },
+ "sources": [
+  {
+   "suite": "capacity",
+   "path": "experiments/capacity_motivation/best.json",
+   "sha256": "54233be5d2145248a9e01a64598047373387852722b372624b32db612b1ebda5"
+  },
+  {
+   "suite": "gemm",
+   "path": "experiments/vl_length/best.json",
+   "sha256": "aca5269cfe667ba673ffae77c2d08e18b92a46a3ba0cf6392b7b0eecc634ac4e"
+  },
+  {
+   "suite": "alternatives",
+   "path": "experiments/software_alternatives/best.json",
+   "sha256": "3946d57450f23a06202920af8f297f8d545656c8b3ead48129a59cab4fbfe6f3"
+  },
+  {
+   "suite": "layer",
+   "path": "experiments/end2end/best.json",
+   "sha256": "7bdd03aecbd8a33cbbbec94682c2653c875e2a67b304eebe68dd38c8d9452e18"
+  },
+  {
+   "suite": "attention",
+   "path": "experiments/end2end/table4_best.json",
+   "sha256": "1f16d4166dbf898d33a96d81d19dac7cc4f65f987f4c38c43ac8193dc333fbf0"
+  }
+ ],
+ "unmodified_files": [
+  {
+   "path": "run_all.sh",
+   "sha256": "a27a4c124a9f7bc98bb297ac540e4f40bac210f8c49ec59e4016a5b2344a663b"
+  },
+  {
+   "path": "reproduce.sh",
+   "sha256": "70fd86ff5b6e24e92993d943e13da6c861f3eb7b9c5c5f7e389ca6a49cd16d92"
+  },
+  {
+   "path": "setup_env.sh",
+   "sha256": "13de51b05d4bfa9abda8c337a78ea24e02a4229c0c03f1d9f5788fd727d3d5d0"
+  },
+  {
+   "path": "requirements.txt",
+   "sha256": "ea02d603329d38bd5dcd711478706353d99efba1b3606a6511c8dba84d201d8b"
+  },
+  {
+   "path": "scripts/compare_results.py",
+   "sha256": "7c0a1f516384af838dea9b1fada719c96019242e9c689c2eedc70a72a276c5f5"
+  },
+  {
+   "path": "scripts/setup_tools.sh",
+   "sha256": "5ccf53f721ab8eb3da6ef3576801b11570264764e67f929d351dc104863452ff"
+  },
+  {
+   "path": "scripts/run_helpers.sh",
+   "sha256": "fcd8d1a818e3ee060bc455d2caebaf5d8d7ad04de9e0f88559afd9462d40de9d"
+  },
+  {
+   "path": "scripts/cell_manifest.py",
+   "sha256": "011897093f04b91d7d02b941f4dac5780d51234080204887cbf76be3842548d6"
+  },
+  {
+   "path": "experiments/vl_length/audit_results.py",
+   "sha256": "8f75a943116b272e4107e52eaa9fc2864643317e07a58fa96c492c4c4342dabd"
+  },
+  {
+   "path": "experiments/capacity_motivation/best.json",
+   "sha256": "54233be5d2145248a9e01a64598047373387852722b372624b32db612b1ebda5"
+  },
+  {
+   "path": "experiments/vl_length/best.json",
+   "sha256": "aca5269cfe667ba673ffae77c2d08e18b92a46a3ba0cf6392b7b0eecc634ac4e"
+  },
+  {
+   "path": "experiments/software_alternatives/best.json",
+   "sha256": "3946d57450f23a06202920af8f297f8d545656c8b3ead48129a59cab4fbfe6f3"
+  },
+  {
+   "path": "experiments/end2end/best.json",
+   "sha256": "7bdd03aecbd8a33cbbbec94682c2653c875e2a67b304eebe68dd38c8d9452e18"
+  },
+  {
+   "path": "experiments/end2end/table4_best.json",
+   "sha256": "1f16d4166dbf898d33a96d81d19dac7cc4f65f987f4c38c43ac8193dc333fbf0"
+  }
+ ],
+ "suites": [
+  {
+   "id": "capacity",
+   "label": "Capacity",
+   "best_json": "experiments/capacity_motivation/best.json",
+   "expected_cells": 21,
+   "cells_per_vlen": {
+    "512": 7,
+    "1024": 7,
+    "2048": 7
+   }
+  },
+  {
+   "id": "gemm",
+   "label": "GEMM",
+   "best_json": "experiments/vl_length/best.json",
+   "expected_cells": 42,
+   "cells_per_vlen": {
+    "512": 14,
+    "1024": 14,
+    "2048": 14
+   }
+  },
+  {
+   "id": "alternatives",
+   "label": "Alternatives",
+   "best_json": "experiments/software_alternatives/best.json",
+   "expected_cells": 12,
+   "cells_per_vlen": {
+    "2048": 12
+   }
+  },
+  {
+   "id": "layer",
+   "label": "Layer",
+   "best_json": "experiments/end2end/best.json",
+   "expected_cells": 108,
+   "cells_per_vlen": {
+    "512": 54,
+    "2048": 54
+   }
+  },
+  {
+   "id": "attention",
+   "label": "Attention",
+   "best_json": "experiments/end2end/table4_best.json",
+   "expected_cells": 8,
+   "cells_per_vlen": {
+    "512": 4,
+    "2048": 4
+   }
+  }
+ ],
+ "total_cells": 191,
+ "cells_sha256": "a94a8f4d2b12bc527e739ad1d4fea6b47f98fa914f5fa940daba13cc738c43bd",
+ "cells": [
+  {
+   "cell_id": "ARMREF-CAPACITY-512-fused_vl4_l164k4w_ld2st1_kc1024_mc256",
+   "suite": "capacity",
+   "index": 0,
+   "name": "fused_vl4_l164k4w_ld2st1_kc1024_mc256",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL-L1D64K-320GBps",
+   "mechanism": "64 KiB L1D, 320 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 1024 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=64kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=2 -P system.cpu[0].cacheStorePorts=1 -P system.cpu[0].fuPool.FUList[7].count=2 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=4",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl4_l164k4w_ld2st1_kc1024_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl4_l164k4w_ld2st1_kc1024_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-512-fused_vl4_l164k4w_ld4st2_kc1024_mc256",
+   "suite": "capacity",
+   "index": 1,
+   "name": "fused_vl4_l164k4w_ld4st2_kc1024_mc256",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL-L1D64K-640GBps",
+   "mechanism": "64 KiB L1D, 640 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 1024 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=64kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=4 -P system.cpu[0].cacheStorePorts=2 -P system.cpu[0].fuPool.FUList[7].count=4 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=4",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl4_l164k4w_ld4st2_kc1024_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl4_l164k4w_ld4st2_kc1024_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-512-fused_vl4_l1256k4w_ld2st1_kc1024_mc256",
+   "suite": "capacity",
+   "index": 2,
+   "name": "fused_vl4_l1256k4w_ld2st1_kc1024_mc256",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL-L1D256K-320GBps",
+   "mechanism": "256 KiB L1D, 320 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 1024 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=256kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=2 -P system.cpu[0].cacheStorePorts=1 -P system.cpu[0].fuPool.FUList[7].count=2 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=4",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl4_l1256k4w_ld2st1_kc1024_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl4_l1256k4w_ld2st1_kc1024_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-512-fused_vl4_l1256k4w_ld4st2_kc1024_mc256",
+   "suite": "capacity",
+   "index": 3,
+   "name": "fused_vl4_l1256k4w_ld4st2_kc1024_mc256",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL-L1D256K-640GBps",
+   "mechanism": "256 KiB L1D, 640 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 1024 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=256kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=4 -P system.cpu[0].cacheStorePorts=2 -P system.cpu[0].fuPool.FUList[7].count=4 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=4",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl4_l1256k4w_ld4st2_kc1024_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl4_l1256k4w_ld4st2_kc1024_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-512-fused_vl4_l1512k4w_ld2st1_kc1024_mc256",
+   "suite": "capacity",
+   "index": 4,
+   "name": "fused_vl4_l1512k4w_ld2st1_kc1024_mc256",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL-L1D512K-320GBps",
+   "mechanism": "512 KiB L1D, 320 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 1024 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=512kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=2 -P system.cpu[0].cacheStorePorts=1 -P system.cpu[0].fuPool.FUList[7].count=2 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=4",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl4_l1512k4w_ld2st1_kc1024_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl4_l1512k4w_ld2st1_kc1024_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-512-fused_vl4_l1512k4w_ld4st2_kc1024_mc256",
+   "suite": "capacity",
+   "index": 5,
+   "name": "fused_vl4_l1512k4w_ld4st2_kc1024_mc256",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL-L1D512K-640GBps",
+   "mechanism": "512 KiB L1D, 640 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 1024 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=512kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=4 -P system.cpu[0].cacheStorePorts=2 -P system.cpu[0].fuPool.FUList[7].count=4 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=4",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl4_l1512k4w_ld4st2_kc1024_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl4_l1512k4w_ld4st2_kc1024_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-1024-fused_vl8_l164k4w_ld2st1_kc768_mc256",
+   "suite": "capacity",
+   "index": 6,
+   "name": "fused_vl8_l164k4w_ld2st1_kc768_mc256",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-BL-L1D64K-320GBps",
+   "mechanism": "64 KiB L1D, 320 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 768 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=64kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=2 -P system.cpu[0].cacheStorePorts=1 -P system.cpu[0].fuPool.FUList[7].count=2 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=8",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl8_l164k4w_ld2st1_kc768_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl8_l164k4w_ld2st1_kc768_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-1024-fused_vl8_l164k4w_ld4st2_kc768_mc256",
+   "suite": "capacity",
+   "index": 7,
+   "name": "fused_vl8_l164k4w_ld4st2_kc768_mc256",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-BL-L1D64K-640GBps",
+   "mechanism": "64 KiB L1D, 640 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 768 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=64kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=4 -P system.cpu[0].cacheStorePorts=2 -P system.cpu[0].fuPool.FUList[7].count=4 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=8",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl8_l164k4w_ld4st2_kc768_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl8_l164k4w_ld4st2_kc768_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-1024-fused_vl8_l1256k4w_ld2st1_kc768_mc256",
+   "suite": "capacity",
+   "index": 8,
+   "name": "fused_vl8_l1256k4w_ld2st1_kc768_mc256",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-BL-L1D256K-320GBps",
+   "mechanism": "256 KiB L1D, 320 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 768 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=256kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=2 -P system.cpu[0].cacheStorePorts=1 -P system.cpu[0].fuPool.FUList[7].count=2 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=8",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl8_l1256k4w_ld2st1_kc768_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl8_l1256k4w_ld2st1_kc768_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-1024-fused_vl8_l1256k4w_ld4st2_kc768_mc256",
+   "suite": "capacity",
+   "index": 9,
+   "name": "fused_vl8_l1256k4w_ld4st2_kc768_mc256",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-BL-L1D256K-640GBps",
+   "mechanism": "256 KiB L1D, 640 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 768 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=256kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=4 -P system.cpu[0].cacheStorePorts=2 -P system.cpu[0].fuPool.FUList[7].count=4 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=8",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl8_l1256k4w_ld4st2_kc768_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl8_l1256k4w_ld4st2_kc768_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-1024-fused_vl8_l1512k4w_ld2st1_kc768_mc256",
+   "suite": "capacity",
+   "index": 10,
+   "name": "fused_vl8_l1512k4w_ld2st1_kc768_mc256",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-BL-L1D512K-320GBps",
+   "mechanism": "512 KiB L1D, 320 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 768 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=512kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=2 -P system.cpu[0].cacheStorePorts=1 -P system.cpu[0].fuPool.FUList[7].count=2 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=8",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl8_l1512k4w_ld2st1_kc768_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl8_l1512k4w_ld2st1_kc768_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-1024-fused_vl8_l1512k4w_ld4st2_kc768_mc256",
+   "suite": "capacity",
+   "index": 11,
+   "name": "fused_vl8_l1512k4w_ld4st2_kc768_mc256",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-BL-L1D512K-640GBps",
+   "mechanism": "512 KiB L1D, 640 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 768 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=512kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=4 -P system.cpu[0].cacheStorePorts=2 -P system.cpu[0].fuPool.FUList[7].count=4 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=8",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl8_l1512k4w_ld4st2_kc768_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl8_l1512k4w_ld4st2_kc768_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-2048-fused_vl16_l164k4w_ld2st1_kc512_mc256",
+   "suite": "capacity",
+   "index": 12,
+   "name": "fused_vl16_l164k4w_ld2st1_kc512_mc256",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL-L1D64K-320GBps",
+   "mechanism": "64 KiB L1D, 320 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 512 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=64kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=2 -P system.cpu[0].cacheStorePorts=1 -P system.cpu[0].fuPool.FUList[7].count=2 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=16",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl16_l164k4w_ld2st1_kc512_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl16_l164k4w_ld2st1_kc512_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-2048-fused_vl16_l164k4w_ld4st2_kc512_mc256",
+   "suite": "capacity",
+   "index": 13,
+   "name": "fused_vl16_l164k4w_ld4st2_kc512_mc256",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL-L1D64K-640GBps",
+   "mechanism": "64 KiB L1D, 640 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 512 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=64kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=4 -P system.cpu[0].cacheStorePorts=2 -P system.cpu[0].fuPool.FUList[7].count=4 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=16",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl16_l164k4w_ld4st2_kc512_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl16_l164k4w_ld4st2_kc512_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-2048-fused_vl16_l1256k4w_ld2st1_kc512_mc256",
+   "suite": "capacity",
+   "index": 14,
+   "name": "fused_vl16_l1256k4w_ld2st1_kc512_mc256",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL-L1D256K-320GBps",
+   "mechanism": "256 KiB L1D, 320 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 512 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=256kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=2 -P system.cpu[0].cacheStorePorts=1 -P system.cpu[0].fuPool.FUList[7].count=2 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=16",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl16_l1256k4w_ld2st1_kc512_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl16_l1256k4w_ld2st1_kc512_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-2048-fused_vl16_l1256k4w_ld4st2_kc512_mc256",
+   "suite": "capacity",
+   "index": 15,
+   "name": "fused_vl16_l1256k4w_ld4st2_kc512_mc256",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL-L1D256K-640GBps",
+   "mechanism": "256 KiB L1D, 640 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 512 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=256kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=4 -P system.cpu[0].cacheStorePorts=2 -P system.cpu[0].fuPool.FUList[7].count=4 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=16",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl16_l1256k4w_ld4st2_kc512_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl16_l1256k4w_ld4st2_kc512_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-2048-fused_vl16_l1512k4w_ld2st1_kc512_mc256",
+   "suite": "capacity",
+   "index": 16,
+   "name": "fused_vl16_l1512k4w_ld2st1_kc512_mc256",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL-L1D512K-320GBps",
+   "mechanism": "512 KiB L1D, 320 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 512 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=512kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=2 -P system.cpu[0].cacheStorePorts=1 -P system.cpu[0].fuPool.FUList[7].count=2 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=16",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl16_l1512k4w_ld2st1_kc512_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl16_l1512k4w_ld2st1_kc512_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-2048-fused_vl16_l1512k4w_ld4st2_kc512_mc256",
+   "suite": "capacity",
+   "index": 17,
+   "name": "fused_vl16_l1512k4w_ld4st2_kc512_mc256",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL-L1D512K-640GBps",
+   "mechanism": "512 KiB L1D, 640 GB/s",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 512 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=512kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=4 -P system.cpu[0].cacheStorePorts=2 -P system.cpu[0].fuPool.FUList[7].count=4 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=16",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/fused_vl16_l1512k4w_ld4st2_kc512_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_fig2_n2048_headh0/fused_vl16_l1512k4w_ld4st2_kc512_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-512-v3fused_vl4_kc1024_mc256",
+   "suite": "capacity",
+   "index": 18,
+   "name": "v3fused_vl4_kc1024_mc256",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex (64 KiB L1D + 320 GB/s SPM)",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl4",
+   "args": "256 2048 2048 1 1024 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=64kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=2 -P system.cpu[0].cacheStorePorts=1 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1 -P system.cpu[0].fuPool.FUList[7].count=2 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=4",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/v3fused_vl4_kc1024_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_spm_fused_n2048_headh0/v3fused_vl4_kc1024_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-1024-v3fused_vl8_kc512_mc256",
+   "suite": "capacity",
+   "index": 19,
+   "name": "v3fused_vl8_kc512_mc256",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex (64 KiB L1D + 320 GB/s SPM)",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl8",
+   "args": "256 2048 2048 1 512 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=64kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=2 -P system.cpu[0].cacheStorePorts=1 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1 -P system.cpu[0].fuPool.FUList[7].count=2 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=8",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/v3fused_vl8_kc512_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_spm_fused_n2048_headh0/v3fused_vl8_kc512_mc256"
+  },
+  {
+   "cell_id": "ARMREF-CAPACITY-2048-v3fused_vl16_kc320_mc256",
+   "suite": "capacity",
+   "index": 20,
+   "name": "v3fused_vl16_kc320_mc256",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex (64 KiB L1D + 320 GB/s SPM)",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "capacity/W3/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl16",
+   "args": "256 2048 2048 1 320 256",
+   "env": "",
+   "gem5_extra": "--l1d_size=64kB --l1d_assoc=4 -P system.cpu[0].cacheLoadPorts=2 -P system.cpu[0].cacheStorePorts=1 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1 -P system.cpu[0].fuPool.FUList[7].count=2 -P system.cpu[0].fuPool.FUList[9].count=2 -P system.cpu[0].isa[0].sve_vl_se=16",
+   "runner": null,
+   "result_dir": "experiments/capacity_motivation/results/generated/best/v3fused_vl16_kc320_mc256",
+   "reference_dir": "experiments/capacity_motivation/results/reference/results_spm_fused_n2048_headh0/v3fused_vl16_kc320_mc256"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-512-W1_v1_vl4",
+   "suite": "gemm",
+   "index": 0,
+   "name": "W1_v1_vl4",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W1/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 128,
+     "N": 11008,
+     "K": 4096
+    },
+    "workload_id": "W1"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "128 4096 11008 1 1024 128",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=4 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W1_v1_vl4",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W1_v1_vl4"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-1024-W1_v1_vl8",
+   "suite": "gemm",
+   "index": 1,
+   "name": "W1_v1_vl8",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W1/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 128,
+     "N": 11008,
+     "K": 4096
+    },
+    "workload_id": "W1"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "128 4096 11008 1 512 128",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=8 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W1_v1_vl8",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W1_v1_vl8"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-2048-W1_v1_vl16",
+   "suite": "gemm",
+   "index": 2,
+   "name": "W1_v1_vl16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W1/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 128,
+     "N": 11008,
+     "K": 4096
+    },
+    "workload_id": "W1"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "128 4096 11008 1 64 128",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=16 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W1_v1_vl16",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W1_v1_vl16"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-512-W1_v3_vl4",
+   "suite": "gemm",
+   "index": 3,
+   "name": "W1_v3_vl4",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W1/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 128,
+     "N": 11008,
+     "K": 4096
+    },
+    "workload_id": "W1"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl4",
+   "args": "128 4096 11008 1 1024 128",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=4 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W1_v3_vl4",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W1_v3_vl4"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-1024-W1_v3_vl8",
+   "suite": "gemm",
+   "index": 4,
+   "name": "W1_v3_vl8",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W1/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 128,
+     "N": 11008,
+     "K": 4096
+    },
+    "workload_id": "W1"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl8",
+   "args": "128 4096 11008 1 512 128",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=8 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W1_v3_vl8",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W1_v3_vl8"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-2048-W1_v3_vl16",
+   "suite": "gemm",
+   "index": 5,
+   "name": "W1_v3_vl16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W1/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 128,
+     "N": 11008,
+     "K": 4096
+    },
+    "workload_id": "W1"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl16",
+   "args": "128 4096 11008 1 320 128",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=16 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W1_v3_vl16",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W1_v3_vl16"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-512-W2_v1_vl4",
+   "suite": "gemm",
+   "index": 6,
+   "name": "W2_v1_vl4",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W2/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 4096,
+     "K": 4096
+    },
+    "workload_id": "W2"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 4096 4096 1 256 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=4 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W2_v1_vl4",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W2_v1_vl4"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-1024-W2_v1_vl8",
+   "suite": "gemm",
+   "index": 7,
+   "name": "W2_v1_vl8",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W2/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 4096,
+     "K": 4096
+    },
+    "workload_id": "W2"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 4096 4096 1 512 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=8 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W2_v1_vl8",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W2_v1_vl8"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-2048-W2_v1_vl16",
+   "suite": "gemm",
+   "index": 8,
+   "name": "W2_v1_vl16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W2/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 4096,
+     "K": 4096
+    },
+    "workload_id": "W2"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 4096 4096 1 64 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=16 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W2_v1_vl16",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W2_v1_vl16"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-512-W2_v3_vl4",
+   "suite": "gemm",
+   "index": 9,
+   "name": "W2_v3_vl4",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W2/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 4096,
+     "K": 4096
+    },
+    "workload_id": "W2"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl4",
+   "args": "256 4096 4096 1 512 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=4 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W2_v3_vl4",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W2_v3_vl4"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-1024-W2_v3_vl8",
+   "suite": "gemm",
+   "index": 10,
+   "name": "W2_v3_vl8",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W2/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 4096,
+     "K": 4096
+    },
+    "workload_id": "W2"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl8",
+   "args": "256 4096 4096 1 512 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=8 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W2_v3_vl8",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W2_v3_vl8"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-2048-W2_v3_vl16",
+   "suite": "gemm",
+   "index": 11,
+   "name": "W2_v3_vl16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W2/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 4096,
+     "K": 4096
+    },
+    "workload_id": "W2"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl16",
+   "args": "256 4096 4096 1 320 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=16 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W2_v3_vl16",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W2_v3_vl16"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-512-W3_v1_vl4",
+   "suite": "gemm",
+   "index": 12,
+   "name": "W3_v1_vl4",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W3/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 384 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=4 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W3_v1_vl4",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W3_v1_vl4"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-1024-W3_v1_vl8",
+   "suite": "gemm",
+   "index": 13,
+   "name": "W3_v1_vl8",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W3/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 384 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=8 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W3_v1_vl8",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W3_v1_vl8"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-2048-W3_v1_vl16",
+   "suite": "gemm",
+   "index": 14,
+   "name": "W3_v1_vl16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W3/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "256 2048 2048 1 64 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=16 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W3_v1_vl16",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W3_v1_vl16"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-512-W3_v3_vl4",
+   "suite": "gemm",
+   "index": 15,
+   "name": "W3_v3_vl4",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W3/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl4",
+   "args": "256 2048 2048 1 512 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=4 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W3_v3_vl4",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W3_v3_vl4"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-1024-W3_v3_vl8",
+   "suite": "gemm",
+   "index": 16,
+   "name": "W3_v3_vl8",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W3/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl8",
+   "args": "256 2048 2048 1 512 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=8 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W3_v3_vl8",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W3_v3_vl8"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-2048-W3_v3_vl16",
+   "suite": "gemm",
+   "index": 17,
+   "name": "W3_v3_vl16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W3/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl16",
+   "args": "256 2048 2048 1 320 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=16 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W3_v3_vl16",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W3_v3_vl16"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-512-W4_v1_vl4",
+   "suite": "gemm",
+   "index": 18,
+   "name": "W4_v1_vl4",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W4/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 512,
+     "N": 768,
+     "K": 768
+    },
+    "workload_id": "W4"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "512 768 768 1 768 784",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=4 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W4_v1_vl4",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W4_v1_vl4"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-1024-W4_v1_vl8",
+   "suite": "gemm",
+   "index": 19,
+   "name": "W4_v1_vl8",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W4/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 512,
+     "N": 768,
+     "K": 768
+    },
+    "workload_id": "W4"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "512 768 768 1 384 512",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=8 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W4_v1_vl8",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W4_v1_vl8"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-2048-W4_v1_vl16",
+   "suite": "gemm",
+   "index": 20,
+   "name": "W4_v1_vl16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W4/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 512,
+     "N": 768,
+     "K": 768
+    },
+    "workload_id": "W4"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "512 768 768 1 64 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=16 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W4_v1_vl16",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W4_v1_vl16"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-512-W4_v3_vl4",
+   "suite": "gemm",
+   "index": 21,
+   "name": "W4_v3_vl4",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W4/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 512,
+     "N": 768,
+     "K": 768
+    },
+    "workload_id": "W4"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl4",
+   "args": "512 768 768 1 768 784",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=4 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W4_v3_vl4",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W4_v3_vl4"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-1024-W4_v3_vl8",
+   "suite": "gemm",
+   "index": 22,
+   "name": "W4_v3_vl8",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W4/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 512,
+     "N": 768,
+     "K": 768
+    },
+    "workload_id": "W4"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl8",
+   "args": "512 768 768 1 384 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=8 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W4_v3_vl8",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W4_v3_vl8"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-2048-W4_v3_vl16",
+   "suite": "gemm",
+   "index": 23,
+   "name": "W4_v3_vl16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W4/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 512,
+     "N": 768,
+     "K": 768
+    },
+    "workload_id": "W4"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl16",
+   "args": "512 768 768 1 256 256",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=16 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W4_v3_vl16",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W4_v3_vl16"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-512-W5_v1_vl4",
+   "suite": "gemm",
+   "index": 24,
+   "name": "W5_v1_vl4",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W5/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W5"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "2048 2048 2048 1 1024 2048",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=4 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W5_v1_vl4",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W5_v1_vl4"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-1024-W5_v1_vl8",
+   "suite": "gemm",
+   "index": 25,
+   "name": "W5_v1_vl8",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W5/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W5"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "2048 2048 2048 1 512 2048",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=8 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W5_v1_vl8",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W5_v1_vl8"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-2048-W5_v1_vl16",
+   "suite": "gemm",
+   "index": 26,
+   "name": "W5_v1_vl16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W5/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W5"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "2048 2048 2048 1 64 512",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=16 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W5_v1_vl16",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W5_v1_vl16"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-512-W5_v3_vl4",
+   "suite": "gemm",
+   "index": 27,
+   "name": "W5_v3_vl4",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W5/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W5"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl4",
+   "args": "2048 2048 2048 1 1024 1024",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=4 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W5_v3_vl4",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W5_v3_vl4"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-1024-W5_v3_vl8",
+   "suite": "gemm",
+   "index": 28,
+   "name": "W5_v3_vl8",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W5/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W5"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl8",
+   "args": "2048 2048 2048 1 512 1024",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=8 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W5_v3_vl8",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W5_v3_vl8"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-2048-W5_v3_vl16",
+   "suite": "gemm",
+   "index": 29,
+   "name": "W5_v3_vl16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W5/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W5"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl16",
+   "args": "2048 2048 2048 1 320 512",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=16 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W5_v3_vl16",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W5_v3_vl16"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-512-W6_v1_vl4",
+   "suite": "gemm",
+   "index": 30,
+   "name": "W6_v1_vl4",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W6/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 64
+    },
+    "workload_id": "W6"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "2048 64 2048 1 64 1024",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=4 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W6_v1_vl4",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W6_v1_vl4"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-1024-W6_v1_vl8",
+   "suite": "gemm",
+   "index": 31,
+   "name": "W6_v1_vl8",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W6/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 64
+    },
+    "workload_id": "W6"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "2048 64 2048 1 64 1024",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=8 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W6_v1_vl8",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W6_v1_vl8"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-2048-W6_v1_vl16",
+   "suite": "gemm",
+   "index": 32,
+   "name": "W6_v1_vl16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W6/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 64
+    },
+    "workload_id": "W6"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "2048 64 2048 1 64 512",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=16 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W6_v1_vl16",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W6_v1_vl16"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-512-W6_v3_vl4",
+   "suite": "gemm",
+   "index": 33,
+   "name": "W6_v3_vl4",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W6/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 64
+    },
+    "workload_id": "W6"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl4",
+   "args": "2048 64 2048 1 64 1024",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=4 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W6_v3_vl4",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W6_v3_vl4"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-1024-W6_v3_vl8",
+   "suite": "gemm",
+   "index": 34,
+   "name": "W6_v3_vl8",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W6/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 64
+    },
+    "workload_id": "W6"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl8",
+   "args": "2048 64 2048 1 64 1024",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=8 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W6_v3_vl8",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W6_v3_vl8"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-2048-W6_v3_vl16",
+   "suite": "gemm",
+   "index": 35,
+   "name": "W6_v3_vl16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W6/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 64
+    },
+    "workload_id": "W6"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl16",
+   "args": "2048 64 2048 1 64 512",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=16 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W6_v3_vl16",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W6_v3_vl16"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-512-W7_v1_vl4",
+   "suite": "gemm",
+   "index": 36,
+   "name": "W7_v1_vl4",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W7/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 784,
+     "N": 1024,
+     "K": 256
+    },
+    "workload_id": "W7"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "784 256 1024 1 256 784",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=4 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W7_v1_vl4",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W7_v1_vl4"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-1024-W7_v1_vl8",
+   "suite": "gemm",
+   "index": 37,
+   "name": "W7_v1_vl8",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W7/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 784,
+     "N": 1024,
+     "K": 256
+    },
+    "workload_id": "W7"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "784 256 1024 1 256 784",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=8 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W7_v1_vl8",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W7_v1_vl8"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-2048-W7_v1_vl16",
+   "suite": "gemm",
+   "index": 38,
+   "name": "W7_v1_vl16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "conventional cache",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W7/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 784,
+     "N": 1024,
+     "K": 256
+    },
+    "workload_id": "W7"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v1_fused",
+   "args": "784 256 1024 1 64 784",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=16 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W7_v1_vl16",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W7_v1_vl16"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-512-W7_v3_vl4",
+   "suite": "gemm",
+   "index": 39,
+   "name": "W7_v3_vl4",
+   "block": null,
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W7/vl4",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 784,
+     "N": 1024,
+     "K": 256
+    },
+    "workload_id": "W7"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl4",
+   "args": "784 256 1024 1 256 784",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=4 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W7_v3_vl4",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W7_v3_vl4"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-1024-W7_v3_vl8",
+   "suite": "gemm",
+   "index": 40,
+   "name": "W7_v3_vl8",
+   "block": null,
+   "vlen_bits": 1024,
+   "sve_vl_quadwords": 8,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W7/vl8",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 784,
+     "N": 1024,
+     "K": 256
+    },
+    "workload_id": "W7"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl8",
+   "args": "784 256 1024 1 256 784",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=8 -P system.cpu[0].spmLoadPorts=2 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W7_v3_vl8",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W7_v3_vl8"
+  },
+  {
+   "cell_id": "ARMREF-GEMM-2048-W7_v3_vl16",
+   "suite": "gemm",
+   "index": 41,
+   "name": "W7_v3_vl16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "CacheFlex",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL",
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "gemm/W7/vl16",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 784,
+     "N": 1024,
+     "K": 256
+    },
+    "workload_id": "W7"
+   },
+   "binary": "kernels/gemm/cacheflex/bin/v3_fused_vl16",
+   "args": "784 256 1024 1 256 784",
+   "env": "",
+   "gem5_extra": "-P system.cpu[0].isa[0].sve_vl_se=16 -P system.cpu[0].spmLoadPorts=1 -P system.cpu[0].spmStorePorts=1",
+   "runner": null,
+   "result_dir": "experiments/vl_length/results/generated/best/W7_v3_vl16",
+   "reference_dir": "experiments/vl_length/results/reference/results_headh0/W7_v3_vl16"
+  },
+  {
+   "cell_id": "ARMREF-ALTERNATIVES-2048-w3_cacheopt_kc64_mc16",
+   "suite": "alternatives",
+   "index": 0,
+   "name": "w3_cacheopt_kc64_mc16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL-HWPF",
+   "mechanism": "hardware prefetch",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "alternatives/W3",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/software_alternatives/bin/v3_l1swpf_none",
+   "args": "256 2048 2048 64 16",
+   "env": "",
+   "gem5_extra": null,
+   "runner": "experiments/software_alternatives/runners/run_cell_headh0.sh",
+   "result_dir": "experiments/software_alternatives/results/generated/best/w3_cacheopt_kc64_mc16",
+   "reference_dir": "experiments/software_alternatives/results/reference/best/w3_cacheopt_kc64_mc16"
+  },
+  {
+   "cell_id": "ARMREF-ALTERNATIVES-2048-w3_pfoff_kc64_mc16",
+   "suite": "alternatives",
+   "index": 1,
+   "name": "w3_pfoff_kc64_mc16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL-NOPF",
+   "mechanism": "no prefetch",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "alternatives/W3",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/software_alternatives/bin/v3_l1swpf_none",
+   "args": "256 2048 2048 64 16",
+   "env": "",
+   "gem5_extra": null,
+   "runner": "experiments/software_alternatives/twosize_ladder/run_cell_hwpfoff_headh0.sh",
+   "result_dir": "experiments/software_alternatives/results/generated/best/w3_pfoff_kc64_mc16",
+   "reference_dir": "experiments/software_alternatives/results/reference/best/w3_pfoff_kc64_mc16"
+  },
+  {
+   "cell_id": "ARMREF-ALTERNATIVES-2048-w3_pldl2keep_kc64_mc16",
+   "suite": "alternatives",
+   "index": 2,
+   "name": "w3_pldl2keep_kc64_mc16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL-SWL2PF",
+   "mechanism": "software L2 prefetch",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "alternatives/W3",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/software_alternatives/bin/v3_l2pf_only_b512",
+   "args": "256 2048 2048 64 16",
+   "env": "CF_NT_BYPASS=1",
+   "gem5_extra": null,
+   "runner": "experiments/software_alternatives/runners/run_cell_headh0.sh",
+   "result_dir": "experiments/software_alternatives/results/generated/best/w3_pldl2keep_kc64_mc16",
+   "reference_dir": "experiments/software_alternatives/results/reference/best/w3_pldl2keep_kc64_mc16"
+  },
+  {
+   "cell_id": "ARMREF-ALTERNATIVES-2048-w3_nt_kc128_mc16",
+   "suite": "alternatives",
+   "index": 3,
+   "name": "w3_nt_kc128_mc16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL-PIN-NT",
+   "mechanism": "ideal L2 pin + non-temporal",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "alternatives/W3",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/software_alternatives/bin/v3_l2pin_nt_pf0",
+   "args": "256 2048 2048 128 16",
+   "env": "CF_NT_BYPASS=1 CF_NT_CLEANRESP=1 CF_L2_PIN_KEEP=1",
+   "gem5_extra": null,
+   "runner": "experiments/software_alternatives/runners/run_cell_headh0.sh",
+   "result_dir": "experiments/software_alternatives/results/generated/best/w3_nt_kc128_mc16",
+   "reference_dir": "experiments/software_alternatives/results/reference/best/w3_nt_kc128_mc16"
+  },
+  {
+   "cell_id": "ARMREF-ALTERNATIVES-2048-w3_shbw_kc256_mc32",
+   "suite": "alternatives",
+   "index": 4,
+   "name": "w3_shbw_kc256_mc32",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF-SHAREDBW",
+   "mechanism": "CacheFlex shared bandwidth",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "alternatives/W3",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/software_alternatives/bin/v3_spm_n0outer_VL_16",
+   "args": "256 2048 2048 256 32",
+   "env": "CF_SPM_SHARED_BW=1 CF_SPM_HDR_CHARGE=1",
+   "gem5_extra": null,
+   "runner": "experiments/software_alternatives/runners/run_cell_headh0.sh",
+   "result_dir": "experiments/software_alternatives/results/generated/best/w3_shbw_kc256_mc32",
+   "reference_dir": "experiments/software_alternatives/results/reference/best/w3_shbw_kc256_mc32"
+  },
+  {
+   "cell_id": "ARMREF-ALTERNATIVES-2048-w3_cacheflex_kc256_mc32",
+   "suite": "alternatives",
+   "index": 5,
+   "name": "w3_cacheflex_kc256_mc32",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF-DEDICATEDBW",
+   "mechanism": "CacheFlex dedicated bandwidth",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "alternatives/W3",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W3"
+   },
+   "binary": "kernels/gemm/software_alternatives/bin/v3_spm_n0outer_VL_16",
+   "args": "256 2048 2048 256 32",
+   "env": "",
+   "gem5_extra": null,
+   "runner": "experiments/software_alternatives/runners/run_cell_headh0.sh",
+   "result_dir": "experiments/software_alternatives/results/generated/best/w3_cacheflex_kc256_mc32",
+   "reference_dir": "experiments/software_alternatives/results/reference/best/w3_cacheflex_kc256_mc32"
+  },
+  {
+   "cell_id": "ARMREF-ALTERNATIVES-2048-g2048_cacheopt_kc512_mc16",
+   "suite": "alternatives",
+   "index": 6,
+   "name": "g2048_cacheopt_kc512_mc16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL-HWPF",
+   "mechanism": "hardware prefetch",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "alternatives/W5",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W5"
+   },
+   "binary": "kernels/gemm/software_alternatives/bin/v3_l1swpf_none",
+   "args": "2048 2048 2048 512 16",
+   "env": "",
+   "gem5_extra": null,
+   "runner": "experiments/software_alternatives/runners/run_cell_headh0.sh",
+   "result_dir": "experiments/software_alternatives/results/generated/best/g2048_cacheopt_kc512_mc16",
+   "reference_dir": "experiments/software_alternatives/results/reference/best/g2048_cacheopt_kc512_mc16"
+  },
+  {
+   "cell_id": "ARMREF-ALTERNATIVES-2048-g2048_pfoff_kc512_mc16",
+   "suite": "alternatives",
+   "index": 7,
+   "name": "g2048_pfoff_kc512_mc16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL-NOPF",
+   "mechanism": "no prefetch",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "alternatives/W5",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W5"
+   },
+   "binary": "kernels/gemm/software_alternatives/bin/v3_l1swpf_none",
+   "args": "2048 2048 2048 512 16",
+   "env": "",
+   "gem5_extra": null,
+   "runner": "experiments/software_alternatives/twosize_ladder/run_cell_hwpfoff_headh0.sh",
+   "result_dir": "experiments/software_alternatives/results/generated/best/g2048_pfoff_kc512_mc16",
+   "reference_dir": "experiments/software_alternatives/results/reference/best/g2048_pfoff_kc512_mc16"
+  },
+  {
+   "cell_id": "ARMREF-ALTERNATIVES-2048-g2048_pldl2keep_kc512_mc16",
+   "suite": "alternatives",
+   "index": 8,
+   "name": "g2048_pldl2keep_kc512_mc16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL-SWL2PF",
+   "mechanism": "software L2 prefetch",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "alternatives/W5",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W5"
+   },
+   "binary": "kernels/gemm/software_alternatives/bin/v3_l2pf_only_b512",
+   "args": "2048 2048 2048 512 16",
+   "env": "CF_NT_BYPASS=1",
+   "gem5_extra": null,
+   "runner": "experiments/software_alternatives/runners/run_cell_headh0.sh",
+   "result_dir": "experiments/software_alternatives/results/generated/best/g2048_pldl2keep_kc512_mc16",
+   "reference_dir": "experiments/software_alternatives/results/reference/best/g2048_pldl2keep_kc512_mc16"
+  },
+  {
+   "cell_id": "ARMREF-ALTERNATIVES-2048-g2048_nt_kc512_mc16",
+   "suite": "alternatives",
+   "index": 9,
+   "name": "g2048_nt_kc512_mc16",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL-PIN-NT",
+   "mechanism": "ideal L2 pin + non-temporal",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "alternatives/W5",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W5"
+   },
+   "binary": "kernels/gemm/software_alternatives/bin/v3_l2pin_nt_pf0",
+   "args": "2048 2048 2048 512 16",
+   "env": "CF_NT_BYPASS=1 CF_NT_CLEANRESP=1 CF_L2_PIN_KEEP=1",
+   "gem5_extra": null,
+   "runner": "experiments/software_alternatives/runners/run_cell_headh0.sh",
+   "result_dir": "experiments/software_alternatives/results/generated/best/g2048_nt_kc512_mc16",
+   "reference_dir": "experiments/software_alternatives/results/reference/best/g2048_nt_kc512_mc16"
+  },
+  {
+   "cell_id": "ARMREF-ALTERNATIVES-2048-g2048_shbw_kc256_mc64",
+   "suite": "alternatives",
+   "index": 10,
+   "name": "g2048_shbw_kc256_mc64",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF-SHAREDBW",
+   "mechanism": "CacheFlex shared bandwidth",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "alternatives/W5",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W5"
+   },
+   "binary": "kernels/gemm/software_alternatives/bin/v3_spm_n0outer_VL_16",
+   "args": "2048 2048 2048 256 64",
+   "env": "CF_SPM_SHARED_BW=1 CF_SPM_HDR_CHARGE=1",
+   "gem5_extra": null,
+   "runner": "experiments/software_alternatives/runners/run_cell_headh0.sh",
+   "result_dir": "experiments/software_alternatives/results/generated/best/g2048_shbw_kc256_mc64",
+   "reference_dir": "experiments/software_alternatives/results/reference/best/g2048_shbw_kc256_mc64"
+  },
+  {
+   "cell_id": "ARMREF-ALTERNATIVES-2048-g2048_cacheflex_kc256_mc64",
+   "suite": "alternatives",
+   "index": 11,
+   "name": "g2048_cacheflex_kc256_mc64",
+   "block": null,
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF-DEDICATEDBW",
+   "mechanism": "CacheFlex dedicated bandwidth",
+   "uses_spm": true,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL_L1",
+    "CHECKSUM_LOGICAL_WEIGHTED_L1"
+   ],
+   "checksum_group": "alternatives/W5",
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 2048,
+     "N": 2048,
+     "K": 2048
+    },
+    "workload_id": "W5"
+   },
+   "binary": "kernels/gemm/software_alternatives/bin/v3_spm_n0outer_VL_16",
+   "args": "2048 2048 2048 256 64",
+   "env": "",
+   "gem5_extra": null,
+   "runner": "experiments/software_alternatives/runners/run_cell_headh0.sh",
+   "result_dir": "experiments/software_alternatives/results/generated/best/g2048_cacheflex_kc256_mc64",
+   "reference_dir": "experiments/software_alternatives/results/reference/best/g2048_cacheflex_kc256_mc64"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_cache_K2048_N2048_mc256_kc512",
+   "suite": "layer",
+   "index": 0,
+   "name": "llama_T256_cache_K2048_N2048_mc256_kc512",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "cache_K2048_N2048_mc256_kc512"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "gemm 0 256 2048 2048 256 512 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_cache_K2048_N2048_mc256_kc512",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_cache_K2048_N2048_mc256_kc512"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_spm_K2048_N2048_mc256_kc512",
+   "suite": "layer",
+   "index": 1,
+   "name": "llama_T256_spm_K2048_N2048_mc256_kc512",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "spm_K2048_N2048_mc256_kc512"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel_spm",
+   "args": "gemm 0 256 2048 2048 256 512 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_spm_K2048_N2048_mc256_kc512",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_spm_K2048_N2048_mc256_kc512"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_cache_K2048_N512_mc256_kc256",
+   "suite": "layer",
+   "index": 2,
+   "name": "llama_T256_cache_K2048_N512_mc256_kc256",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 512,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "cache_K2048_N512_mc256_kc256"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "gemm 0 256 2048 512 256 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_cache_K2048_N512_mc256_kc256",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_cache_K2048_N512_mc256_kc256"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_spm_K2048_N512_mc256_kc512",
+   "suite": "layer",
+   "index": 3,
+   "name": "llama_T256_spm_K2048_N512_mc256_kc512",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 512,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "spm_K2048_N512_mc256_kc512"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel_spm",
+   "args": "gemm 0 256 2048 512 256 512 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_spm_K2048_N512_mc256_kc512",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_spm_K2048_N512_mc256_kc512"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_ffn_seq_mc256_kc512",
+   "suite": "layer",
+   "index": 4,
+   "name": "llama_T256_ffn_seq_mc256_kc512",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "FFN sequence",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "ffn_seq_mc256_kc512"
+   },
+   "binary": "experiments/end2end/bin/bench_ffn_seq",
+   "args": "0 256 256 512 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_ffn_seq_mc256_kc512",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_ffn_seq_mc256_kc512"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_ffn_seq_spm_mc256_kc1024",
+   "suite": "layer",
+   "index": 5,
+   "name": "llama_T256_ffn_seq_spm_mc256_kc1024",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "FFN sequence",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "ffn_seq_spm_mc256_kc1024"
+   },
+   "binary": "experiments/end2end/bin/bench_ffn_seq_spm",
+   "args": "0 256 256 1024 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_ffn_seq_spm_mc256_kc1024",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_ffn_seq_spm_mc256_kc1024"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_cache_K8192_N2048_mc256_kc512",
+   "suite": "layer",
+   "index": 6,
+   "name": "llama_T256_cache_K8192_N2048_mc256_kc512",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 8192
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "cache_K8192_N2048_mc256_kc512"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "gemm 0 256 8192 2048 256 512 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_cache_K8192_N2048_mc256_kc512",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_cache_K8192_N2048_mc256_kc512"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_spm_K8192_N2048_mc256_kc1024",
+   "suite": "layer",
+   "index": 7,
+   "name": "llama_T256_spm_K8192_N2048_mc256_kc1024",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 8192
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "spm_K8192_N2048_mc256_kc1024"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel_spm",
+   "args": "gemm 0 256 8192 2048 256 1024 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_spm_K8192_N2048_mc256_kc1024",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_spm_K8192_N2048_mc256_kc1024"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_unfused",
+   "suite": "layer",
+   "index": 8,
+   "name": "llama_T256_unfused",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "unfused attention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "unfused"
+   },
+   "binary": "experiments/end2end/bin/cache_unfused_attn",
+   "args": "256 32 8 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_spm_unfused",
+   "suite": "layer",
+   "index": 9,
+   "name": "llama_T256_spm_unfused",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "unfused attention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "spm_unfused"
+   },
+   "binary": "experiments/end2end/bin/spm_unfused_attn",
+   "args": "256 32 8 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_spm_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_spm_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_cflash_br64_bc576",
+   "suite": "layer",
+   "index": 10,
+   "name": "llama_T256_cflash_br64_bc576",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "cflash_br64_bc576"
+   },
+   "binary": "experiments/end2end/bin/cache_flash_attn",
+   "args": "256 32 8 64 1 64 576 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_cflash_br64_bc576",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_cflash_br64_bc576"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_sflash_br64_bc384",
+   "suite": "layer",
+   "index": 11,
+   "name": "llama_T256_sflash_br64_bc384",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "sflash_br64_bc384"
+   },
+   "binary": "experiments/end2end/bin/spm_flash_attn",
+   "args": "256 32 8 64 1 64 384 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_sflash_br64_bc384",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_sflash_br64_bc384"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_rmsnorm",
+   "suite": "layer",
+   "index": 12,
+   "name": "llama_T256_rmsnorm",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "rmsnorm"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "rmsnorm 0 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_rmsnorm",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_rmsnorm"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_residual",
+   "suite": "layer",
+   "index": 13,
+   "name": "llama_T256_residual",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "residual"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "residual 0 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_residual",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_residual"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T256_rope",
+   "suite": "layer",
+   "index": 14,
+   "name": "llama_T256_rope",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "rope"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "rope 0 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T256_rope",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T256_rope"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T256_cache_K768_N768_mc256_kc384",
+   "suite": "layer",
+   "index": 15,
+   "name": "bert_T256_cache_K768_N768_mc256_kc384",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 768,
+     "K": 768
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "cache_K768_N768_mc256_kc384"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "gemm 1 256 768 768 256 384 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T256_cache_K768_N768_mc256_kc384",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T256_cache_K768_N768_mc256_kc384"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T256_spm_K768_N768_mc256_kc768",
+   "suite": "layer",
+   "index": 16,
+   "name": "bert_T256_spm_K768_N768_mc256_kc768",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 768,
+     "K": 768
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "spm_K768_N768_mc256_kc768"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel_spm",
+   "args": "gemm 1 256 768 768 256 768 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T256_spm_K768_N768_mc256_kc768",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T256_spm_K768_N768_mc256_kc768"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T256_ffn_seq_mc256_kc384",
+   "suite": "layer",
+   "index": 17,
+   "name": "bert_T256_ffn_seq_mc256_kc384",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "FFN sequence",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "ffn_seq_mc256_kc384"
+   },
+   "binary": "experiments/end2end/bin/bench_ffn_seq",
+   "args": "1 256 256 384 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T256_ffn_seq_mc256_kc384",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T256_ffn_seq_mc256_kc384"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T256_ffn_seq_spm_mc256_kc768",
+   "suite": "layer",
+   "index": 18,
+   "name": "bert_T256_ffn_seq_spm_mc256_kc768",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "FFN sequence",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "ffn_seq_spm_mc256_kc768"
+   },
+   "binary": "experiments/end2end/bin/bench_ffn_seq_spm",
+   "args": "1 256 256 768 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T256_ffn_seq_spm_mc256_kc768",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T256_ffn_seq_spm_mc256_kc768"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T256_cache_K3072_N768_mc256_kc384",
+   "suite": "layer",
+   "index": 19,
+   "name": "bert_T256_cache_K3072_N768_mc256_kc384",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 768,
+     "K": 3072
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "cache_K3072_N768_mc256_kc384"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "gemm 1 256 3072 768 256 384 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T256_cache_K3072_N768_mc256_kc384",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T256_cache_K3072_N768_mc256_kc384"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T256_spm_K3072_N768_mc256_kc512",
+   "suite": "layer",
+   "index": 20,
+   "name": "bert_T256_spm_K3072_N768_mc256_kc512",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 768,
+     "K": 3072
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "spm_K3072_N768_mc256_kc512"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel_spm",
+   "args": "gemm 1 256 3072 768 256 512 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T256_spm_K3072_N768_mc256_kc512",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T256_spm_K3072_N768_mc256_kc512"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T256_unfused",
+   "suite": "layer",
+   "index": 21,
+   "name": "bert_T256_unfused",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "unfused attention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "unfused"
+   },
+   "binary": "experiments/end2end/bin/cache_unfused_attn",
+   "args": "256 12 12 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T256_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T256_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T256_spm_unfused",
+   "suite": "layer",
+   "index": 22,
+   "name": "bert_T256_spm_unfused",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "unfused attention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "spm_unfused"
+   },
+   "binary": "experiments/end2end/bin/spm_unfused_attn",
+   "args": "256 12 12 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T256_spm_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T256_spm_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T256_cflash_br40_bc576",
+   "suite": "layer",
+   "index": 23,
+   "name": "bert_T256_cflash_br40_bc576",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "cflash_br40_bc576"
+   },
+   "binary": "experiments/end2end/bin/cache_flash_attn",
+   "args": "256 12 12 64 1 40 576 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T256_cflash_br40_bc576",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T256_cflash_br40_bc576"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T256_sflash_br32_bc576",
+   "suite": "layer",
+   "index": 24,
+   "name": "bert_T256_sflash_br32_bc576",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "sflash_br32_bc576"
+   },
+   "binary": "experiments/end2end/bin/spm_flash_attn",
+   "args": "256 12 12 64 1 32 576 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T256_sflash_br32_bc576",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T256_sflash_br32_bc576"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T256_layernorm",
+   "suite": "layer",
+   "index": 25,
+   "name": "bert_T256_layernorm",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL"
+   ],
+   "checksum_group": "layer/bert_T256/layernorm",
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "layernorm"
+   },
+   "binary": "experiments/end2end/bin/bench_layernorm",
+   "args": "1 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T256_layernorm",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T256_layernorm"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T256_residual",
+   "suite": "layer",
+   "index": 26,
+   "name": "bert_T256_residual",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "residual"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "residual 1 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T256_residual",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T256_residual"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_cache_K2048_N2048_mc1024_kc1024",
+   "suite": "layer",
+   "index": 27,
+   "name": "llama_T4096_cache_K2048_N2048_mc1024_kc1024",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 2048,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "cache_K2048_N2048_mc1024_kc1024"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "gemm 0 4096 2048 2048 1024 1024 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_cache_K2048_N2048_mc1024_kc1024",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_cache_K2048_N2048_mc1024_kc1024"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_spm_K2048_N2048_mc1024_kc1024",
+   "suite": "layer",
+   "index": 28,
+   "name": "llama_T4096_spm_K2048_N2048_mc1024_kc1024",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 2048,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "spm_K2048_N2048_mc1024_kc1024"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel_spm",
+   "args": "gemm 0 4096 2048 2048 1024 1024 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_spm_K2048_N2048_mc1024_kc1024",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_spm_K2048_N2048_mc1024_kc1024"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_cache_K2048_N512_mc1024_kc1024",
+   "suite": "layer",
+   "index": 29,
+   "name": "llama_T4096_cache_K2048_N512_mc1024_kc1024",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 512,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "cache_K2048_N512_mc1024_kc1024"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "gemm 0 4096 2048 512 1024 1024 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_cache_K2048_N512_mc1024_kc1024",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_cache_K2048_N512_mc1024_kc1024"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_spm_K2048_N512_mc1024_kc1024",
+   "suite": "layer",
+   "index": 30,
+   "name": "llama_T4096_spm_K2048_N512_mc1024_kc1024",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 512,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "spm_K2048_N512_mc1024_kc1024"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel_spm",
+   "args": "gemm 0 4096 2048 512 1024 1024 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_spm_K2048_N512_mc1024_kc1024",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_spm_K2048_N512_mc1024_kc1024"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_ffn_seq_mc1024_kc1024",
+   "suite": "layer",
+   "index": 31,
+   "name": "llama_T4096_ffn_seq_mc1024_kc1024",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "FFN sequence",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "ffn_seq_mc1024_kc1024"
+   },
+   "binary": "experiments/end2end/bin/bench_ffn_seq",
+   "args": "0 4096 1024 1024 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_ffn_seq_mc1024_kc1024",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_ffn_seq_mc1024_kc1024"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_ffn_seq_spm_mc1024_kc1024",
+   "suite": "layer",
+   "index": 32,
+   "name": "llama_T4096_ffn_seq_spm_mc1024_kc1024",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "FFN sequence",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "ffn_seq_spm_mc1024_kc1024"
+   },
+   "binary": "experiments/end2end/bin/bench_ffn_seq_spm",
+   "args": "0 4096 1024 1024 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_ffn_seq_spm_mc1024_kc1024",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_ffn_seq_spm_mc1024_kc1024"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_cache_K8192_N2048_mc1024_kc1024",
+   "suite": "layer",
+   "index": 33,
+   "name": "llama_T4096_cache_K8192_N2048_mc1024_kc1024",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 2048,
+     "K": 8192
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "cache_K8192_N2048_mc1024_kc1024"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "gemm 0 4096 8192 2048 1024 1024 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_cache_K8192_N2048_mc1024_kc1024",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_cache_K8192_N2048_mc1024_kc1024"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_spm_K8192_N2048_mc1024_kc1024",
+   "suite": "layer",
+   "index": 34,
+   "name": "llama_T4096_spm_K8192_N2048_mc1024_kc1024",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 2048,
+     "K": 8192
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "spm_K8192_N2048_mc1024_kc1024"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel_spm",
+   "args": "gemm 0 4096 8192 2048 1024 1024 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_spm_K8192_N2048_mc1024_kc1024",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_spm_K8192_N2048_mc1024_kc1024"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_unfused",
+   "suite": "layer",
+   "index": 35,
+   "name": "llama_T4096_unfused",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "unfused attention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "unfused"
+   },
+   "binary": "experiments/end2end/bin/cache_unfused_attn",
+   "args": "4096 32 8 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_spm_unfused",
+   "suite": "layer",
+   "index": 36,
+   "name": "llama_T4096_spm_unfused",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "unfused attention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "spm_unfused"
+   },
+   "binary": "experiments/end2end/bin/spm_unfused_attn",
+   "args": "4096 32 8 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_spm_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_spm_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_cflash_br64_bc576",
+   "suite": "layer",
+   "index": 37,
+   "name": "llama_T4096_cflash_br64_bc576",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "cflash_br64_bc576"
+   },
+   "binary": "experiments/end2end/bin/cache_flash_attn",
+   "args": "4096 32 8 64 1 64 576 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_cflash_br64_bc576",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_cflash_br64_bc576"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_sflash_br64_bc576",
+   "suite": "layer",
+   "index": 38,
+   "name": "llama_T4096_sflash_br64_bc576",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "sflash_br64_bc576"
+   },
+   "binary": "experiments/end2end/bin/spm_flash_attn",
+   "args": "4096 32 8 64 1 64 576 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_sflash_br64_bc576",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_sflash_br64_bc576"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_rmsnorm",
+   "suite": "layer",
+   "index": 39,
+   "name": "llama_T4096_rmsnorm",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "rmsnorm"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "rmsnorm 0 4096 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_rmsnorm",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_rmsnorm"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_residual",
+   "suite": "layer",
+   "index": 40,
+   "name": "llama_T4096_residual",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "residual"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "residual 0 4096 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_residual",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_residual"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-llama_T4096_rope",
+   "suite": "layer",
+   "index": 41,
+   "name": "llama_T4096_rope",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "rope"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "rope 0 4096 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/llama_T4096_rope",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/llama_T4096_rope"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T4096_cache_K768_N768_mc1024_kc768",
+   "suite": "layer",
+   "index": 42,
+   "name": "bert_T4096_cache_K768_N768_mc1024_kc768",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 768,
+     "K": 768
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "cache_K768_N768_mc1024_kc768"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "gemm 1 4096 768 768 1024 768 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T4096_cache_K768_N768_mc1024_kc768",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T4096_cache_K768_N768_mc1024_kc768"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T4096_spm_K768_N768_mc1024_kc768",
+   "suite": "layer",
+   "index": 43,
+   "name": "bert_T4096_spm_K768_N768_mc1024_kc768",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 768,
+     "K": 768
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "spm_K768_N768_mc1024_kc768"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel_spm",
+   "args": "gemm 1 4096 768 768 1024 768 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T4096_spm_K768_N768_mc1024_kc768",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T4096_spm_K768_N768_mc1024_kc768"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T4096_ffn_seq_mc1024_kc768",
+   "suite": "layer",
+   "index": 44,
+   "name": "bert_T4096_ffn_seq_mc1024_kc768",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "FFN sequence",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "ffn_seq_mc1024_kc768"
+   },
+   "binary": "experiments/end2end/bin/bench_ffn_seq",
+   "args": "1 4096 1024 768 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T4096_ffn_seq_mc1024_kc768",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T4096_ffn_seq_mc1024_kc768"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T4096_ffn_seq_spm_mc1024_kc768",
+   "suite": "layer",
+   "index": 45,
+   "name": "bert_T4096_ffn_seq_spm_mc1024_kc768",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "FFN sequence",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "ffn_seq_spm_mc1024_kc768"
+   },
+   "binary": "experiments/end2end/bin/bench_ffn_seq_spm",
+   "args": "1 4096 1024 768 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T4096_ffn_seq_spm_mc1024_kc768",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T4096_ffn_seq_spm_mc1024_kc768"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T4096_cache_K3072_N768_mc1024_kc1024",
+   "suite": "layer",
+   "index": 46,
+   "name": "bert_T4096_cache_K3072_N768_mc1024_kc1024",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 768,
+     "K": 3072
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "cache_K3072_N768_mc1024_kc1024"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "gemm 1 4096 3072 768 1024 1024 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T4096_cache_K3072_N768_mc1024_kc1024",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T4096_cache_K3072_N768_mc1024_kc1024"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T4096_spm_K3072_N768_mc1024_kc1024",
+   "suite": "layer",
+   "index": 47,
+   "name": "bert_T4096_spm_K3072_N768_mc1024_kc1024",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 768,
+     "K": 3072
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "spm_K3072_N768_mc1024_kc1024"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel_spm",
+   "args": "gemm 1 4096 3072 768 1024 1024 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T4096_spm_K3072_N768_mc1024_kc1024",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T4096_spm_K3072_N768_mc1024_kc1024"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T4096_unfused",
+   "suite": "layer",
+   "index": 48,
+   "name": "bert_T4096_unfused",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL",
+   "mechanism": "unfused attention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "unfused"
+   },
+   "binary": "experiments/end2end/bin/cache_unfused_attn",
+   "args": "4096 12 12 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T4096_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T4096_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T4096_spm_unfused",
+   "suite": "layer",
+   "index": 49,
+   "name": "bert_T4096_spm_unfused",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF",
+   "mechanism": "unfused attention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "spm_unfused"
+   },
+   "binary": "experiments/end2end/bin/spm_unfused_attn",
+   "args": "4096 12 12 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T4096_spm_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T4096_spm_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T4096_cflash_br64_bc576",
+   "suite": "layer",
+   "index": 50,
+   "name": "bert_T4096_cflash_br64_bc576",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "cflash_br64_bc576"
+   },
+   "binary": "experiments/end2end/bin/cache_flash_attn",
+   "args": "4096 12 12 64 1 64 576 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T4096_cflash_br64_bc576",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T4096_cflash_br64_bc576"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T4096_sflash_br64_bc576",
+   "suite": "layer",
+   "index": 51,
+   "name": "bert_T4096_sflash_br64_bc576",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "sflash_br64_bc576"
+   },
+   "binary": "experiments/end2end/bin/spm_flash_attn",
+   "args": "4096 12 12 64 1 64 576 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T4096_sflash_br64_bc576",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T4096_sflash_br64_bc576"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T4096_layernorm",
+   "suite": "layer",
+   "index": 52,
+   "name": "bert_T4096_layernorm",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL"
+   ],
+   "checksum_group": "layer/bert_T4096/layernorm",
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "layernorm"
+   },
+   "binary": "experiments/end2end/bin/bench_layernorm",
+   "args": "1 4096 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T4096_layernorm",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T4096_layernorm"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-512-bert_T4096_residual",
+   "suite": "layer",
+   "index": 53,
+   "name": "bert_T4096_residual",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "residual"
+   },
+   "binary": "experiments/end2end/bin/bench_kernel",
+   "args": "residual 1 4096 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl4/bert_T4096_residual",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl4/bert_T4096_residual"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_cache_K2048_N2048_mc256_kc341",
+   "suite": "layer",
+   "index": 54,
+   "name": "llama_T256_cache_K2048_N2048_mc256_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "cache_K2048_N2048_mc256_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "gemm 0 256 2048 2048 256 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_cache_K2048_N2048_mc256_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_cache_K2048_N2048_mc256_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_spm_K2048_N2048_mc256_kc256",
+   "suite": "layer",
+   "index": 55,
+   "name": "llama_T256_spm_K2048_N2048_mc256_kc256",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "spm_K2048_N2048_mc256_kc256"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel_spm",
+   "args": "gemm 0 256 2048 2048 256 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_spm_K2048_N2048_mc256_kc256",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_spm_K2048_N2048_mc256_kc256"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_cache_K2048_N512_mc256_kc256",
+   "suite": "layer",
+   "index": 56,
+   "name": "llama_T256_cache_K2048_N512_mc256_kc256",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 512,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "cache_K2048_N512_mc256_kc256"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "gemm 0 256 2048 512 256 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_cache_K2048_N512_mc256_kc256",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_cache_K2048_N512_mc256_kc256"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_spm_K2048_N512_mc256_kc256",
+   "suite": "layer",
+   "index": 57,
+   "name": "llama_T256_spm_K2048_N512_mc256_kc256",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 512,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "spm_K2048_N512_mc256_kc256"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel_spm",
+   "args": "gemm 0 256 2048 512 256 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_spm_K2048_N512_mc256_kc256",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_spm_K2048_N512_mc256_kc256"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_ffn_seq_mc256_kc341",
+   "suite": "layer",
+   "index": 58,
+   "name": "llama_T256_ffn_seq_mc256_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "FFN sequence",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "ffn_seq_mc256_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_ffn_seq",
+   "args": "0 256 256 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_ffn_seq_mc256_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_ffn_seq_mc256_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_ffn_seq_spm_mc256_kc341",
+   "suite": "layer",
+   "index": 59,
+   "name": "llama_T256_ffn_seq_spm_mc256_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "FFN sequence",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "ffn_seq_spm_mc256_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_ffn_seq_spm",
+   "args": "0 256 256 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_ffn_seq_spm_mc256_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_ffn_seq_spm_mc256_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_cache_K8192_N2048_mc256_kc341",
+   "suite": "layer",
+   "index": 60,
+   "name": "llama_T256_cache_K8192_N2048_mc256_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 8192
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "cache_K8192_N2048_mc256_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "gemm 0 256 8192 2048 256 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_cache_K8192_N2048_mc256_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_cache_K8192_N2048_mc256_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_spm_K8192_N2048_mc256_kc320",
+   "suite": "layer",
+   "index": 61,
+   "name": "llama_T256_spm_K8192_N2048_mc256_kc320",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 2048,
+     "K": 8192
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "spm_K8192_N2048_mc256_kc320"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel_spm",
+   "args": "gemm 0 256 8192 2048 256 320 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_spm_K8192_N2048_mc256_kc320",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_spm_K8192_N2048_mc256_kc320"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_unfused",
+   "suite": "layer",
+   "index": 62,
+   "name": "llama_T256_unfused",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "unfused attention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "unfused"
+   },
+   "binary": "experiments/end2end/bin/vl16/cache_unfused_attn",
+   "args": "256 32 8 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_spm_unfused",
+   "suite": "layer",
+   "index": 63,
+   "name": "llama_T256_spm_unfused",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "unfused attention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "spm_unfused"
+   },
+   "binary": "experiments/end2end/bin/vl16/spm_unfused_attn",
+   "args": "256 32 8 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_spm_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_spm_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_cflash_br64_bc256",
+   "suite": "layer",
+   "index": 64,
+   "name": "llama_T256_cflash_br64_bc256",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "cflash_br64_bc256"
+   },
+   "binary": "experiments/end2end/bin/vl16/cache_flash_attn",
+   "args": "256 32 8 64 1 64 256 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_cflash_br64_bc256",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_cflash_br64_bc256"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_sflash_br32_bc256",
+   "suite": "layer",
+   "index": 65,
+   "name": "llama_T256_sflash_br32_bc256",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "sflash_br32_bc256"
+   },
+   "binary": "experiments/end2end/bin/vl16/spm_flash_attn",
+   "args": "256 32 8 64 1 32 256 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_sflash_br32_bc256",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_sflash_br32_bc256"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_rmsnorm",
+   "suite": "layer",
+   "index": 66,
+   "name": "llama_T256_rmsnorm",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "rmsnorm"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "rmsnorm 0 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_rmsnorm",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_rmsnorm"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_residual",
+   "suite": "layer",
+   "index": 67,
+   "name": "llama_T256_residual",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "residual"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "residual 0 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_residual",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_residual"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T256_rope",
+   "suite": "layer",
+   "index": 68,
+   "name": "llama_T256_rope",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 256,
+    "kernel": "rope"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "rope 0 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T256_rope",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T256_rope"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T256_cache_K768_N768_mc256_kc341",
+   "suite": "layer",
+   "index": 69,
+   "name": "bert_T256_cache_K768_N768_mc256_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 768,
+     "K": 768
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "cache_K768_N768_mc256_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "gemm 1 256 768 768 256 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T256_cache_K768_N768_mc256_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T256_cache_K768_N768_mc256_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T256_spm_K768_N768_mc256_kc256",
+   "suite": "layer",
+   "index": 70,
+   "name": "bert_T256_spm_K768_N768_mc256_kc256",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 768,
+     "K": 768
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "spm_K768_N768_mc256_kc256"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel_spm",
+   "args": "gemm 1 256 768 768 256 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T256_spm_K768_N768_mc256_kc256",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T256_spm_K768_N768_mc256_kc256"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T256_ffn_seq_mc256_kc341",
+   "suite": "layer",
+   "index": 71,
+   "name": "bert_T256_ffn_seq_mc256_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "FFN sequence",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "ffn_seq_mc256_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_ffn_seq",
+   "args": "1 256 256 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T256_ffn_seq_mc256_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T256_ffn_seq_mc256_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T256_ffn_seq_spm_mc256_kc341",
+   "suite": "layer",
+   "index": 72,
+   "name": "bert_T256_ffn_seq_spm_mc256_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "FFN sequence",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "ffn_seq_spm_mc256_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_ffn_seq_spm",
+   "args": "1 256 256 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T256_ffn_seq_spm_mc256_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T256_ffn_seq_spm_mc256_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T256_cache_K3072_N768_mc256_kc256",
+   "suite": "layer",
+   "index": 73,
+   "name": "bert_T256_cache_K3072_N768_mc256_kc256",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 768,
+     "K": 3072
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "cache_K3072_N768_mc256_kc256"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "gemm 1 256 3072 768 256 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T256_cache_K3072_N768_mc256_kc256",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T256_cache_K3072_N768_mc256_kc256"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T256_spm_K3072_N768_mc256_kc256",
+   "suite": "layer",
+   "index": 74,
+   "name": "bert_T256_spm_K3072_N768_mc256_kc256",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 256,
+     "N": 768,
+     "K": 3072
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "spm_K3072_N768_mc256_kc256"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel_spm",
+   "args": "gemm 1 256 3072 768 256 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T256_spm_K3072_N768_mc256_kc256",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T256_spm_K3072_N768_mc256_kc256"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T256_unfused",
+   "suite": "layer",
+   "index": 75,
+   "name": "bert_T256_unfused",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "unfused attention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "unfused"
+   },
+   "binary": "experiments/end2end/bin/vl16/cache_unfused_attn",
+   "args": "256 12 12 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T256_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T256_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T256_spm_unfused",
+   "suite": "layer",
+   "index": 76,
+   "name": "bert_T256_spm_unfused",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "unfused attention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "spm_unfused"
+   },
+   "binary": "experiments/end2end/bin/vl16/spm_unfused_attn",
+   "args": "256 12 12 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T256_spm_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T256_spm_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T256_cflash_br64_bc256",
+   "suite": "layer",
+   "index": 77,
+   "name": "bert_T256_cflash_br64_bc256",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "cflash_br64_bc256"
+   },
+   "binary": "experiments/end2end/bin/vl16/cache_flash_attn",
+   "args": "256 12 12 64 1 64 256 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T256_cflash_br64_bc256",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T256_cflash_br64_bc256"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T256_sflash_br32_bc256",
+   "suite": "layer",
+   "index": 78,
+   "name": "bert_T256_sflash_br32_bc256",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 256,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "sflash_br32_bc256"
+   },
+   "binary": "experiments/end2end/bin/vl16/spm_flash_attn",
+   "args": "256 12 12 64 1 32 256 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T256_sflash_br32_bc256",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T256_sflash_br32_bc256"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T256_layernorm",
+   "suite": "layer",
+   "index": 79,
+   "name": "bert_T256_layernorm",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL"
+   ],
+   "checksum_group": "layer/bert_T256/layernorm",
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "layernorm"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_layernorm",
+   "args": "1 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T256_layernorm",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T256_layernorm"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T256_residual",
+   "suite": "layer",
+   "index": 80,
+   "name": "bert_T256_residual",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 256
+    },
+    "model": "BERT-Base",
+    "tokens": 256,
+    "kernel": "residual"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "residual 1 256 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T256_residual",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T256_residual"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_cache_K2048_N2048_mc512_kc341",
+   "suite": "layer",
+   "index": 81,
+   "name": "llama_T4096_cache_K2048_N2048_mc512_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 2048,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "cache_K2048_N2048_mc512_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "gemm 0 4096 2048 2048 512 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_cache_K2048_N2048_mc512_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_cache_K2048_N2048_mc512_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_spm_K2048_N2048_mc512_kc320",
+   "suite": "layer",
+   "index": 82,
+   "name": "llama_T4096_spm_K2048_N2048_mc512_kc320",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 2048,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "spm_K2048_N2048_mc512_kc320"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel_spm",
+   "args": "gemm 0 4096 2048 2048 512 320 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_spm_K2048_N2048_mc512_kc320",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_spm_K2048_N2048_mc512_kc320"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_cache_K2048_N512_mc1024_kc341",
+   "suite": "layer",
+   "index": 83,
+   "name": "llama_T4096_cache_K2048_N512_mc1024_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 512,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "cache_K2048_N512_mc1024_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "gemm 0 4096 2048 512 1024 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_cache_K2048_N512_mc1024_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_cache_K2048_N512_mc1024_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_spm_K2048_N512_mc512_kc320",
+   "suite": "layer",
+   "index": 84,
+   "name": "llama_T4096_spm_K2048_N512_mc512_kc320",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 512,
+     "K": 2048
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "spm_K2048_N512_mc512_kc320"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel_spm",
+   "args": "gemm 0 4096 2048 512 512 320 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_spm_K2048_N512_mc512_kc320",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_spm_K2048_N512_mc512_kc320"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_ffn_seq_mc1024_kc341",
+   "suite": "layer",
+   "index": 85,
+   "name": "llama_T4096_ffn_seq_mc1024_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "FFN sequence",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "ffn_seq_mc1024_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_ffn_seq",
+   "args": "0 4096 1024 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_ffn_seq_mc1024_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_ffn_seq_mc1024_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_ffn_seq_spm_mc256_kc341",
+   "suite": "layer",
+   "index": 86,
+   "name": "llama_T4096_ffn_seq_spm_mc256_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "FFN sequence",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "ffn_seq_spm_mc256_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_ffn_seq_spm",
+   "args": "0 4096 256 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_ffn_seq_spm_mc256_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_ffn_seq_spm_mc256_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_cache_K8192_N2048_mc512_kc341",
+   "suite": "layer",
+   "index": 87,
+   "name": "llama_T4096_cache_K8192_N2048_mc512_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 2048,
+     "K": 8192
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "cache_K8192_N2048_mc512_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "gemm 0 4096 8192 2048 512 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_cache_K8192_N2048_mc512_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_cache_K8192_N2048_mc512_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_spm_K8192_N2048_mc512_kc341",
+   "suite": "layer",
+   "index": 88,
+   "name": "llama_T4096_spm_K8192_N2048_mc512_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 2048,
+     "K": 8192
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "spm_K8192_N2048_mc512_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel_spm",
+   "args": "gemm 0 4096 8192 2048 512 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_spm_K8192_N2048_mc512_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_spm_K8192_N2048_mc512_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_unfused",
+   "suite": "layer",
+   "index": 89,
+   "name": "llama_T4096_unfused",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "unfused attention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "unfused"
+   },
+   "binary": "experiments/end2end/bin/vl16/cache_unfused_attn",
+   "args": "4096 32 8 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_spm_unfused",
+   "suite": "layer",
+   "index": 90,
+   "name": "llama_T4096_spm_unfused",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "unfused attention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "spm_unfused"
+   },
+   "binary": "experiments/end2end/bin/vl16/spm_unfused_attn",
+   "args": "4096 32 8 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_spm_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_spm_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_cflash_br64_bc384",
+   "suite": "layer",
+   "index": 91,
+   "name": "llama_T4096_cflash_br64_bc384",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "cflash_br64_bc384"
+   },
+   "binary": "experiments/end2end/bin/vl16/cache_flash_attn",
+   "args": "4096 32 8 64 1 64 384 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_cflash_br64_bc384",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_cflash_br64_bc384"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_sflash_br32_bc384",
+   "suite": "layer",
+   "index": 92,
+   "name": "llama_T4096_sflash_br32_bc384",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "sflash_br32_bc384"
+   },
+   "binary": "experiments/end2end/bin/vl16/spm_flash_attn",
+   "args": "4096 32 8 64 1 32 384 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_sflash_br32_bc384",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_sflash_br32_bc384"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_rmsnorm",
+   "suite": "layer",
+   "index": 93,
+   "name": "llama_T4096_rmsnorm",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "rmsnorm"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "rmsnorm 0 4096 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_rmsnorm",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_rmsnorm"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_residual",
+   "suite": "layer",
+   "index": 94,
+   "name": "llama_T4096_residual",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "residual"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "residual 0 4096 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_residual",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_residual"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-llama_T4096_rope",
+   "suite": "layer",
+   "index": 95,
+   "name": "llama_T4096_rope",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 4096,
+    "kernel": "rope"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "rope 0 4096 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/llama_T4096_rope",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/llama_T4096_rope"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T4096_cache_K768_N768_mc1024_kc341",
+   "suite": "layer",
+   "index": 96,
+   "name": "bert_T4096_cache_K768_N768_mc1024_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 768,
+     "K": 768
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "cache_K768_N768_mc1024_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "gemm 1 4096 768 768 1024 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T4096_cache_K768_N768_mc1024_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T4096_cache_K768_N768_mc1024_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T4096_spm_K768_N768_mc512_kc320",
+   "suite": "layer",
+   "index": 97,
+   "name": "bert_T4096_spm_K768_N768_mc512_kc320",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 768,
+     "K": 768
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "spm_K768_N768_mc512_kc320"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel_spm",
+   "args": "gemm 1 4096 768 768 512 320 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T4096_spm_K768_N768_mc512_kc320",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T4096_spm_K768_N768_mc512_kc320"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T4096_ffn_seq_mc1024_kc341",
+   "suite": "layer",
+   "index": 98,
+   "name": "bert_T4096_ffn_seq_mc1024_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "FFN sequence",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "ffn_seq_mc1024_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_ffn_seq",
+   "args": "1 4096 1024 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T4096_ffn_seq_mc1024_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T4096_ffn_seq_mc1024_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T4096_ffn_seq_spm_mc512_kc341",
+   "suite": "layer",
+   "index": 99,
+   "name": "bert_T4096_ffn_seq_spm_mc512_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "FFN sequence",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "ffn_sequence",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "ffn_seq_spm_mc512_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_ffn_seq_spm",
+   "args": "1 4096 512 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T4096_ffn_seq_spm_mc512_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T4096_ffn_seq_spm_mc512_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T4096_cache_K3072_N768_mc1024_kc341",
+   "suite": "layer",
+   "index": 100,
+   "name": "bert_T4096_cache_K3072_N768_mc1024_kc341",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "GEMM",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 768,
+     "K": 3072
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "cache_K3072_N768_mc1024_kc341"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "gemm 1 4096 3072 768 1024 341 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T4096_cache_K3072_N768_mc1024_kc341",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T4096_cache_K3072_N768_mc1024_kc341"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T4096_spm_K3072_N768_mc512_kc320",
+   "suite": "layer",
+   "index": 101,
+   "name": "bert_T4096_spm_K3072_N768_mc512_kc320",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "GEMM",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "gemm",
+    "dims": {
+     "M": 4096,
+     "N": 768,
+     "K": 3072
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "spm_K3072_N768_mc512_kc320"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel_spm",
+   "args": "gemm 1 4096 3072 768 512 320 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T4096_spm_K3072_N768_mc512_kc320",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T4096_spm_K3072_N768_mc512_kc320"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T4096_unfused",
+   "suite": "layer",
+   "index": 102,
+   "name": "bert_T4096_unfused",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL",
+   "mechanism": "unfused attention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "unfused"
+   },
+   "binary": "experiments/end2end/bin/vl16/cache_unfused_attn",
+   "args": "4096 12 12 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T4096_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T4096_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T4096_spm_unfused",
+   "suite": "layer",
+   "index": 103,
+   "name": "bert_T4096_spm_unfused",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF",
+   "mechanism": "unfused attention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "spm_unfused"
+   },
+   "binary": "experiments/end2end/bin/vl16/spm_unfused_attn",
+   "args": "4096 12 12 64 1 128 256 128 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T4096_spm_unfused",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T4096_spm_unfused"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T4096_cflash_br64_bc384",
+   "suite": "layer",
+   "index": 104,
+   "name": "bert_T4096_cflash_br64_bc384",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "cflash_br64_bc384"
+   },
+   "binary": "experiments/end2end/bin/vl16/cache_flash_attn",
+   "args": "4096 12 12 64 1 64 384 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T4096_cflash_br64_bc384",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T4096_cflash_br64_bc384"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T4096_sflash_br32_bc384",
+   "suite": "layer",
+   "index": 105,
+   "name": "bert_T4096_sflash_br32_bc384",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF+FA",
+   "mechanism": "FlashAttention",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 4096,
+     "head_dim": 64
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "sflash_br32_bc384"
+   },
+   "binary": "experiments/end2end/bin/vl16/spm_flash_attn",
+   "args": "4096 12 12 64 1 32 384 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T4096_sflash_br32_bc384",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T4096_sflash_br32_bc384"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T4096_layernorm",
+   "suite": "layer",
+   "index": 106,
+   "name": "bert_T4096_layernorm",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [
+    "CHECKSUM_LOGICAL"
+   ],
+   "checksum_group": "layer/bert_T4096/layernorm",
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "layernorm"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_layernorm",
+   "args": "1 4096 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T4096_layernorm",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T4096_layernorm"
+  },
+  {
+   "cell_id": "ARMREF-LAYER-2048-bert_T4096_residual",
+   "suite": "layer",
+   "index": 107,
+   "name": "bert_T4096_residual",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-SHARED",
+   "mechanism": "elementwise",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "elementwise",
+    "dims": {
+     "tokens": 4096
+    },
+    "model": "BERT-Base",
+    "tokens": 4096,
+    "kernel": "residual"
+   },
+   "binary": "experiments/end2end/bin/vl16/bench_kernel",
+   "args": "residual 1 4096 1",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/simulation_results/vl16/bert_T4096_residual",
+   "reference_dir": "experiments/end2end/results/reference/simulation_results/vl16/bert_T4096_residual"
+  },
+  {
+   "cell_id": "ARMREF-ATTENTION-512-llama_T1024_cflash_br64_bc576",
+   "suite": "attention",
+   "index": 0,
+   "name": "llama_T1024_cflash_br64_bc576",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL+FA",
+   "mechanism": "FlashAttention K/V",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 1024,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 1024,
+    "kernel": "cflash"
+   },
+   "binary": "experiments/end2end/bin/cache_flash_attn",
+   "args": "1024 32 8 64 1 64 576 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/table4/vl4/llama_T1024_cflash_br64_bc576",
+   "reference_dir": "experiments/end2end/results/reference/table4/vl4/llama_T1024_cflash_br64_bc576"
+  },
+  {
+   "cell_id": "ARMREF-ATTENTION-512-llama_T1024_sflash_br64_bc576",
+   "suite": "attention",
+   "index": 1,
+   "name": "llama_T1024_sflash_br64_bc576",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF+FA",
+   "mechanism": "FlashAttention K/V",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 1024,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 1024,
+    "kernel": "sflash"
+   },
+   "binary": "experiments/end2end/bin/spm_flash_attn",
+   "args": "1024 32 8 64 1 64 576 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/table4/vl4/llama_T1024_sflash_br64_bc576",
+   "reference_dir": "experiments/end2end/results/reference/table4/vl4/llama_T1024_sflash_br64_bc576"
+  },
+  {
+   "cell_id": "ARMREF-ATTENTION-512-llama_T2048_cflash_br64_bc576",
+   "suite": "attention",
+   "index": 2,
+   "name": "llama_T2048_cflash_br64_bc576",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-BL+FA",
+   "mechanism": "FlashAttention K/V",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 2048,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 2048,
+    "kernel": "cflash"
+   },
+   "binary": "experiments/end2end/bin/cache_flash_attn",
+   "args": "2048 32 8 64 1 64 576 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/table4/vl4/llama_T2048_cflash_br64_bc576",
+   "reference_dir": "experiments/end2end/results/reference/table4/vl4/llama_T2048_cflash_br64_bc576"
+  },
+  {
+   "cell_id": "ARMREF-ATTENTION-512-llama_T2048_sflash_br64_bc576",
+   "suite": "attention",
+   "index": 3,
+   "name": "llama_T2048_sflash_br64_bc576",
+   "block": "vl4",
+   "vlen_bits": 512,
+   "sve_vl_quadwords": 4,
+   "variant": "ARM-CF+FA",
+   "mechanism": "FlashAttention K/V",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 2048,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 2048,
+    "kernel": "sflash"
+   },
+   "binary": "experiments/end2end/bin/spm_flash_attn",
+   "args": "2048 32 8 64 1 64 576 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/table4/vl4/llama_T2048_sflash_br64_bc576",
+   "reference_dir": "experiments/end2end/results/reference/table4/vl4/llama_T2048_sflash_br64_bc576"
+  },
+  {
+   "cell_id": "ARMREF-ATTENTION-2048-llama_T1024_cflash_br64_bc384",
+   "suite": "attention",
+   "index": 4,
+   "name": "llama_T1024_cflash_br64_bc384",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL+FA",
+   "mechanism": "FlashAttention K/V",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 1024,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 1024,
+    "kernel": "cflash"
+   },
+   "binary": "experiments/end2end/bin/vl16/cache_flash_attn",
+   "args": "1024 32 8 64 1 64 384 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/table4/vl16/llama_T1024_cflash_br64_bc384",
+   "reference_dir": "experiments/end2end/results/reference/table4/vl16/llama_T1024_cflash_br64_bc384"
+  },
+  {
+   "cell_id": "ARMREF-ATTENTION-2048-llama_T1024_sflash_br64_bc384",
+   "suite": "attention",
+   "index": 5,
+   "name": "llama_T1024_sflash_br64_bc384",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF+FA",
+   "mechanism": "FlashAttention K/V",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 1024,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 1024,
+    "kernel": "sflash"
+   },
+   "binary": "experiments/end2end/bin/vl16/spm_flash_attn",
+   "args": "1024 32 8 64 1 64 384 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/table4/vl16/llama_T1024_sflash_br64_bc384",
+   "reference_dir": "experiments/end2end/results/reference/table4/vl16/llama_T1024_sflash_br64_bc384"
+  },
+  {
+   "cell_id": "ARMREF-ATTENTION-2048-llama_T2048_cflash_br64_bc384",
+   "suite": "attention",
+   "index": 6,
+   "name": "llama_T2048_cflash_br64_bc384",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-BL+FA",
+   "mechanism": "FlashAttention K/V",
+   "uses_spm": false,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 2048,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 2048,
+    "kernel": "cflash"
+   },
+   "binary": "experiments/end2end/bin/vl16/cache_flash_attn",
+   "args": "2048 32 8 64 1 64 384 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/table4/vl16/llama_T2048_cflash_br64_bc384",
+   "reference_dir": "experiments/end2end/results/reference/table4/vl16/llama_T2048_cflash_br64_bc384"
+  },
+  {
+   "cell_id": "ARMREF-ATTENTION-2048-llama_T2048_sflash_br64_bc384",
+   "suite": "attention",
+   "index": 7,
+   "name": "llama_T2048_sflash_br64_bc384",
+   "block": "vl16",
+   "vlen_bits": 2048,
+   "sve_vl_quadwords": 16,
+   "variant": "ARM-CF+FA",
+   "mechanism": "FlashAttention K/V",
+   "uses_spm": true,
+   "checksum_keys": [],
+   "checksum_group": null,
+   "workload": {
+    "op": "attention",
+    "dims": {
+     "tokens": 2048,
+     "head_dim": 64
+    },
+    "model": "LLaMA-3.2-1B",
+    "tokens": 2048,
+    "kernel": "sflash"
+   },
+   "binary": "experiments/end2end/bin/vl16/spm_flash_attn",
+   "args": "2048 32 8 64 1 64 384 0 noncausal",
+   "env": "",
+   "gem5_extra": "",
+   "runner": null,
+   "result_dir": "experiments/end2end/results/generated/table4/vl16/llama_T2048_sflash_br64_bc384",
+   "reference_dir": "experiments/end2end/results/reference/table4/vl16/llama_T2048_sflash_br64_bc384"
+  }
+ ]
+}
