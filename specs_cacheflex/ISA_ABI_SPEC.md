@@ -21,26 +21,23 @@
 - **Strict Decode & Reserved-Bit Check (`ISA-DEC-01`):** Hardware decode MUST check unused `rd == 0` (`spm_config`/`spm_cp`/`spm_wb`), unused `rs2 == 0` (`spm_allocate`/`spm_deallocate`/`spm_ld`/`spm_st`), and reserved `funct7`/`inst[31:26] == 0`; any non-zero bit MUST raise `illegal_instruction` with zero state change.
 
 ## 2. SPM Address Space, Way Conversion, and Narrow Sub-Slot Semantics
-
 - **Independent thread-private namespace:** Each converted 64-byte L2 line is one **SPM slot** addressed by logical offset within `[spm_base, spm_bound)` owned by `owner_id`. SPM offsets are **not** guest virtual or physical memory pointers; pure `spm_ld`/`spm_st` bypass regular TLB, associative tag match, and coherence probes.
-- **Bounds & multi-slot span:** Bounds checks cover the **entire** byte range `[spm_off, spm_off + access_bytes)` before any architectural side effect.
-  - At `VLEN = 512 / 1024 / 2048` (`LMUL=1`): full-width vector = `64 / 128 / 256` bytes = `1 / 2 / 4` contiguous 64-byte slots.
-- **Diagnostic narrow widths (`VLEN = 128 / 256`) sub-slot contract (proposed default for Phase-0 ratification):**
+- **Bounds, `LMUL <= 1` & multi-slot span:** `spm_ld`/`spm_st` operate on a single architectural vector register (`LMUL <= 1`, `EMUL = 1`; `LMUL > 1` traps `illegal_instruction`). Bounds checks cover `[spm_off, spm_off + vlenb)` before any architectural side effect.
+  - At `VLEN = 512 / 1024 / 2048` (`LMUL <= 1`): full-width vector = `64 / 128 / 256` bytes = `1 / 2 / 4` contiguous 64-byte slots (`spm_off % vlenb == 0`; misaligned traps `spm_fault`).
+- **Diagnostic narrow widths (`VLEN = 128 / 256`) sub-slot contract (ratified):**
   - The physical SPM slot size remains **64 bytes** across all widths.
   - At `VLEN = 128` (`vlenb = 16 B`) and `VLEN = 256` (`vlenb = 32 B`), `spm_ld`/`spm_st` access naturally aligned `16 B` / `32 B` sub-slots within a 64-byte slot (`spm_off % vlenb == 0`; misaligned access traps).
   - Write byte-enables update only active unmasked bytes within the addressed sub-slot; **unaffected bytes in the same 64-byte slot and inactive/tail elements must be preserved** according to RVV `vta`/`vma` policy (default: tail-undisturbed / mask-undisturbed for memory writes).
-  - `spm_cp`/`spm_wb` at diagnostic widths operate on either `64 B` slot granularity or naturally aligned `vlenb` granularity (ratified in Phase 0), preserving unaffected bytes on partial slot updates and enforcing identical bounds, owner, and zero-partial-effect-on-fault atomicity.
+  - `spm_cp`/`spm_wb` operate on fixed **64 B** slot granularity across all widths (`128 → 2048`), enforcing 64 B alignment, bounds, owner, and zero-partial-effect-on-fault atomicity.
 - **Full `vstart != 0`, `vl == 0`, and Conversion Granularity Semantics (`ISA-VSTART-01`):**
   - Full RVV `vstart != 0` resume MUST be supported for BOTH **unmasked and masked** `spm_ld`/`spm_st` across all widths (`128 → 2048`); rejecting `vstart != 0` with `illegal_instruction` is forbidden, and any upstream Ocelot `tt_vpu_ovi` store hang at `vstart * SEW >= 32 B` MUST be fixed/mitigated for **both unmasked and masked** stores.
-  - `vl == 0` fault semantics MUST be explicitly frozen and identical between RTL and the architectural model: bounds, alignment, owner, and privilege checks on `spm_ld`/`spm_st` MUST be evaluated consistently even when `vl == 0` (never silently bypassed because the VPU emits zero memory beats).
-  - Partial-`vl` and masked lazy slot-conversion granularity (converting only slots touched by active elements vs. full span) MUST be frozen in Phase 0 and implemented identically in RTL and reference models.
+  - **`vl == 0` and `vstart >= vl` parity (frozen):** All pre-checks (`VS != Off`, `vill == 0`, `LMUL <= 1`, `ENABLE == 1`, alignment, full-span bounds `[spm_off, spm_off + vlenb)`, and read-only Directory owner checks across all 64 B slots covering `[spm_off, spm_off + vlenb)`) MUST execute before retiring as a no-op with `vstart := 0` and zero lazy conversions or memory side effects.
+  - **Active-slot lazy conversion (frozen):** Only 64 B slots touched by an active element (`i in [vstart, vl)` with `vm == 1 || v0[i] == 1`) convert lazily. On first conversion of an unconverted slot, untouched bytes are deterministically zeroed (and first `spm_ld` to an unconverted slot returns zeros), preventing cross-owner leaks.
 - **Lazy way conversion & `X` state:**
   - `spm_allocate` must not bulk-flush L2. On first SPM access to a slot in an allocated way, a clean resident cache line invalidates and a dirty resident line performs coherent writeback before acquiring state `X` and current `owner_id`.
   - Non-SPM ways remain conventional coherent cache ways.
-  - `spm_deallocate` blocks new SPM issue, drains all SPM LSQ entries and post-retirement retained bridge records, spills live slots to `spm_backing_ptr` (if `preserve`) or wipes/invalidates (if `discard`), and returns ways lazily to cache mode where residual `X` lines are treated as invalid.
-  - **Coherent & Fully Checked `preserve` Spill (`ISA-SPILL-01`):** On `spm_deallocate(preserve)`: (1) backing-range validation MUST check **every 4 KiB page** (PMP/PMA and 64-bit address wraparound) across the exact byte span of the **deallocated ways only** (never checking only first+last address and never over-rejecting partial deallocations); (2) each spilled line MUST coherently flush, invalidate, or update any matching line cached in normal L2 ways so subsequent normal L2 reads never hit stale data; and (3) any TileLink `denied`/`corrupt` response MUST raise a precise fault rather than being logged and silently ignored.
-
----
+  - `spm_deallocate` blocks new SPM issue, drains all SPM LSQ entries and post-retirement retained bridge records, spills live `X_STATE` slots to `spm_backing_ptr` (if `preserve=1`) or wipes/invalidates ONLY `X_STATE` slots (if `preserve=0`, preserving untouched clean/dirty normal cache lines `state != X_STATE` intact), and returns ways lazily to cache mode.
+  - **Coherent & Fully Checked `preserve` Spill (`ISA-SPILL-01`):** On `spm_deallocate(preserve=1)`: (1) compacted backing PA is `PA(w, set) = spm_backing_ptr + k * 65536 + set * 64` where `k` (`0..m-1`) is ascending rank of way `w` in `dealloc_ways`; (2) Phase-1 atomic pre-checks MUST verify 4 KiB alignment, 64-bit wraparound, PMP/PMA/aperture write permissions on **every 4 KiB page** of `[spm_backing_ptr, spm_backing_ptr + m * 65536)` (deallocated ways only), and zero-mask outer `PutPartialData(mask=0)` write-permission pre-probes before mutating any way; (3) each spilled `X_STATE` line performs L1 shootdown + coherent outer `PutFullData` with normal-L2 hit invalidation deferred until `!denied && !corrupt` `AccessAck`; and (4) any TileLink `denied`/`corrupt` response raises precise `spm_fault` per §3 `ISA-BUS-01`.
 
 ## 3. Ordering, Speculation, and Precise Exception Rules
 
