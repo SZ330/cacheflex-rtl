@@ -24,12 +24,17 @@ CF_STATIC_ASSERT(CF_MON_MAX_CONTEXTS * CF_MON_BACKING_BYTES <= CF_MM_CF_SPILL_BA
 /* Way bookkeeping.  A context has one [spm_base, spm_bound) window, and OSK-012 restore verifies
  * that the window lies inside the context's ways, so ways[s] is always one contiguous run: new
  * allocations extend the run, and a handle released from inside the run is wiped (or spilled) and
- * re-allocated as a parked way (held, no handle) until a release at the run's edge frees it. */
+ * re-allocated as a parked way (held, no handle) until a release at the run's edge frees it.
+ * Every allocation is a grant with a fresh id (the owner generation of OSK-004..008); a release
+ * must name the current context's grant of exactly those ways, so a handle of another context
+ * that happens to cover the same absolute ways can never release them (IC-004). */
 typedef struct {
   unsigned cur;                         /* current context slot */
   uint8_t ways[CF_MON_MAX_CONTEXTS];    /* per-context way descriptor (OSK-004..008): one run */
   uint8_t parked[CF_MON_MAX_CONTEXTS];  /* ways of ways[s] without a live handle (interior) */
   uint8_t resident;                     /* ways currently allocated in hardware */
+  uint64_t grant[CF_MON_MAX_CONTEXTS][CF_SPM_L2_WAYS]; /* grant id of each live way (0 = none) */
+  uint64_t last_grant;                  /* grant ids are never reused */
 #if CF_VARIANT_CF
   cf_spm_ctx_t ctx[CF_MON_MAX_CONTEXTS];
 #endif
@@ -153,6 +158,9 @@ static long spm_alloc(uint64_t nways, uint64_t uptr) {
   M.parked[M.cur] &= (uint8_t)~mask;
   M.resident |= (uint8_t)mask;
   set_window(M.cur);
+  M.last_grant++;
+  for (w = 0; w < CF_SPM_L2_WAYS; w++)
+    if (mask & (1u << w)) M.grant[M.cur][w] = M.last_grant;
   for (w = 0; w < CF_SPM_L2_WAYS && !(mask & (1u << w)); w++) {
   }
   g->way_mask = mask;
@@ -161,14 +169,28 @@ static long spm_alloc(uint64_t nways, uint64_t uptr) {
   g->owner_id = owner_of(M.cur);
   g->window_base = cf_csr_read_spm_base();
   g->window_bound = cf_csr_read_spm_bound();
+  g->grant_id = M.last_grant;
   return CF_OK;
 }
 
-static long spm_release(uint64_t mask, uint64_t preserve) {
+/* mask is exactly the ways of grant `id` of the current context */
+static int is_grant(uint64_t mask, uint64_t id) {
+  unsigned w;
+  if (!id || id > M.last_grant) return 0;
+  for (w = 0; w < CF_SPM_L2_WAYS; w++)
+    if ((unsigned)((mask >> w) & 1u) != (unsigned)(M.grant[M.cur][w] == id)) return 0;
+  return 1;
+}
+
+static long spm_release(uint64_t mask, uint64_t preserve, uint64_t id) {
   cf_priv_fault_t f;
   uint8_t live = (uint8_t)(M.ways[M.cur] & ~M.parked[M.cur]), left, keep, drop, repark;
+  unsigned w;
   if (!cf_platform_hwinfo()->cf_present) return CF_ERR_NOTSUP;
-  if (!mask || (mask & ~(uint64_t)live) || preserve > 1u) return CF_ERR_INVAL;
+  if (!mask || (mask >> CF_SPM_L2_WAYS) || preserve > 1u) return CF_ERR_INVAL;
+  /* only the current context's own grant: another context's handle on the same absolute ways,
+   * a stale grant id or a partial mask is refused before any state changes */
+  if ((mask & ~(uint64_t)live) || !is_grant(mask, id)) return CF_ERR_PERM;
   if (preserve) {
     /* deterministic backing image: zero-fill the spill range, then spill the live slots */
     uint64_t *p = (uint64_t *)(uintptr_t)backing_of(M.cur);
@@ -191,6 +213,8 @@ static long spm_release(uint64_t mask, uint64_t preserve) {
   M.resident = (uint8_t)((M.resident & ~M.ways[M.cur]) | keep);
   M.ways[M.cur] = keep;
   M.parked[M.cur] = (uint8_t)(keep & ~left);
+  for (w = 0; w < CF_SPM_L2_WAYS; w++)
+    if (mask & (1u << w)) M.grant[M.cur][w] = 0;
   set_window(M.cur);
   return CF_OK;
 }
@@ -259,7 +283,11 @@ void cf_mon_reset(void) {
   unsigned i;
   M.cur = 0;
   M.resident = 0;
-  for (i = 0; i < CF_MON_MAX_CONTEXTS; i++) M.ways[i] = M.parked[i] = 0;
+  for (i = 0; i < CF_MON_MAX_CONTEXTS; i++) {
+    unsigned w;
+    M.ways[i] = M.parked[i] = 0;
+    for (w = 0; w < CF_SPM_L2_WAYS; w++) M.grant[i][w] = 0;
+  }
 #if CF_VARIANT_CF
   for (i = 0; i < CF_MON_MAX_CONTEXTS; i++) {
     M.ctx[i].valid = 0;
@@ -298,7 +326,7 @@ long cf_mon_dispatch(long n, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t *va
   case CF_MCALL_SPM_ALLOC:
     return spm_alloc(a0, a1);
   case CF_MCALL_SPM_RELEASE:
-    return spm_release(a0, a1);
+    return spm_release(a0, a1, a2);
   case CF_MCALL_SPM_STATUS:
     if (!cf_platform_hwinfo()->cf_present) return CF_ERR_NOTSUP;
     *val = cf_csr_read_spm_status();
@@ -310,8 +338,11 @@ long cf_mon_dispatch(long n, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t *va
   case CF_MCALL_SPM_DRAIN:
     if (!cf_platform_hwinfo()->cf_present) return CF_ERR_NOTSUP;
     return cf_spm_drain_bridges(1u << 20);
-  case CF_MCALL_CTX_SWITCH:
-    return ctx_switch(a0, a1);
+  case CF_MCALL_CTX_SWITCH: {
+    long rc = ctx_switch(a0, a1);
+    *val = owner_of(M.cur); /* the runtime scopes its handles to the context now current */
+    return rc;
+  }
 #else
   case CF_MCALL_SPM_ALLOC:
   case CF_MCALL_SPM_RELEASE:

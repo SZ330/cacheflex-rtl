@@ -245,6 +245,12 @@ def stamp_errors(st: Optional[Dict[str, Any]], reg: Dict[str, Any], prof: Option
     want_abi = to_int(v["project_abi_version"]["packed"])
     if st["project_abi_version"] != want_abi:
         errs.append("ABI stamp project_abi_version 0x%08x != registry 0x%08x" % (st["project_abi_version"], want_abi))
+    if st["schema_version"] != v["result_schema_version"]:
+        errs.append("ABI stamp schema_version %r != registry %r" % (st["schema_version"], v["result_schema_version"]))
+    if not re.fullmatch(r"[0-9a-f]{40}", st["source_sha"]):
+        errs.append("ABI stamp source_sha %r is not 40 lowercase hex" % st["source_sha"])
+    if not st["build_id"]:
+        errs.append("ABI stamp build_id is empty")
     if prof is None:
         errs.append("ABI stamp hardware profile 0x%04x is not a registry profile" % st["hardware_profile_code"])
         return errs
@@ -592,6 +598,10 @@ def manifest_errors(man: Dict[str, Any], elf_path: Optional[str] = None) -> List
                 errs.append("ABI stamp project_abi_version 0x%08x != manifest %s" % (st["project_abi_version"], man["project_abi_version"]))
             if "0x%04x" % st["spm_isa_version"] != str(man.get("spm_isa_version", "")).lower():
                 errs.append("ABI stamp spm_isa_version 0x%04x != manifest %s" % (st["spm_isa_version"], man.get("spm_isa_version")))
+            # IC-001 provenance: the manifest describes this image, never another build
+            for k in ("source_sha", "build_id", "schema_version"):
+                if man.get(k) != st[k]:
+                    errs.append("ABI stamp %s %r != manifest %r" % (k, st[k], man.get(k)))
     return errs
 
 

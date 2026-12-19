@@ -339,15 +339,42 @@ def test_abi_stamp_mismatch_fails_closed(built, reg, tmp_path):
                             "--profile", pid[variant], "--source-sha", "0" * 40, "--build-id", "t", "--out", str(out)],
                            capture_output=True, text=True)
         assert r.returncode != 0 and "FAIL" in r.stdout and not out.exists(), (name, r.stdout, r.stderr)
-    # the unpatched images package cleanly, with the stamped versions
+    # the unpatched images package cleanly, with the stamped versions and provenance
     for src, variant in ((cf, "CF"), (bl, "BL")):
-        man = cfasm.build_manifest(str(src), pid[variant], "bare_metal", "rv64imafdv", "0" * 40, "t")
+        sp = cfasm.abi_stamp(cfasm.Elf(str(src)))
+        man = cfasm.build_manifest(str(src), pid[variant], "bare_metal", "rv64imafdv", sp["source_sha"], sp["build_id"])
         assert not cfasm.manifest_errors(man, str(src)), cfasm.manifest_errors(man, str(src))
         assert man["project_abi_version"] == "%d.%d.0" % (good >> 16, good & 0xFFFF)
     # manifest-only checks (no ELF): ABI major, profile VLEN and SPM ISA rules
     man = cfasm.build_manifest(str(cf), pid["CF"], "bare_metal", "rv64imafdv", "0" * 40, "t")
     for field, val in (("project_abi_version", "2.0.0"), ("vlen_bits", 1024), ("spm_isa_version", "0x0000")):
         assert cfasm.manifest_errors(dict(man, **{field: val})), field
+    # IC-001 provenance: packaging an image under another build's source SHA, build id or schema
+    # version fails closed and writes nothing; the stamped values package cleanly
+    st = cfasm.abi_stamp(cfasm.Elf(str(cf)))
+    assert re.fullmatch(r"[0-9a-f]{40}", st["source_sha"]) and st["build_id"].startswith("cfsw-")
+    assert st["schema_version"] == reg["versions"]["result_schema_version"]
+    stamped = cfasm.build_manifest(str(cf), pid["CF"], "bare_metal", "rv64imafdv", st["source_sha"], st["build_id"])
+    assert not cfasm.manifest_errors(stamped, str(cf)), cfasm.manifest_errors(stamped, str(cf))
+    other = "u50_board" if not st["build_id"].endswith("u50_board") else "rtl_sim"
+    for field, val in (("build_id", other), ("source_sha", "f" * 40), ("schema_version", "1.0.1")):
+        errs = cfasm.manifest_errors(dict(stamped, **{field: val}), str(cf))
+        assert any(field in e and "ABI stamp" in e for e in errs), (field, errs)
+    for n, (sha, bid) in enumerate(((st["source_sha"], other), ("f" * 40, st["build_id"]))):
+        out = tmp_path / ("prov_%d.manifest.json" % n)
+        r = subprocess.run([sys.executable, str(SW / "compiler" / "cacheflex_asm.py"), "manifest", str(cf),
+                            "--profile", pid["CF"], "--source-sha", sha, "--build-id", bid, "--out", str(out)],
+                           capture_output=True, text=True)
+        assert r.returncode != 0 and "FAIL" in r.stdout and not out.exists(), (sha, bid, r.stdout, r.stderr)
+    # a stamp with malformed provenance is rejected by the verifier itself
+    e = cfasm.Elf(str(cf))
+    data = bytearray(e.data)
+    off = e.section(".cacheflex.abi")["offset"]
+    data[off + 64:off + 96] = b"\0" * 32  # empty build_id
+    bad = tmp_path / "no_build_id.elf"
+    bad.write_bytes(bytes(data))
+    rep = cfasm.verify(str(bad), "CF", 512)
+    assert not rep["pass"] and any("build_id" in x for x in rep["errors"]), rep["errors"]
 
 
 # --------------------------------------------------------------------------------------------------
@@ -497,6 +524,9 @@ def test_osk012_context_switch_order(built, reg):
     # nothing: the caller stays current with its way active, owner tag and data intact
     busy = next(r for r in res if r["kind"] == "selftest_ctx_busy")
     assert busy["rc_spill"] == busy["rc_retain"] == "EBUSY" and busy["a_off"] != busy["c_off"], busy
+    # IC-004 / OSK-004..008: a live handle of another context on the same absolute way is refused by
+    # the runtime, and the monitor refuses a release that does not name the current context's grant
+    assert busy["foreign_release"] == busy["ungranted_release"] == "EPERM", busy
     assert any(r.get("section") == "osk012_refused_switch" and r["pass"] for r in res)
     # a handle released from the middle of a context's ways keeps that way parked, so the window
     # stays inside the context's ways and both retained and spilled restores verify (OSK-012)

@@ -16,33 +16,39 @@ typedef struct {
   uint32_t gen;
   uint8_t live;
   uint64_t way_mask, off, bytes;
+  uint64_t owner, grant; /* monitor context (OWNER_ID) and grant id the handle belongs to */
 } rt_slot_t;
 
 #if CF_VARIANT_CF
 static rt_slot_t g_slot[CF_RT_MAX_HANDLES];
+/* OWNER_ID of the monitor context now current, from every grant and context switch: handles are
+ * thread-private (IC-004), so a live handle of another context is refused with CF_ERR_PERM */
+static uint64_t g_owner;
 #endif
 static cf_caps_t g_caps;
 static int g_caps_state; /* 0 = unknown, 1 = valid, -1 = query failed */
 
 long cf_mcall(long n, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t *val) {
+  uint64_t v = 0;
+  long rc;
 #if CF_TARGET_RVV
   register uint64_t r_a0 __asm__("a0") = a0;
   register uint64_t r_a1 __asm__("a1") = a1;
   register uint64_t r_a2 __asm__("a2") = a2;
   register long r_a7 __asm__("a7") = n;
   __asm__ volatile("ecall" : "+r"(r_a0), "+r"(r_a1) : "r"(r_a2), "r"(r_a7) : "memory");
-  if (val) *val = r_a1;
-  CF_SPM_COUNT(mcalls, 1);
-  return (long)r_a0;
+  v = r_a1;
+  rc = (long)r_a0;
 #else
   extern long cf_mon_dispatch(long n, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t *val);
-  uint64_t v = 0;
-  long rc;
-  CF_SPM_COUNT(mcalls, 1);
   rc = cf_mon_dispatch(n, a0, a1, a2, &v);
+#endif
+  CF_SPM_COUNT(mcalls, 1);
+#if CF_VARIANT_CF
+  if (n == CF_MCALL_CTX_SWITCH) g_owner = v; /* the monitor reports the context now current */
+#endif
   if (val) *val = v;
   return rc;
-#endif
 }
 
 void cf_console_write(const char *s, size_t n) { (void)cf_mcall(CF_MCALL_WRITE, (uintptr_t)s, n, 0, 0); }
@@ -90,13 +96,18 @@ const cf_caps_t *cf_rt_caps(void) {
 }
 
 #if CF_VARIANT_CF
-static rt_slot_t *lookup(cf_spm_handle_t h) {
+/* A live handle of the current context: unknown or stale -> CF_ERR_BADHANDLE; a live handle of
+ * another monitor context (possibly on the same absolute ways) -> CF_ERR_PERM. */
+static int lookup(cf_spm_handle_t h, rt_slot_t **out) {
   uint64_t idx = (h & 0xFFFFFFFFull);
   rt_slot_t *s;
-  if (idx == 0 || idx > CF_RT_MAX_HANDLES) return (rt_slot_t *)0;
+  *out = (rt_slot_t *)0;
+  if (idx == 0 || idx > CF_RT_MAX_HANDLES) return CF_ERR_BADHANDLE;
   s = &g_slot[idx - 1u];
-  if (!s->live || s->gen != (uint32_t)(h >> 32)) return (rt_slot_t *)0;
-  return s;
+  if (!s->live || s->gen != (uint32_t)(h >> 32)) return CF_ERR_BADHANDLE;
+  if (s->owner != g_owner) return CF_ERR_PERM;
+  *out = s;
+  return CF_OK;
 }
 
 static int spm_supported(void) {
@@ -125,20 +136,23 @@ int cf_spm_alloc(size_t bytes, unsigned flags, cf_spm_handle_t *out) {
   if (i == CF_RT_MAX_HANDLES) return CF_ERR_NOSPC;
   rc = cf_mcall(CF_MCALL_SPM_ALLOC, nways, (uintptr_t)&g, 0, 0);
   if (rc != CF_OK) return (int)rc;
+  g_owner = g.owner_id;
   g_slot[i].live = 1;
   g_slot[i].way_mask = g.way_mask;
   g_slot[i].off = g.spm_off;
   g_slot[i].bytes = g.bytes;
+  g_slot[i].owner = g.owner_id;
+  g_slot[i].grant = g.grant_id;
   *out = ((uint64_t)g_slot[i].gen << 32) | (uint64_t)(i + 1u);
   return CF_OK;
 }
 
 int cf_spm_release(cf_spm_handle_t h, unsigned preserve) {
-  rt_slot_t *s = lookup(h);
-  long rc;
-  if (!s) return CF_ERR_BADHANDLE;
+  rt_slot_t *s;
+  long rc = lookup(h, &s);
+  if (rc != CF_OK) return (int)rc;
   cf_fence_rw(); /* drain this thread's bridges before revoking (spm_deallocate drains as well) */
-  rc = cf_mcall(CF_MCALL_SPM_RELEASE, s->way_mask, preserve ? 1u : 0u, 0, 0);
+  rc = cf_mcall(CF_MCALL_SPM_RELEASE, s->way_mask, preserve ? 1u : 0u, s->grant, 0);
   if (rc != CF_OK) return (int)rc;
   s->live = 0;
   s->gen++; /* stale handles now fail with CF_ERR_BADHANDLE */
@@ -146,8 +160,9 @@ int cf_spm_release(cf_spm_handle_t h, unsigned preserve) {
 }
 
 int cf_spm_window(cf_spm_handle_t h, uint64_t *abs_off, uint64_t *bytes) {
-  rt_slot_t *s = lookup(h);
-  if (!s) return CF_ERR_BADHANDLE;
+  rt_slot_t *s;
+  int rc = lookup(h, &s);
+  if (rc != CF_OK) return rc;
   if (abs_off) *abs_off = s->off;
   if (bytes) *bytes = s->bytes;
   return CF_OK;
@@ -182,10 +197,11 @@ static void copy_out_masked(unsigned char *dst, uint64_t abs, size_t n) {
 }
 
 int cf_spm_copy_in(cf_spm_handle_t h, size_t spm_off, const void *regular_src, size_t bytes) {
-  rt_slot_t *s = lookup(h);
+  rt_slot_t *s;
   uint64_t abs;
   const unsigned char *src = (const unsigned char *)regular_src;
-  if (!s) return CF_ERR_BADHANDLE;
+  int rc = lookup(h, &s);
+  if (rc != CF_OK) return rc;
   if (!in_window(s, spm_off, bytes)) return CF_ERR_INVAL;
   if (bytes == 0) return CF_OK;
   if (!src) return CF_ERR_FAULT;
@@ -203,10 +219,11 @@ int cf_spm_copy_in(cf_spm_handle_t h, size_t spm_off, const void *regular_src, s
 }
 
 int cf_spm_copy_out(void *regular_dst, cf_spm_handle_t h, size_t spm_off, size_t bytes) {
-  rt_slot_t *s = lookup(h);
+  rt_slot_t *s;
   uint64_t abs;
   unsigned char *dst = (unsigned char *)regular_dst;
-  if (!s) return CF_ERR_BADHANDLE;
+  int rc = lookup(h, &s);
+  if (rc != CF_OK) return rc;
   if (!in_window(s, spm_off, bytes)) return CF_ERR_INVAL;
   if (bytes == 0) return CF_OK;
   if (!dst) return CF_ERR_FAULT;
@@ -224,17 +241,18 @@ int cf_spm_copy_out(void *regular_dst, cf_spm_handle_t h, size_t spm_off, size_t
 
 /* Single-register forms: spm_off % vlenb == 0 and the whole vlenb span inside the window (the
  * hardware bounds check covers [spm_off, spm_off + vlenb) independent of vl). */
-static int vector_args(rt_slot_t *s, size_t spm_off, const void *p, size_t active_bytes) {
+static int vector_args(cf_spm_handle_t h, rt_slot_t **s, size_t spm_off, const void *p, size_t active_bytes) {
   size_t vb = (size_t)cf_read_vlenb();
-  if (!s) return CF_ERR_BADHANDLE;
-  if (active_bytes > vb || (spm_off % vb) != 0 || !in_window(s, spm_off, vb)) return CF_ERR_INVAL;
+  int rc = lookup(h, s);
+  if (rc != CF_OK) return rc;
+  if (active_bytes > vb || (spm_off % vb) != 0 || !in_window(*s, spm_off, vb)) return CF_ERR_INVAL;
   if (!p && active_bytes) return CF_ERR_FAULT;
   return CF_OK;
 }
 
 int cf_spm_load_vector(cf_spm_handle_t h, size_t spm_off, void *vector_result, size_t active_bytes) {
-  rt_slot_t *s = lookup(h);
-  int rc = vector_args(s, spm_off, vector_result, active_bytes);
+  rt_slot_t *s;
+  int rc = vector_args(h, &s, spm_off, vector_result, active_bytes);
   if (rc != CF_OK) return rc;
   cf_spm_ld_bytes(vector_result, s->off + spm_off, active_bytes);
   CF_SPM_COUNT(spm_ld, 1);
@@ -242,8 +260,8 @@ int cf_spm_load_vector(cf_spm_handle_t h, size_t spm_off, void *vector_result, s
 }
 
 int cf_spm_store_vector(cf_spm_handle_t h, size_t spm_off, const void *vector_src, size_t active_bytes) {
-  rt_slot_t *s = lookup(h);
-  int rc = vector_args(s, spm_off, vector_src, active_bytes);
+  rt_slot_t *s;
+  int rc = vector_args(h, &s, spm_off, vector_src, active_bytes);
   if (rc != CF_OK) return rc;
   cf_spm_st_bytes(s->off + spm_off, vector_src, active_bytes);
   CF_SPM_COUNT(spm_st, 1);
@@ -253,7 +271,9 @@ int cf_spm_store_vector(cf_spm_handle_t h, size_t spm_off, const void *vector_sr
 /* fence rw,rw orders this hart's SPM and bridge traffic and waits for retained post-retirement
  * bridge records (ISA-10): every earlier spm_wb is visible to later regular loads. */
 int cf_spm_fence(cf_spm_handle_t h) {
-  if (!lookup(h)) return CF_ERR_BADHANDLE;
+  rt_slot_t *s;
+  int rc = lookup(h, &s);
+  if (rc != CF_OK) return rc;
   cf_fence_rw();
   return CF_OK;
 }

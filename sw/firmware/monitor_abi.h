@@ -14,17 +14,19 @@
 #include <stdint.h>
 #endif
 
-#define CF_MCALL_ABI_VERSION 0x00010000u /* (major << 16) | minor */
+#define CF_MCALL_ABI_VERSION 0x00020000u /* (major << 16) | minor; 2.0: release names its grant */
 
 #define CF_MCALL_GET_VERSION 0   /* -> a1 = CF_MCALL_ABI_VERSION */
 #define CF_MCALL_EXIT 1          /* a0 = exit code (0 = PASS); never returns */
 #define CF_MCALL_WRITE 2         /* a0 = buffer, a1 = length: console + mailbox log ring */
 #define CF_MCALL_QUERY_CAPS 3    /* a0 = cf_caps_t * (in: abi_version of the caller) */
 #define CF_MCALL_SPM_ALLOC 4     /* a0 = number of ways, a1 = cf_mon_spm_grant_t * (out) */
-#define CF_MCALL_SPM_RELEASE 5   /* a0 = way mask, a1 = preserve (0 discard / 1 spill) */
+#define CF_MCALL_SPM_RELEASE 5   /* a0 = way mask, a1 = preserve (0 discard / 1 spill), a2 = grant_id;
+                                    EPERM unless a2 is the current context's grant of exactly a0 */
 #define CF_MCALL_SPM_STATUS 6    /* -> a1 = spm_status (RO CSR value) */
 #define CF_MCALL_SPM_DRAIN 7     /* fence + wait spm_status.PENDING_BRIDGES == 0 */
-#define CF_MCALL_CTX_SWITCH 8    /* a0 = incoming context slot, a1 = 1 spill / 0 retain outgoing */
+#define CF_MCALL_CTX_SWITCH 8    /* a0 = incoming context slot, a1 = 1 spill / 0 retain outgoing;
+                                    -> a1 = OWNER_ID of the context now current */
 #define CF_MCALL_EXPECT_TRAP 9   /* a0 = cause expected from the next trapping user instruction (0 disarms) */
 #define CF_MCALL_TRAP_RESULT 10  /* a0 = cf_mon_trap_record_t * (out); disarms */
 #define CF_MCALL_SPM_CTL 11      /* -> a1 = spm_ctl (read-only snapshot for diagnostics) */
@@ -41,6 +43,7 @@ typedef struct {
   uint64_t owner_id;     /* spm_ctl.OWNER_ID tagging the caller's slots */
   uint64_t window_base;  /* spm_base after the call */
   uint64_t window_bound; /* spm_bound after the call */
+  uint64_t grant_id;     /* owner generation of this grant (never 0, never reused): release names it */
 } cf_mon_spm_grant_t;
 
 typedef struct {

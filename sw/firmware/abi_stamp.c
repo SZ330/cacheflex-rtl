@@ -4,6 +4,7 @@
  * strings; the monitor fails closed when the running hardware does not match.
  */
 #include "cacheflex_runtime.h"
+#include "cf_registry_gen.h" /* CF_RESULT_SCHEMA_VERSION from versions.result_schema_version */
 
 #ifndef CF_STAMP_PROFILE_CODE
 #error "CF_STAMP_PROFILE_CODE (hardware profile code) required"
@@ -18,7 +19,7 @@
 #define CF_STAMP_BUILD_ID "unknown"
 #endif
 #ifndef CF_STAMP_SCHEMA_VERSION
-#define CF_STAMP_SCHEMA_VERSION "1.0.0"
+#define CF_STAMP_SCHEMA_VERSION CF_RESULT_SCHEMA_VERSION
 #endif
 #ifndef CF_VARIANT_CF
 #error "CF_VARIANT_CF required"

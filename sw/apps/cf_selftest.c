@@ -178,15 +178,17 @@ static int spm_matches(cf_spm_handle_t h, const unsigned char *want, unsigned ch
 
 /* A refused switch changes nothing: A (slot 0) spills its way, B (slot 1) takes the same way and
  * is retained, C (slot 2) runs on the next way down; C -> A must fail BUSY with or without spill,
- * leaving C current with its way live and its data intact.  Spilling B first then lets A back in. */
+ * leaving C current with its way live and its data intact.  Spilling B first then lets A back in.
+ * Handles are thread-private (IC-004): while B holds A's absolute way, A's handle is refused with
+ * EPERM for every use, release included, and B's way, handle and data are untouched. */
 static void test_ctx_switch_busy(void) {
   int f0 = g_fail;
   cf_spm_handle_t ha = 0, hb = 0, hc = 0;
   unsigned char *da = (unsigned char *)cf_app_alloc(1024), *db = (unsigned char *)cf_app_alloc(1024);
   unsigned char *dc = (unsigned char *)cf_app_alloc(1024), *t = (unsigned char *)cf_app_alloc(1024);
-  uint64_t offa = 1, offb = 2, offc = 3, v = 0, ctl = 0;
-  unsigned owner_c;
-  long rc_spill, rc_keep;
+  uint64_t offa = 1, offb = 2, offc = 3, v = 0, ctl = 0, tmp = 0;
+  unsigned owner_c, way_a;
+  long rc_spill, rc_keep, rc_foreign, rc_raw;
   fill(da, 1024, 21);
   fill(db, 1024, 22);
   fill(dc, 1024, 23);
@@ -195,6 +197,16 @@ static void test_ctx_switch_busy(void) {
   CHECK(cf_mcall(CF_MCALL_CTX_SWITCH, 1, 1, 0, &v) == CF_OK); /* A spilled */
   CHECK(cf_spm_alloc(CF_SPM_WAY_BYTES, 0, &hb) == CF_OK && cf_spm_copy_in(hb, 0, db, 1024) == CF_OK);
   CHECK(cf_spm_window(hb, &offb, (uint64_t *)0) == CF_OK && offb == offa); /* B holds A's way */
+  way_a = (unsigned)(offa / CF_SPM_WAY_BYTES);
+  rc_foreign = cf_spm_release(ha, 0);
+  CHECK(rc_foreign == CF_ERR_PERM);
+  CHECK(cf_spm_copy_out(t, ha, 0, 64) == CF_ERR_PERM && cf_spm_copy_in(ha, 0, da, 64) == CF_ERR_PERM);
+  CHECK(cf_spm_load_vector(ha, 0, t, 16) == CF_ERR_PERM && cf_spm_store_vector(ha, 0, da, 16) == CF_ERR_PERM);
+  CHECK(cf_spm_fence(ha) == CF_ERR_PERM && cf_spm_window(ha, &tmp, (uint64_t *)0) == CF_ERR_PERM);
+  rc_raw = cf_mcall(CF_MCALL_SPM_RELEASE, 1u << way_a, 0, 0, &v); /* the monitor wants B's grant */
+  CHECK(rc_raw == CF_ERR_PERM);
+  CHECK(cf_mcall(CF_MCALL_SPM_CTL, 0, 0, 0, &ctl) == CF_OK && ((CTL_FIELD(ctl, ACTIVE_WAYS) >> way_a) & 1u));
+  CHECK(spm_matches(hb, db, t, 1024)); /* B's way, handle and data survive */
   CHECK(cf_mcall(CF_MCALL_CTX_SWITCH, 2, 0, 0, &v) == CF_OK); /* B retained */
   CHECK(cf_spm_alloc(CF_SPM_WAY_BYTES, 0, &hc) == CF_OK && cf_spm_copy_in(hc, 0, dc, 1024) == CF_OK);
   CHECK(cf_spm_window(hc, &offc, (uint64_t *)0) == CF_OK && offc != offa);
@@ -217,7 +229,8 @@ static void test_ctx_switch_busy(void) {
   CHECK(cf_mcall(CF_MCALL_CTX_SWITCH, 1, 1, 0, &v) == CF_OK);
   CHECK(spm_matches(hb, db, t, 1024));
   CHECK(cf_mcall(CF_MCALL_CTX_SWITCH, 0, 1, 0, &v) == CF_OK);
-  CHECK(spm_matches(ha, da, t, 1024));
+  CHECK(spm_matches(ha, da, t, 1024)); /* A's handle is live again in A */
+  CHECK(cf_spm_release(hb, 0) == CF_ERR_PERM); /* and B's is foreign here */
   CHECK(cf_spm_release(ha, 0) == CF_OK);
   CHECK(cf_mcall(CF_MCALL_CTX_SWITCH, 1, 1, 0, &v) == CF_OK); /* B refilled */
   CHECK(spm_matches(hb, db, t, 1024));
@@ -226,8 +239,10 @@ static void test_ctx_switch_busy(void) {
   CHECK(spm_matches(hc, dc, t, 1024));
   CHECK(cf_spm_release(hc, 0) == CF_OK);
   CHECK(cf_mcall(CF_MCALL_CTX_SWITCH, 0, 0, 0, &v) == CF_OK);
-  cf_printf("CFRES {\"kind\":\"selftest_ctx_busy\",\"a_off\":%lu,\"c_off\":%lu,\"rc_spill\":\"%s\",\"rc_retain\":\"%s\"}\n",
-            (unsigned long)offa, (unsigned long)offc, cf_strerror((int)rc_spill), cf_strerror((int)rc_keep));
+  cf_printf("CFRES {\"kind\":\"selftest_ctx_busy\",\"a_off\":%lu,\"c_off\":%lu,\"rc_spill\":\"%s\",\"rc_retain\":\"%s\","
+            "\"foreign_release\":\"%s\",\"ungranted_release\":\"%s\"}\n",
+            (unsigned long)offa, (unsigned long)offc, cf_strerror((int)rc_spill), cf_strerror((int)rc_keep),
+            cf_strerror((int)rc_foreign), cf_strerror((int)rc_raw));
   section("osk012_refused_switch", f0);
 }
 
