@@ -145,24 +145,58 @@ static long spm_release(uint64_t mask, uint64_t preserve) {
   return CF_OK;
 }
 
-/* Cooperative switch between bare-metal contexts using the OSK-012 protocol. */
+static void mon_fatal(const char *why) {
+  cf_mon_printf("[cf-monitor] FATAL: %s (fail closed, OSK-012)\n", why);
+  cf_platform_exit(0x300);
+}
+
+/* Undo a switch whose incoming restore failed after the outgoing save succeeded: give back the
+ * ways the incoming context acquired (its backing image is untouched by the refill and stays
+ * authoritative), then re-install the outgoing context, refilling it if it was spilled.  The
+ * outgoing context stays current with every way it held live again, or the monitor stops. */
+static long ctx_switch_undo(cf_spm_ctx_t *out, cf_spm_ctx_t *in, uint8_t in_was_spilled, long err) {
+  cf_priv_fault_t f;
+  if (in_was_spilled) {
+    uint8_t got = (uint8_t)(CF_SPM_CTL_FIELD(cf_csr_read_spm_ctl(), ACTIVE_WAYS) & in->way_mask & ~M.resident);
+    if (got) {
+      (void)cf_spm_drain_bridges(1u << 20);
+      cf_priv_guard_begin();
+      (void)cf_spm_deallocate(CF_WAY_OPERAND(got, 0));
+      if (cf_priv_guard_end(&f)) mon_fatal("cannot return the incoming context's ways");
+    }
+    in->spilled = 1;
+  }
+  if (cf_spm_ctx_restore(out) != CF_OK) mon_fatal("cannot re-install the outgoing context");
+  M.resident |= out->way_mask;
+  return err;
+}
+
+/* Cooperative switch between bare-metal contexts using the OSK-012 protocol.  Every check that
+ * can refuse the switch runs before the outgoing context is touched: a refused switch leaves the
+ * caller current with its ways live and its handles valid. */
 static long ctx_switch(uint64_t next, uint64_t spill) {
   cf_spm_ctx_t *out, *in;
+  uint8_t held, in_was_spilled;
   int rc;
   if (!cf_platform_hwinfo()->cf_present) return CF_ERR_NOTSUP;
   if (next >= CF_MON_MAX_CONTEXTS || spill > 1u) return CF_ERR_INVAL;
   if (next == M.cur) return CF_OK;
   out = &M.ctx[M.cur];
   in = &M.ctx[next];
+  /* a spilled incoming context needs its absolute ways back; ways still held after this save
+   * (other retained contexts, and the outgoing ones unless they are spilled) refuse the switch:
+   * a way held by another context is first freed by spilling that context */
+  held = (uint8_t)(M.resident & ~(spill ? M.ways[M.cur] : 0u));
+  if (in->valid && in->spilled && (in->way_mask & held)) return CF_ERR_BUSY;
   out->way_mask = M.ways[M.cur];
   out->backing_kva = (void *)(uintptr_t)backing_of(M.cur);
   rc = cf_spm_ctx_save(out, (int)spill);
-  if (rc != CF_OK) return rc;
+  if (rc != CF_OK) return rc; /* not spilled: ACTIVE_WAYS unchanged, the caller stays current */
   if (out->spilled) M.resident &= (uint8_t)~out->way_mask;
   if (in->valid) {
-    if (in->spilled && (in->way_mask & M.resident)) return CF_ERR_BUSY; /* ways held elsewhere */
+    in_was_spilled = in->spilled;
     rc = cf_spm_ctx_restore(in);
-    if (rc != CF_OK) return rc;
+    if (rc != CF_OK) return ctx_switch_undo(out, in, in_was_spilled, rc);
     M.resident |= in->way_mask;
   } else {
     /* fresh context: empty window, its own backing buffer and owner tag, SPM disabled */

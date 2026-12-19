@@ -5,7 +5,8 @@
  *  - cf_query_caps vs the running hardware profile; BL images: every cf_spm_* is NOT_SUPPORTED;
  *  - CF images: argument validation, odd-offset/odd-size copy_in/copy_out without bleed into
  *    neighbouring SPM bytes, bridge-path round trip, vector load/store, stale handles, capacity
- *    exhaustion classification, and an OSK-012 spill/refill context switch through the monitor;
+ *    exhaustion classification, an OSK-012 spill/refill context switch through the monitor, and a
+ *    refused switch (incoming ways held by a retained context) that must leave the caller intact;
  *  - privileged CacheFlex ops and SPM CSR accesses from U-mode must trap (illegal instruction):
  *    their encodings are executed from a data buffer, so the image's executable sections never
  *    contain a privileged op (BE-04..06; the ELF verifier checks this);
@@ -165,6 +166,69 @@ static void test_ctx_switch(void) {
             (unsigned long)off1);
   section("osk012_ctx_switch", f0);
 }
+
+/* spm_ctl field of a value read through CF_MCALL_SPM_CTL (masks/shifts from cacheflex_isa.h) */
+#define CTL_FIELD(v, F) ((unsigned)(((v) & CF_SPM_CTL_##F##_MASK) >> CF_SPM_CTL_##F##_SHIFT))
+
+static int spm_matches(cf_spm_handle_t h, const unsigned char *want, unsigned char *tmp, size_t n) {
+  __builtin_memset(tmp, 0, n);
+  return cf_spm_copy_out(tmp, h, 0, n) == CF_OK && __builtin_memcmp(want, tmp, n) == 0;
+}
+
+/* A refused switch changes nothing: A (slot 0) spills its way, B (slot 1) takes the same way and
+ * is retained, C (slot 2) runs on the next way down; C -> A must fail BUSY with or without spill,
+ * leaving C current with its way live and its data intact.  Spilling B first then lets A back in. */
+static void test_ctx_switch_busy(void) {
+  int f0 = g_fail;
+  cf_spm_handle_t ha = 0, hb = 0, hc = 0;
+  unsigned char *da = (unsigned char *)cf_app_alloc(1024), *db = (unsigned char *)cf_app_alloc(1024);
+  unsigned char *dc = (unsigned char *)cf_app_alloc(1024), *t = (unsigned char *)cf_app_alloc(1024);
+  uint64_t offa = 1, offb = 2, offc = 3, v = 0, ctl = 0;
+  unsigned owner_c;
+  long rc_spill, rc_keep;
+  fill(da, 1024, 21);
+  fill(db, 1024, 22);
+  fill(dc, 1024, 23);
+  CHECK(cf_spm_alloc(CF_SPM_WAY_BYTES, 0, &ha) == CF_OK && cf_spm_copy_in(ha, 0, da, 1024) == CF_OK);
+  CHECK(cf_spm_window(ha, &offa, (uint64_t *)0) == CF_OK);
+  CHECK(cf_mcall(CF_MCALL_CTX_SWITCH, 1, 1, 0, &v) == CF_OK); /* A spilled */
+  CHECK(cf_spm_alloc(CF_SPM_WAY_BYTES, 0, &hb) == CF_OK && cf_spm_copy_in(hb, 0, db, 1024) == CF_OK);
+  CHECK(cf_spm_window(hb, &offb, (uint64_t *)0) == CF_OK && offb == offa); /* B holds A's way */
+  CHECK(cf_mcall(CF_MCALL_CTX_SWITCH, 2, 0, 0, &v) == CF_OK); /* B retained */
+  CHECK(cf_spm_alloc(CF_SPM_WAY_BYTES, 0, &hc) == CF_OK && cf_spm_copy_in(hc, 0, dc, 1024) == CF_OK);
+  CHECK(cf_spm_window(hc, &offc, (uint64_t *)0) == CF_OK && offc != offa);
+  CHECK(cf_mcall(CF_MCALL_SPM_CTL, 0, 0, 0, &ctl) == CF_OK);
+  owner_c = CTL_FIELD(ctl, OWNER_ID);
+  rc_spill = cf_mcall(CF_MCALL_CTX_SWITCH, 0, 1, 0, &v);
+  rc_keep = cf_mcall(CF_MCALL_CTX_SWITCH, 0, 0, 0, &v);
+  CHECK(rc_spill == CF_ERR_BUSY);
+  CHECK(rc_keep == CF_ERR_BUSY);
+  /* C is still current: same owner, its way still active, its handle and data still live */
+  CHECK(cf_mcall(CF_MCALL_SPM_CTL, 0, 0, 0, &ctl) == CF_OK);
+  CHECK(CTL_FIELD(ctl, OWNER_ID) == owner_c);
+  CHECK((CTL_FIELD(ctl, ACTIVE_WAYS) >> (offc / CF_SPM_WAY_BYTES)) & 1u);
+  CHECK((CTL_FIELD(ctl, ACTIVE_WAYS) >> (offa / CF_SPM_WAY_BYTES)) & 1u);
+  CHECK(spm_matches(hc, dc, t, 1024));
+  CHECK(cf_spm_copy_in(hc, 512, dc, 64) == CF_OK && cf_spm_copy_out(t, hc, 512, 64) == CF_OK &&
+        __builtin_memcmp(t, dc, 64) == 0);
+  CHECK(cf_spm_copy_in(hc, 512, dc + 512, 64) == CF_OK);
+  /* recovery: C -> B (C spilled, B retained), B -> A (B spilled, A refilled on its way) */
+  CHECK(cf_mcall(CF_MCALL_CTX_SWITCH, 1, 1, 0, &v) == CF_OK);
+  CHECK(spm_matches(hb, db, t, 1024));
+  CHECK(cf_mcall(CF_MCALL_CTX_SWITCH, 0, 1, 0, &v) == CF_OK);
+  CHECK(spm_matches(ha, da, t, 1024));
+  CHECK(cf_spm_release(ha, 0) == CF_OK);
+  CHECK(cf_mcall(CF_MCALL_CTX_SWITCH, 1, 1, 0, &v) == CF_OK); /* B refilled */
+  CHECK(spm_matches(hb, db, t, 1024));
+  CHECK(cf_spm_release(hb, 0) == CF_OK);
+  CHECK(cf_mcall(CF_MCALL_CTX_SWITCH, 2, 1, 0, &v) == CF_OK); /* C refilled */
+  CHECK(spm_matches(hc, dc, t, 1024));
+  CHECK(cf_spm_release(hc, 0) == CF_OK);
+  CHECK(cf_mcall(CF_MCALL_CTX_SWITCH, 0, 0, 0, &v) == CF_OK);
+  cf_printf("CFRES {\"kind\":\"selftest_ctx_busy\",\"a_off\":%lu,\"c_off\":%lu,\"rc_spill\":\"%s\",\"rc_retain\":\"%s\"}\n",
+            (unsigned long)offa, (unsigned long)offc, cf_strerror((int)rc_spill), cf_strerror((int)rc_keep));
+  section("osk012_refused_switch", f0);
+}
 #endif
 
 #if CF_TARGET_RVV
@@ -272,6 +336,7 @@ int main(void) {
 #if CF_VARIANT_CF
   test_cf_runtime();
   test_ctx_switch();
+  test_ctx_switch_busy();
 #else
   test_bl_notsup();
 #endif

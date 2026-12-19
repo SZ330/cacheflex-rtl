@@ -232,6 +232,32 @@ def abi_stamp(elf: Elf) -> Optional[Dict[str, Any]]:
                 schema_version=txt(96, 16))
 
 
+def stamp_errors(st: Optional[Dict[str, Any]], reg: Dict[str, Any], prof: Optional[Dict[str, Any]]) -> List[str]:
+    """IC-001 stamp against the registry and the image's hardware profile (CC-006..011, CC-T08).
+    The toolchain stamps exactly the ratified versions, so any other project ABI or SPM ISA version
+    means the image was not built against this contract: it fails closed at link and package time."""
+    if st is None:
+        return ["missing .cacheflex.abi stamp (IC-001)"]
+    errs = []
+    v = reg["versions"]
+    if st["magic"] != header_defines(GENERATED / "cacheflex_runtime.h").get("CF_ABI_STAMP_MAGIC"):
+        errs.append("ABI stamp magic")
+    want_abi = to_int(v["project_abi_version"]["packed"])
+    if st["project_abi_version"] != want_abi:
+        errs.append("ABI stamp project_abi_version 0x%08x != registry 0x%08x" % (st["project_abi_version"], want_abi))
+    if prof is None:
+        errs.append("ABI stamp hardware profile 0x%04x is not a registry profile" % st["hardware_profile_code"])
+        return errs
+    if st["hardware_profile_code"] != to_int(prof["code"]):
+        errs.append("ABI stamp profile 0x%04x != %s (0x%04x)" % (st["hardware_profile_code"], prof["id"], to_int(prof["code"])))
+    if st["vlen_bits"] != prof["vlen_bits"]:
+        errs.append("ABI stamp vlen %d != profile %s vlen %d" % (st["vlen_bits"], prof["id"], prof["vlen_bits"]))
+    want_isa = to_int(v["spm_isa_version"]["packed"]) if prof["mode"] == "CF" else 0
+    if st["spm_isa_version"] != want_isa:
+        errs.append("ABI stamp spm_isa_version 0x%04x != 0x%04x" % (st["spm_isa_version"], want_isa))
+    return errs
+
+
 def scalar_fp16_word(word: int) -> bool:
     """Raw-encoding Zfh/Zfhmin check, independent of which extensions objdump knows how to print:
     FLH/FSH (LOAD-FP/STORE-FP funct3 = 1; vector loads/stores use 0/5/6/7), fused multiply-add and
@@ -326,20 +352,15 @@ def verify(path: str, variant: str, vlen: Optional[int]) -> Dict[str, Any]:
     elf = Elf(path)
     st = abi_stamp(elf)
     rep["abi_stamp"] = st
-    if st is None:
-        errors.append("missing .cacheflex.abi stamp (IC-001)")
-    else:
-        prof = {to_int(p["code"]): p for p in reg["hardware_profiles"]["profiles"]}
-        p = prof.get(st["hardware_profile_code"])
-        if st["magic"] != header_defines(GENERATED / "cacheflex_runtime.h").get("CF_ABI_STAMP_MAGIC"):
-            errors.append("ABI stamp magic")
-        if p is None or p["mode"] != variant or p["vlen_bits"] != st["vlen_bits"]:
+    p = None
+    if st is not None:
+        p = {to_int(q["code"]): q for q in reg["hardware_profiles"]["profiles"]}.get(st["hardware_profile_code"])
+    errors.extend(stamp_errors(st, reg, p))
+    if st is not None:
+        if p is not None and p["mode"] != variant:
             errors.append("ABI stamp profile 0x%04x does not match variant %s" % (st["hardware_profile_code"], variant))
         if vlen is not None and st["vlen_bits"] != vlen:
             errors.append("ABI stamp vlen %d != %d" % (st["vlen_bits"], vlen))
-        want_isa = to_int(reg["versions"]["spm_isa_version"]["packed"]) if variant == "CF" else 0
-        if st["spm_isa_version"] != want_isa:
-            errors.append("ABI stamp spm_isa_version")
     if elf.section(".text.monitor") is None:
         errors.append("no .text.monitor section (privilege separation)")
     rep["variant"] = variant
@@ -491,14 +512,20 @@ def build_manifest(path: str, profile_id: str, boot_mode: str, march: str, sourc
                      "sha256": hashlib.sha256(img).hexdigest()})
     sym = elf.symbols
     v = reg["versions"]
+    # the version fields describe the image as stamped (manifest_errors rejects a stamp that does
+    # not match the registry and the profile); the registry values stand in only for a stamp-less
+    # image, which manifest_errors rejects anyway
+    st = abi_stamp(elf)
+    pabi = st["project_abi_version"] if st else to_int(v["project_abi_version"]["packed"])
+    sisa = st["spm_isa_version"] if st else (to_int(v["spm_isa_version"]["packed"]) if prof["mode"] == "CF" else 0)
     man = {
         "magic": reg["image_manifest"]["magic"],
         "manifest_version": reg["image_manifest"]["manifest_version"],
         "isa_class": "RV64-LE",
         "isa_string": march,
         "vlen_bits": prof["vlen_bits"],
-        "spm_isa_version": v["spm_isa_version"]["packed"] if prof["mode"] == "CF" else "0x0000",
-        "project_abi_version": "%d.%d.0" % (v["project_abi_version"]["major"], v["project_abi_version"]["minor"]),
+        "spm_isa_version": "0x%04x" % sisa,
+        "project_abi_version": "%d.%d.0" % (pabi >> 16, pabi & 0xFFFF),
         "hardware_profile_id": profile_id,
         "boot_mode": boot_mode,
         "entry_pc": _hex(elf.entry),
@@ -537,23 +564,47 @@ def manifest_errors(man: Dict[str, Any], elf_path: Optional[str] = None) -> List
         errs.append("entry_pc outside an executable segment")
     if re.search(r"(zvfh|zfhmin|zfh)", man.get("isa_string", "")):
         errs.append("FP16 extension in isa_string")
+    # FW-T03 reject rules: vlen_bits / ISA / ABI major / profile
+    reg = load_registry()
+    v = reg["versions"]
+    prof = {p["id"]: p for p in reg["hardware_profiles"]["profiles"]}.get(man.get("hardware_profile_id"))
+    abi = re.match(r"^(\d+)\.(\d+)\.\d+$", str(man.get("project_abi_version", "")))
+    if not abi or int(abi.group(1)) != v["project_abi_version"]["major"]:
+        errs.append("project_abi_version %r: major != registry %d" % (man.get("project_abi_version"), v["project_abi_version"]["major"]))
+    if prof is None:
+        errs.append("unknown hardware_profile_id %r" % man.get("hardware_profile_id"))
+    else:
+        if man.get("vlen_bits") != prof["vlen_bits"]:
+            errs.append("vlen_bits %r != profile %s vlen %d" % (man.get("vlen_bits"), prof["id"], prof["vlen_bits"]))
+        isa_ok = {v["spm_isa_version"]["packed"]} | ({"0x0000"} if prof["mode"] == "BL" else set())
+        if man.get("spm_isa_version") not in isa_ok:
+            errs.append("spm_isa_version %r not allowed for %s profile" % (man.get("spm_isa_version"), prof["mode"]))
     if elf_path is not None:
         elf = Elf(elf_path)
         if hashlib.sha256(elf.data).hexdigest() != man["image_sha256"]:
             errs.append("image SHA-256 mismatch")
         st = abi_stamp(elf)
-        if st is None or st["vlen_bits"] != man["vlen_bits"]:
-            errs.append("ABI stamp vlen mismatch")
+        errs.extend(stamp_errors(st, reg, prof))
+        if st is not None:
+            if st["vlen_bits"] != man.get("vlen_bits"):
+                errs.append("ABI stamp vlen mismatch")
+            if abi and (st["project_abi_version"] >> 16, st["project_abi_version"] & 0xFFFF) != (int(abi.group(1)), int(abi.group(2))):
+                errs.append("ABI stamp project_abi_version 0x%08x != manifest %s" % (st["project_abi_version"], man["project_abi_version"]))
+            if "0x%04x" % st["spm_isa_version"] != str(man.get("spm_isa_version", "")).lower():
+                errs.append("ABI stamp spm_isa_version 0x%04x != manifest %s" % (st["spm_isa_version"], man.get("spm_isa_version")))
     return errs
 
 
 def cmd_manifest(args) -> int:
     man = build_manifest(args.elf, args.profile, args.boot_mode, args.march, args.source_sha, args.build_id)
     errs = manifest_errors(man, args.elf)
-    pathlib.Path(args.out).write_text(json.dumps(man, indent=1, sort_keys=True) + "\n")
-    if errs:
+    out = pathlib.Path(args.out)
+    if errs:  # fail closed: no manifest is left for a loader to consume
+        if out.exists():
+            out.unlink()
         print("manifest %s: FAIL: %s" % (args.out, "; ".join(errs)))
         return 1
+    out.write_text(json.dumps(man, indent=1, sort_keys=True) + "\n")
     return 0
 
 

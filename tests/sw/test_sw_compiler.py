@@ -301,6 +301,55 @@ def test_verifier_fails_closed(built, table, tmp_path):
     assert not cfasm.verify(str(cf), "CF", 1024)["pass"]
 
 
+def _stamp_patched(src, dst, offset, value):
+    e = cfasm.Elf(str(src))
+    data = bytearray(e.data)
+    struct.pack_into("<I", data, e.section(".cacheflex.abi")["offset"] + offset, value)
+    dst.write_bytes(bytes(data))
+    return dst
+
+
+def test_abi_stamp_mismatch_fails_closed(built, reg, tmp_path):
+    """CC-006..011 / CC-T08 / FW-T03: an ELF whose only change is its stamped project ABI, SPM ISA,
+    profile or VLEN is rejected by the verifier and by packaging, which writes no manifest."""
+    cf = BUILD / "elf" / "cf-512" / "O3" / "gemm_bench.elf"
+    bl = BUILD / "elf" / "bl-512" / "O3" / "gemm_bench.elf"
+    pid = {p["mode"]: p["id"] for p in reg["hardware_profiles"]["profiles"] if p["vlen_bits"] == 512}
+    good = to_int(reg["versions"]["project_abi_version"]["packed"])
+    assert cfasm.abi_stamp(cfasm.Elf(str(cf)))["project_abi_version"] == good
+    other = next(to_int(p["code"]) for p in reg["hardware_profiles"]["profiles"] if p["mode"] == "CF" and p["vlen_bits"] == 1024)
+    cases = [  # (name, src, variant, stamp offset, value, verify error needle)
+        ("ABI major", cf, "CF", 8, good + (1 << 16), "project_abi_version"),
+        ("ABI minor", cf, "CF", 8, good + 1, "project_abi_version"),
+        ("ABI major in BL", bl, "BL", 8, good ^ (3 << 16), "project_abi_version"),
+        ("SPM ISA", cf, "CF", 12, 0x0101, "spm_isa_version"),
+        ("SPM ISA in BL", bl, "BL", 12, to_int(reg["versions"]["spm_isa_version"]["packed"]), "spm_isa_version"),
+        ("profile", cf, "CF", 16, other, "vlen"),
+        ("magic", cf, "CF", 0, 0x12345678, "magic"),
+    ]
+    for n, (name, src, variant, off, val, needle) in enumerate(cases):
+        bad = _stamp_patched(src, tmp_path / ("stamp_%d.elf" % n), off, val)
+        rep = cfasm.verify(str(bad), variant, 512)
+        assert not rep["pass"] and any(needle in e for e in rep["errors"]), (name, rep["errors"])
+        man = cfasm.build_manifest(str(bad), pid[variant], "bare_metal", "rv64imafdv", "0" * 40, "t")
+        assert cfasm.manifest_errors(man, str(bad)), name
+        out = tmp_path / ("stamp_%d.manifest.json" % n)
+        out.write_text("{}")  # a stale manifest must not survive a rejected packaging run
+        r = subprocess.run([sys.executable, str(SW / "compiler" / "cacheflex_asm.py"), "manifest", str(bad),
+                            "--profile", pid[variant], "--source-sha", "0" * 40, "--build-id", "t", "--out", str(out)],
+                           capture_output=True, text=True)
+        assert r.returncode != 0 and "FAIL" in r.stdout and not out.exists(), (name, r.stdout, r.stderr)
+    # the unpatched images package cleanly, with the stamped versions
+    for src, variant in ((cf, "CF"), (bl, "BL")):
+        man = cfasm.build_manifest(str(src), pid[variant], "bare_metal", "rv64imafdv", "0" * 40, "t")
+        assert not cfasm.manifest_errors(man, str(src)), cfasm.manifest_errors(man, str(src))
+        assert man["project_abi_version"] == "%d.%d.0" % (good >> 16, good & 0xFFFF)
+    # manifest-only checks (no ELF): ABI major, profile VLEN and SPM ISA rules
+    man = cfasm.build_manifest(str(cf), pid["CF"], "bare_metal", "rv64imafdv", "0" * 40, "t")
+    for field, val in (("project_abi_version", "2.0.0"), ("vlen_bits", 1024), ("spm_isa_version", "0x0000")):
+        assert cfasm.manifest_errors(dict(man, **{field: val})), field
+
+
 # --------------------------------------------------------------------------------------------------
 # CC-T01 / CC-T05 / BE-03: 7-op encode/decode round trip, reserved-bit rejection, U-mode rejection
 # --------------------------------------------------------------------------------------------------
@@ -444,6 +493,11 @@ def test_osk012_context_switch_order(built):
     rc, out, res, last = run_host("cf", "cf_selftest", 64, CF_EMU_TRACE=1)
     assert rc == 0 and last == "PASS", out[-3000:]
     assert any(r.get("section") == "osk012_ctx_switch" and r["pass"] for r in res)
+    # a switch refused because the incoming context's ways are held by a retained context changes
+    # nothing: the caller stays current with its way active, owner tag and data intact
+    busy = next(r for r in res if r["kind"] == "selftest_ctx_busy")
+    assert busy["rc_spill"] == busy["rc_retain"] == "EBUSY" and busy["a_off"] != busy["c_off"], busy
+    assert any(r.get("section") == "osk012_refused_switch" and r["pass"] for r in res)
     tr = [ln[len("CFTRACE "):].split() for ln in out.splitlines() if ln.startswith("CFTRACE ")]
     assert tr, "no emulator trace"
 
@@ -704,6 +758,32 @@ def test_l2_microbench_host(built, reg, variant):
     assert all(c["hpm"] == "NOT_BOUND" and set(c["sw_issued"]) == set(USER_OPS) for c in cells)
     assert not any(k in c for c in cells for k in USER_OPS)
     geo = reg["spm"]["geometry"]
+    if variant == "cf":  # P01: L2-T11/T18 chase under the partition, L2-T19 contention, L2-T22 break-even
+        p01 = {c["ways"]: c for c in cells if c["scenario"] == "P01"}
+        assert all(c["metric"] == "cycles_per_load" and c["ws_bytes"] == c08["ws_bytes"] for c in p01.values()
+                   for c08 in [next(x for x in cells if x["scenario"] == "C08")])
+        assert not any(p01[0]["sw_issued"].values()) and p01[0]["lifecycle"] is None  # CF-OFF: no SPM op
+        for w in (1, 2, 4):
+            c, lc, ct = p01[w], p01[w]["lifecycle"], p01[w]["contention"]
+            assert lc["timed"] == "config+alloc+stage+compute+wb+restore"
+            assert lc["bytes"] == w * geo["way_bytes"] and lc["passes"] >= 1
+            # one measured region encloses every phase, allocation and release included
+            phases = {k: lc[k + "_cycles"] for k in ("alloc", "stage", "compute", "wb", "restore")}
+            assert sum(phases.values()) <= lc["total_cycles"], lc
+            assert lc["fixed_overhead_cycles"] == phases["alloc"] + phases["stage"] + phases["wb"] + phases["restore"]
+            saving = lc["normal_cycles_per_pass"] - lc["spm_cycles_per_pass"]
+            if saving > 0:
+                assert c["metric2"] == "break_even_passes"
+                assert lc["break_even_passes"] == pytest.approx(lc["fixed_overhead_cycles"] / saving, rel=1e-2)
+                assert c["value2"] == pytest.approx(lc["break_even_passes"], rel=1e-3)
+            else:
+                assert lc["break_even_passes"] is None and c["metric2"] == "break_even_passes_never"
+            # the SPM workload really runs: stage (spm_cp), compute (spm_ld), wb (spm_wb), stress (spm_st)
+            si, slots = c["sw_issued"], lc["bytes"] // geo["slot_bytes"]
+            assert si["spm_cp"] >= slots and si["spm_wb"] >= slots and si["spm_st"] > 0, si
+            assert si["spm_ld"] >= lc["passes"] * lc["bytes"] // 64, si  # vlenb = 64 here
+            assert ct["ordering_checks"] > 0 and ct["ordering_failures"] == 0, ct
+            assert min(ct["normal_alone_cycles"], ct["spm_alone_cycles"], ct["interleaved_cycles"]) > 0, ct
     c08 = next(c for c in cells if c["scenario"] == "C08")
     assert (geo["l2_ways"] - 2) * geo["way_bytes"] < c08["ws_bytes"] < geo["l2_ways"] * geo["way_bytes"]
 
@@ -720,7 +800,7 @@ def test_selftest_host(host_suite, reg, variant, vlenb):
     assert secs and all(secs.values()), secs
     assert {"tiles", "caps", "determinism"} <= set(secs)
     if variant == "cf":
-        assert {"cf_runtime", "osk012_ctx_switch"} <= set(secs)
+        assert {"cf_runtime", "osk012_ctx_switch", "osk012_refused_switch"} <= set(secs)
     ban = next(r for r in res if r["kind"] == "banner")
     caps = ban["caps"]
     assert caps["ok"] and caps["vlen_bits"] == vlenb * 8

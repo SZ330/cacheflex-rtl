@@ -1,8 +1,10 @@
 /*
  * l2_microbench.c - standalone conventional-L2 vs CacheFlex L2/SPM microbenchmarks
  * (BENCHMARK_PERF_SPEC.md section 1, L2-REQ-007..020): C01-C08 (BL/0 and CF/2), S01-S06 (CF/2),
- * P01 (0/1/2/4-way partition sweep).  Modes: BL-FULL (BL image, 0 SPM ways), CF-OFF (CF image,
- * 0 SPM ways), CF-SPM1/2/4.  Cell IDs: L2-{scenario}-{BL|CF}-{VLEN}-{ways}-{environment}.
+ * P01 (0/1/2/4-way partition sweep: capacity regression under the partition, contention/ordering
+ * stress, and a fully timed config + alloc + stage + compute + wb + restore SPM lifecycle with its
+ * amortization break-even against the normal cache).  Modes: BL-FULL (BL image, 0 SPM ways),
+ * CF-OFF (CF image, 0 SPM ways), CF-SPM1/2/4.  Cell IDs: L2-{scenario}-{BL|CF}-{VLEN}-{ways}-{environment}.
  *
  * CF_L2_PLAN=1 prints the full normative 156-cell grid (3 VLEN x 2 environments x 26 cells) with
  * each cell's working set; otherwise the cells of this image's variant at the running VLEN and the
@@ -182,6 +184,16 @@ static void copy_rw(char *dst, const char *src, size_t bytes) {
 }
 
 /* ------------------------------------------ cells ---------------------------------------------- */
+typedef struct { /* P01 at ways > 0: SPM lifecycle (L2-T22) and contention/ordering stress (L2-T19) */
+  int valid;
+  uint64_t passes, bytes;                          /* reuse passes R over a ways * way_bytes tile */
+  uint64_t alloc, stage, compute, wb, restore;     /* cycles per phase of one timed lifecycle */
+  uint64_t total;                                  /* the whole lifecycle in one measured region */
+  double spm_pass, norm_pass, overhead;            /* per-pass SPM / normal-cache cycles; fixed cost */
+  uint64_t iso_normal, iso_spm, interleaved;       /* contention: streams alone vs interleaved */
+  uint64_t order_checks, order_bad;                /* cross-domain ordering stress */
+} p01_t;
+
 typedef struct {
   const scen_t *sc;
   int cf;
@@ -191,6 +203,7 @@ typedef struct {
   const char *metric, *metric2;
   int pass;
   char note[96];
+  p01_t lc;
 } cell_t;
 
 static uint64_t scale_iters(uint64_t base) {
@@ -377,6 +390,200 @@ static void run_spm(cell_t *c, cf_spm_handle_t h) {
   }
   cf_heap_release(mark);
 }
+
+/* the normal-cache twin of spm_ld_stream: one vlenb-byte vector load per chunk into the same kind
+ * of scratch buffer, so the per-pass comparison differs only in where the data lives */
+static void norm_ld_stream(const char *buf, uint64_t bytes) {
+  static unsigned char tmp[256];
+  size_t vb = cf_read_vlenb();
+  uint64_t o;
+  for (o = 0; o < bytes; o += vb) {
+#if CF_TARGET_RVV
+    __asm__ volatile("vsetvli zero, %[n], e8, m1, tu, mu\n\t"
+                     "vle8.v v8, (%[src])\n\t"
+                     "vse8.v v8, (%[dst])"
+                     :
+                     : [n] "r"(vb), [src] "r"(buf + o), [dst] "r"(tmp)
+                     : "v8", "vl", "vtype", "memory");
+#else
+    __builtin_memcpy(tmp, buf + o, vb);
+#endif
+  }
+  g_sink += tmp[0];
+}
+
+/* P01 / L2-T19 with the partition held: a normal-cache stream and an spm_ld stream over the
+ * window, alone and interleaved 4 KiB at a time, then cross-domain ordering stress per 4 KiB:
+ * spm_st -> fence -> spm_wb -> fence -> load must see the SPM data, and store -> fence -> spm_cp
+ * -> fence -> spm_ld must see the stored data. */
+static void p01_contention(cell_t *c, uint64_t off, uint64_t bytes) {
+  const uint64_t chunk = 4096u;
+  size_t mark = cf_heap_mark(), vb = cf_read_vlenb(), chk_n = vb < CF_BRIDGE_BYTES ? vb : CF_BRIDGE_BYTES;
+  char *nb = (char *)cf_app_alloc(bytes);
+  uint64_t o, r, reps = scale_iters(2);
+  unsigned char pat[256], chk[256];
+  cell_t a, b, m;
+  __builtin_memset(&a, 0, sizeof(a));
+  __builtin_memset(&b, 0, sizeof(b));
+  __builtin_memset(&m, 0, sizeof(m));
+  seq_write(nb, bytes, 0x33);
+  norm_ld_stream(nb, bytes);
+  spm_ld_stream(off, bytes);
+  MEASURE(&a, for (r = 0; r < reps; r++) norm_ld_stream(nb, bytes));
+  MEASURE(&b, for (r = 0; r < reps; r++) spm_ld_stream(off, bytes));
+  MEASURE(&m, for (r = 0; r < reps; r++) for (o = 0; o < bytes; o += chunk) {
+    norm_ld_stream(nb + o, chunk);
+    spm_ld_stream(off + o, chunk);
+  });
+  c->lc.iso_normal = a.cycles;
+  c->lc.iso_spm = b.cycles;
+  c->lc.interleaved = m.cycles;
+  for (o = 0; o < bytes; o += chunk) {
+    unsigned char v = (unsigned char)(0xA0u + ((o / chunk) & 0x1Fu));
+    __builtin_memset(pat, v, vb);
+    cf_spm_st_bytes(off + o, pat, vb);
+    cf_fence_rw();
+    cf_spm_wb(off + o, nb + o);
+    cf_fence_rw();
+    c->lc.order_bad += ((volatile unsigned char *)nb)[o] != v || ((volatile unsigned char *)nb)[o + chk_n - 1u] != v;
+    ((volatile unsigned char *)nb)[o + CF_BRIDGE_BYTES] = (unsigned char)~v;
+    cf_fence_rw();
+    cf_spm_cp(nb + o + CF_BRIDGE_BYTES, off + o + CF_BRIDGE_BYTES);
+    cf_fence_rw();
+    cf_spm_ld_bytes(chk, off + o + CF_BRIDGE_BYTES, chk_n);
+    c->lc.order_bad += chk[0] != (unsigned char)~v;
+    c->lc.order_checks += 2u;
+  }
+  CF_SPM_COUNT(spm_st, bytes / chunk);
+  CF_SPM_COUNT(spm_wb, bytes / chunk);
+  CF_SPM_COUNT(spm_cp, bytes / chunk);
+  CF_SPM_COUNT(spm_ld, bytes / chunk);
+  cf_heap_release(mark);
+}
+
+/* P01 / L2-T22: one complete SPM lifecycle over ways * way_bytes, every phase inside one measured
+ * region: config + alloc (cf_spm_alloc: owner window CSRs + spm_allocate in the monitor), stage
+ * (spm_cp of the tile), compute (R passes of spm_ld), wb (spm_wb of the tile + fence) and restore
+ * (cf_spm_release: spm_deallocate returns the ways to the normal cache).  The same R passes from
+ * the normal cache with the full L2 give the per-pass saving; the break-even reuse count is
+ * fixed overhead / (normal - SPM) cycles per pass, and "never" when SPM is not faster per pass. */
+static int p01_lifecycle(cell_t *c) {
+  p01_t *l = &c->lc;
+  size_t mark = cf_heap_mark();
+  uint64_t S = (uint64_t)c->ways * WAYB, off = 0, bytes = 0, o, r, t[6], bad = 0;
+  char *src = (char *)cf_app_alloc(S), *dst = (char *)cf_app_alloc(S);
+  cf_spm_handle_t h = CF_SPM_HANDLE_INVALID;
+  cf_perf_t pf;
+  cell_t n;
+  int rc, ok = 0;
+  l->passes = scale_iters(4);
+  l->bytes = S;
+  seq_write(src, S, 0x5A);
+  seq_write(dst, S, 0);
+  cf_fence_rw();
+  cf_perf_begin(&pf);
+  t[0] = cf_rdcycle();
+  rc = cf_spm_alloc((size_t)S, 0, &h); /* config + alloc */
+  t[1] = t[2] = t[3] = t[4] = cf_rdcycle();
+  if (rc == CF_OK) {
+    ok = spm_window(h, &off, &bytes) && bytes == S;
+    if (ok) {
+      cf_vec_bridge_in(src, (size_t)S, off); /* stage */
+      cf_fence_rw();
+      t[2] = cf_rdcycle();
+      for (r = 0; r < l->passes; r++) spm_ld_stream(off, S); /* compute */
+      t[3] = cf_rdcycle();
+      for (o = 0; o < S; o += CF_BRIDGE_BYTES) cf_spm_wb(off + o, dst + o); /* wb */
+      cf_fence_rw();
+      t[4] = cf_rdcycle();
+    }
+    rc = cf_spm_release(h, 0); /* restore */
+  }
+  t[5] = cf_rdcycle();
+  cf_perf_end(&pf);
+  if (rc != CF_OK || !ok) {
+    cf_snprintf(c->note, sizeof(c->note), "lifecycle over %u ways: %s", c->ways, rc != CF_OK ? cf_strerror(rc) : "window");
+    cf_heap_release(mark);
+    return 0;
+  }
+  CF_SPM_COUNT(spm_wb, S / CF_BRIDGE_BYTES);
+  for (o = 0; o < S; o += LINE) bad += ((volatile char *)dst)[o] != 0x5A;
+  l->alloc = t[1] - t[0];
+  l->stage = t[2] - t[1];
+  l->compute = t[3] - t[2];
+  l->wb = t[4] - t[3];
+  l->restore = t[5] - t[4];
+  l->total = pf.cycles;
+  /* the same passes from the normal cache, ways restored (warm first, like the staged SPM tile) */
+  __builtin_memset(&n, 0, sizeof(n));
+  norm_ld_stream(src, S);
+  MEASURE(&n, for (r = 0; r < l->passes; r++) norm_ld_stream(src, S));
+  l->spm_pass = (double)l->compute / (double)l->passes;
+  l->norm_pass = (double)n.cycles / (double)l->passes;
+  l->overhead = (double)(l->alloc + l->stage + l->wb + l->restore);
+  l->valid = 1;
+  if (bad) cf_snprintf(c->note, sizeof(c->note), "%lu lines not written back by the lifecycle", (unsigned long)bad);
+  cf_heap_release(mark);
+  return bad == 0;
+}
+
+/* P01 cell at `ways` (0 = CF-OFF): normal-cache capacity regression of the 448 KiB C08 chase with
+ * the partition held (L2-T11/T18; the partition is the condition, not the measured operation),
+ * contention/ordering stress against the held window (L2-T19), then the timed SPM lifecycle and
+ * its break-even (L2-T22).  CF-OFF runs no SPM operation and has no lifecycle. */
+static void run_p01(cell_t *c) {
+  cf_spm_handle_t h = CF_SPM_HANDLE_INVALID;
+  uint64_t off = 0, bytes = 0;
+  int rc = CF_OK, ok = 1;
+  if (c->ways) {
+    rc = cf_spm_alloc((size_t)c->ways * WAYB, 0, &h);
+    if (rc != CF_OK || !spm_window(h, &off, &bytes)) {
+      cf_snprintf(c->note, sizeof(c->note), "spm_alloc(%u ways): %s", c->ways, cf_strerror(rc));
+      if (rc == CF_OK) (void)cf_spm_release(h, 0);
+      c->pass = 0;
+      return;
+    }
+  }
+  run_chase(c, c->sc->ws, LINE);
+  if (c->ways) {
+    p01_contention(c, off, bytes);
+    ok &= c->lc.order_bad == 0;
+    if (!ok) cf_snprintf(c->note, sizeof(c->note), "%lu ordering checks failed", (unsigned long)c->lc.order_bad);
+    rc = cf_spm_release(h, 0);
+    ok &= rc == CF_OK;
+    ok &= p01_lifecycle(c);
+    if (c->lc.valid && c->lc.norm_pass > c->lc.spm_pass) {
+      c->metric2 = "break_even_passes";
+      c->value2 = c->lc.overhead / (c->lc.norm_pass - c->lc.spm_pass);
+    } else {
+      c->metric2 = "break_even_passes_never";
+    }
+  }
+  c->pass = c->pass && ok;
+}
+
+static void print_p01(const cell_t *c) {
+  const p01_t *l = &c->lc;
+  if (!l->valid) {
+    cf_printf(",\"lifecycle\":null,\"contention\":null");
+    return;
+  }
+  cf_printf(",\"lifecycle\":{\"timed\":\"config+alloc+stage+compute+wb+restore\",\"bytes\":%lu,\"passes\":%lu,"
+            "\"alloc_cycles\":%lu,\"stage_cycles\":%lu,\"compute_cycles\":%lu,\"wb_cycles\":%lu,\"restore_cycles\":%lu,"
+            "\"total_cycles\":%lu,\"fixed_overhead_cycles\":%.4f,\"spm_cycles_per_pass\":%.4f,"
+            "\"normal_cycles_per_pass\":%.4f,",
+            (unsigned long)l->bytes, (unsigned long)l->passes, (unsigned long)l->alloc, (unsigned long)l->stage,
+            (unsigned long)l->compute, (unsigned long)l->wb, (unsigned long)l->restore, (unsigned long)l->total,
+            l->overhead, l->spm_pass, l->norm_pass);
+  if (l->norm_pass > l->spm_pass)
+    cf_printf("\"break_even_passes\":%.4f}", l->overhead / (l->norm_pass - l->spm_pass));
+  else
+    cf_printf("\"break_even_passes\":null}");
+  cf_printf(",\"contention\":{\"normal_alone_cycles\":%lu,\"spm_alone_cycles\":%lu,\"interleaved_cycles\":%lu,"
+            "\"ordering_checks\":%lu,\"ordering_failures\":%lu}",
+            (unsigned long)l->iso_normal, (unsigned long)l->iso_spm, (unsigned long)l->interleaved,
+            (unsigned long)l->order_checks, (unsigned long)l->order_bad);
+}
 #endif
 
 static void print_cell(const cell_t *c) {
@@ -386,7 +593,7 @@ static void print_cell(const cell_t *c) {
             "\"vlen\":%u,\"env\":\"%s\",\"ws_bytes\":%lu,\"iters\":%lu,\"bytes\":%lu,\"cycles\":%lu,\"instret\":%lu,"
             "\"metric\":\"%s\",\"value\":%.4f,\"metric2\":\"%s\",\"value2\":%.4f,"
             "\"sw_issued\":{\"spm_ld\":%lu,\"spm_st\":%lu,\"spm_cp\":%lu,\"spm_wb\":%lu},\"hpm\":\"%s\","
-            "\"checks\":\"%s\",\"status\":\"%s\",\"note\":\"%s\",\"pass\":%d}\n",
+            "\"checks\":\"%s\",\"status\":\"%s\",\"note\":\"%s\",\"pass\":%d",
             c->sc->id, c->cf ? "CF" : "BL", cf_app_vlen_bits(), c->ways, cf_app_env(), c->sc->id,
             mode_name(c->cf, c->ways, mb), c->ways, cf_app_vlen_bits(), cf_app_env(), (unsigned long)c->sc->ws,
             (unsigned long)c->iters, (unsigned long)c->bytes, (unsigned long)c->cycles, (unsigned long)c->instret,
@@ -394,6 +601,10 @@ static void print_cell(const cell_t *c) {
             (unsigned long)k->spm_st, (unsigned long)k->spm_cp, (unsigned long)k->spm_wb,
             cf_hpm_bound() ? "BOUND" : "NOT_BOUND", c->sc->checks,
             c->pass ? "MEASURED" : "FAILED", c->note, c->pass);
+#if CF_VARIANT_CF
+  if (c->sc->kind == K_SWEEP) print_p01(c);
+#endif
+  cf_printf("}\n");
 }
 
 static void run_generic(cell_t *c) {
@@ -409,8 +620,6 @@ static void run_generic(cell_t *c) {
     case '7': run_conflict(c, 1); break;
     default: run_chase(c, c->sc->ws, LINE); break; /* C08: 448 KiB random chase under the partition */
     }
-  } else {
-    run_chase(c, c->sc->ws, LINE); /* P01 normal-cache side */
   }
 }
 
@@ -472,6 +681,11 @@ static int run_cell(const scen_t *s, int cf, unsigned ways) {
       }
       if (rc != CF_OK) cf_snprintf(c.note, sizeof(c.note), "spm alloc/release: %s", cf_strerror(rc));
       cf_heap_release(mark);
+      print_cell(&c);
+      return c.pass;
+    }
+    if (s->kind == K_SWEEP) {
+      run_p01(&c);
       print_cell(&c);
       return c.pass;
     }
