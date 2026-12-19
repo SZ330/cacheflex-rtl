@@ -489,7 +489,7 @@ def test_order_probe_matches_golden_trace(built, treg, opt):
                                     for k in sorted(set(got) | set(golden)) if got.get(k) != golden.get(k))
 
 
-def test_osk012_context_switch_order(built):
+def test_osk012_context_switch_order(built, reg):
     rc, out, res, last = run_host("cf", "cf_selftest", 64, CF_EMU_TRACE=1)
     assert rc == 0 and last == "PASS", out[-3000:]
     assert any(r.get("section") == "osk012_ctx_switch" and r["pass"] for r in res)
@@ -498,6 +498,16 @@ def test_osk012_context_switch_order(built):
     busy = next(r for r in res if r["kind"] == "selftest_ctx_busy")
     assert busy["rc_spill"] == busy["rc_retain"] == "EBUSY" and busy["a_off"] != busy["c_off"], busy
     assert any(r.get("section") == "osk012_refused_switch" and r["pass"] for r in res)
+    # a handle released from the middle of a context's ways keeps that way parked, so the window
+    # stays inside the context's ways and both retained and spilled restores verify (OSK-012)
+    holes = next(r for r in res if r["kind"] == "selftest_ctx_holes")
+    geo = reg["spm"]["geometry"]
+    top = geo["l2_ways"] - 1
+    assert holes["retained_restore"] == holes["spilled_restore"] == "OK", holes
+    assert holes["active_after_middle_release"] == 0b111 << (top - 2), holes
+    assert holes["active_after_edge_release"] == 1 << (top - 2), holes
+    assert holes["reused_off"] == (top - 1) * geo["way_bytes"], holes
+    assert any(r.get("section") == "osk012_window_holes" and r["pass"] for r in res)
     tr = [ln[len("CFTRACE "):].split() for ln in out.splitlines() if ln.startswith("CFTRACE ")]
     assert tr, "no emulator trace"
 
@@ -617,6 +627,38 @@ def test_image_manifests_and_layout(built, reg, memmap):
         assert syms["__monitor_start"] <= int(man["trap_vector"], 16) < syms["__monitor_end"]
         assert syms["__heap_end"] == memmap["CF_MM_CF_SPILL_BACKING_BASE"]
         assert syms["__heap_start"] <= syms["__heap_end"]
+
+
+def test_build_configuration_is_a_prerequisite(built, tmp_path):
+    """CC-001..005: rebuilding the same targets in the same build directory with another ENV
+    recompiles every object with that environment's flags and restamps the image, instead of
+    reusing products of the other configuration; an unchanged configuration rebuilds nothing."""
+    b = tmp_path / "build"
+    elf = b / "elf" / "cf-512" / "O3" / "gemm_bench.elf"
+    man = elf.with_suffix(".manifest.json")
+
+    def mk(env):
+        r = subprocess.run(["make", "-C", str(SW), "-j%d" % JOBS, "B=%s" % b, "ENV=%s" % env, str(elf), str(man)],
+                           env=_env(), capture_output=True, text=True)
+        assert r.returncode == 0, (r.stdout + r.stderr)[-4000:]
+        return [ln for ln in r.stdout.splitlines() if "riscv64-unknown-elf-gcc" in ln and " -c " in ln]
+
+    def stamped():
+        st = cfasm.abi_stamp(cfasm.Elf(str(elf)))
+        return st["build_id"], json.loads(man.read_text())["build_id"], elf.read_bytes()
+
+    sim = mk("rtl_sim")
+    assert sim and all("-DCF_CONSOLE_HTIF=1" in ln for ln in sim)
+    bid, mid, data = stamped()
+    assert bid == mid and bid.endswith("-rtl_sim") and b"u50_board" not in data
+    assert mk("rtl_sim") == []  # same configuration: nothing recompiled
+    board = mk("u50_board")
+    assert len(board) == len(sim), (len(board), len(sim))
+    assert all("-DCF_CONSOLE_HTIF=0" in ln and "-DCF_GEMM_FULL=1" in ln and "u50_board" in ln for ln in board)
+    bid, mid, data = stamped()
+    assert bid == mid and bid.endswith("-u50_board") and b"rtl_sim" not in data
+    assert "env=u50_board" in (b / "config" / "guest.txt").read_text()
+    assert len(mk("rtl_sim")) == len(sim) and stamped()[0].endswith("-rtl_sim")
 
 
 def test_linker_script_matches_dtb_map(memmap):
@@ -800,7 +842,7 @@ def test_selftest_host(host_suite, reg, variant, vlenb):
     assert secs and all(secs.values()), secs
     assert {"tiles", "caps", "determinism"} <= set(secs)
     if variant == "cf":
-        assert {"cf_runtime", "osk012_ctx_switch", "osk012_refused_switch"} <= set(secs)
+        assert {"cf_runtime", "osk012_ctx_switch", "osk012_refused_switch", "osk012_window_holes"} <= set(secs)
     ban = next(r for r in res if r["kind"] == "banner")
     caps = ban["caps"]
     assert caps["ok"] and caps["vlen_bits"] == vlenb * 8

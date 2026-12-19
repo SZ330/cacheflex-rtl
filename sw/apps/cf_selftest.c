@@ -5,8 +5,9 @@
  *  - cf_query_caps vs the running hardware profile; BL images: every cf_spm_* is NOT_SUPPORTED;
  *  - CF images: argument validation, odd-offset/odd-size copy_in/copy_out without bleed into
  *    neighbouring SPM bytes, bridge-path round trip, vector load/store, stale handles, capacity
- *    exhaustion classification, an OSK-012 spill/refill context switch through the monitor, and a
- *    refused switch (incoming ways held by a retained context) that must leave the caller intact;
+ *    exhaustion classification, an OSK-012 spill/refill context switch through the monitor, a
+ *    refused switch (incoming ways held by a retained context) that must leave the caller intact,
+ *    and a handle released from the middle of a context's ways (window stays inside its ways);
  *  - privileged CacheFlex ops and SPM CSR accesses from U-mode must trap (illegal instruction):
  *    their encodings are executed from a data buffer, so the image's executable sections never
  *    contain a privileged op (BE-04..06; the ELF verifier checks this);
@@ -229,6 +230,57 @@ static void test_ctx_switch_busy(void) {
             (unsigned long)offa, (unsigned long)offc, cf_strerror((int)rc_spill), cf_strerror((int)rc_keep));
   section("osk012_refused_switch", f0);
 }
+
+/* The window of a context always lies inside its ways (OSK-012 restore verifies it): three one-way
+ * handles land on the top three ways as one run; releasing the middle one keeps that way parked
+ * (wiped, no handle) so the run and the window stay valid across retained and spilled switches;
+ * a new allocation reuses the parked way zeroed, and edge releases return every way. */
+static void test_ctx_window_holes(void) {
+  int f0 = g_fail;
+  cf_spm_handle_t h[3] = {0, 0, 0}, hn = 0;
+  uint64_t off[3] = {0, 0, 0}, offn = 0, v = 0, ctl = 0;
+  unsigned char *d0 = (unsigned char *)cf_app_alloc(1024), *d2 = (unsigned char *)cf_app_alloc(1024);
+  unsigned char *t = (unsigned char *)cf_app_alloc(1024), *z = (unsigned char *)cf_app_alloc(1024);
+  unsigned i, top = CF_SPM_L2_WAYS - 1u, act_mid = 0, act_edge = 0;
+  long rc_keep, rc_spill;
+  fill(d0, 1024, 31);
+  fill(d2, 1024, 32);
+  __builtin_memset(z, 0, 1024);
+  for (i = 0; i < 3; i++) {
+    CHECK(cf_spm_alloc(CF_SPM_WAY_BYTES, 0, &h[i]) == CF_OK);
+    CHECK(cf_spm_window(h[i], &off[i], (uint64_t *)0) == CF_OK && off[i] == (uint64_t)(top - i) * CF_SPM_WAY_BYTES);
+  }
+  CHECK(cf_spm_copy_in(h[0], 0, d0, 1024) == CF_OK && cf_spm_copy_in(h[2], 0, d2, 1024) == CF_OK);
+  CHECK(cf_spm_copy_in(h[1], 0, d0, 1024) == CF_OK); /* must not survive the release */
+  CHECK(cf_spm_release(h[1], 0) == CF_OK);
+  CHECK(cf_mcall(CF_MCALL_SPM_CTL, 0, 0, 0, &ctl) == CF_OK);
+  act_mid = CTL_FIELD(ctl, ACTIVE_WAYS);
+  CHECK(act_mid == (7u << (top - 2u))); /* the middle way stays allocated: one run, one window */
+  rc_keep = cf_mcall(CF_MCALL_CTX_SWITCH, 1, 0, 0, &v);
+  CHECK(rc_keep == CF_OK);
+  rc_keep = cf_mcall(CF_MCALL_CTX_SWITCH, 0, 0, 0, &v); /* retained restore verifies the window */
+  CHECK(rc_keep == CF_OK);
+  CHECK(spm_matches(h[0], d0, t, 1024) && spm_matches(h[2], d2, t, 1024));
+  CHECK(cf_mcall(CF_MCALL_CTX_SWITCH, 1, 1, 0, &v) == CF_OK);
+  rc_spill = cf_mcall(CF_MCALL_CTX_SWITCH, 0, 0, 0, &v); /* spilled restore refills and verifies */
+  CHECK(rc_spill == CF_OK);
+  CHECK(spm_matches(h[0], d0, t, 1024) && spm_matches(h[2], d2, t, 1024));
+  CHECK(cf_spm_alloc(CF_SPM_WAY_BYTES, 0, &hn) == CF_OK); /* reuses the parked way, wiped */
+  CHECK(cf_spm_window(hn, &offn, (uint64_t *)0) == CF_OK && offn == off[1]);
+  CHECK(spm_matches(hn, z, t, 1024));
+  CHECK(cf_spm_release(hn, 0) == CF_OK);
+  CHECK(cf_spm_release(h[0], 0) == CF_OK); /* edge release: the top way and the parked way return */
+  CHECK(cf_mcall(CF_MCALL_SPM_CTL, 0, 0, 0, &ctl) == CF_OK);
+  act_edge = CTL_FIELD(ctl, ACTIVE_WAYS);
+  CHECK(act_edge == (1u << (top - 2u)));
+  CHECK(spm_matches(h[2], d2, t, 1024));
+  CHECK(cf_spm_release(h[2], 0) == CF_OK);
+  CHECK(cf_mcall(CF_MCALL_SPM_CTL, 0, 0, 0, &ctl) == CF_OK && CTL_FIELD(ctl, ACTIVE_WAYS) == 0u);
+  cf_printf("CFRES {\"kind\":\"selftest_ctx_holes\",\"active_after_middle_release\":%u,\"active_after_edge_release\":%u,"
+            "\"retained_restore\":\"%s\",\"spilled_restore\":\"%s\",\"reused_off\":%lu}\n",
+            act_mid, act_edge, cf_strerror((int)rc_keep), cf_strerror((int)rc_spill), (unsigned long)offn);
+  section("osk012_window_holes", f0);
+}
 #endif
 
 #if CF_TARGET_RVV
@@ -337,6 +389,7 @@ int main(void) {
   test_cf_runtime();
   test_ctx_switch();
   test_ctx_switch_busy();
+  test_ctx_window_holes();
 #else
   test_bl_notsup();
 #endif

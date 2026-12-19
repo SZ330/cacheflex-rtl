@@ -21,9 +21,14 @@
 CF_STATIC_ASSERT(CF_MON_MAX_CONTEXTS * CF_MON_BACKING_BYTES <= CF_MM_CF_SPILL_BACKING_SIZE,
                  "spill backing pool holds every monitor context");
 
+/* Way bookkeeping.  A context has one [spm_base, spm_bound) window, and OSK-012 restore verifies
+ * that the window lies inside the context's ways, so ways[s] is always one contiguous run: new
+ * allocations extend the run, and a handle released from inside the run is wiped (or spilled) and
+ * re-allocated as a parked way (held, no handle) until a release at the run's edge frees it. */
 typedef struct {
   unsigned cur;                         /* current context slot */
-  uint8_t ways[CF_MON_MAX_CONTEXTS];    /* per-context way descriptor (OSK-004..008) */
+  uint8_t ways[CF_MON_MAX_CONTEXTS];    /* per-context way descriptor (OSK-004..008): one run */
+  uint8_t parked[CF_MON_MAX_CONTEXTS];  /* ways of ways[s] without a live handle (interior) */
   uint8_t resident;                     /* ways currently allocated in hardware */
 #if CF_VARIANT_CF
   cf_spm_ctx_t ctx[CF_MON_MAX_CONTEXTS];
@@ -74,7 +79,35 @@ static long query_caps(uint64_t uptr) {
 static uint64_t owner_of(unsigned slot) { return CF_MON_OWNER_BASE + slot; }
 static uint64_t backing_of(unsigned slot) { return cf_platform_backing_base() + (uint64_t)slot * CF_MON_BACKING_BYTES; }
 
-/* window CSRs cover the current context's ways [lowest, highest] (empty when it owns none) */
+static void mon_fatal(const char *why) {
+  cf_mon_printf("[cf-monitor] FATAL: %s (fail closed, OSK-012)\n", why);
+  cf_platform_exit(0x300);
+}
+
+/* every way from the lowest to the highest set bit of v (0 when v is empty) */
+static uint8_t hull8(unsigned v) {
+  unsigned w, lo = CF_SPM_L2_WAYS, hi = 0, m = 0;
+  for (w = 0; w < CF_SPM_L2_WAYS; w++)
+    if (v & (1u << w)) {
+      if (lo == CF_SPM_L2_WAYS) lo = w;
+      hi = w + 1u;
+    }
+  for (w = lo; w < hi; w++) m |= 1u << w;
+  return (uint8_t)m;
+}
+
+/* privileged way op under the trap guard; a fault here means hardware and monitor disagree */
+static void ways_op(int allocate, uint8_t mask, const char *why) {
+  cf_priv_fault_t f;
+  cf_priv_guard_begin();
+  if (allocate)
+    (void)cf_spm_allocate(CF_WAY_OPERAND(mask, 0));
+  else
+    (void)cf_spm_deallocate(CF_WAY_OPERAND(mask, 0));
+  if (cf_priv_guard_end(&f)) mon_fatal(why);
+}
+
+/* window CSRs cover the current context's run of ways (empty when it owns none) */
 static void set_window(unsigned slot) {
   unsigned w, lo = CF_SPM_L2_WAYS, hi = 0;
   for (w = 0; w < CF_SPM_L2_WAYS; w++)
@@ -90,27 +123,34 @@ static void set_window(unsigned slot) {
 static long spm_alloc(uint64_t nways, uint64_t uptr) {
   cf_mon_spm_grant_t *g = (cf_mon_spm_grant_t *)(uintptr_t)uptr;
   unsigned top, w, mask = 0, maxspm = CF_SPM_L2_WAYS - CF_SPM_MIN_NORMAL_WAYS;
+  uint8_t mine = M.ways[M.cur], parked = M.parked[M.cur], fresh;
   cf_priv_fault_t f;
   uint64_t rd;
   if (!cf_platform_hwinfo()->cf_present) return CF_ERR_NOTSUP;
   if (!cf_platform_user_range_ok(uptr, sizeof(*g))) return CF_ERR_FAULT;
   if (nways == 0 || nways > maxspm) return CF_ERR_INVAL;
-  if (popcount8(M.resident) + nways > maxspm) return CF_ERR_NOSPC; /* never overcommit */
-  /* highest contiguous run of free ways (way 0 stays a normal cache way longest) */
+  /* highest contiguous run of ways that are free (or parked here) and keep this context's ways
+   * one run, so its window covers exactly its ways (way 0 stays a normal cache way longest) */
   for (top = CF_SPM_L2_WAYS; top >= nways && !mask; top--) {
     unsigned run = 0;
     for (w = top - (unsigned)nways; w < top; w++) run |= 1u << w;
-    if (!(run & M.resident)) mask = run;
+    if ((run & M.resident & ~parked) || hull8(mine | run) != (uint8_t)(mine | run)) continue;
+    if (popcount8(M.resident) + popcount8(run & ~parked) > maxspm) continue; /* never overcommit */
+    mask = run;
   }
   if (!mask) return CF_ERR_NOSPC;
+  fresh = (uint8_t)(mask & ~parked); /* parked ways are already allocated (and wiped) */
   /* owner tag + enable for the current context, backing buffer for its spills */
   (void)cf_csr_swap_spm_backing(backing_of(M.cur));
   (void)cf_csr_swap_spm_ctl(cf_spm_ctl_compose(1u, 0u, (unsigned)owner_of(M.cur)));
-  cf_priv_guard_begin();
-  rd = cf_spm_allocate(CF_WAY_OPERAND(mask, 0));
-  if (cf_priv_guard_end(&f)) return CF_ERR_BUSY;
-  if ((rd & mask) != mask) return CF_ERR_IO;
+  if (fresh) {
+    cf_priv_guard_begin();
+    rd = cf_spm_allocate(CF_WAY_OPERAND(fresh, 0));
+    if (cf_priv_guard_end(&f)) return CF_ERR_BUSY;
+    if ((rd & fresh) != fresh) return CF_ERR_IO;
+  }
   M.ways[M.cur] |= (uint8_t)mask;
+  M.parked[M.cur] &= (uint8_t)~mask;
   M.resident |= (uint8_t)mask;
   set_window(M.cur);
   for (w = 0; w < CF_SPM_L2_WAYS && !(mask & (1u << w)); w++) {
@@ -126,8 +166,9 @@ static long spm_alloc(uint64_t nways, uint64_t uptr) {
 
 static long spm_release(uint64_t mask, uint64_t preserve) {
   cf_priv_fault_t f;
+  uint8_t live = (uint8_t)(M.ways[M.cur] & ~M.parked[M.cur]), left, keep, drop, repark;
   if (!cf_platform_hwinfo()->cf_present) return CF_ERR_NOTSUP;
-  if (!mask || (mask & ~(uint64_t)M.ways[M.cur]) || preserve > 1u) return CF_ERR_INVAL;
+  if (!mask || (mask & ~(uint64_t)live) || preserve > 1u) return CF_ERR_INVAL;
   if (preserve) {
     /* deterministic backing image: zero-fill the spill range, then spill the live slots */
     uint64_t *p = (uint64_t *)(uintptr_t)backing_of(M.cur);
@@ -139,15 +180,19 @@ static long spm_release(uint64_t mask, uint64_t preserve) {
   cf_priv_guard_begin();
   (void)cf_spm_deallocate(CF_WAY_OPERAND(mask, preserve));
   if (cf_priv_guard_end(&f)) return CF_ERR_IO;
-  M.ways[M.cur] &= (uint8_t)~mask;
-  M.resident &= (uint8_t)~mask;
+  /* the context keeps the run spanned by its remaining live ways: parked ways outside it return to
+   * the normal cache; released ways inside it (wiped or spilled above) are re-allocated, parked */
+  left = (uint8_t)(live & ~mask);
+  keep = hull8(left);
+  drop = (uint8_t)(M.parked[M.cur] & ~keep);
+  repark = (uint8_t)(mask & keep);
+  if (drop) ways_op(0, drop, "cannot free parked ways");
+  if (repark) ways_op(1, repark, "cannot park released interior ways");
+  M.resident = (uint8_t)((M.resident & ~M.ways[M.cur]) | keep);
+  M.ways[M.cur] = keep;
+  M.parked[M.cur] = (uint8_t)(keep & ~left);
   set_window(M.cur);
   return CF_OK;
-}
-
-static void mon_fatal(const char *why) {
-  cf_mon_printf("[cf-monitor] FATAL: %s (fail closed, OSK-012)\n", why);
-  cf_platform_exit(0x300);
 }
 
 /* Undo a switch whose incoming restore failed after the outgoing save succeeded: give back the
@@ -214,7 +259,7 @@ void cf_mon_reset(void) {
   unsigned i;
   M.cur = 0;
   M.resident = 0;
-  for (i = 0; i < CF_MON_MAX_CONTEXTS; i++) M.ways[i] = 0;
+  for (i = 0; i < CF_MON_MAX_CONTEXTS; i++) M.ways[i] = M.parked[i] = 0;
 #if CF_VARIANT_CF
   for (i = 0; i < CF_MON_MAX_CONTEXTS; i++) {
     M.ctx[i].valid = 0;
