@@ -1,0 +1,773 @@
+{
+  "version": 2,
+  "details": "Implement the AMD Alveo U50 host control C/C++ library, mock/XRT backend abstraction, scriptable JSON CLI, and comprehensive unit/integration test suite under host/ per U50_FPGA_HOST_SPEC.md §§3-4 (HOST-001..011, HOST-LNX-01..02, HREG-01..13, CARD-LNX-01, HOST-T01..T12) using the frozen register offsets, error codes, capability bits, and ABI constants generated from contracts/interface_registry.json (never duplicate constants by hand). First inspect scripts/check_host_sw.sh and contracts/generated/ so host/'s Makefile/build/test targets integrate cleanly with scripts/check_host_sw.sh without modifying scripts/ or contracts/interface_registry.json. Deliverables under host/: (1) C library (include/u50_host.h + src/) implementing u50_open, u50_read_caps, u50_program, u50_load_guest, u50_upload, u50_run, u50_download, u50_reset, u50_get_counters, u50_close plus Linux boot-bundle staging (OpenSBI + Image + DTB + initramfs manifest validation, HBM ring-buffer console capture through PID 1, linux_bl/linux_cf_disabled/linux_cf_enabled mode tracking, watchdog/panic handling) and strict non-coherent DMA sync, descriptor overflow/overlap/range validation, ABI/vlenb mismatch fail-closed checks, volatile-only programming guard, thermal/power telemetry gate, and SIGINT/timeout clean handling; (2) Dual backend: conditional XRT/PCIe hardware backend (returning clean UNSUPPORTED/BLOCKED when physical XRT/U50 hardware is absent on this host) + full cycle/register-accurate mock device backend exercising the complete 32-bit LE register map (0x0000..0x007C, atomic 64-bit counter latching, W1P CONTROL validation, RW1C IRQ_STATUS, HBM_READY gating, HALT/SOFT_RESET quiesce, FAULT/ERROR_CODE latching); (3) Scriptable JSON CLI tools (u50-info, u50-load, u50-run, u50-dump, u50-reset, u50-bench) emitting RESULT_SCHEMA-valid JSON receipts (distinguishing mock/emulation vs u50_board honestly, never fabricating u50_board PASS); (4) Comprehensive unit & integration test suite under host/tests/ covering HOST-T01..T12 (mock device + CLI + negative/fault/overflow/SIGINT/ABI-mismatch/Linux-manifest tests). Verify bash scripts/check_host_sw.sh passes cleanly on the committed tree. Do NOT edit specs_cacheflex/, contracts/, or scripts/.",
+  "depends_on": [
+    "Phase0-Contracts-Checks 2"
+  ],
+  "replaces": null,
+  "implements": [
+    "spec:u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02"
+  ],
+  "spec_edits": [],
+  "spec_reads": [
+    {
+      "spec": "u50_fpga_host",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "lines": null,
+      "sections": [
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software",
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/1-physical-board-sku-resource-budgets-board-001-board-015",
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/2-synthesis-timing-completion-categories-fpga-lnx-01-02",
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses",
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "lines": [
+        [
+          88,
+          99
+        ]
+      ],
+      "sections": [
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "lines": [
+        [
+          99,
+          115
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "u50_fpga_host",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "lines": [
+        [
+          7,
+          39
+        ]
+      ],
+      "sections": [
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/1-physical-board-sku-resource-budgets-board-001-board-015"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "u50_fpga_host",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "lines": [
+        [
+          51,
+          102
+        ]
+      ],
+      "sections": [
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses",
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "u50_fpga_host",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "lines": [
+        [
+          60,
+          102
+        ]
+      ],
+      "sections": [
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses",
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "u50_fpga_host",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "lines": [
+        [
+          82,
+          102
+        ]
+      ],
+      "sections": [
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "lines": null,
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "u50_fpga_host",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "lines": [
+        [
+          51,
+          81
+        ]
+      ],
+      "sections": [
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses"
+      ],
+      "source": "observed",
+      "version": "2"
+    }
+  ],
+  "summary_for_later": "TASK-11 is complete at commit b070389 on solace/task/TASK-11. Verified with `make -C host BUILD_DIR=/workspace/tmp/u50b test` (26/26 unit tests, C++ check ok) and `bash scripts/check_host_sw.sh` (169 passed). Main files: host/include/{u50_host.h,u50_mailbox_ext.h,u50_mock_guest.h}, host/src/{u50_host.c,u50_mock.c,u50_receipt.c,u50_load.c}, host/cli/u50_cli.c, tests/host/u50_harness.py. Build toolchain: gcc-toolset-14; pytest runs under the EDA python3.12 found by the check script.",
+  "provisional_goals": [],
+  "sign_off": {
+    "kind": "change-approval",
+    "by": "coordinator",
+    "option": "approve",
+    "note": null,
+    "review": null
+  },
+  "flags": [
+    "tests/host/test_host_bench.py",
+    "tests/host/test_host_board.py",
+    "tests/host/test_host_build_unit.py",
+    "tests/host/test_host_linux.py",
+    "tests/host/test_host_run.py",
+    "tests/host/u50_harness.py"
+  ],
+  "assigned_spec_snapshot": {
+    "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02": {
+      "section": "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02",
+      "ref": "spec:u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "lines": [
+        82,
+        102
+      ],
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "version": 2,
+      "implements": true
+    },
+    "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/1-physical-board-sku-resource-budgets-board-001-board-015": {
+      "section": "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/1-physical-board-sku-resource-budgets-board-001-board-015",
+      "ref": "spec:u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/1-physical-board-sku-resource-budgets-board-001-board-015",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "lines": [
+        7,
+        39
+      ],
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "version": 2,
+      "implements": false
+    },
+    "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses": {
+      "section": "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses",
+      "ref": "spec:u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "lines": [
+        51,
+        81
+      ],
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "version": 2,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+      "ref": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        88,
+        99
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "ref": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        99,
+        115
+      ],
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "version": 1,
+      "implements": false
+    }
+  },
+  "spec_fetch_status": {
+    "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02": {
+      "section": "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "lines": [
+        82,
+        102
+      ],
+      "fetched": true,
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "rebased": false
+    },
+    "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/1-physical-board-sku-resource-budgets-board-001-board-015": {
+      "section": "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/1-physical-board-sku-resource-budgets-board-001-board-015",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "lines": [
+        7,
+        39
+      ],
+      "fetched": true,
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "rebased": false
+    },
+    "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses": {
+      "section": "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "lines": [
+        51,
+        81
+      ],
+      "fetched": true,
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        88,
+        99
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        99,
+        115
+      ],
+      "fetched": true,
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "rebased": false
+    }
+  },
+  "integration": {
+    "selected": [],
+    "candidate": "fe66b01ac3451b8d5fc48c0368e08f0830f7d372",
+    "failures": [],
+    "reruns": 0
+  },
+  "worker": "Phase4-Host-Control",
+  "task": {
+    "id": "TASK-11",
+    "summary": "Implement the AMD Alveo U50 host control C/C++ library, mock/XRT backend abstraction, scriptable JSON CLI, and comprehe…"
+  },
+  "engine": "claude-code/claude-opus-5-5",
+  "plan": {
+    "changes": [
+      "host/**"
+    ],
+    "reads": [
+      "spec:u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/1-physical-board-sku-resource-budgets-board-001-board-015",
+      "spec:u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses",
+      "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+      "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "file:contracts/interface_registry.json",
+      "file:scripts/check_host_sw.sh"
+    ],
+    "approved_by": "rules",
+    "widened": []
+  },
+  "read": [
+    {
+      "artifact": "spec:u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/1-physical-board-sku-resource-budgets-board-001-board-015",
+      "version": "2",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses",
+      "version": "2",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+      "version": "5",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "version": "1",
+      "seen": "plan"
+    },
+    {
+      "artifact": "file:contracts/interface_registry.json",
+      "version": "a1faae8c07f8b174163d84add645b77f17c0a6ca",
+      "seen": "plan"
+    },
+    {
+      "artifact": "file:scripts/check_host_sw.sh",
+      "version": "98ffea1d613657c837712ab853f8cf5ab66bdf68",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:u50_fpga_host",
+      "version": "2",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:isa_abi",
+      "version": "5",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:verification",
+      "version": "1",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "version": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/ISA_ABI_SPEC.md",
+      "version": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/VERIFICATION_SPEC.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.solace/coordination.json",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/domain_check.sh",
+      "version": "dd7adf64663a196891b2fcfb174a8f43ac8be20c",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:Makefile",
+      "version": "2684e132493b9540704e40b8b37513823130b38c",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/common.sh",
+      "version": "76bd7c1b95486943fd1393f92ce9feaa3d91c342",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/preflight/test_host_sw_preflight.py",
+      "version": "c7403930badae405eb5677555f41be848017e208",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/preflight/blocked.py",
+      "version": "b2b998564328c66446cd17ac387817c6372e9255",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/conftest.py",
+      "version": "7f02fb855663620f0a032a17b7efe311bd0f6a92",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/generated/cacheflex_host_regs.h",
+      "version": "0100ab805c8f4abe84dd1da184dab7474e5ecafe",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/generated/cacheflex_runtime.h",
+      "version": "92d6f395818532717de1815129fa52258ff58192",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/generated/cacheflex_profiles.h",
+      "version": "840b9ca1fb21e71a4ca20524d812dcf25b8c5b8f",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/validate_receipt.py",
+      "version": "fec68fb1b58cf184eaa57ae648240623c024e2f7",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/receipt.py",
+      "version": "741660066415d0b7e217e1d1f9076a08e3bb5b26",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/generated/cacheflex_memmap.h",
+      "version": "26feae8d98275caa37e186b551ec770ae48ff064",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/generated/image_manifest.schema.json",
+      "version": "c7226497abbf0f0ed8d2656dc1b82cf54ce786c2",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/host_tools.json",
+      "version": "0b731290aa5550b3193f8ae2feb291c7da9567d0",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/emit_receipt.py",
+      "version": "af0e3c08e1b1cea1eb919d9020fb1def6c700e77",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/run_u50.sh",
+      "version": "290d234f9f91e5bb0bae993100f88b40d0683dd3",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/minischema.py",
+      "version": "8c4812e177ef034d13facc432cd9c89d67c3a62e",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/generated/result_receipt.schema.json",
+      "version": "336fd6ae6f805edbe60a7a62d1581389452d6b75",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/generated/cacheflex_isa.h",
+      "version": "205ade87e463fc524d480c9192f6d9017f8b815a",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/generated/cacheflex_uapi.h",
+      "version": "eed9a569a9c734d33de86028540e876a99f89252",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/decision_log.md",
+      "version": "54c6e93134234cfc1c427bdb6214e093b47527b8",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/readiness_matrix.json",
+      "version": "f6ff727036f07793e42a673204dfc63b017ffbed",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/generated/*.h",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.gitignore",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/registry.py",
+      "version": "f224415cbbc28361981dfda6410c1c3479cc622a",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:u50_host.c",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:include",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:src",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:pytest.ini",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:setup.cfg",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:pyproject.toml",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:host/src/*.c",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/audit.py",
+      "version": "aebd08e9cbaef656c5542f89e9df606e891a0419",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/*.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/check_contracts.sh",
+      "version": "4b0d64d26759d3cfadcc5251f9547290fa011202",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/test_contracts.py",
+      "version": "2416f074916976c673a1ae5b1e9eb270740971a7",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/test_generated_headers_compile.py",
+      "version": "4d6b9277c48ac3be19411063bb89ab22d97937df",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/test_receipt_schema.py",
+      "version": "d33e6f3610b2e412ac49a3413c7e34c6b5140610",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/check_host.sh",
+      "version": "1c287ae3e5e095a0d9947b296318e497ddf4dec7",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/check_oracle.sh",
+      "version": "d0e818db4fd862d073db76af376660b4220fced0",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:host",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/host",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:host/src/*.h",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:host/tests/*.cpp",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/*.json",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:host/include/*.h",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:host/tests/*.c*",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/host/*.py",
+      "version": null,
+      "seen": "observed"
+    }
+  ],
+  "wrote": [
+    "host/.gitignore",
+    "host/Makefile",
+    "host/README.md",
+    "host/cli/u50_cli.c",
+    "host/include/u50_host.h",
+    "host/include/u50_mailbox_ext.h",
+    "host/include/u50_mock_guest.h",
+    "host/src/u50_host.c",
+    "host/src/u50_internal.h",
+    "host/src/u50_json.c",
+    "host/src/u50_load.c",
+    "host/src/u50_mock.c",
+    "host/src/u50_receipt.c",
+    "host/src/u50_receipt.h",
+    "host/src/u50_util.c",
+    "host/src/u50_xrt.c",
+    "host/src/u50_xrt_impl.cpp",
+    "host/tests/test_u50_cxx.cpp",
+    "host/tests/test_u50_unit.c",
+    "host/tools/gen_u50_registry.py",
+    "tests/host/test_host_bench.py",
+    "tests/host/test_host_board.py",
+    "tests/host/test_host_build_unit.py",
+    "tests/host/test_host_linux.py",
+    "tests/host/test_host_run.py",
+    "tests/host/u50_harness.py"
+  ],
+  "checks": [
+    {
+      "id": "contracts",
+      "status": "pass",
+      "log_sha256": "2be711b4fb0118a331cc25526670b1ced618f7ca9384ddc5a42eac109ceec5bb"
+    },
+    {
+      "id": "host-sw",
+      "status": "pass",
+      "log_sha256": "b493051453d0b34b263846b9cd94c3bb83a60101155482125f6b9bec6a7ca353"
+    },
+    {
+      "id": "verif-oracle",
+      "status": "pass",
+      "log_sha256": "55e0d1d2591127436edb03c2c616ad817abefd3d502bc0c73a8edb50737a38ed"
+    }
+  ],
+  "guard": [
+    "host-sw",
+    "contracts",
+    "verif-oracle"
+  ],
+  "decisions": [
+    {
+      "kind": "spec-question",
+      "question": "Phase4-Host-Control asks about the spec:            ",
+      "option": "answered",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "Resume Phase4-Host-Control with the following authoritative answers across all 12 points (corresponding spec clarification SPE-131 on U50_FPGA_HOST_SPEC.md §4 is queued for review, carried by Phase4-Host-Control):\n\n1. cf_device_caps_t & cf_counter_snapshot_t (ISA_ABI_SPEC §5, COMPILER_SW_SPEC §3, U50_FPGA_HOST_SPEC §4): Keep host API structs strictly separate from guest cacheflex_runtime.h. Define both structs in host/include/ (consuming the frozen Phase-0 host register definitions from contracts/interface_registry.json).\n\n2. In-place buffer overlap (U50_FPGA_HOST_SPEC §3 & §4): Do NOT add a CONTROL bit to frozen HREG-MAP-1. For HREG v1 (ABI_VERSION 0x00010000), strictly forbid any overlap between [IMAGE_ADDR, IMAGE_ADDR+IMAGE_SIZE) and [RESULT_ADDR, RESULT_ADDR+RESULT_SIZE) and reject with ERROR_CODE = 0x02.\n\n3. HREG-MAP-1 counters vs u50_board telemetry (U50_FPGA_HOST_SPEC §3 & §4, VERIFICATION_SPEC §6): Keep frozen HREG-MAP-1 unchanged (CYCLE, SPM_READS, SPM_WRITES, HBM_BYTES). u50_get_counters() reads those four 64-bit counters atomically; they satisfy u50_board HBM/SPM telemetry in RESULT_SCHEMA, with finer guest bridge/LSQ counters populated from guest mailbox telemetry when present.\n\n4. Mock-device receipt labeling (VERIFICATION_SPEC §6, SPEC SYS-08/SYS-15, U50_FPGA_HOST_SPEC §4): Do NOT add an unratified 'host_mock' enum to RESULT_SCHEMA.environment. Mock-device tests/CLI runs MUST NEVER emit environment=\"u50_board\" with status=\"PASS\"; label mock receipts environment=\"build_only\" with classification=\"DIAGNOSTIC_BRINGUP\" (or status=\"BLOCKED\" with blocker reason \"mock_device_only\" if a physical u50_board command is requested without hardware).\n\n5. PID-1 readiness marker (U50_FPGA_HOST_SPEC §4): Default to \"CACHEFLEX_PID1_READY\", overridable via manifest field pid1_ready_marker.\n\n6. Linux image_sha256 (VERIFICATION_SPEC §6, U50_FPGA_HOST_SPEC §4): In Linux boot modes (linux_bl, linux_cf_disabled, linux_cf_enabled), image_sha256 covers the staged Linux kernel Image, while artifacts[] individually records SHA-256 hashes for OpenSBI, Linux Image, DTB, initramfs, boot manifest, and any staged user ELF.\n\n7. Optional per-segment 'file' field (U50_FPGA_HOST_SPEC §4): Approved — resolve relative to the manifest directory, reject unsafe path traversal, and verify per-segment SHA-256 prior to upload.\n\n8. Thermal & power abort limits (U50_FPGA_HOST_SPEC §1 & §4): Default thermal abort limit is 85 C (FPGA and HBM sensors), overridable via U50_TEMP_LIMIT_C (clamped <= 90 C), with 75 W card power limit.\n\n9. ERROR_CODE behavior while STATUS.FAULT=1 (U50_FPGA_HOST_SPEC §3 & §4): Preserve the first latched ERROR_CODE (and FAULT_PC) while sticky STATUS.FAULT == 1 until explicitly cleared via CONTROL.CLEAR_DONE_ERROR; subsequent rejected commands fail without overwriting the root-cause ERROR_CODE.\n\n10. Linux boot handoff mailbox words (dtb_gpa, kernel_gpa, initramfs_gpa, initramfs_size) (U50_FPGA_HOST_SPEC §4): Do NOT shift any frozen Phase-0 bare-metal mailbox_layout offsets; place dtb_gpa/kernel_gpa/initramfs_gpa/initramfs_size in a dedicated trailing/reserved Linux-handoff mailbox extension.\n\n11. GPA & size alignment (OS_LINUX_SPEC §1 FW-012, U50_FPGA_HOST_SPEC §4): guest_pa (IMAGE_ADDR/RESULT_ADDR/segment GPA) MUST be 4 KiB-aligned (2 MiB-aligned for Linux kernel Image per FW-012); size is an arbitrary positive byte length within HBM bounds with zero 64-bit wraparound (internal XRT BO allocations may round up to 4 KiB while SHA-256 and register lengths use exact byte size).\n\n12. Canonical host unit-test location (U50_FPGA_HOST_SPEC §4): Confirmed — tests/host/ (wired to scripts/check_host_sw.sh). Keep edits confined to host/ and tests/host/ (plus U50_FPGA_HOST_SPEC §4 once SPE-131 lands) without modifying contracts/ or unrelated tests/.",
+      "reason": "All 12 host library/CLI questions are answered consistently with frozen Phase-0 HREG-MAP-1, ISA_ABI_SPEC §5, OS_LINUX_SPEC FW-012, and VERIFICATION_SPEC §6 (with SPE-131 queued on U50_FPGA_HOST_SPEC §4 carried by Phase4-Host-Control), unblocking Phase4-Host-Control without breaking any frozen cross-stack contracts."
+    },
+    {
+      "kind": "spec-question",
+      "question": "Phase4-Host-Control asks about the spec: The reserved-tail mailbox blocks the owner ruled for (guest telemetry, Linux handoff) have no registry-defined offsets. Should the implemented layout be ratified? (section 4 (HREG / mailbox), MEM-MAP-1 mailbox_layout) The registry START rule describes 4-byte alignment, but the owner ruled that guest PAs must be 4 KiB aligned and that HREG v1 forbids overlap. Which is authoritative? (section 4 HREG START validation rule) The mock-device labelling policy and the host.runtime_mode_requested key are not documented. Should they be added to the schema text? (section 6 RESULT_SCHEMA) A CacheFlex u50_board PASS requires an integer measurements.counters.spm_bridge_ops, but HREG-MAP-1 has no bridge counter. Must CacheFlex guests publish the CFGT telemetry block before DONE? Is reporting 0 on cards without the CacheFlex SPM capability acceptable? (section 4 counters / u50_board PASS evidence) Should the gate trip at exactly the limit (>= 85 C, >= 75 W) or only above it? The implementation trips at >=. (section 4 telemetry gate (HOST-T11))",
+      "option": "answered",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "Resume Phase4-Host-Control with all 5 follow-up clarifications ratified in U50_FPGA_HOST_SPEC.md §4 (SPE-132 queued for review, carried by Phase4-Host-Control):\n\n1. Trailing mailbox extension layouts (U50_FPGA_HOST_SPEC.md §4): Ratified as implemented — ext_guest_telemetry at mailbox offset 0xF80 (64 B: LE magic 'CFGT' 0x54474643 at +0x00, version u32 = 1 at +0x04, spm_bridge_ops u64 at +0x08, spm_lsq_ops u64 at +0x10) and ext_linux_handoff at mailbox offset 0xFC0 (64 B: LE magic 'CFLH' 0x484C4643 at +0x00, version u32 = 1 at +0x04, kernel_gpa u64 at +0x08, dtb_gpa u64 at +0x10, initramfs_gpa u64 at +0x18, initramfs_size u64 at +0x20). Host zero-clears both blocks before every START. Keep frozen Phase-0 bare-metal mailbox_layout offsets untouched.\n\n2. HREG v1 START validation rule (U50_FPGA_HOST_SPEC.md §4, OS_LINUX_SPEC.md §1 FW-012): Authoritative rule — START rejects with ERROR_CODE = 0x02 unless IMAGE_ADDR and RESULT_ADDR are 4 KiB-aligned (Linux kernel Image 2 MiB-aligned), ENTRY_PC is 4-byte aligned and inside the staged image, IMAGE_SIZE and RESULT_SIZE are positive with zero 64-bit wraparound within HBM bounds, and [IMAGE_ADDR, IMAGE_ADDR+IMAGE_SIZE) does not overlap [RESULT_ADDR, RESULT_ADDR+RESULT_SIZE).\n\n3. Mock-device receipt policy (U50_FPGA_HOST_SPEC.md §4, VERIFICATION_SPEC.md §6): Approved — host mock-backend receipts use environment=\"build_only\", runtime_mode=\"none\", classification=\"DIAGNOSTIC_BRINGUP\", record the requested guest mode in host.runtime_mode_requested, and are NEVER PASS (successful mock runs and hardware commands without hardware emit status=\"BLOCKED\" with blocker reason \"mock_device_only\").\n\n4. CFGT counters for u50_board PASS (U50_FPGA_HOST_SPEC.md §4, VERIFICATION_SPEC.md §6): Approved — CacheFlex-capable guests (CF_HREG_CAP_CACHEFLEX_SPM set) must publish a valid CFGT block before signaling DONE; on cards without CF_HREG_CAP_CACHEFLEX_SPM (BL), the host reports spm_bridge_ops = 0 and spm_lsq_ops = 0; on CF-capable cards, a missing/invalid CFGT block yields null, failing closed (blocking PASS).\n\n5. Telemetry gate HOST-T11 (U50_FPGA_HOST_SPEC.md §4): Approved — inclusive >= trip: refuse or abort whenever any FPGA or HBM sensor reads >= the temperature limit (85 C default; U50_TEMP_LIMIT_C may lower it and is clamped <= 90 C) or board power >= 75 W.\n\nFinalize host/ and tests/host/, run bash scripts/check_host_sw.sh to verify all tests pass, and submit cleanly.",
+      "reason": "All 5 concrete host-control details (0xF80 CFGT / 0xFC0 CFLH trailing mailbox blocks, reconciled START 4 KiB GPA + 4 B ENTRY_PC + non-overlap rule, mock build_only/BLOCKED receipt policy, CFGT counter fail-closed rule, and inclusive >= 85 C / >= 75 W telemetry gate) are ratified in SPE-132 on U50_FPGA_HOST_SPEC §4, unblocking Phase4-Host-Control to finalize and submit."
+    },
+    {
+      "kind": "spec-question",
+      "question": "Phase4-Host-Control asks about the spec: The repository section 4 (lines 82-102) does not yet contain the ratified SPE-131/SPE-132 rules, and HOST-009..011 still says receipts are 'u50_board or fpga_hardware_emulation', which contradicts the approved build_only labelling for mock receipts. The implementation follows the owner rulings; please confirm SPE-132 lands with this wording. (4 host control library cli host 001 host 011 host lnx 01 02)",
+      "option": "answered",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "CONFIRMED — proceed directly to final verification (`bash scripts/check_host_sw.sh`) and SUBMIT your work now. Do NOT pause again over `specs_cacheflex/U50_FPGA_HOST_SPEC.md` in your local worktree still showing the pre-landing text: under SOLACE, workers never edit `specs_cacheflex/` directly and carried spec edits (`SPE-132`, carried by `Phase4-Host-Control`) are applied by the coordination system when your work lands.\n\nConfirmed wording carried in SPE-132 on U50_FPGA_HOST_SPEC.md §4 (matching your implementation 100%):\n- HOST-009..011: XRT runs emit RESULT_SCHEMA-valid receipts (`u50_board` or `fpga_hardware_emulation`); mock-backend receipts use `environment=\"build_only\"`, `runtime_mode=\"none\"`, `classification=\"DIAGNOSTIC_BRINGUP\"`, `host.runtime_mode_requested`, and are never `PASS` (`status=\"BLOCKED\"` with blocker reason `\"mock_device_only\"`).\n- Trailing mailbox extensions (zero-cleared by host before every START): `ext_guest_telemetry` at 0xF80 (`'CFGT'` 0x54474643, v1, `spm_bridge_ops` u64 +0x08, `spm_lsq_ops` u64 +0x10) and `ext_linux_handoff` at 0xFC0 (`'CFLH'` 0x484C4643, v1, `kernel_gpa` +0x08, `dtb_gpa` +0x10, `initramfs_gpa` +0x18, `initramfs_size` +0x20).\n- HREG v1 START rule: rejects with `ERROR_CODE = 0x02` unless `IMAGE_ADDR`/`RESULT_ADDR` are 4 KiB-aligned (Linux kernel `Image` 2 MiB-aligned), `ENTRY_PC` is 4-byte aligned and inside the staged image, sizes are positive without 64-bit wraparound, and `[IMAGE_ADDR, +IMAGE_SIZE)` does not overlap `[RESULT_ADDR, +RESULT_SIZE)`.\n- CFGT counter obligation: CF-capable guests (`CF_HREG_CAP_CACHEFLEX_SPM`) must publish valid CFGT before DONE; cards without `CF_HREG_CAP_CACHEFLEX_SPM` (BL) report 0; missing/invalid CFGT on CF cards yields `null` (blocking PASS).\n- Telemetry trip (HOST-T11): inclusive `>=` refusal/abort (`>= 85 C` default, `U50_TEMP_LIMIT_C` lowerable and clamped `<= 90 C`, or board power `>= 75 W`).\n\nRun `bash scripts/check_host_sw.sh`, ensure working tree is clean of untracked junk, and submit your completed work item now.",
+      "reason": "SPE-132 is already carried by Phase4-Host-Control with the exact requested wording and lands automatically with the worker's implementation (the local worktree copy of U50_FPGA_HOST_SPEC.md is expected to show pre-landing text until landing); resuming Phase4-Host-Control to run final checks and submit."
+    },
+    {
+      "kind": "policy",
+      "question": "How should the coordination system resolve this? Phase4-Host-Control changed files outside its usual files (host/**): tests/host/test_host_bench.py, tests/host/test_host_board.py, tests/host/test_host_build_unit.py, tests/host/test_host_linux.py, tests/host/test_host_run.py, tests/host/u50_harness.py.",
+      "option": "accept",
+      "by": "agent:ses_mxu2mq9154d1da58cb72",
+      "note": "Phase4-Host-Control (TASK-11) only added 6 new test files under tests/host/ (test_host_bench.py, test_host_board.py, test_host_build_unit.py, test_host_linux.py, test_host_run.py, u50_harness.py) without modifying any existing files outside host/**. scripts/check_host_sw.sh explicitly requires tests/host whenever host/ exists (exiting 3 NOT_RUN if missing), so send_back would break the host-sw validation check and incur $2.50 plus 7 extra validation minutes of wasted rework. Accepting is the cheapest option ($0.00, 35 validation minutes, 0 human questions) and keeps the submission correct."
+    },
+    {
+      "kind": "change-approval",
+      "question": "Land Phase4-Host-Control's work: Implement the AMD Alveo U50 host control C/C++ library, mock/XRT backend abstraction, scriptable JSON CLI, and comprehe…?",
+      "option": "approve",
+      "by": "coordinator",
+      "note": null,
+      "reason": "Autonomous fallback (manager-unanswered): auto-applied \"approve\"."
+    }
+  ],
+  "spend": {
+    "usd": 25.201780499999987,
+    "tokens": {
+      "input": 456,
+      "output": 467582,
+      "reasoning": 0,
+      "cache": {
+        "read": 40440196,
+        "write": 887297
+      }
+    },
+    "by_model": {
+      "claude-haiku-5-5": 0.00038630000000000007,
+      "claude-opus-5-5": 25.20139419999999
+    },
+    "by_source": {
+      "task": 14.867357681611566,
+      "compact": 10.334422818388422
+    },
+    "inferred_usd": 0
+  },
+  "landed": {
+    "change": "CHG-24",
+    "candidate": "fe66b01ac3451b8d5fc48c0368e08f0830f7d372",
+    "onto": "30749ced2d6ca2d0011ef7109ed5be018323ff3f",
+    "at": "2026-12-19T07:06:52.003Z"
+  }
+}
