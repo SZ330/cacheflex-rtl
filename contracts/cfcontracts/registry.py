@@ -8,11 +8,18 @@ CONTRACTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 REPO_ROOT = CONTRACTS_DIR.parent
 REGISTRY_PATH = CONTRACTS_DIR / "interface_registry.json"
 GENERATED_DIR = CONTRACTS_DIR / "generated"
+SOURCE_LOCK_PATH = CONTRACTS_DIR / "source_lock.json"
 
 
 def load_registry(path: pathlib.Path = REGISTRY_PATH) -> Dict[str, Any]:
     with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def source_lock_pins(path: pathlib.Path = SOURCE_LOCK_PATH) -> Dict[str, str]:
+    """{repo-relative submodule path: pinned 40-hex SHA} from contracts/source_lock.json."""
+    with open(path, "r", encoding="utf-8") as f:
+        return {p["path"]: p["sha"] for p in json.load(f)["pins"]}
 
 
 def to_int(value: Any) -> int:

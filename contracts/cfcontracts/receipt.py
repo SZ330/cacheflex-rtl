@@ -13,7 +13,7 @@ import os
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from .registry import load_registry, profile_by_id, registry_version
+from .registry import load_registry, profile_by_id, registry_version, source_lock_pins
 from .tolerance import policy as tolerance_policy
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -52,6 +52,11 @@ def is_cf_variant(variant: Any) -> bool:
 
 def is_bl_variant(variant: Any) -> bool:
     return isinstance(variant, str) and variant.startswith("BL")
+
+
+def is_zero_spm_variant(variant: Any) -> bool:
+    """BL* and CF-OFF (CF RTL present, 0 SPM ways; BENCHMARK_PERF_SPEC.md section 1) must show no SPM activity."""
+    return is_bl_variant(variant) or variant == "CF-OFF"
 
 
 def _sha256_file(path: str) -> str:
@@ -238,7 +243,7 @@ def _check_numeric(r: Dict[str, Any], reg: Dict[str, Any], rule: Dict[str, Any],
 
 
 def _check_pass(r: Dict[str, Any], rs: Dict[str, Any], reg: Dict[str, Any], base_dir: Optional[str],
-                errors: List[str]) -> None:
+                lock_pins: Optional[Dict[str, str]], errors: List[str]) -> None:
     env = r.get("environment")
     rules = rs["pass_rules"]
     arts = r.get("artifacts") if isinstance(r.get("artifacts"), list) else []
@@ -298,6 +303,13 @@ def _check_pass(r: Dict[str, Any], rs: Dict[str, Any], reg: Dict[str, Any], base
             errors.append("%s PASS requires %s in %s" % (env, path, values))
     if "per_slr" in env_rule:
         _check_per_slr(r, env, env_rule["per_slr"], errors)
+    if env_rule.get("pinned_revisions"):
+        pins = source_lock_pins() if lock_pins is None else lock_pins
+        for path, pin_path in env_rule["pinned_revisions"].items():
+            v = get_path(r, path)
+            if v != pins.get(pin_path):
+                errors.append("%s PASS requires %s == %s pin %s (got %r)"
+                              % (env, path, pin_path, pins.get(pin_path), None if v is _MISSING else v))
     if env in rules["numeric"]["environments"]:
         _check_numeric(r, reg, rules["numeric"], errors)
     mode_rule = rules["by_runtime_mode"].get(r.get("runtime_mode"))
@@ -311,19 +323,23 @@ def _check_pass(r: Dict[str, Any], rs: Dict[str, Any], reg: Dict[str, Any], base
         for kind in need:
             if kind not in kinds:
                 errors.append("%s PASS requires an artifact of kind %s" % (r.get("runtime_mode"), kind))
-    if env in HW_ENVIRONMENTS_WITH_COUNTERS and (is_cf_variant(r.get("variant")) or is_bl_variant(r.get("variant"))):
+    if env in HW_ENVIRONMENTS_WITH_COUNTERS and (is_cf_variant(r.get("variant"))
+                                                 or is_zero_spm_variant(r.get("variant"))):
         vals = [get_path(r, "measurements.counters." + c) for c in ("spm_reads", "spm_writes", "spm_bridge_ops")]
         if not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in vals):
             errors.append("PASS requires integer SPM counters spm_reads/spm_writes/spm_bridge_ops")
         elif is_cf_variant(r.get("variant")) and sum(vals) == 0:
             errors.append("CF PASS requires non-zero SPM counters")
-        elif is_bl_variant(r.get("variant")) and sum(vals) != 0:
-            errors.append("BL PASS requires zero SPM counters")
+        elif is_zero_spm_variant(r.get("variant")) and sum(vals) != 0:
+            errors.append("%s PASS requires zero SPM counters" % r.get("variant"))
 
 
 def validate_receipt(receipt: Any, reg: Optional[Dict[str, Any]] = None, base_dir: Optional[str] = None,
-                     expected_environment: Optional[str] = None) -> List[str]:
-    """Return a list of violations; an empty list means the receipt is accepted."""
+                     expected_environment: Optional[str] = None,
+                     lock_pins: Optional[Dict[str, str]] = None) -> List[str]:
+    """Return a list of violations; an empty list means the receipt is accepted.
+
+    lock_pins defaults to contracts/source_lock.json (pinned revisions such as cacheflex-ae)."""
     if reg is None:
         reg = load_registry()
     if not isinstance(receipt, dict):
@@ -334,7 +350,7 @@ def validate_receipt(receipt: Any, reg: Optional[Dict[str, Any]] = None, base_di
     _check_consistency(receipt, reg, expected_environment, errors)
     _check_status(receipt, errors)
     if receipt.get("status") == "PASS":
-        _check_pass(receipt, rs, reg, base_dir, errors)
+        _check_pass(receipt, rs, reg, base_dir, lock_pins, errors)
     return errors
 
 

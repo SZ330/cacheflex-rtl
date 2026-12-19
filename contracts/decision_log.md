@@ -43,6 +43,12 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
   (`SLR0`, `SLR1`). The SW-009 `numeric` rule makes the policy named in `correctness.tolerances` bound the
   receipt's own `norm_error`, `rtol` and `atol` (K-scaled policies also need an integer `correctness.k > 64`),
   and requires `nan_inf_count == failing_elements == 0`. `arm_reference_gem5` stays on its 5% comparator.
+* **CHG-7 review fixes:** `CF-OFF` (CF RTL present, 0 SPM; BENCHMARK_PERF_SPEC §1) joins `BL*` as a zero-SPM
+  variant whose PASS receipts must report zero SPM counters. Arm PASS receipts must carry the cacheflex-ae SHA
+  pinned in `contracts/source_lock.json` (`pinned_revisions`), and the generated schema embeds that pin, so
+  `gen_contracts.py --check` drifts when the pin moves. U50 PASS receipts require `workload.binary_sha256`
+  (HREG-08..13). `check-sources`/TT-01 count untracked, non-ignored files as dirty in the parent and in every
+  pinned checkout.
 * **Restore details (OSK-012):** `ctx.allocated_ways` comes from the per-thread descriptor, not the global
   `ACTIVE_WAYS` mirror, which also covers other contexts' retained ways.
 

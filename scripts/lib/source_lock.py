@@ -7,7 +7,8 @@
                  report to out/checks/check_sources.json
   --allow-dirty  do not fail on a dirty parent working tree (development only)
 
-exit 0 = PASS, 1 = FAIL (drift, mismatch or dirty tree), 2 = BLOCKED (required pins not checked out).
+exit 0 = PASS, 1 = FAIL (drift, mismatch, or modified/untracked files in the parent or a pinned checkout;
+.gitignore'd paths such as out/ are excluded), 2 = BLOCKED (required pins not checked out).
 Read-only: never modifies any submodule.
 """
 
@@ -61,6 +62,16 @@ def git(args: List[str], cwd: pathlib.Path) -> Optional[str]:
     except (OSError, subprocess.TimeoutExpired):
         return None
     return r.stdout if r.returncode == 0 else None
+
+
+def worktree_changes(path: pathlib.Path) -> Optional[List[str]]:
+    """Porcelain lines for tracked modifications and untracked (not .gitignore'd) files; None if git fails.
+
+    A pinned checkout is clean only when this is empty (TT-01, check-sources): an untracked source file
+    can change a build even though HEAD still matches the pin.
+    """
+    out = git(["status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=all"], path)
+    return None if out is None else [l for l in out.splitlines() if l.strip()]
 
 
 def gitlinks(repo: pathlib.Path, treeish: str, paths: List[str]) -> Dict[str, str]:
@@ -199,9 +210,8 @@ def pin_state(p: Dict) -> Dict:
     st = OrderedDict([("checked_out", False), ("head", None), ("matches_pin", False), ("clean", None)])
     if p["sha"] and is_checkout(path):
         head = (git(["rev-parse", "HEAD"], path) or "").strip()
-        dirty = git(["status", "--porcelain", "--untracked-files=no", "--ignore-submodules=all"], path)
-        st.update(checked_out=True, head=head, matches_pin=head == p["sha"],
-                  clean=dirty is not None and dirty.strip() == "")
+        changes = worktree_changes(path)
+        st.update(checked_out=True, head=head, matches_pin=head == p["sha"], clean=changes == [])
     return st
 
 
@@ -257,11 +267,13 @@ def main(argv=None) -> int:
             if isinstance(chk, dict) and chk["verdict"] == "FAIL":
                 errors.append("%s FAIL: %s" % (pid, chk["evidence"]))
     live = tt01(lock["pins"])
-    errors += ["pin %s checked out but not at its pinned SHA or dirty" % p for p in live["failing"]]
-    parent_dirty = git(["status", "--porcelain", "--untracked-files=no", "--ignore-submodules=all"], ROOT)
-    parent_clean = parent_dirty is not None and parent_dirty.strip() == ""
+    errors += ["pin %s checked out but not at its pinned SHA, or has modified or untracked files" % p
+               for p in live["failing"]]
+    parent_changes = worktree_changes(ROOT)
+    parent_clean = parent_changes == []
     if not parent_clean and not args.allow_dirty:
-        errors.append("parent working tree has uncommitted tracked changes")
+        errors.append("parent working tree is not clean (modified or untracked files): %s"
+                      % ("git status failed" if parent_changes is None else "; ".join(parent_changes[:10])))
     verdict = "FAIL" if errors else live["verdict"]
     report = OrderedDict([("verdict", verdict), ("errors", errors), ("parent_clean", parent_clean),
                           ("allow_dirty", args.allow_dirty), ("tt01", live),

@@ -1,7 +1,7 @@
 /*
  * GENERATED FILE - DO NOT EDIT.
  * Source: contracts/interface_registry.json v1.0.0
- * Registry SHA-256: a002af6f61e7daf06bea9237e9de4bfa3125108c543c7e75bb58bd1e1a481b2c
+ * Registry SHA-256: 46d974cd8e050e95b2b0a7bdb510cee4bcddaa9fb6e33e168f5cf2f27095d187
  * Regenerate: python3 contracts/gen_contracts.py --generate ; verify: --check
  */
 #ifndef CACHEFLEX_RUNTIME_H

@@ -633,6 +633,42 @@ def _json(name):
     return json.loads((CONTRACTS / name).read_text(encoding="utf-8"))
 
 
+def _source_lock_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("cf_source_lock", REPO_ROOT / "scripts/lib/source_lock.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_source_lock_untracked_files_are_dirty(tmp_path):
+    """TT-01 / check-sources: a pinned checkout with a new untracked source file is not clean; .gitignore'd
+    outputs (out/) do not count."""
+    sl = _source_lock_module()
+    repo = tmp_path / "pin"
+    repo.mkdir()
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    (repo / "a.scala").write_text("object A\n")
+    (repo / ".gitignore").write_text("out/\n")
+    for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "pin"]):
+        subprocess.run(git + cmd, cwd=str(repo), check=True, capture_output=True)
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(repo), capture_output=True, text=True).stdout.strip()
+    pin = {"path": str(repo), "sha": head}
+    assert sl.worktree_changes(repo) == [] and sl.pin_state(pin)["clean"] is True
+    (repo / "out").mkdir()
+    (repo / "out" / "build.log").write_text("ignored\n")
+    assert sl.worktree_changes(repo) == [] and sl.pin_state(pin)["clean"] is True
+    (repo / "b.scala").write_text("object B\n")
+    assert sl.worktree_changes(repo) == ["?? b.scala"]
+    state = sl.pin_state(pin)
+    assert state["matches_pin"] is True and state["clean"] is False
+    assert sl.tt01([dict(pin, required_for_tt01=True)])["verdict"] == "FAIL"
+    (repo / "b.scala").unlink()
+    (repo / "a.scala").write_text("object A2\n")
+    assert sl.worktree_changes(repo) == [" M a.scala"]
+    assert '"--untracked-files=no"' not in (REPO_ROOT / "scripts/lib/source_lock.py").read_text()
+
+
 def test_source_lock_matches_parent_gitlinks():
     lock = _json("source_lock.json")
     pins = {p["path"]: p for p in lock["pins"]}

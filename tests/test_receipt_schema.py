@@ -16,6 +16,7 @@ import pytest
 from conftest import CONTRACTS, GENERATED, REPO_ROOT
 from cfcontracts import minischema
 from cfcontracts.receipt import validate_receipt
+from cfcontracts.registry import source_lock_pins
 
 try:  # optional cross-check; not installed on the project server
     import jsonschema  # type: ignore
@@ -24,6 +25,7 @@ except ImportError:  # pragma: no cover
 
 SHA40 = "0123456789abcdef0123456789abcdef01234567"
 SHA64 = "ab" * 32
+AE_PIN = source_lock_pins()["3rdparty/cacheflex-ae"]  # VERIFICATION_SPEC section 6: pinned cacheflex-ae SHA
 
 
 SLR_COUNTS = {"LUT": 120000, "FF": 150000, "DSP": 64, "BRAM": 96.5, "URAM": 16}
@@ -62,7 +64,7 @@ def make(env="rtl_sim", variant="CF-ON", profile="U50CacheFlexVLEN512", mode=Non
         "artifacts": [_art("assertion_log"), _art("coverage_log")],
         "blockers": [],
     }
-    if variant.startswith("BL"):
+    if variant.startswith("BL") or variant == "CF-OFF":  # zero-SPM modes (BENCHMARK_PERF_SPEC section 1)
         r["measurements"]["counters"].update(spm_reads=0, spm_writes=0, spm_bridge_ops=0, spm_lsq_ops=0)
     if vlen in (128, 256):
         r["classification"] = "DIAGNOSTIC_BRINGUP"
@@ -96,7 +98,7 @@ def make(env="rtl_sim", variant="CF-ON", profile="U50CacheFlexVLEN512", mode=Non
         r.update(runtime_mode="arm_reference", classification="REFERENCE_REPRODUCTION", architecture="aarch64",
                  backend_id="arm_sve_reference", build_profile="arm_reference", variant="ARM-REF")
         r["vector"].update(VLEN_bits=512, vlenb=64)
-        r["source_revisions"]["cacheflex_ae"] = SHA40
+        r["source_revisions"]["cacheflex_ae"] = AE_PIN
         r["artifacts"] = [_art(k) for k in ("config_ini", "stats_txt", "checksum_logical", "comparator_log")]
     if env == "build_only":
         r["runtime_mode"] = "none"
@@ -222,6 +224,14 @@ INVALID = {
     "u50_bitstream_sha_not_hex": _mut(VALID["u50_cf"], ("config.board.bitstream_sha256", "bitstream.xclbin")),
     "fpga_netlist_sha_not_hex": _mut(VALID["fpga_synth"], ("config.fpga.netlist_sha256", "x")),
     "arm_ae_sha_short": _mut(VALID["arm_reference"], ("source_revisions.cacheflex_ae", "abc123")),
+    # CHG-7 review: well-formed but unpinned cacheflex-ae, CF-OFF with SPM activity, U50 without binary hash
+    "arm_ae_not_pinned": _mut(VALID["arm_reference"], ("source_revisions.cacheflex_ae", SHA40)),
+    "cf_off_spm_activity": _mut(VALID["rtl_cf_off"], ("measurements.counters.spm_reads", 10),
+                                ("measurements.counters.spm_writes", 5), ("measurements.counters.spm_bridge_ops", 2)),
+    "cf_off_one_bridge_op": _mut(VALID["rtl_cf_off"], ("measurements.counters.spm_bridge_ops", 1)),
+    "u50_cf_off_spm_activity": _mut(VALID["u50_cf"], ("variant", "CF-OFF")),
+    "u50_null_binary_sha": _mut(VALID["u50_cf"], ("workload.binary_sha256", None)),
+    "u50_linux_null_binary_sha": _mut(VALID["u50_linux_cf"], ("workload.binary_sha256", None)),
     "patch_hash_not_hex": _mut(VALID["rtl_cf_bare"], ("source_revisions.patch_hash", "dirty")),
     "missing_specs_sha": _mut(VALID["rtl_cf_bare"], ("spec_revisions.specs_sha256", None)),
     # per-SLR LUT/FF/DSP/BRAM/URAM for every U50 dynamic SLR
