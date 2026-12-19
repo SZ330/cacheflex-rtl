@@ -353,7 +353,7 @@
         ],
         "match": "0x0000202B",
         "mask": "0xFFF0707F",
-        "semantics": "Blocks new SPM issue, drains the SPM LSQ and all retained post-retirement bridge records, then for the selected ways either spills (PRESERVE = rs1[8] = 1) the full way images to the compacted backing layout using the two-phase preserve_protocol (atomic per-4 KiB-page pre-checks, zero-mask PutPartialData write-permission probes, then ack-gated PutFullData spill), or discards (PRESERVE = 0). In both modes only X_STATE slots are invalidated/wiped; resident normal lines (state != X_STATE) stay intact. rs1[63:9] != 0, WAYS == 0 or a selected way that is not active raises ILLEGAL_BITMAP_SELECTOR. Ways return lazily to cache mode; afterwards every slot of a deallocated way is architecturally unconverted. Does not require spm_ctl.ENABLE. On success x[rd] = remaining active way bitmap."
+        "semantics": "Blocks new SPM issue, drains the SPM LSQ and all retained post-retirement bridge records, then for the selected ways either spills (PRESERVE = rs1[8] = 1) the live X_STATE slots (spm.ownership_and_deallocation.preserve_image) to the compacted backing layout using the two-phase preserve_protocol (atomic per-4 KiB-page pre-checks, zero-mask PutPartialData write-permission probes, then ack-gated PutFullData spill), or discards (PRESERVE = 0). In both modes only X_STATE slots are invalidated/wiped; resident normal lines (state != X_STATE) stay intact. rs1[63:9] != 0, WAYS == 0 or a selected way that is not active raises ILLEGAL_BITMAP_SELECTOR. Ways return lazily to cache mode; afterwards every slot of a deallocated way is architecturally unconverted. Does not require spm_ctl.ENABLE. On success x[rd] = remaining active way bitmap."
       },
       {
         "mnemonic": "spm_ld",
@@ -790,12 +790,12 @@
       "owner_tag": "Each X-state slot carries the 16-bit spm_ctl.OWNER_ID that converted it; an access by a different OWNER_ID raises spm_fault OWNER_DISABLED (0x03).",
       "preserve_backing_layout": "Compacted way order: for spm_deallocate(PRESERVE = 1) with deallocated ways w_0 < w_1 < ... < w_{m-1}, line (w_k, set) is written to PA = spm_backing_ptr + k * way_bytes + set * 64 (k = ascending rank of w in the deallocated set).",
       "preserve_prechecks": "Before any write: spm_backing_ptr 4 KiB aligned; no 64-bit wrap of [spm_backing_ptr, spm_backing_ptr + m * way_bytes); every 4 KiB page of that span (deallocated ways only, never first/last only) passes PMP/PMA for an S-mode write. Any failure raises BACKING_PMP_WRAP atomically.",
-      "preserve_image": "The full image of each deallocated way is written: X-state slots owned by spm_ctl.OWNER_ID with their contents, every other slot (unconverted or owned by another OWNER_ID) as zeros, so the backing content is deterministic and never leaks cross-owner data.",
+      "preserve_image": "Only live X_STATE slots are spilled (ISA_ABI_SPEC section 2): each X_STATE slot of the deallocated ways tagged with the current spm_ctl.OWNER_ID writes its 64 B to its compacted backing line. Backing lines of unconverted slots are not written, and X_STATE slots tagged with another OWNER_ID are wiped without a backing write, so a spill never copies cross-owner data into the backing buffer (V-017). Lines the spill does not write keep their previous backing content; OSK-012 zero-fills the in-window backing range before spm_deallocate(PRESERVE = 1) so those lines hold deterministic zeros (spm_ctl.context_switch).",
       "preserve_protocol": {
         "phase_0_prechecks": "Atomic backing pre-checks (preserve_prechecks), run before the phase-1 probe; failure raises BACKING_PMP_WRAP (0x05) with zero side effects. Together with the phase-1 probe they form the pre-write validation: no backing write precedes either.",
         "phase_1_write_permission_probe": "For every backing line of the spill range, an outer zero-mask PutPartialData (mask = 0, no bytes written) probes write permission. Any AccessAck with denied || corrupt raises BUS_DENIED_CORRUPT (operand = failing line PA) with zero backing writes and zero cache, X_STATE, ACTIVE_WAYS or rd change.",
-        "phase_2_spill": "Lines are spilled in ascending (k, set) order. Per line: L1 shootdown, then a coherent outer full-line PutFullData of the line image. Only after that line's AccessAck arrives with !denied && !corrupt is any matching normal-L2 hit invalidated (ack-gated invalidation) and the line counted as committed.",
-        "transient_failure": "If a phase-2 AccessAck for line i carries denied || corrupt after phase 1 passed, hardware halts the deallocation and raises BUS_DENIED_CORRUPT (operand = failing line PA). Lines 0..i-1 form a committed spill prefix identical to the oracle's (empty when i == 0); the failing line's normal-L2 hit (if any), every X_STATE slot of every selected way, ACTIVE_WAYS (spm_ctl and spm_status) and rd are unmodified, so software can retry the whole deallocation (re-spilling the prefix rewrites identical data).",
+        "phase_2_spill": "The live X_STATE slots (preserve_image) are spilled in ascending (k, set) order. Per spilled line: L1 shootdown of its backing line, then a coherent outer full-line PutFullData of the slot's 64 B. Only after that line's AccessAck arrives with !denied && !corrupt is any matching normal-L2 hit invalidated (ack-gated invalidation) and the line counted as committed.",
+        "transient_failure": "If a phase-2 AccessAck for spilled line i carries denied || corrupt after phase 1 passed, hardware halts the deallocation and raises BUS_DENIED_CORRUPT (operand = failing line PA). Lines 0..i-1 form a committed spill prefix identical to the oracle's (empty when i == 0); the failing line's normal-L2 hit (if any), every X_STATE slot of every selected way, ACTIVE_WAYS (spm_ctl and spm_status) and rd are unmodified, so software can retry the whole deallocation (re-spilling the prefix rewrites identical data).",
         "rule_ids": [
           "ISA-SPILL-01",
           "ISA-BUS-01",
@@ -842,8 +842,8 @@
             "name": "RESERVED0",
             "msb": 15,
             "lsb": 10,
-            "access": "WPRI",
-            "description": "reserved, reads 0, writes ignored"
+            "access": "WARL",
+            "description": "reserved, WARL with legal value 0: reads 0, writes ignored"
           },
           {
             "name": "OWNER_ID",
@@ -863,13 +863,13 @@
             "name": "RESERVED1",
             "msb": 63,
             "lsb": 40,
-            "access": "WPRI",
-            "description": "reserved, reads 0 (WARL = 0), writes ignored"
+            "access": "WARL",
+            "description": "reserved, WARL with legal value 0: reads 0, writes ignored"
           }
         ],
         "write_semantics": {
           "rule_id": "ISA-CSR-01",
-          "csrrw_csrrwi": "RW fields <- written value; FAULTS[39:32] <- FAULTS & ~written[39:32] (write 1 clears, write 0 preserves); RO/WPRI ignored",
+          "csrrw_csrrwi": "RW fields <- written value; FAULTS[39:32] <- FAULTS & ~written[39:32] (write 1 clears, write 0 preserves); RO/WARL ignored",
           "csrrs_csrrsi": "RW fields <- old | mask; FAULTS unchanged (software can never set a fault bit; set-requests on FAULTS are ignored)",
           "csrrc_csrrci": "RW fields <- old & ~mask; FAULTS[39:32] <- FAULTS & ~mask[39:32]",
           "no_write_forms": "csrrs/csrrc with rs1 = x0 (or uimm = 0) perform no write and have no side effect",
@@ -879,15 +879,15 @@
         },
         "context_switch": {
           "save": [
-            "read spm_ctl, spm_base, spm_bound and spm_backing_ptr",
-            "OR-accumulate spm_ctl.FAULTS[39:32] into the thread descriptor (ctx.latched_faults)",
+            "save the ENABLE, PRESERVE_DEFAULT and OWNER_ID fields of spm_ctl and spm_base, spm_bound and spm_backing_ptr into ctx (fields only: the raw spm_ctl word, which carries the RO ACTIVE_WAYS mirror and the sticky FAULTS, is never written back on restore)",
             "take ctx.way_mask from the thread's SPM descriptor (OSK-004..008), never from the global spm_ctl.ACTIVE_WAYS[8:1] mirror, which may also cover other contexts' retained ways; verify (ctx.way_mask & ~ACTIVE_WAYS) == 0",
+            "OR-accumulate spm_ctl.FAULTS[39:32] into the thread descriptor (ctx.latched_faults)",
             "W1C-clear the hardware FAULTS with csrrc spm_ctl, mask 0xFF << 32 (clears only FAULTS; csrrw would also rewrite ENABLE, PRESERVE_DEFAULT and OWNER_ID)",
-            "either retain the owner-tagged ways (ctx.spilled = 0) or spill exactly ctx.way_mask to the thread's backing buffer with spm_deallocate(rs1 = ctx.way_mask | PRESERVE (rs1[8]) = 1) (ctx.spilled = 1); ways of ACTIVE_WAYS outside ctx.way_mask belong to other contexts and are never deallocated"
+            "either retain the owner-tagged ways (ctx.spilled = 0) or spill exactly ctx.way_mask to the thread's backing buffer (ctx.spilled = 1): first zero-fill the in-window backing buffer, i.e. the backing line spm_backing_ptr + k * way_bytes + set * 64 of every in-window slot spm_off = w_k * way_bytes + set * 64 of ctx.way_mask (spm_base <= spm_off and spm_off + 64 <= spm_bound; zeroing all m * way_bytes is equivalent), with ordinary stores through the kernel mapping followed by fence rw, rw, then spm_deallocate(rs1 = ctx.way_mask | PRESERVE (rs1[8]) = 1); ways of ACTIVE_WAYS outside ctx.way_mask belong to other contexts and are never deallocated. The spill overwrites only the backing lines of live X_STATE slots (spm.ownership_and_deallocation.preserve_image), and its L1 shootdown and ack-gated normal-L2 invalidation make the spilled data the newest copy of each line, so every in-window backing line holds either the thread's spilled data or the zero-fill and the in-window backing range never keeps stale bytes from an earlier spill or allocation (V-017, LNX-T08). Zero-fill is the frozen choice; there is no spill-valid tracking. ctx.spilled = 1 is recorded only after spm_deallocate succeeds; after a BUS_DENIED_CORRUPT fault the committed prefix is never refilled and the deallocation is retried"
           ],
           "restore": {
             "rule_id": "OSK-012",
-            "order_rule": "Spilled contexts: spm_allocate(ctx.way_mask) of the same absolute ways, then the incoming OWNER_ID with ENABLE = 1 in spm_ctl, strictly before any spm_cp refill (spm_cp requires ENABLE == 1 and tags each converted slot with the live spm_ctl.OWNER_ID); the refill covers only the spilled slots inside the saved [spm_base, spm_bound) window, and the saved ENABLE is restored only after the refill drains. Retained contexts skip spm_allocate and the refill.",
+            "order_rule": "Spilled contexts: spm_allocate(ctx.way_mask) of the same absolute ways, then the incoming OWNER_ID with ENABLE = 1 in spm_ctl, strictly before any spm_cp refill (spm_cp requires ENABLE == 1 and tags each converted slot with the live spm_ctl.OWNER_ID); the refill covers only the spilled slots inside the saved [spm_base, spm_bound) window, and the saved ENABLE is restored only after the refill drains. Retained contexts skip spm_allocate and the refill. Both paths compose a fresh spm_ctl value from the saved fields with FAULTS[39:32] = 0 and never write the raw saved spm_ctl word.",
             "retained": [
               "write spm_base, spm_bound and spm_backing_ptr from the descriptor",
               "csrrw spm_ctl with the incoming saved ENABLE, PRESERVE_DEFAULT and OWNER_ID and FAULTS[39:32] = 0 (W1C: preserves hardware FAULTS; software never forges FAULTS bits)",
@@ -898,7 +898,7 @@
               "write spm_base, spm_bound and spm_backing_ptr from the descriptor",
               "spm_allocate the same absolute ways with rs1 = ctx.way_mask (spm_off values are absolute; a way held by another context is first freed by spilling that context)",
               "csrrw spm_ctl with the incoming OWNER_ID, PRESERVE_DEFAULT, ENABLE = 1 and FAULTS[39:32] = 0, before any spm_cp",
-              "refill with spm_cp only the spilled slots inside the saved window: for each 64 B slot spm_off = w_k * way_bytes + set * 64 of ctx.way_mask with spm_base <= spm_off and spm_off + 64 <= spm_bound, copy backing line spm_backing_ptr + k * way_bytes + set * 64 (through the kernel mapping of the backing buffer), which converts the slot to X_STATE tagged with the incoming OWNER_ID; slots outside the window are not refilled (an spm_cp there would raise BOUNDS, e.g. whenever the window is smaller than a 64 KiB way)",
+              "refill with spm_cp only the spilled slots inside the saved window: for each 64 B slot spm_off = w_k * way_bytes + set * 64 of ctx.way_mask with spm_base <= spm_off and spm_off + 64 <= spm_bound, copy backing line spm_backing_ptr + k * way_bytes + set * 64 (through the kernel mapping of the backing buffer), which converts the slot to X_STATE tagged with the incoming OWNER_ID; slots outside the window are not refilled (an spm_cp there would raise BOUNDS, e.g. whenever the window is smaller than a 64 KiB way). In-window slots that held no live X_STATE data at save time refill the save-time zero-fill, the same value lazy conversion with zeroing would give, never stale backing bytes (V-017, LNX-T08)",
               "wait until spm_status.PENDING_BRIDGES == 0 so every refill bridge has installed",
               "restore the saved ENABLE: if it is 0, clear spm_ctl.ENABLE with csrrc (mask 1)",
               "verify the isolation invariants before resuming: spm_ctl.OWNER_ID == ctx.owner_id, (ctx.way_mask & ~spm_ctl.ACTIVE_WAYS) == 0, and [spm_base, spm_bound) lies inside the ways of ctx.way_mask"
@@ -1017,7 +1017,7 @@
             "description": "outstanding bridge records incl. retained post-retirement records (saturating at 255)"
           },
           {
-            "name": "SPM_ISA_VERSION",
+            "name": "ISA_VER",
             "msb": 55,
             "lsb": 40,
             "access": "RO",
@@ -1033,7 +1033,7 @@
         ],
         "constant_fields": {
           "MAX_WAYS": 8,
-          "SPM_ISA_VERSION": "0x0100",
+          "ISA_VER": "0x0100",
           "NUM_SETS_LOG2": 10
         },
         "layout_source": "AUD-02 (results/phase0/cross_spec_audit.md, Proposed Frozen CSR Bitfield Layout), reconciled with ISA_ABI_SPEC.md section 4 by the Manager"
@@ -1046,7 +1046,7 @@
       "interrupt": false,
       "synchronous": true,
       "range_note": "Cause 24 is the first value of the RISC-V custom-use synchronous exception range 24..31; rocket-chip Causes (Instructions.scala) defines no value >= 24 and BOOM's internal MINI_EXCEPTION_MEM_ORDERING (16) is never delivered architecturally.",
-      "delegation": "medeleg bit 24 must be writable so S-mode (Linux) receives spm_fault directly: rocket-chip CSR.scala delegable_exceptions currently omits cause 24 and must be extended by the RTL work item; Phase 3 sets medeleg[24] through a versioned OpenSBI overlay under linux/opensbi/ without modifying the read-only opensbi submodule.",
+      "delegation": "medeleg bit 24 must be writable so S-mode (Linux) receives spm_fault directly (LNX-OVL-01, scoped to G5C; normal-L2 G5L stays qualifiable without it): rocket-chip CSR.scala delegable_exceptions currently omits cause 24 and must be extended by the RTL work item, which also forwards the full 64-bit tval_layout word for cause 24 into mtval/stval in boom core.scala (never a truncated vaddr) (ISA-CSR-01); Phase 3 sets medeleg[24] through a versioned OpenSBI overlay under linux/opensbi/ without modifying the read-only opensbi submodule. With medeleg[24] = 1 a cause-24 trap taken in U-mode (or S-mode) is delivered by hardware directly U->S (CSR.scala:907 delegate = prv <= S && medeleg[cause]; CSR.scala:1002 S-mode entry writing sepc, scause = 24 and the full 64-bit stval), never through an M-mode trap that OpenSBI redirects to S-mode.",
       "epc": "mepc/sepc = address of the faulting CacheFlex instruction (precise)",
       "tval_layout": {
         "fields": [
@@ -1150,7 +1150,7 @@
           "op_id": 6
         }
       ],
-      "linux_handling": "Phase 3 patches the guest kernel entry.S excp_vect_table[24] -> do_trap_spm_fault (traps.c) and runs a directed cause-24 userspace trap-delivery test for LNX-T07 / G5C."
+      "linux_handling": "LNX-OVL-01 (G5C): Linux 6.2.0 sends cause 24 to do_trap_unknown, so Phase 3 patches the guest kernel entry.S excp_vect_table[24] -> do_trap_spm_fault (traps.c), which decodes the 64-bit stval per tval_layout, latches the per-task fault metadata in struct cacheflex_ctx and delivers SIGSEGV or SIGBUS to the faulting task, never do_trap_unknown and never a kernel oops. LNX-T07b (G5C) is a distinct directed cause-24 test with its own evidence: a U-mode CacheFlex fault with medeleg[24] set by OpenSBI must arrive directly in S-mode (scause = 24, exact sepc, 64-bit stval per tval_layout) with no M-mode handler on the path, dispatch to do_trap_spm_fault and end in clean signal delivery without a kernel oops. LNX-T07 keeps all of its own checks unchanged (EPERM/EFAULT/ENOSPC for privilege, bad VA, stale handle and quota, with zero unauthorized writes)."
     },
     "standard_causes_used": [
       {
@@ -1331,7 +1331,7 @@
         "name": "CF_ERR_NOTSUP",
         "value": -95,
         "errno": "EOPNOTSUPP",
-        "description": "CacheFlex hardware or feature not present (NOT_SUPPORTED)"
+        "description": "CacheFlex hardware or feature not present (NOT_SUPPORTED); the spec's ENOTSUP, which Linux userspace defines as EOPNOTSUPP (95)"
       },
       {
         "name": "CF_ERR_TIMEDOUT",
@@ -1669,7 +1669,7 @@
     ],
     "policies": [
       "Every request struct starts with a version word (uapi_version, or abi_version for cf_caps); a different major or a newer minor returns -EPROTO (fail closed, LNX-T16).",
-      "On hardware without CacheFlex (CF profile absent or spm_status unreadable) every ioctl except CF_IOC_QUERY_CAPS returns -EOPNOTSUPP; QUERY_CAPS reports capabilities without CF_CAP_SPM.",
+      "On hardware without CacheFlex (CF profile absent or spm_status unreadable) every ioctl except CF_IOC_QUERY_CAPS fails closed with -EOPNOTSUPP (ENOTSUP in userspace, ABI-LNX-01..03); QUERY_CAPS reports capabilities without CF_CAP_SPM.",
       "User pointers, sizes, alignment (as in spm.access), spm_off windows and handle generations are validated before any hardware operation; non-zero reserved fields or unknown flags return -EINVAL.",
       "Handles are bound to the opening process (tgid) and file description; the fd is opened O_CLOEXEC by libcacheflex and all handles are released (discard) on exec and on final close; ioctls from a forked child on an inherited fd return -EPERM.",
       "Privileged ops (spm_config/spm_allocate/spm_deallocate) are executed only by the kernel driver; the driver never overcommits ways and keeps at least min_normal_ways normal cache ways.",
@@ -1832,7 +1832,7 @@
   "memory_map": {
     "id": "MEM-MAP-1",
     "ratification_basis": "Chipyard AbstractConfig defaults at the pinned SHAs: rocket-chip Configs.scala:28 (error device), CLINT.scala:28, Plic.scala:64, BootROM.scala:18, Configs.scala:517-522 (DRAM); testchipip BootAddrReg.scala:17-18, SerialAdapter.scala:313-315 (serial-TL ROM); chipyard PeripheralFragments.scala:37 (UART); sifive-cache Parameters.scala:291 (L2 control)",
-    "spec_proposal_delta": "The ISA/MICROARCH proposal 0x0200_0000-0x1FFF_FFFF does not contain the Chipyard default UART (0x5400_0000); the ratified MMIO window is 0x0200_0000-0x5FFF_FFFF.",
+    "spec_ratification": "MICROARCH_HW_SPEC section 4 ratifies Debug 0x0000_0000, Error 0x0000_3000, BootROM 0x0001_0000, SerialTL 0x0002_0000, MMIO 0x0200_0000-0x5FFF_FFFF (CLINT 0x0200_0000, L2 Control 0x0201_0000, PLIC 0x0C00_0000, UART 0x5400_0000) and guest RAM / HBM2 from 0x8000_0000. The regions below also list the testchipip boot address register at 0x0000_4000 inside the boot window below 0x0010_0000; section 4 does not name it. The earlier 0x0200_0000-0x1FFF_FFFF proposal, which left out the Chipyard UART, is superseded.",
     "regions": [
       {
         "name": "DEBUG",

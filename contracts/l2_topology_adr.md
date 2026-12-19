@@ -39,7 +39,7 @@ unmodified cache behaviour: all CacheFlex logic is parameter-gated and inert whe
 | D4 | **`io.ways` way-mask hook:** active SPM ways are excluded from victim selection, and `X_STATE` entries never produce a normal hit | victim LFSR and one-hot `Directory.scala:114-120` (mask at `:119`); hit vector `Directory.scala:129-133` (mask at `:130`) |
 | D5 | **Dedicated BankedStore SPM port** (64 B slot read/write) arbitrated with `sinkC`/`sourceD` | `BankedStore.scala:59-71` (port list), ordering rules `:94-98` |
 | D6 | **Dedicated outer bypass `sourceId`** (one extra id after the MSHR ids) for non-allocating `spm_cp` fetches, `spm_wb` writes and deallocation spills. These never allocate or evict a normal way (`HW-BYPASS-01`) | outer client `IdRange(0, out_mshrs)` at `InclusiveCache.scala:78` |
-| D7 | **MSHR race guards:** no normal MSHR may allocate, probe or write back a slot in `X_STATE` or in a way that is mid-conversion or mid-deallocation. Conversion is an MSHR-serialised flow: a clean victim is invalidated, a dirty victim is written back exactly once, then the slot enters `X_STATE` with its owner | `MSHR.scala:84`; MSHR banks `Scheduler.scala:70-74` |
+| D7 | **Directory same-tag bypass and MSHR probe race guards (`HW-SAFE-01`):** no normal MSHR may allocate, probe or write back a slot in `X_STATE` or in a way that is mid-conversion or mid-deallocation. The Directory's same-set write bypass also forwards the new `X_STATE`/owner, so a lookup racing a conversion never hits the old normal line. Conversion is an MSHR-serialised flow: a clean victim is invalidated, a dirty victim is written back exactly once, then the slot enters `X_STATE` with its owner | `MSHR.scala:84`; MSHR banks `Scheduler.scala:70-74`; write bypass `Directory.scala:108-109,125-138` |
 
 ### Lazy, active-slot conversion (`CONV-ACTIVE-SLOT`)
 
@@ -71,9 +71,12 @@ This needs a Directory read path that returns `state/owner` without starting an 
   1. **Write-permission pre-probe:** one outer zero-mask `PutPartialData` (mask = 0) per backing line on the
      bypass `sourceId` (D6). Any `denied || corrupt` AccessAck gives `BUS_DENIED_CORRUPT` with zero writes and
      zero state change.
-  2. **Spill:** per line in ascending `(k, set)` order: L1 shootdown, a coherent full-line `PutFullData`, and
-     **ack-gated** invalidation of any matching normal-L2 hit. The hit is invalidated only after that line's
-     AccessAck returns `!denied && !corrupt`.
+  2. **Spill:** only live `X_STATE` slots tagged with the current `OWNER_ID` are written. Unconverted slots and
+     slots owned by another `OWNER_ID` get no backing write. For each spilled line, in ascending `(k, set)`
+     order: L1 shootdown, a coherent full-line `PutFullData`, and **ack-gated** invalidation of any matching
+     normal-L2 hit. The hit is invalidated only after that line's AccessAck returns `!denied && !corrupt`. The
+     OS zero-fills the in-window backing range before the spill (OSK-012), so lines that are not spilled read
+     back as zeros, never stale bytes.
   * **Transient failure:** if line `i` returns `denied || corrupt` after phase 1 passed, hardware halts and
     raises `BUS_DENIED_CORRUPT` (operand = failing line PA). Lines `0..i-1` form a committed spill prefix
     identical to the oracle's. The failing line's normal-L2 hit, every `X_STATE` slot, `ACTIVE_WAYS` and `rd`
@@ -84,7 +87,7 @@ This needs a Directory read path that returns `state/owner` without starting an 
 
 * **CSR layout (AUD-02):** `spm_ctl` `ENABLE[0]`, `ACTIVE_WAYS[8:1]` (RO mirror of the D4 mask),
   `PRESERVE_DEFAULT[9]`, `OWNER_ID[31:16]` (the D3 owner source), `FAULTS[39:32]` W1C. `spm_status` `VLENB[15:0]`,
-  `MAX_WAYS[23:16]` = 8, `ACTIVE_WAYS[31:24]`, `PENDING_BRIDGES[39:32]`, `SPM_ISA_VERSION[55:40]` = 0x0100,
+  `MAX_WAYS[23:16]` = 8, `ACTIVE_WAYS[31:24]`, `PENDING_BRIDGES[39:32]`, `ISA_VER[55:40]` = 0x0100,
   `NUM_SETS_LOG2[63:56]` = 10 (the D2/D3 Directory geometry).
 * **RoCC exclusivity:** CacheFlex decode reuses custom-0/custom-1 patterns that BOOM decodes only when
   `usingRoCC` (`boom/src/main/scala/exu/decode.scala:622`). CacheFlex configs require `BuildRoCC == Nil`

@@ -45,8 +45,8 @@ def csr_write(reg: Dict[str, Any], name: str, old: int, cmd: str, operand: int) 
             v = old if cmd == "rs" else old & ~operand
         elif acc == "RO":
             v = old
-        elif acc == "WPRI":
-            v = 0
+        elif acc == "WARL":
+            v = 0  # reserved fields: WARL with legal value 0 (ISA_ABI_SPEC §4)
         else:
             raise ValueError("unknown access %s" % acc)
         new |= v & fm

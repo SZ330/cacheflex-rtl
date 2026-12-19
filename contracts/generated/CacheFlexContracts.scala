@@ -1,13 +1,13 @@
 // GENERATED FILE - DO NOT EDIT.
 // Source: contracts/interface_registry.json v1.0.0
-// Registry SHA-256: 1170317e218da6d1362c3e36cfbdd385b1972f31d2a2f420bc7de9b11e5dfa7d
+// Registry SHA-256: ced0577937aeb09691b1af465594b4249e15dcd2ccd91c9a3f31ad85d537095c
 // Regenerate: python3 contracts/gen_contracts.py --generate ; verify: --check
 package cacheflex.contracts
 
 /** Frozen Phase-0 CacheFlex constants (pure Scala; wrap *Bitpat strings with chisel3.util.BitPat). */
 object CacheFlexContracts {
   val RegistryVersion: String = "1.0.0"
-  val RegistrySha256: String = "1170317e218da6d1362c3e36cfbdd385b1972f31d2a2f420bc7de9b11e5dfa7d"
+  val RegistrySha256: String = "ced0577937aeb09691b1af465594b4249e15dcd2ccd91c9a3f31ad85d537095c"
   val ProjectAbiVersion: Long = 0x00010000L
   val SpmIsaVersion: Int = 0x0100
 
@@ -107,12 +107,12 @@ object CacheFlexContracts {
     val SPM_STATUS_ACTIVE_WAYS_WIDTH: Int = 8
     val SPM_STATUS_PENDING_BRIDGES_LSB: Int = 32
     val SPM_STATUS_PENDING_BRIDGES_WIDTH: Int = 8
-    val SPM_STATUS_SPM_ISA_VERSION_LSB: Int = 40
-    val SPM_STATUS_SPM_ISA_VERSION_WIDTH: Int = 16
+    val SPM_STATUS_ISA_VER_LSB: Int = 40
+    val SPM_STATUS_ISA_VER_WIDTH: Int = 16
     val SPM_STATUS_NUM_SETS_LOG2_LSB: Int = 56
     val SPM_STATUS_NUM_SETS_LOG2_WIDTH: Int = 8
     val SPM_STATUS_MAX_WAYS_VALUE: Int = 8
-    val SPM_STATUS_SPM_ISA_VERSION_VALUE: Int = 0x0100
+    val SPM_STATUS_ISA_VER_VALUE: Int = 0x0100
     val SPM_STATUS_NUM_SETS_LOG2_VALUE: Int = 10
   }
 

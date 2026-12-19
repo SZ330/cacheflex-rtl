@@ -12,11 +12,12 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 | R2 | Manager, independent Codex spec review | `spm_status` 16-bit VLENB; spm_ctl context-switch protocol; single 32-byte `cf_caps_t` shared by `cf_query_caps()` and `CF_IOC_QUERY_CAPS`; Frobenius limits 2e-3 / 1e-2; Linux `excp_vect_table[24]` + `do_trap_spm_fault`, cause-24 test `LNX-T07` |
 | R3 | Manager, final spec review (Zvfh/Zfhmin gating) | No `zvfh`/`zfhmin`/`zfh` in ISA strings, DTBs or manifests; global `-march = rv64imafdv`; vector FP16 only in scoped `.option arch, +zvfh` regions or exact encodings (`guest_abi.fp16_isa_gating`) |
 | R4 | Manager, three Phase-0 errata | `spm_status[63:56]` = log2(sets) = 10; read-only Directory owner checks over `[spm_off, spm_off + vlenb)` at vl == 0 without conversion; `spm_deallocate` keeps normal lines, wipes only `X_STATE`, two-phase preserve spill (zero-mask `PutPartialData` probe, ack-gated invalidation, committed prefix on transient bus error) |
-| R5 | Manager, AUD-02 bitfield reconciliation | `spm_ctl`: `ENABLE[0] ACTIVE_WAYS[8:1] PRESERVE_DEFAULT[9] RES[15:10] OWNER_ID[31:16] FAULTS[39:32] RES[63:40]`; `spm_status`: `VLENB[15:0] MAX_WAYS[23:16] ACTIVE_WAYS[31:24] PENDING_BRIDGES[39:32] SPM_ISA_VERSION[55:40] NUM_SETS_LOG2[63:56]` |
+| R5 | Manager, AUD-02 bitfield reconciliation | `spm_ctl`: `ENABLE[0] ACTIVE_WAYS[8:1] PRESERVE_DEFAULT[9] RES[15:10] OWNER_ID[31:16] FAULTS[39:32] RES[63:40]`; `spm_status`: `VLENB[15:0] MAX_WAYS[23:16] ACTIVE_WAYS[31:24] PENDING_BRIDGES[39:32] ISA_VER[55:40] NUM_SETS_LOG2[63:56]` (field named `SPM_ISA_VERSION` until R10) |
 | R6 | Owner answers, Phase-0 spec edits SPE-63..SPE-72 approved | `spm_ld`/`spm_st` need `spm_off % vlenb == 0` (LMUL <= 1); `spm_cp`/`spm_wb` fixed 64 B with `spm_off` and `reg_va` 64 B aligned; `spm_base`/`spm_bound` 64 B aligned; `spm_backing_ptr` 4 KiB aligned; mtval subcodes 0x01-0x08 and `OP_ID[55:52]`, `[51:48]` = 0, `OPERAND[47:0]` confirmed; 32-byte 8-field `cf_caps_t` confirmed; OSK-012 restore split into retained and spilled paths, installing the incoming `OWNER_ID` before any `spm_cp` refill (`spm_ctl.context_switch`); pytest discovery `CF_PYTEST_PYTHON`, then `python3 -m pytest`, then `pytest` on PATH |
 | R7 | Owner confirmation (SPE-66) | `spm_base`/`spm_bound` bits [5:0] WARL 0 on CSR and `spm_config` writes, kernel `EINVAL` for unaligned windows; `spm_backing_ptr` 4 KiB alignment checked atomically before any spill write (`BACKING_PMP_WRAP`, 0x05); OSK-012 restore: retained = regs, `spm_ctl` (saved ENABLE/PRESERVE_DEFAULT/OWNER_ID, FAULTS = 0), verify; spilled = regs, `spm_allocate` (same absolute ways), `spm_ctl` (incoming OWNER_ID, ENABLE = 1, FAULTS = 0), `spm_cp` refill, `PENDING_BRIDGES == 0`, saved ENABLE, verify |
 | R8 | Owner confirmation (CHG-8 receipt conventions) | `workload.shape` = `{op, dims}` (`gemm` M, N, K; `attention` tokens, head_dim; `elementwise`; `data_movement`) is authoritative; SW-009 K for end-to-end attention = `max(head_dim, tokens)`, per contraction `head_dim` (QK^T) or `tokens` (PV); grid receipts use the BENCHMARK_PERF_SPEC §1 mode names, functional/directed receipts may use `BL`/`BL-*` (0 SPM ways) and `CF`/`CF-*` (1..`max_spm_ways`) |
 | R9 | Manager, OSK-012 multi-task alignment (SPE-76 spec review) | Save, check and spill the per-thread `ctx.way_mask`, never the global `ACTIVE_WAYS[8:1]` (which may hold other tasks' retained ways): verify `(ctx.way_mask & ~ACTIVE_WAYS) == 0` and spill with `spm_deallocate(ctx.way_mask, PRESERVE = 1)`; the spilled restore refills with `spm_cp` only the spilled slots inside the saved `[spm_base, spm_bound)` window (windows smaller than a 64 KiB way never trap `BOUNDS`), then waits for `PENDING_BRIDGES == 0` before restoring the saved ENABLE |
+| R10 | Coordinator, Phase-0 spec edits landed with this work (ISA_ABI §§1-4, MICROARCH_HW §§1, 4, COMPILER_SW §3, OS_LINUX §3, U50_FPGA_HOST §3, BENCHMARK_PERF §2) | Encoding cells name every fixed field (`funct7`/`[31:26]`/`rd`/`rs2` = 0, `vm` = `[25]`), which together make up exactly the frozen decode masks; `spm_deallocate(PRESERVE = 1)` spills only live `X_STATE` slots, so OSK-012 zero-fills the in-window backing buffer before `spm_deallocate(ctx.way_mask, PRESERVE = 1)` and never writes the raw saved `spm_ctl` word; `spm_status[55:40]` is `ISA_VER` and `spm_ctl` reserved bits are WARL 0; MMIO window `0x0200_0000`-`0x5FFF_FFFF` with the Chipyard DTB regions; `InclusiveCache` extension with `subBankingFactor = 8` and `HW-SAFE-01` race guards; 8-field `cf_caps_t` and the SW-009 thresholds/input ranges in COMPILER_SW §3; LNX-OVL-01 (G5C): RTL `medeleg[24]` + full 64-bit `stval`, OpenSBI overlay, `do_trap_spm_fault` with `struct cacheflex_ctx` and SIGSEGV/SIGBUS, `LNX-T07b` direct U->S delivery next to an unchanged `LNX-T07`; host registers at `HOST_REG_BASE` + relative offset; co-design rules `CD-001`-`CD-012` |
 
 ## Worker-level choices (needing confirmation where noted)
 
@@ -68,6 +69,19 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 * **Restore details (OSK-012, R9):** `ctx.way_mask` comes from the per-thread descriptor, not the global
   `ACTIVE_WAYS` mirror, which may also cover other contexts' retained ways. Only the slots of `ctx.way_mask` inside
   the saved window are refilled, so a window smaller than a way restores without a `BOUNDS` fault.
+* **Partially populated windows (OSK-012, R10):** of the two options ISA_ABI_SPEC §4 allows, the registry freezes the
+  zero-fill; there is no spill-valid tracking. Before `spm_deallocate(ctx.way_mask, PRESERVE = 1)` the kernel zeroes the
+  backing line of every in-window slot of `ctx.way_mask` with ordinary stores, then `fence rw, rw`. The spill then
+  overwrites only live `X_STATE` lines: its L1 shootdown and ack-gated normal-L2 invalidation keep the spilled data newest,
+  and slots the thread never touched refill as zeros (`V-017`, `LNX-T08`). `X_STATE` slots tagged with another `OWNER_ID`
+  are wiped without a backing write, so a spill never copies cross-owner data.
+* **Memory-map extra region:** the registry also freezes the testchipip `BOOT_ADDR_REG` at `0x0000_4000`, which is in the
+  generated DTB and inside the boot window below `0x0010_0000`. MICROARCH_HW_SPEC §4 does not name it
+  (`memory_map.spec_ratification`).
+* **Spec-text conformance:** `tests/test_contracts.py` (`test_spec_*`) parses the spec tables and frozen bullets (ISA
+  encodings, CSR bitfields, prototypes and ioctls, `cf_caps_t`, SW-009, host registers and `HOST_REG_BASE`, profiles, L2
+  geometry, memory map, boot modes, receipt enumerations, W1-W7, LNX-OVL-01) and compares them with the registry, so a spec
+  edit that leaves the registry behind fails `check_contracts.sh`.
 
 ## Resolved discrepancies
 
@@ -75,9 +89,8 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
   `spm_off % vlenb` alignment. The owner's answers (R6) keep the registry's subcode table 0x01-0x08 and adopt
   `spm_off % vlenb` for `spm_ld`/`spm_st`, replacing the earlier `spm_off % min(vlenb, 64)`. Bridge translation
   and backing faults stay on cause 24 (`BRIDGE_XLATE`, `BACKING_PMP_WRAP`).
-* `COMPILER_SW_SPEC` §3 still shows a 3-field `cf_caps_t` (`abi_version`, `flags`, `vlen_bits`). The owner confirmed
-  the 32-byte 8-field struct (SPE-69) and the registry follows it; the spec text changes through that approved edit,
-  which is not yet in this tree.
-* `MICROARCH_HW_SPEC` §4 proposes MMIO `0x0200_0000`-`0x1FFF_FFFF`, which leaves out the Chipyard UART at
-  `0x5400_0000`. The registry ratifies the DTB-verified window `0x0200_0000`-`0x5FFF_FFFF` and records the change in
-  `memory_map.spec_proposal_delta` (§4 asks for ratification against the generated DTB).
+* `COMPILER_SW_SPEC` §3 used to show a 3-field `cf_caps_t` (`abi_version`, `flags`, `vlen_bits`). With R10 it shows the
+  owner-confirmed 32-byte 8-field struct (SPE-69), field for field the registry's `runtime_api.caps_struct`.
+* `MICROARCH_HW_SPEC` §4 used to propose MMIO `0x0200_0000`-`0x1FFF_FFFF`, which leaves out the Chipyard UART at
+  `0x5400_0000`. With R10 it ratifies the DTB-verified window `0x0200_0000`-`0x5FFF_FFFF` and the registry's regions
+  (`memory_map.spec_ratification`).

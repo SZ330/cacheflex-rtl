@@ -171,6 +171,26 @@ def test_context_switch_restore_order(reg):
     assert "spm_backing_ptr + k * way_bytes + set * 64" in r["spilled"][3]  # compacted layout
     for steps in (r["retained"], r["spilled"]):
         assert "(ctx.way_mask & ~spm_ctl.ACTIVE_WAYS) == 0" in steps[-1]
+    # Partially populated windows (ISA_ABI_SPEC section 4, V-017, LNX-T08): hardware spills only live X_STATE slots,
+    # so the OS zero-fills the in-window backing range before spm_deallocate(PRESERVE = 1) and the refill can never
+    # install stale backing bytes; a failed spill is retried, never refilled.
+    img = reg["spm"]["ownership_and_deallocation"]["preserve_image"]
+    assert img.startswith("Only live X_STATE slots are spilled") and "zero-fills the in-window backing range" in img
+    assert "full way image" not in json.dumps(reg)
+    spill = next(s for s in cs["save"] if "spill exactly ctx.way_mask" in s)
+    for phrase in ("first zero-fill the in-window backing buffer", "spm_base <= spm_off and spm_off + 64 <= spm_bound",
+                   "fence rw, rw, then spm_deallocate(", "overwrites only the backing lines of live X_STATE slots",
+                   "never keeps stale bytes", "no spill-valid tracking",
+                   "ctx.spilled = 1 is recorded only after spm_deallocate succeeds", "never refilled"):
+        assert phrase in spill, phrase
+    assert spill.index("zero-fill") < spill.index("spm_deallocate(")
+    assert "refill the save-time zero-fill" in r["spilled"][3] and "never stale backing bytes" in r["spilled"][3]
+    # Never write the raw spm_ctl word back (ISA_ABI_SPEC section 4): only its fields are saved.
+    assert cs["save"][0].startswith("save the ENABLE, PRESERVE_DEFAULT and OWNER_ID fields of spm_ctl")
+    assert "never write the raw saved spm_ctl word" in r["order_rule"]
+    # Save order of ISA_ABI_SPEC section 4: fields, way_mask check, FAULTS latch, W1C clear, retain or spill.
+    order = ["save the ENABLE", "take ctx.way_mask", "OR-accumulate spm_ctl.FAULTS", "W1C-clear", "either retain"]
+    assert [next(i for i, s in enumerate(cs["save"]) if s.startswith(o)) for o in order] == list(range(len(order)))
     # Refill model: a 4 KiB window inside the second of two spilled ways refills only its 64 in-window slots, each
     # from the compacted backing line, and none of them can raise BOUNDS.
     way_bytes = reg["spm"]["geometry"]["way_bytes"]
@@ -358,19 +378,19 @@ def test_csr_layouts_ratified(reg):
     # AUD-02 frozen layout (Manager reconciliation, bit-for-bit)
     assert _fields(reg, "spm_ctl") == {
         "ENABLE": (0, 0, "RW"), "ACTIVE_WAYS": (8, 1, "RO"), "PRESERVE_DEFAULT": (9, 9, "RW"),
-        "RESERVED0": (15, 10, "WPRI"), "OWNER_ID": (31, 16, "RW"), "FAULTS": (39, 32, "W1C"),
-        "RESERVED1": (63, 40, "WPRI")}
+        "RESERVED0": (15, 10, "WARL"), "OWNER_ID": (31, 16, "RW"), "FAULTS": (39, 32, "W1C"),
+        "RESERVED1": (63, 40, "WARL")}
     st = _fields(reg, "spm_status")
     assert {k: v[:2] for k, v in st.items()} == {
         "VLENB": (15, 0), "MAX_WAYS": (23, 16), "ACTIVE_WAYS": (31, 24), "PENDING_BRIDGES": (39, 32),
-        "SPM_ISA_VERSION": (55, 40), "NUM_SETS_LOG2": (63, 56)}
+        "ISA_VER": (55, 40), "NUM_SETS_LOG2": (63, 56)}
     assert all(v[2] == "RO" for v in st.values())
     g = reg["spm"]["geometry"]
     consts = csr(reg, "spm_status")["constant_fields"]
     assert consts["MAX_WAYS"] == g["l2_ways"] == 8
     assert 1 << consts["NUM_SETS_LOG2"] == g["sets"] and consts["NUM_SETS_LOG2"] == 10
     assert max(p["vlenb"] for p in profiles(reg)) == 256 < 1 << 16  # VLENB never truncates
-    assert to_int(consts["SPM_ISA_VERSION"]) == to_int(reg["versions"]["spm_isa_version"]["packed"]) == 0x0100
+    assert to_int(consts["ISA_VER"]) == to_int(reg["versions"]["spm_isa_version"]["packed"]) == 0x0100
     for c in reg["csrs"]["registers"]:
         covered = 0
         for f in c["fields"]:
@@ -439,6 +459,41 @@ def test_fault_codes_and_tval(reg):
     tv = spm_fault_tval(reg, "BRIDGE_XLATE", "spm_cp", 0xFFFF_1234_5678_9ABC)
     assert tv == (0x08 << 56) | (5 << 52) | 0x1234_5678_9ABC
     assert decode_spm_fault_tval(reg, tv) == {"subcode": 8, "op_id": 5, "reserved": 0, "operand": 0x1234_5678_9ABC}
+
+
+ROCKET_CSR = REPO_ROOT / "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CSR.scala"
+
+
+def test_spm_fault_direct_s_mode_delivery(reg):
+    """LNX-T07b: with medeleg[24] set by OpenSBI, cause 24 reaches S-mode directly (U->S), never via M-mode;
+    LNX-T07 keeps its own checks."""
+    f = reg["exceptions"]["spm_fault"]
+    for phrase in ("directly U->S", "CSR.scala:907", "CSR.scala:1002", "scause = 24", "64-bit stval",
+                   "never through an M-mode trap that OpenSBI redirects"):
+        assert phrase in f["delegation"], phrase
+    assert "LNX-OVL-01, scoped to G5C" in f["delegation"] and "boom core.scala (never a truncated vaddr)" in f["delegation"]
+    lh = f["linux_handling"]
+    assert "LNX-T07b (G5C) is a distinct directed cause-24 test" in lh and "no M-mode handler on the path" in lh
+    assert "LNX-T07 keeps all of its own checks unchanged" in lh
+    # OS_LINUX_SPEC section 3 LNX-OVL-01: what the guest kernel patch must do with a cause-24 trap.
+    ovl = re.search(r"\(`LNX-OVL-01`.*?(?=\n- `LNX-005)", _spec_section("OS_LINUX_SPEC.md", 3), re.S).group(0)
+    for spec_text, reg_text in (("`excp_vect_table[24]`", "excp_vect_table[24] -> do_trap_spm_fault"),
+                                ("decode 64-bit `stval`", "decodes the 64-bit stval per tval_layout"),
+                                ("`struct cacheflex_ctx`", "struct cacheflex_ctx"),
+                                ("`SIGSEGV`/`SIGBUS`", "SIGSEGV or SIGBUS"),
+                                ("never `do_trap_unknown`", "never do_trap_unknown"),
+                                ("**direct U→S delivery**", "arrive directly in S-mode"),
+                                ("without kernel oops", "without a kernel oops")):
+        assert spec_text in ovl and reg_text in lh, (spec_text, reg_text)
+    assert "64-bit XLEN `spm_fault` metadata" in ovl and "`boom/src/main/scala/exu/core.scala`" in ovl
+
+
+@pytest.mark.skipif(not ROCKET_CSR.is_file(), reason="3rdparty/chipyard/generators/rocket-chip not checked out")
+def test_spm_fault_delegation_cites_pinned_rocket_csr():
+    lines = ROCKET_CSR.read_text(encoding="utf-8").splitlines()
+    assert "val delegate = " in lines[906] and "reg_mstatus.prv <= PRV.S.U" in lines[906] and "read_medeleg" in lines[906]
+    assert "elsewhen (delegate && nmie)" in lines[1001]
+    assert any("reg_scause := cause" in l for l in lines[1002:1012])
 
 
 # ------------------------------------------------------------ UAPI / runtime
@@ -566,6 +621,288 @@ def test_tolerance_policies(reg):
     assert evaluate(reg, ref[:-1] + [float("nan")], ref, "fp16_accum_large_k", k=128)["verdict"] == "FAIL"
     pols = {p["name"]: p["frobenius_rel_max"] for p in reg["numerical_tolerances"]["policies"]}
     assert pols == {"exact_bitwise": 0.0, "fp32_widening_or_small_k": 2e-3, "fp16_accum_large_k": 1e-2}
+
+
+# ------------------------------------------------------------ spec text conformance
+# The registry is checked against the tables, lists and C prototypes of specs_cacheflex/ itself, so a spec edit
+# that is not mirrored in the registry (or the reverse) fails check-contracts.
+
+SPECS = REPO_ROOT / "specs_cacheflex"
+
+
+def _spec_section(spec, number):
+    """Body of '## <number>. ...' in specs_cacheflex/<spec>, up to the next '## ' heading."""
+    m = re.search(r"^## %d\. [^\n]*\n(.*?)(?=^## |\Z)" % number, (SPECS / spec).read_text(encoding="utf-8"),
+                  re.M | re.S)
+    assert m, (spec, number)
+    return m.group(1)
+
+
+def _rows(text, first):
+    """Cells of the markdown table rows of text whose first cell matches the regex first."""
+    rows = [[c.strip() for c in l.strip().strip("|").split("|")] for l in text.splitlines() if l.lstrip().startswith("|")]
+    return [r for r in rows if re.match(first, r[0])]
+
+
+def _ticks(text):
+    return re.findall(r"`([^`]+)`", text)
+
+
+def _norm(text):
+    return re.sub(r"[^A-Za-z0-9]+", "_", text).strip("_").upper()
+
+
+def _protos(text):
+    """Whitespace-normalized 'int cf_*(...)' prototypes of the ```c blocks of text."""
+    out = []
+    for block in re.findall(r"```c\n(.*?)```", text, re.S):
+        out += [" ".join(p.split()) for p in re.findall(r"\bint\s+cf_\w+\s*\([^)]*\)", re.sub(r"//[^\n]*", "", block))]
+    return out
+
+
+def test_spec_isa_table(reg):
+    """ISA_ABI_SPEC section 1: opcode space, funct3/funct7, privilege and operands of the seven ops."""
+    rows = {_ticks(r[0])[0]: r for r in _rows(_spec_section("ISA_ABI_SPEC.md", 1), r"`spm_")}
+    assert list(rows) == MNEMONICS
+    for ins in instructions(reg):
+        operands, priv, enc = rows[ins["mnemonic"]][1], rows[ins["mnemonic"]][2], rows[ins["mnemonic"]][-1]
+        m, k = compute_match_mask(ins)
+        space = re.search(r"`(custom-[01])` \(`(0x[0-9A-Fa-f]{2})`\)", enc)
+        assert space and space.group(1) == ins["opcode_space"] and int(space.group(2), 16) == m & 0x7F, enc
+        f3 = re.search(r"funct3=([01]{3})", enc)
+        assert f3 and int(f3.group(1), 2) == (m >> 12) & 7, enc
+        # Every fixed field the cell names (funct7, [31:26], rd, rs2 = 0; vm = [25] free) is exactly the decode mask.
+        fixed = {"funct7": (25, 0x7F), "[31:26]": (26, 0x3F), "rd": (7, 0x1F), "rs2": (20, 0x1F)}
+        want = 0x707F
+        for name, val in re.findall(r"`(funct7|\[31:26\]|rd|rs2)=([01]+)`", enc):
+            lsb, width = fixed[name]
+            want |= width << lsb
+            assert (m >> lsb) & width == int(val, 2), (name, enc)
+        assert k == want, (ins["mnemonic"], hex(k), hex(want))
+        assert ("`vm=[25]`" in enc) == (ins["mnemonic"] in ("spm_ld", "spm_st")), enc  # bit 25 left out of want
+        assert ins["privilege"] == ("U" if "User" in priv else "S"), priv
+        assert set(ins["asm_operands"]) <= set(_ticks(operands)), operands
+
+
+def test_spec_csr_map(reg):
+    """ISA_ABI_SPEC section 4: CSR names, addresses and the read-only spm_status."""
+    rows = {_ticks(r[0])[0]: r for r in _rows(_spec_section("ISA_ABI_SPEC.md", 4), r"`spm_")}
+    spec = {n: (int(_ticks(r[1])[0], 16), "RO" if re.search(r"\bRO\b", r[0]) else "RW") for n, r in rows.items()}
+    assert spec == {c["name"]: (to_int(c["address"]), c["access"]) for c in reg["csrs"]["registers"]}
+    # Bitfields: `[msb:lsb]` NAME (note) or a reserved `[msb:lsb]=0` (WARL, legal value 0).
+    for name in ("spm_ctl", "spm_status"):
+        c = csr(reg, name)
+        got = {}
+        for msb, lsb, zero, fname, note in re.findall(r"`\[(\d+)(?::(\d+))?\](=0)?`\s*([A-Z0-9_]*)(?:\s*\(([^)]*)\))?",
+                                                     rows[name][2]):
+            msb, lsb = int(msb), int(lsb or msb)
+            if zero:
+                assert not fname and note in ("", "WARL"), rows[name][2]
+                fname = next(f["name"] for f in c["fields"] if (f["msb"], f["lsb"]) == (msb, lsb))
+                assert fname.startswith("RESERVED") and _fields(reg, name)[fname][2] == "WARL"
+                continue
+            got[fname] = (msb, lsb)
+            acc = _fields(reg, name)[fname][2]
+            if note in ("RO", "W1C"):
+                assert acc == note, (name, fname)
+            elif name == "spm_ctl":
+                assert acc == "RW" and not note, (name, fname)
+            if note.startswith("`0x") or note.strip("`").isdigit():
+                assert to_int(c["constant_fields"][fname]) == int(note.strip("`"), 0), (fname, note)
+        assert got == {f: v[:2] for f, v in _fields(reg, name).items() if not f.startswith("RESERVED")}
+        assert sum(v[0] - v[1] + 1 for v in _fields(reg, name).values()) == 64
+    vlenb = re.search(r"VLENB \(`(\d+)\.\.(\d+)`\)", rows["spm_status"][2]).groups()
+    vlenbs = [pr["vlenb"] for pr in profiles(reg)]
+    assert tuple(map(int, vlenb)) == (min(vlenbs), max(vlenbs))
+
+
+def test_spec_runtime_api_and_uapi(reg):
+    """ISA_ABI_SPEC section 5 and COMPILER_SW_SPEC section 3 prototypes; /dev/cacheflex ioctls and error names."""
+    isa5 = _spec_section("ISA_ABI_SPEC.md", 5)
+    spec = _protos(isa5) + _protos(_spec_section("COMPILER_SW_SPEC.md", 3))
+    assert len(spec) == len(set(spec)) and set(spec) == {" ".join(f.split()) for f in reg["runtime_api"]["functions"]}
+    u = reg["linux_uapi"]
+    cmds = re.search(r"versioned `ioctl` commands \(([^)]*)\)", isa5)
+    assert cmds and _ticks(cmds.group(1)) == [c["name"][len("CF_IOC_"):] for c in u["commands"]]
+    assert "`%s`" % u["device"] in isa5
+    assert "`ABI-LNX-01..03`" in isa5 and u["requirements"] == ["ABI-LNX-01", "ABI-LNX-02", "ABI-LNX-03"]
+    # Linux userspace defines ENOTSUP as EOPNOTSUPP (95); the registry uses the kernel's name.
+    errnos = {{"ENOTSUP": "EOPNOTSUPP"}.get(e, e) for e in re.findall(r"\bE[A-Z]{3,}\b", isa5)}
+    osk = re.search(r"`OSK-009\.\.011`[^\n]*", _spec_section("OS_LINUX_SPEC.md", 2)).group(0)
+    errnos |= {{"ENOTSUP": "EOPNOTSUPP"}.get(e, e) for e in re.findall(r"\bE[A-Z]{3,}\b", osk)}
+    assert {"EOPNOTSUPP", "EINVAL", "EPERM", "ENOSPC", "EFAULT", "EBUSY"} <= errnos <= set(u["errno"])
+    notsup = next(e for e in reg["runtime_api"]["error_codes"] if e["errno"] == "EOPNOTSUPP")
+    assert notsup["value"] == -95 and "ENOTSUP" in notsup["description"]
+
+
+def test_spec_cf_caps_fields(reg):
+    """COMPILER_SW_SPEC section 3 cf_caps_t: the registry struct is exactly the spec's 32-byte, 8 x uint32_t struct,
+    field for field and in order (SPE-69, decision R6)."""
+    body = re.search(r"typedef struct\s*\w*\s*\{(.*?)\}\s*cf_caps_t;", _spec_section("COMPILER_SW_SPEC.md", 3), re.S)
+    decls = [d.strip() for d in body.group(1).split(";") if d.strip()]
+    assert all(re.fullmatch(r"uint32_t\s+\w+", d) for d in decls), decls
+    caps = reg["runtime_api"]["caps_struct"]
+    assert [d.split()[1] for d in decls] == [f["name"] for f in caps["fields"]]
+    assert {f["type"] for f in caps["fields"]} == {"u32"} and caps["size_bytes"] == 4 * len(decls) == 32
+    assert "single 32-byte `cf_caps_t`" in _spec_section("COMPILER_SW_SPEC.md", 3)
+
+
+def test_spec_sw009_tolerances(reg):
+    """COMPILER_SW_SPEC section 3 SW-009: combined allclose with its guard, ratified thresholds, input ranges."""
+    sw = re.search(r"`SW-009`.*?(?=\n- `SW-010)", _spec_section("COMPILER_SW_SPEC.md", 3), re.S).group(0)
+    nt = reg["numerical_tolerances"]
+    pol = {q["name"]: q for q in nt["policies"]}
+    guard = re.search(r"\|actual - ref\| <= atol \+ rtol \* max\(\|ref\|, ([0-9e.-]+)\)", sw)
+    assert guard and float(guard.group(1)) == nt["metrics"]["rel_guard"]
+    assert "max(||ref||_F, %s)" % guard.group(1) in sw and "rel_guard" in nt["metrics"]["frobenius_rel_err"]
+    small = re.search(r"`K <= 64` requires `atol <= ([0-9e.-]+)`, `rtol <= ([0-9e.-]+)`, Frobenius rel err `<= ([0-9e.-]+)`",
+                      sw)
+    q = pol["fp32_widening_or_small_k"]
+    assert small and tuple(map(float, small.groups())) == (q["atol"], q["rtol"], q["frobenius_rel_max"])
+    large = re.search(r"`atol <= ([0-9e.-]+) \* sqrt\(K / ([0-9.]+)\)`, `rtol <= ([0-9e.-]+)`, "
+                      r"Frobenius rel err `<= ([0-9e.-]+)`", sw)
+    q = pol["fp16_accum_large_k"]
+    assert large and tuple(map(float, large.groups())) == \
+        (q["atol_coefficient"], q["atol_k_ref"], q["rtol"], q["frobenius_rel_max"])
+    ranges = {op.lower(): [float(lo), float(hi)]
+              for lo, hi, op in re.findall(r"`\[(-?[0-9.]+), (-?[0-9.]+)\]` for (\w+)", sw)}
+    assert ranges == {k: v for k, v in nt["input_ranges"].items() if k != "rule"}
+    assert "1.5% checksum" in sw and "1.5% checksum" in nt["forbidden"]
+
+
+def test_spec_gemm_workloads(reg):
+    """BENCHMARK_PERF_SPEC section 2: the W1-W7 table (BLIS M, K, N) behind the registry's gemm shape and SW-009 K,
+    and the co-design rule range CD-001..CD-012 with the CD-012 fidelity guardrails."""
+    text = (SPECS / "BENCHMARK_PERF_SPEC.md").read_text(encoding="utf-8")
+    assert re.search(r"^## 2\. [^\n]*\(`CD-001` – `CD-012`\)$", text, re.M)
+    sec2 = _spec_section("BENCHMARK_PERF_SPEC.md", 2)
+    assert "`CD-012` **Workload Fidelity & Fairness Guardrails:**" in sec2 and "`C08`" in sec2
+    assert re.search(r"^\| ID \| Model / Operator \| M \| K \| N \| Character \|$", sec2, re.M)
+    shapes = {_ticks(r[0])[0]: tuple(int(x) for x in r[2:5]) for r in _rows(sec2, r"`W\d`")}
+    assert list(shapes) == ["W%d" % i for i in range(1, 8)]
+    assert len(set(shapes.values())) == 7  # CD-012: distinct, non-degenerate shapes
+    gemm = reg["result_schema"]["pass_rules"]["numeric"]["shape_ops"]["gemm"]
+    assert gemm["dims"] == ["M", "N", "K"] and gemm["reduction_dims"] == ["K"] and "W1-W7 list M, K, N" in gemm["note"]
+    # SW-009 policy by reduction length: only W6 (K = 64) stays on the fixed-atol policy.
+    pol = {w: select_policy(reg, k, fp32_widening=False) for w, (_, k, _) in shapes.items()}
+    assert pol == {w: "fp32_widening_or_small_k" if w == "W6" else "fp16_accum_large_k" for w in shapes}
+
+
+def _hreg_bits(text):
+    out = []
+    for part in re.split(r",\s*", text):
+        m = re.match(r"\s*bit(\d+)\s+(.*)$", part)
+        if m:
+            out.append((int(m.group(1)), _norm(re.sub(r"\([^)]*\)", "", m.group(2))), "(sticky)" in part))
+    return out
+
+
+def test_spec_host_register_map(reg):
+    """U50_FPGA_HOST_SPEC section 3: offsets (relative to HOST_REG_BASE), access, magic, bits and error codes."""
+    hr = reg["host_registers"]
+    sec3 = _spec_section("U50_FPGA_HOST_SPEC.md", 3)
+    # HOST_REG_BASE per flow / control protocol (intro paragraph); the table holds relative offsets.
+    intro = re.search(r"relative to parameterized \*\*`HOST_REG_BASE`\*\*[^\n]*", sec3).group(0)
+    bases = {}
+    for b, clause in re.findall(r"\*\*`(0x[0-9A-F]{4})`\*\* under ([^,(]*?)(?:,|\s*\()", intro):
+        keys = [("flow_a", pr) for pr in _ticks(clause)] + ([("flow_b", "custom AXI4-Lite")] if "Flow B" in clause else [])
+        bases.update({k: int(b, 16) for k in keys})
+    assert bases == {(b["flow"], b["control_protocol"]): to_int(b["host_reg_base"]) for b in hr["base_offsets"]}
+    assert "| Relative Offset (`HOST_REG_BASE +`) |" in sec3
+    spec, sem = {}, {}
+    for r in _rows(sec3, r"`0x[0-9A-F]{4}"):
+        m = re.fullmatch(r"`0x([0-9A-F]{4})(?:\.\.([0-9A-F]{2}))?`", r[0])
+        names = _ticks(r[1])
+        if names[-1] == "_LO/_HI":
+            names = [n + s for n in names[:-1] for s in ("_LO", "_HI")]
+        elif names[0].endswith("_LO/HI"):
+            names = [names[0][:-3], names[0][:-6] + "_HI"]
+        base = int(m.group(1), 16)
+        end = (base & ~0xFF) | int(m.group(2), 16) if m.group(2) else base
+        assert end == base + 4 * (len(names) - 1), r
+        for i, n in enumerate(names):
+            spec[n] = (base + 4 * i, r[2].split("/"))
+        sem[names[0]] = r[3]
+    assert {n: o for n, (o, _) in spec.items()} == {r["name"]: to_int(r["offset"]) for r in hr["registers"]}
+    for r in hr["registers"]:
+        assert r["access"] in spec[r["name"]][1], r["name"]
+    assert int(re.search(r"Magic `(0x[0-9A-F]+)`", sem["DEVICE_ID"]).group(1), 16) == to_int(hr["device_id"])
+    assert int(re.search(r"initial `(0x[0-9A-F]+)`", sem["ABI_VERSION"]).group(1), 16) == to_int(hr["abi_version"])
+    for name, key in (("CAPABILITIES", "capability_bits"), ("CONTROL", "control_bits"), ("STATUS", "status_bits")):
+        assert _hreg_bits(sem[name]) == [(b["bit"], b["name"], b.get("sticky", False)) for b in hr[key]], name
+    codes = [(int(v, 16), _norm(t)) for v, t in re.findall(r"`(0x[0-9A-F]{2})` ([^;]+)", sem["ERROR_CODE"])]
+    assert [v for v, _ in codes] == [to_int(e["value"]) for e in hr["error_codes"]]
+    assert all(e["name"].startswith(n) for (_, n), e in zip(codes, hr["error_codes"]))
+
+
+def test_spec_profiles_and_vlen_table(reg):
+    """MICROARCH_HW_SPEC section 2 profile matrix and CFG-LNX-01 keys; SPEC.md section 4 VLEN sequence."""
+    ps = profiles(reg)
+    sec2 = _spec_section("MICROARCH_HW_SPEC.md", 2)
+    rows = _rows(sec2, r"`\w+`")
+    assert len(rows) == len(ps)
+    for r, p in zip(rows, ps):
+        slots = re.match(r"[\d/]+", r[5])
+        assert (_ticks(r[0])[0], r[1], int(r[2]), int(r[3]), int(r[4]), slots and slots.group()) == \
+            (p["id"], p["mode"], p["vlen_bits"], p["vlenb"], p["fp16_elems_lmul1"], p["spm_slots_per_vector"]), r
+        assert re.sub(r"[^a-z]", "", r[6].lower()) == re.sub(r"[^a-z]", "", p["category"]), r
+    keys = re.search(r"`CFG-LNX-01`[^(]*\(([^)]*)\)", sec2)
+    assert _ticks(keys.group(1)) == reg["hardware_profiles"]["linux_readiness_keys"]
+    seq = _rows(_spec_section("SPEC.md", 4), r"\d+$")
+    assert [int(r[1]) for r in seq] == sorted({p["vlen_bits"] for p in ps})
+    for r in seq:
+        cf = next(p for p in ps if p["mode"] == "CF" and p["vlen_bits"] == int(r[1]))
+        assert (int(r[2]), int(r[3]), re.match(r"[\d/]+", r[4]).group()) == \
+            (cf["vlenb"], cf["fp16_elems_lmul1"], cf["spm_slots_per_vector"]), r
+
+
+def test_spec_l2_geometry_and_memory_map(reg):
+    """MICROARCH_HW_SPEC section 3 (HW-006..008 reference geometry) and section 4 (guest physical map)."""
+    g = reg["spm"]["geometry"]
+    hw = re.search(r"`HW-006\.\.008`[^\n]*", _spec_section("MICROARCH_HW_SPEC.md", 3)).group(0)
+    nums = {re.sub(r"^[\d,]+\s*", "", t): int(re.match(r"[\d,]+", t).group().replace(",", ""))
+            for t in _ticks(hw) if re.match(r"\d", t)}
+    assert nums == {"KiB": g["l2_bytes"] // 1024, "ways": g["l2_ways"], "B lines": g["line_bytes"], "sets": g["sets"],
+                    "slots": g["slots_total"], "KiB/way": g["way_bytes"] // 1024}
+    mm = reg["memory_map"]
+    body = re.search(r"\*Ratified guest physical map[^\n]*?:\*([^\n]*)", _spec_section("MICROARCH_HW_SPEC.md", 4)).group(1)
+    spec = {re.sub(r"^(and )?(guest )?", "", lab): int(a.replace("_", ""), 16)
+            for lab, a in re.findall(r"([A-Za-z][\w /]*?)\s+`(0x[0-9A-F_]+)`", body)}
+    names = {"Debug": "DEBUG", "Error": "ERROR_DEVICE", "BootROM": "BOOTROM", "SerialTL": "SERIAL_TL_ROM",
+             "MMIO": None, "CLINT": "CLINT", "L2 Control": "L2_CTRL", "PLIC": "PLIC", "UART": "UART0",
+             "RAM / HBM2 starting": "DRAM"}
+    assert set(spec) == set(names), sorted(spec)
+    base = {r["name"]: to_int(r["base"]) for r in mm["regions"]}
+    # Every region section 4 names is frozen at the same base; the registry adds only the testchipip BootAddrReg
+    # inside the boot window, which section 4 does not name (memory_map.spec_ratification).
+    assert {n: spec[lab] for lab, n in names.items() if n} == {n: base[n] for n in names.values() if n}
+    assert set(base) - set(names.values()) == {"BOOT_ADDR_REG"} and "0x0000_4000" in mm["spec_ratification"]
+    assert base["BOOT_ADDR_REG"] <= to_int(mm["windows"]["boot_low"]["limit"])
+    mmio = re.search(r"MMIO `(0x[0-9A-F_]+)`\W{1,3}`(0x[0-9A-F_]+)`", body)
+    lo, hi = (int(x.replace("_", ""), 16) for x in mmio.groups())
+    assert (lo, hi) == (to_int(mm["windows"]["mmio"]["base"]), to_int(mm["windows"]["mmio"]["limit"]))
+    assert all(lo <= spec[lab] <= hi for lab in ("CLINT", "L2 Control", "PLIC", "UART"))
+    assert spec["RAM / HBM2 starting"] == to_int(mm["windows"]["dram"]["base"])
+    assert "spec_proposal_delta" not in mm and "is superseded" in mm["spec_ratification"]
+
+
+def test_spec_boot_modes_receipts_and_stamp(reg):
+    """OS_LINUX_SPEC section 1 boot modes; VERIFICATION_SPEC section 6 enumerations and mandatory keys; ISA_ABI_SPEC
+    section 6 IC-001 fields in the image manifest."""
+    modes = re.search(r"boot modes \(([^)]*)\)", _spec_section("OS_LINUX_SPEC.md", 1))
+    assert _ticks(modes.group(1)) == [m["name"] for m in reg["memory_map"]["boot_modes"]]
+    sec6 = _spec_section("VERIFICATION_SPEC.md", 6)
+    rs = reg["result_schema"]
+    for key in ("environment", "runtime_mode", "status", "classification"):
+        m = re.search(r"`%s`[^:\n]*: `([^`]+)`" % key, sec6)
+        assert m and [v.strip() for v in m.group(1).split("|")] == rs["enumerations"][key], key
+    keys = re.search(r"\*\*Mandatory Top-Level Keys:\*\*([^\n]*)", sec6).group(1)
+    while re.search(r"\([^()]*\)", keys):
+        keys = re.sub(r"\([^()]*\)", "", keys)
+    assert _ticks(keys) == rs["required_top_level"]
+    ic001 = re.search(r"`IC-001`([^\n]*)", _spec_section("ISA_ABI_SPEC.md", 6)).group(1)
+    fields = [t for t in _ticks(ic001) if re.fullmatch(r"[a-z_]+", t)]
+    assert len(fields) == 7 and set(fields) <= {f["name"] for f in reg["image_manifest"]["required_fields"]}
 
 
 # ------------------------------------------------------------ drift + parity
@@ -823,8 +1160,15 @@ def test_adr_and_decision_log():
     assert "**Extend `InclusiveCache` in place.**" in adr and "tile-private L2" in adr
     for needle in ("X_STATE", "16-bit `owner`", "subBankingFactor = 8", "bypass `sourceId`", "PutPartialData",
                    "ack-gated", "Directory.scala:114-120", "mask at `:119`", "Directory.scala:129-133", "BankedStore.scala:59-71",
-                   "InclusiveCache.scala:78", "MSHR.scala:84", "ACTIVE_WAYS[8:1]", "NUM_SETS_LOG2[63:56]"):
+                   "InclusiveCache.scala:78", "MSHR.scala:84", "ACTIVE_WAYS[8:1]", "NUM_SETS_LOG2[63:56]",
+                   "`HW-SAFE-01`", "Directory.scala:108-109,125-138", "ISA_VER[55:40]", "only live `X_STATE` slots"):
         assert needle in adr, needle
+    # MICROARCH_HW_SPEC section 1 ratifies this ADR's topology (InclusiveCache, subBankingFactor = 8, HW-SAFE-01).
+    l2 = re.search(r"\*\*L2 Cache Strategy \(Phase-0 Ratified Decision\):\*\*[^\n]*", _spec_section("MICROARCH_HW_SPEC.md", 1))
+    for needle in ("`InclusiveCache`", "`subBankingFactor = 8`", "`X_STATE`", "16-bit `owner_id`", "`sourceId`",
+                   "`HW-SAFE-01`"):
+        assert needle in l2.group(0), needle
     log = (CONTRACTS / "decision_log.md").read_text(encoding="utf-8")
-    assert all("| R%d |" % n in log for n in range(1, 9))
+    assert all("| R%d |" % n in log for n in range(1, 11))
+    assert "not yet in this tree" not in log and "spec_proposal_delta" not in log
     assert "## Open discrepancies" not in log and "min(vlenb, 64)` alignment," not in log
