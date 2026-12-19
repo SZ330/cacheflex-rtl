@@ -1,0 +1,429 @@
+{
+  "audit_version": 1,
+  "generator": "contracts/audit_isa_conflicts.py",
+  "registry_version": "1.0.0",
+  "inputs": {
+    "rocket_instructions": {
+      "path": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/Instructions.scala",
+      "sha256": "4b3a45f1dfec2600d1a7a8c4919dab25c47669d578ec5a66c69d5fe964659fb5"
+    },
+    "rocket_instructions32": {
+      "path": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/Instructions32.scala",
+      "sha256": "e16019fbd08a4e46268dddfec8b42f354e2b7491394954b8e6371ccfe0ad559a"
+    },
+    "rocket_custom_instructions": {
+      "path": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+      "sha256": "c6dd841f6d3ca06db7ceb480fbdc8685350fce0bf00e0de9689363cb408e9079"
+    },
+    "rocket_scie": {
+      "path": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/scie/SCIE.scala",
+      "sha256": "b4b3d75f7ce186f24878a3cea37d51b30b3d923bed257a21280ec38c00f6a659"
+    },
+    "rocket_core": {
+      "path": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/RocketCore.scala",
+      "sha256": "e16672278c4b659a5dc5da48b3763d322430021881eb09e5c64d11660c24416f"
+    },
+    "rocket_csr": {
+      "path": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CSR.scala",
+      "sha256": "65d666a42c3b7c4b5b5c019610f2d8339e948521907439b3aac9c02e546b42ff"
+    },
+    "rocket_custom_csrs": {
+      "path": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/tile/CustomCSRs.scala",
+      "sha256": "5824aeecb63f27fea4adf5689aa69f99dd8b22d18d6eebda90f5603d61723802"
+    },
+    "rocket_lazy_rocc": {
+      "path": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/tile/LazyRoCC.scala",
+      "sha256": "82c47c62f3bc37ac8234248f04d1671e1514d1cd703fb2bfaf7c3d29bc1bf3e2"
+    },
+    "rocket_base_tile": {
+      "path": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/tile/BaseTile.scala",
+      "sha256": "f9dfedd57b6c0bb0e8f1376ad140f549f40cdcece887237531825314d6bc5a63"
+    },
+    "boom_decode": {
+      "path": "3rdparty/chipyard/generators/boom/src/main/scala/exu/decode.scala",
+      "sha256": "c1bf1c5418f45220ad382aeae5da26f9c32dc6b7505241e0a406c893fac66f56"
+    },
+    "boom_parameters": {
+      "path": "3rdparty/chipyard/generators/boom/src/main/scala/common/parameters.scala",
+      "sha256": "09d7e43c6637eb59191663700a3a50b68f4f863109d1d1bfe82488769481971a"
+    },
+    "boom_consts": {
+      "path": "3rdparty/chipyard/generators/boom/src/main/scala/common/consts.scala",
+      "sha256": "cbbe1940956201dc2f2e3271bb0883327a98ac7c19b9d32803548c16f8b913c5"
+    },
+    "bobcat_configs": {
+      "path": "3rdparty/chipyard/generators/chipyard/src/main/scala/config/BobcatConfigs.scala",
+      "sha256": "873641decfb5c8b87d60291ebc48eb6db547d18a694e7f95f5a6806571edf639"
+    },
+    "abstract_config": {
+      "path": "3rdparty/chipyard/generators/chipyard/src/main/scala/config/AbstractConfig.scala",
+      "sha256": "35a090712f4ce40f25cd7cdfa2a177f98d54d7c98c165c36a241678eafdbb227"
+    }
+  },
+  "isa": {
+    "bitpats_scanned": 919,
+    "custom_space_patterns": [
+      {
+        "name": "CUSTOM0",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 13,
+        "bitpat": "b?????????????????000?????0001011",
+        "match": "0x0000000B",
+        "mask": "0x0000707F",
+        "gate": "rocc"
+      },
+      {
+        "name": "CUSTOM0_RS1",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 14,
+        "bitpat": "b?????????????????010?????0001011",
+        "match": "0x0000200B",
+        "mask": "0x0000707F",
+        "gate": "rocc"
+      },
+      {
+        "name": "CUSTOM0_RS1_RS2",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 15,
+        "bitpat": "b?????????????????011?????0001011",
+        "match": "0x0000300B",
+        "mask": "0x0000707F",
+        "gate": "rocc"
+      },
+      {
+        "name": "CUSTOM0_RD",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 16,
+        "bitpat": "b?????????????????100?????0001011",
+        "match": "0x0000400B",
+        "mask": "0x0000707F",
+        "gate": "rocc"
+      },
+      {
+        "name": "CUSTOM0_RD_RS1",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 17,
+        "bitpat": "b?????????????????110?????0001011",
+        "match": "0x0000600B",
+        "mask": "0x0000707F",
+        "gate": "rocc"
+      },
+      {
+        "name": "CUSTOM0_RD_RS1_RS2",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 18,
+        "bitpat": "b?????????????????111?????0001011",
+        "match": "0x0000700B",
+        "mask": "0x0000707F",
+        "gate": "rocc"
+      },
+      {
+        "name": "CUSTOM1",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 19,
+        "bitpat": "b?????????????????000?????0101011",
+        "match": "0x0000002B",
+        "mask": "0x0000707F",
+        "gate": "rocc"
+      },
+      {
+        "name": "CUSTOM1_RS1",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 20,
+        "bitpat": "b?????????????????010?????0101011",
+        "match": "0x0000202B",
+        "mask": "0x0000707F",
+        "gate": "rocc"
+      },
+      {
+        "name": "CUSTOM1_RS1_RS2",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 21,
+        "bitpat": "b?????????????????011?????0101011",
+        "match": "0x0000302B",
+        "mask": "0x0000707F",
+        "gate": "rocc"
+      },
+      {
+        "name": "CUSTOM1_RD",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 22,
+        "bitpat": "b?????????????????100?????0101011",
+        "match": "0x0000402B",
+        "mask": "0x0000707F",
+        "gate": "rocc"
+      },
+      {
+        "name": "CUSTOM1_RD_RS1",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 23,
+        "bitpat": "b?????????????????110?????0101011",
+        "match": "0x0000602B",
+        "mask": "0x0000707F",
+        "gate": "rocc"
+      },
+      {
+        "name": "CUSTOM1_RD_RS1_RS2",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 24,
+        "bitpat": "b?????????????????111?????0101011",
+        "match": "0x0000702B",
+        "mask": "0x0000707F",
+        "gate": "rocc"
+      },
+      {
+        "name": "opcode",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/scie/SCIE.scala",
+        "line": 10,
+        "bitpat": "b?????????????????????????0?01011",
+        "match": "0x0000000B",
+        "mask": "0x0000005F",
+        "gate": "scie"
+      }
+    ],
+    "gates": {
+      "rocc": {
+        "condition": "usingRoCC == !p(BuildRoCC).isEmpty; CacheFlex configs require BuildRoCC == Nil",
+        "evidence": [
+          {
+            "file": "3rdparty/chipyard/generators/boom/src/main/scala/exu/decode.scala",
+            "line": 622,
+            "text": "if (usingRoCC) decode_table ++= RoCCDecode.table"
+          },
+          {
+            "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/RocketCore.scala",
+            "line": 188,
+            "text": "(usingRoCC.option(new RoCCDecode(aluFn))) ++:"
+          },
+          {
+            "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/tile/BaseTile.scala",
+            "line": 50,
+            "text": "def usingRoCC: Boolean = !p(BuildRoCC).isEmpty"
+          },
+          {
+            "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/tile/LazyRoCC.scala",
+            "line": 16,
+            "text": "case object BuildRoCC extends Field[Seq[Parameters => LazyRoCC]](Nil)"
+          }
+        ]
+      },
+      "scie": {
+        "condition": "Rocket-core-only SCIE decoder (rocketParams.useSCIE); BOOM never instantiates it and BoomCoreParams.useSCIE defaults to false",
+        "evidence": [
+          {
+            "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/RocketCore.scala",
+            "line": 182,
+            "text": "require(!usingRoCC || !rocketParams.useSCIE)"
+          },
+          {
+            "file": "3rdparty/chipyard/generators/boom/src/main/scala/common/parameters.scala",
+            "line": 93,
+            "text": "useSCIE: Boolean = false,"
+          }
+        ]
+      }
+    },
+    "gated_conflicts": [
+      {
+        "cacheflex": "spm_config",
+        "upstream": "CUSTOM1",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 19,
+        "bitpat": "b?????????????????000?????0101011",
+        "gate": "rocc"
+      },
+      {
+        "cacheflex": "spm_config",
+        "upstream": "opcode",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/scie/SCIE.scala",
+        "line": 10,
+        "bitpat": "b?????????????????????????0?01011",
+        "gate": "scie"
+      },
+      {
+        "cacheflex": "spm_allocate",
+        "upstream": "opcode",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/scie/SCIE.scala",
+        "line": 10,
+        "bitpat": "b?????????????????????????0?01011",
+        "gate": "scie"
+      },
+      {
+        "cacheflex": "spm_deallocate",
+        "upstream": "CUSTOM1_RS1",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 20,
+        "bitpat": "b?????????????????010?????0101011",
+        "gate": "rocc"
+      },
+      {
+        "cacheflex": "spm_deallocate",
+        "upstream": "opcode",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/scie/SCIE.scala",
+        "line": 10,
+        "bitpat": "b?????????????????????????0?01011",
+        "gate": "scie"
+      },
+      {
+        "cacheflex": "spm_ld",
+        "upstream": "CUSTOM0",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 13,
+        "bitpat": "b?????????????????000?????0001011",
+        "gate": "rocc"
+      },
+      {
+        "cacheflex": "spm_ld",
+        "upstream": "opcode",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/scie/SCIE.scala",
+        "line": 10,
+        "bitpat": "b?????????????????????????0?01011",
+        "gate": "scie"
+      },
+      {
+        "cacheflex": "spm_st",
+        "upstream": "opcode",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/scie/SCIE.scala",
+        "line": 10,
+        "bitpat": "b?????????????????????????0?01011",
+        "gate": "scie"
+      },
+      {
+        "cacheflex": "spm_cp",
+        "upstream": "CUSTOM0_RS1",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 14,
+        "bitpat": "b?????????????????010?????0001011",
+        "gate": "rocc"
+      },
+      {
+        "cacheflex": "spm_cp",
+        "upstream": "opcode",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/scie/SCIE.scala",
+        "line": 10,
+        "bitpat": "b?????????????????????????0?01011",
+        "gate": "scie"
+      },
+      {
+        "cacheflex": "spm_wb",
+        "upstream": "CUSTOM0_RS1_RS2",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CustomInstructions.scala",
+        "line": 15,
+        "bitpat": "b?????????????????011?????0001011",
+        "gate": "rocc"
+      },
+      {
+        "cacheflex": "spm_wb",
+        "upstream": "opcode",
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/scie/SCIE.scala",
+        "line": 10,
+        "bitpat": "b?????????????????????????0?01011",
+        "gate": "scie"
+      }
+    ],
+    "unresolved_conflicts": [],
+    "verdict": "PASS"
+  },
+  "configs": {
+    "configs_scanned": [
+      "SmallBobcatV128Config",
+      "SmallBobcatConfig",
+      "SmallBobcatV512Config",
+      "SmallBobcatV1024Config",
+      "SmallBobcatV2048Config",
+      "MediumBobcatConfig",
+      "LargeBobcatConfig",
+      "MegaBobcatConfig"
+    ],
+    "rocc_fragments_found": [],
+    "build_rocc_nil": true
+  },
+  "csr": {
+    "cacheflex": {
+      "spm_ctl": "0x5C0",
+      "spm_base": "0x5C1",
+      "spm_bound": "0x5C2",
+      "spm_backing_ptr": "0x5C3",
+      "spm_status": "0x5C4"
+    },
+    "block": [
+      "0x5C0",
+      "0x5FF"
+    ],
+    "block_rationale": "Privileged spec: 0x5C0-0x5FF is the custom supervisor read/write CSR range",
+    "upstream_custom": {
+      "bpmCSRId": "0x7C0",
+      "chickenCSRId": "0x7C1"
+    },
+    "upstream_in_block": [],
+    "conflicts": [],
+    "verdict": "PASS"
+  },
+  "cause": {
+    "cacheflex": 24,
+    "rationale": "Privileged spec designates causes 24-31 for custom use",
+    "upstream_standard": {
+      "misaligned_fetch": 0,
+      "fetch_access": 1,
+      "illegal_instruction": 2,
+      "breakpoint": 3,
+      "misaligned_load": 4,
+      "load_access": 5,
+      "misaligned_store": 6,
+      "store_access": 7,
+      "user_ecall": 8,
+      "supervisor_ecall": 9,
+      "virtual_supervisor_ecall": 10,
+      "machine_ecall": 11,
+      "fetch_page_fault": 12,
+      "load_page_fault": 13,
+      "store_page_fault": 15,
+      "fetch_guest_page_fault": 20,
+      "load_guest_page_fault": 21,
+      "virtual_instruction": 22,
+      "store_guest_page_fault": 23
+    },
+    "upstream_boom_internal": {
+      "MINI_EXCEPTION_MEM_ORDERING": 16
+    },
+    "conflict": false,
+    "verdict": "PASS"
+  },
+  "rtl_changes_required": [
+    {
+      "id": "AUDIT-RTL-01",
+      "what": "Add cause 24 (spm_fault) to rocket CSRFile delegable_exceptions so medeleg[24] is writable",
+      "evidence": {
+        "file": "3rdparty/chipyard/generators/rocket-chip/src/main/scala/rocket/CSR.scala",
+        "line": 410,
+        "text": "val delegable_exceptions = Seq("
+      },
+      "currently_delegable": [
+        "misaligned_fetch",
+        "fetch_page_fault",
+        "breakpoint",
+        "load_page_fault",
+        "store_page_fault",
+        "misaligned_load",
+        "misaligned_store",
+        "illegal_instruction",
+        "user_ecall",
+        "virtual_supervisor_ecall",
+        "fetch_guest_page_fault",
+        "load_guest_page_fault",
+        "virtual_instruction",
+        "store_guest_page_fault"
+      ],
+      "delegable_today": false
+    },
+    {
+      "id": "AUDIT-RTL-02",
+      "what": "CacheFlex BOOM configs assert BuildRoCC == Nil at elaboration (require(!usingRoCC)) so the gated custom-0/custom-1 RoCC patterns can never be decoded alongside CacheFlex ops",
+      "evidence": {
+        "file": "3rdparty/chipyard/generators/boom/src/main/scala/exu/decode.scala",
+        "line": 622,
+        "text": "if (usingRoCC) decode_table ++= RoCCDecode.table"
+      }
+    }
+  ]
+}

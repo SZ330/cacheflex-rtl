@@ -1,0 +1,155 @@
+{
+  "snapshot_version": 1,
+  "generator": "scripts/check_host.sh --write",
+  "core_ok": true,
+  "tools": [
+    {
+      "name": "riscv64-unknown-elf-gcc",
+      "kind": "core",
+      "path": "/opt/eda_tools/vortex_tools/riscv64-gnu-toolchain/bin/riscv64-unknown-elf-gcc",
+      "present": true,
+      "version": "13.2.0",
+      "expected_version": "13.2.0",
+      "ok": true,
+      "spec": "BUILD_REPRO_SPEC 'RISC-V RVV 1.0 + zvfh GCC 13.2.0'",
+      "march_accepted": {
+        "rv64imafdv": true,
+        "rv64imafdv_zvfh": true
+      },
+      "scoped_zvfh_inline_asm": true,
+      "note": "global -march is rv64imafdv (guest_abi.fp16_isa_gating); zvfh only in scoped .option regions"
+    },
+    {
+      "name": "verilator",
+      "kind": "core",
+      "path": "/opt/eda_tools/vortex_tools/verilator/bin/verilator",
+      "present": true,
+      "version": "5.026",
+      "expected_version": "5.026",
+      "ok": true,
+      "spec": "BUILD_REPRO_SPEC 'Verilator 5.026'"
+    },
+    {
+      "name": "chisel-env",
+      "kind": "core",
+      "path": "/workspace/local_tools/bin/chisel-env.sh",
+      "present": true,
+      "version": "1.99.1",
+      "expected_version": "1.99.1",
+      "ok": true,
+      "spec": "BUILD_REPRO_SPEC 'Chisel / Scala: chisel-env.sh (sbt, firtool 1.99.1, mill, java)'",
+      "firtool": "1.99.1",
+      "java": "11.0.25",
+      "sbt_present": true,
+      "mill_present": true,
+      "note": "chisel-env.sh keeps a caller-provided SBT_OPTS; scripts export SBT_OPTS='-Xmx8g -Xss8m' first"
+    },
+    {
+      "name": "vivado",
+      "kind": "fpga",
+      "path": "/opt/eda_tools/AMD/2025.1/Vivado/bin/vivado",
+      "present": true,
+      "version": "2025.1",
+      "expected_version": "2025.1",
+      "ok": true,
+      "spec": "BUILD_REPRO_SPEC 'AMD Vivado & Vitis 2025.1'",
+      "version_source": "install path"
+    },
+    {
+      "name": "vitis",
+      "kind": "fpga",
+      "path": "/opt/eda_tools/AMD/2025.1/Vitis/bin/v++",
+      "present": true,
+      "version": "2025.1",
+      "expected_version": "2025.1",
+      "ok": true,
+      "spec": "BUILD_REPRO_SPEC 'AMD Vivado & Vitis 2025.1'",
+      "version_source": "install path"
+    },
+    {
+      "name": "gcc14",
+      "kind": "core",
+      "path": "/opt/rh/gcc-toolset-14/root/usr/bin/gcc",
+      "present": true,
+      "version": "14.2.1",
+      "expected_version": "14.",
+      "ok": true,
+      "spec": "BUILD_REPRO_SPEC 'Host C/C++: gcc-toolset-14'",
+      "gxx": true
+    },
+    {
+      "name": "python3",
+      "kind": "core",
+      "path": "/usr/bin/python3",
+      "present": true,
+      "version": "3.10.13",
+      "expected_version": "3.",
+      "ok": true,
+      "spec": "test harness interpreter"
+    },
+    {
+      "name": "pytest",
+      "kind": "core",
+      "path": "/opt/eda_tools/cadence/IC251/tools.lnx86/atlas/python3.12/bin/python3",
+      "present": true,
+      "version": "8.3.3",
+      "expected_version": null,
+      "ok": true,
+      "spec": "scripts/lib/common.sh cf_find_pytest (CF_PYTEST_PYTHON, python3 -m pytest, pytest on PATH, then EDA-bundled interpreters; nothing installed)"
+    },
+    {
+      "name": "xrt",
+      "kind": "u50",
+      "path": null,
+      "present": false,
+      "version": null,
+      "expected_version": null,
+      "ok": false,
+      "spec": "U50 host runtime (u50-run-*)"
+    },
+    {
+      "name": "u50_card",
+      "kind": "u50",
+      "present": false,
+      "ok": false,
+      "pcie_devices": [],
+      "spec": "Physical Alveo U50 (u50-run-*)"
+    },
+    {
+      "name": "gem5_arm",
+      "kind": "arm_reference",
+      "path": "3rdparty/cacheflex-ae/build/ARM/gem5.opt",
+      "present": false,
+      "ok": false,
+      "spec": "BENCHMARK_PERF_SPEC arm_reference_gem5 (build/ARM/gem5.opt)"
+    },
+    {
+      "name": "llvm_clang",
+      "kind": "optional",
+      "path": null,
+      "present": false,
+      "version": null,
+      "expected_version": null,
+      "ok": false,
+      "spec": "check-host LLVM probe"
+    }
+  ],
+  "disk": {
+    "path": "/data2",
+    "free_gib": 773.4,
+    "min_free_gib": 100,
+    "ok": true,
+    "tmpdir": "/workspace/tmp",
+    "tmpdir_on_data2": true
+  },
+  "server_safety": {
+    "SBT_OPTS": "-Xmx8g -Xss8m",
+    "OCELOT_JOBS": "8",
+    "make_jobs": 8
+  },
+  "blocked_capabilities": {
+    "xrt": "missing: targets needing xrt report BLOCKED",
+    "u50_card": "missing: targets needing u50_card report BLOCKED",
+    "gem5_arm": "missing: targets needing gem5_arm report BLOCKED"
+  }
+}

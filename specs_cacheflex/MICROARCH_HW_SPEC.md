@@ -5,15 +5,11 @@
 ---
 
 ## 1. Current `SZ330` Ocelot/Chipyard Baseline & Architectural Reality
-
 Do not assume upstream Tenstorrent limitations remain unfixed, and do not assume local fixes are bug-free—independently verify everything on the pinned `SZ330` SHAs:
 
 - **VLEN parameterization:** `SZ330/riscv-ocelot` + `SZ330/chipyard` already parameterize `WithVector(coreWidth, vLen)` for **`128, 256, 512, 1024, 2048`** (`SmallBobcatV128Config`, `SmallBobcatConfig`, `SmallBobcatV512Config`, `SmallBobcatV1024Config`, `SmallBobcatV2048Config`). However, Ocelot currently instantiates **`DLEN == VLEN` (`NUM_LANE = VLEN / 64`, i.e. 2/4/8/16/32 lanes)**. For U50 FPGA fit at `1024/2048`, record actual SLR utilization and evaluate micro-beat lane decoupling (`HW-015`) if full-width lanes fail placement/timing.
-- **RVV correctness & exceptions:** `SZ330/riscv-ocelot` includes Wave 1–2 fixes for RVV illegal decode, `vstart`, `VS=Off`, LSU address canonicalization, and FPU edge cases. Note that Ocelot implements FP16 vector arithmetic in `vpu/tt_vfp_unit.sv` without advertising `Zvfh`/`Zfh` in Rocket/BOOM's ISA string (`BaseTile.scala` / `FPU.scala`): Phase 0 records this baseline gap, Phase 1 qualifies FP16 vector arithmetic via direct encodings (and/or adds `Zvfh` ISA-string/DTB advertisement before Phase 3 Linux if required by userspace/compiler discovery). Prove precise vector+bridge trap rollback across BOOM ROB, OVI request queue/PNR, the OVI vector memory path through BOOM's LSU `VGenIO` port (`lsu/lsu.scala`), and the new SPM LSQ.
-- **L2 Cache Reality (Phase-0 Mandatory Decision):** `AbstractConfig.scala` in Chipyard currently instantiates **SiFive `WithInclusiveCache`** on the SystemBus (`3rdparty/chipyard/generators/sifive-cache`), which is an **outer inclusive TileLink L2** outside the BOOM tile—not a tile-private L2 with a direct core read port.
-  - **Phase-0 L2 Strategy Gate:** Inspect `3rdparty/chipyard/generators/sifive-cache` and BOOM's TileLink boundary. Prefer reusing/extending `InclusiveCache` (in single-core SoC configuration where L2 is effectively core-private, adding way-mode bitmaps, `X` state, owner tags, lazy clean/dirty conversion, non-allocating `spm_cp` read, and a dedicated bank-arbitrated direct SPM sideband port). If concrete technical evidence proves `InclusiveCache`'s inclusivity invariants or SystemBus boundary prevent mechanism-equivalent CacheFlex, propose a **tile-private 512 KiB, 8-way, 64 B-line L2** and obtain **human or review-agent approval** before implementation. Never count a separate extra SRAM scratchpad as repurposed L2 (`HW-006`, `MEM-002`).
-
----
+- **RVV correctness, FP16/`Zvfh`/`Zfhmin` ISA policy & exceptions:** `SZ330/riscv-ocelot` includes Wave 1–2 fixes for RVV illegal decode, `vstart`, `VS=Off`, LSU address canonicalization, and FPU edge cases. Ocelot implements vector FP16 arithmetic in `vpu/tt_vfp_unit.sv`, while BOOM's scalar FPU (`decode.scala:294–332`, `FPU.scala`) lacks **`Zfhmin`** (`FLH`/`FSH`/`FCVT.S.H`) and **`Zfh`**. Because standard RISC-V `Zvfh` requires `Zfhmin`, ISA strings, DTBs, and global C compiler `-march` flags MUST **NOT** advertise or target `zvfh`, `zfhmin`, or `zfh` unless and until `Zfhmin` is implemented and qualified in BOOM (`CC-T10`); until then, compile C/C++ with `-march=rv64imafdv` and emit vector-only FP16 `.vv` ops (`vle16`/`vse16` + scoped inline asm/encodings on `uint16_t` buffers). Prove precise vector+bridge trap rollback across BOOM ROB, OVI request queue/PNR, the OVI vector memory path through BOOM's LSU `VGenIO` port (`lsu/lsu.scala`), and the new SPM LSQ.
+- **L2 Cache Strategy (Phase-0 Ratified Decision):** Extending SiFive `InclusiveCache` (`3rdparty/chipyard/generators/sifive-cache`, 512 KiB, 8-way, 64 B lines, single-core core-private L2) is **ratified**: add `subBankingFactor = 8` for a dedicated bank-arbitrated full-line 64 B sideband SPM port, 3-bit line state (`X_STATE`) + 16-bit `owner_id`, lazy clean-invalidate / dirty-writeback way conversion, a dedicated non-allocating outer bypass `sourceId` for `spm_cp` (zero normal-way allocation), coherent normal-L2 hit invalidation/update for `spm_wb` and `preserve` spills, and Directory same-tag bypass / MSHR probe race guards (`HW-SAFE-01`). Never count a separate extra SRAM scratchpad as repurposed L2 (`HW-006`, `MEM-002`).
 
 ## 2. Configuration Profile Matrix (`CFG-01` – `CFG-09`, `CFG-LNX-01`)
 
@@ -70,7 +66,6 @@ Do not assume upstream Tenstorrent limitations remain unfixed, and do not assume
 ---
 
 ## 4. Memory System, HBM2, and Host DMA Contract (`MEM-001` – `MEM-021`, `MEM-LNX-01`)
-
 ```text
 Host XRT / PCIe DMA  <====>  Host-visible HBM2 buffers  (NON-COHERENT: explicit flush/inv handoff)
                                      ^
@@ -82,11 +77,9 @@ Bridge Engine     --->  Coordinated regular + SPM queues ----------------^
 - `MEM-001..009` Core-private L2 SRAM reuse (ways disjoint between cache and SPM); non-SPM ways maintain normal coherence/replacement; host DMA never touches SPM slots; lazy clean-invalidate / dirty-writeback on first SPM touch; `X` state invisible to normal cache; owner+bounds check before side effects; drain+spill/discard on release with zero leakage.
 - `MEM-010..011` Multi-slot (`1/2/4` slots at `512/1024/2048`) and sub-slot (`16B/32B` at `128/256`) transfers act as single architecturally ordered ops with legal byte-enables and no adjacent-byte corruption.
 - `MEM-012..017` Guard all HBM master requests against out-of-range guest addresses; hold CPU reset until `HBM_READY`; enforce AXI 4 KiB burst boundaries, strobes, IDs, timeouts, explicit SLR0/SLR1 CDC constraints, documented HBM ECC policy, and mandatory `HBM_CATTRIP_LS` wiring.
-  - *Proposed guest physical map (ratify against generated Chipyard DTB & U50 shell in Phase 0):* BootROM/local SRAM `< 0x0010_0000`; MMIO/CLINT/PLIC `0x0200_0000`–`0x1FFF_FFFF`; guest HBM RAM starting `0x8000_0000` (bounded by actual shell aperture).
+  - *Ratified guest physical map (aligned to verified Chipyard DTB & U50 shell in `contracts/interface_registry.json`):* Debug `0x0000_0000`, Error `0x0000_3000`, BootROM `0x0001_0000`, SerialTL `0x0002_0000`, MMIO `0x0200_0000`–`0x5FFF_FFFF` (CLINT `0x0200_0000`, L2 Control `0x0201_0000`, PLIC `0x0C00_0000`, UART `0x5400_0000`), and guest RAM / HBM2 starting `0x8000_0000` (bounded by actual shell aperture).
 - `MEM-018..021` Prove alternating host/guest DMA ownership at cold and warm cache; reset/cancel cannot expose uninitialized buffers; isolate SPM from guest physical HBM/MMIO; `spm_cp`/`spm_wb` handle dirty L1/L2 lines coherently.
 - `MEM-LNX-01` Provide valid Linux RAM/reserved-memory DTB entries (firmware, kernel, initramfs, DTB, DMA, spill backing); SPM ways remain a kernel-managed slot namespace, never Linux page frames.
-
----
 
 ## 5. CPU & U50 Readiness Checklist (`CPU-01` – `CPU-18`, `U50-CPU-01` – `U50-CPU-07`)
 

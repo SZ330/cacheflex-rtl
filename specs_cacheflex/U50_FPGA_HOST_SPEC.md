@@ -49,10 +49,9 @@ Qualify FPGA synthesis, placement/routing, and on-card execution in **ascending 
 ---
 
 ## 3. Host-to-Card Control Register Map (Little-Endian, 32-bit Word Accesses)
+Distinct from guest RISC-V CacheFlex CSRs (`ISA_ABI_SPEC.md` §4). All offsets below are relative to parameterized **`HOST_REG_BASE`** frozen in `contracts/interface_registry.json`: **`0x0000`** under Flow B or Flow A `ap_ctrl_none`, and **`0x0100`** under Flow A `ap_ctrl_hs`/`ap_ctrl_chain` (avoiding collision with AMD XRT `CTRL/GIE/IER/ISR` at `0x0000..0x000C`).
 
-Distinct from guest RISC-V CacheFlex CSRs (`ISA_ABI_SPEC.md` §4). Under Flow A, adapt to legal XRT RTL-kernel AXI4-Lite offsets (`ap_ctrl_hs`/`ap_ctrl_chain`/free-running) in `contracts/interface_registry.json`.
-
-| Offset | Register | Access | Semantics |
+| Relative Offset (`HOST_REG_BASE +`) | Register | Access | Semantics |
 |---:|---|---|---|
 | `0x0000` | `DEVICE_ID` | RO | Magic `0x43465535` (`"CFU5"`) |
 | `0x0004` | `ABI_VERSION` | RO | `[31:16]` major, `[15:0]` minor (initial `0x00010000`) |
@@ -79,8 +78,6 @@ Distinct from guest RISC-V CacheFlex CSRs (`ISA_ABI_SPEC.md` §4). Under Flow A,
   - `HREG-01..07` Guest starts halted until `HBM_READY`; `START` validates idle + aligned bounded addresses; host syncs DMA to device before `START` and guest invalidates caches before reading; guest cleans/fences before `DONE`; `HALT`/`SOFT_RESET` quiesces CPU/AXI/SPM cleanly with no stale `DONE`; timeouts/faults preserve error receipts; outgoing guest HBM requests are range-guarded against host BARs/control fabric.
   - `HREG-08..13` Bounds-check all descriptors against overflow; forbid overlapping in/out buffers unless explicitly in-place; prevent unvalidated physical HBM/host access; verify warm/cold alternating ownership + mid-run abort; capture guest logs via HBM ring buffer (no assumed UART); emit SHA-traceable receipts (`binary_sha256`, `bitstream_sha256`, `run_id`, `vlenb`, clock, oracle verdict).
   - `CARD-LNX-01` Stage Linux boot bundle (OpenSBI + Linux `Image` + DTB + initramfs), publish verified guest physical addresses/lengths, trigger S-mode handoff, stream complete guest console logs + distinct PID-1 readiness, and enforce kernel panic/watchdog recovery.
-
----
 
 ## 4. Host Control Library & CLI (`HOST-001` – `HOST-011`, `HOST-LNX-01..02`)
 
