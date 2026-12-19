@@ -9,4 +9,4 @@ CF_CHECK_NAME=check_sw
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 # shellcheck source=lib/domain_check.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/domain_check.sh"
-cf_domain_check_bootstrap sw tests/test_generated_headers_compile.py tests/sw "CC-001..005, BE-01..07" sw
+cf_domain_check sw tests/test_generated_headers_compile.py tests/sw "CC-001..005, BE-01..07" sw

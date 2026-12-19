@@ -4,6 +4,7 @@ zero unresolved overlap with RV64GCV/BOOM, CSR W1C semantics, drift and C/Scala/
 import json
 import random
 import re
+import shutil
 import subprocess
 import sys
 
@@ -1112,19 +1113,19 @@ def _domain_check(root, call="cf_domain_check demo pre/test_pre.py tests/demo G-
 
 
 def test_domain_checks_fail_closed(tmp_path):
-    """check_{sw,rtl,linux,host_sw,fpga}.sh pass only when the preflight passes AND the domain suite
-    exists with >= 1 passing test and none failing; a missing suite is NOT_RUN (exit 3), never PASS.  The
-    bootstrap variant differs only before its domain starts (no source dir and no suite): then a passing
-    preflight exits 0 and the domain gates are reported NOT_RUN."""
+    """check_{sw,rtl,linux,host_sw,fpga}.sh: once a domain suite exists the check passes only when the preflight
+    passes and >= 1 domain test passes with none failing.  Without a suite a started domain is NOT_RUN (exit 3,
+    never PASS); a domain that provably has not started passes on its preflight with its gates NOT_RUN."""
     ok, skip, bad = ("def test_ok():\n    assert True\n",
                      "import pytest\n\n@pytest.mark.skip(reason='unimplemented')\ndef test_todo():\n    pass\n",
                      "def test_bad():\n    assert False\n")
-    # (preflight, domain suite, domain source dir exists) -> (strict rc, bootstrap rc)
-    cases = {"missing": (ok, None, False, 3, 0), "missing_with_sources": (ok, None, True, 3, 3),
+    # (preflight, domain suite, source dir exists) -> (cf_domain_check rc, cf_domain_check_pinned rc); the scratch
+    # root has no contracts/domain_baseline.json, so the pinned variant can never prove "not started".
+    cases = {"missing": (ok, None, False, 0, 3), "missing_with_sources": (ok, None, True, 3, 3),
              "preflight_fails": (bad, None, False, 1, 1), "all_skipped": (ok, skip, True, 1, 1),
              "failing": (ok, bad, False, 1, 1), "passing": (ok, ok, True, 0, 0)}
-    for name, (pre, dom, src, want_strict, want_boot) in cases.items():
-        for fn, want in (("cf_domain_check", want_strict), ("cf_domain_check_bootstrap", want_boot)):
+    for name, (pre, dom, src, want_dirs, want_pinned) in cases.items():
+        for fn, want in (("cf_domain_check", want_dirs), ("cf_domain_check_pinned", want_pinned)):
             root = tmp_path / fn / name
             (root / "pre").mkdir(parents=True)
             (root / "pre" / "test_pre.py").write_text(pre)
@@ -1139,33 +1140,155 @@ def test_domain_checks_fail_closed(tmp_path):
             if want == 3:
                 assert "NOT_RUN: demo gates G-01" in out and "refusing to report PASS" in out, (fn, name, out)
             if rc == 0 and dom is None:
-                assert "PASS: demo preflight only; domain gates G-01 NOT_RUN (domain not started" in out
+                assert "domain demo: not started" in out and "G-01 NOT_RUN (domain not started" in out, out
                 assert "no PASS claimed for these gates" in out, out
+            if fn == "cf_domain_check_pinned" and dom is None and pre == ok:
+                assert "cannot prove it has not started (no frozen baseline" in out or "demo/ exists" in out, out
     # bootstrap gates (check_oracle.sh) still require >= 1 passing test once their suite exists
     rc, out = _domain_check(tmp_path / "cf_domain_check" / "all_skipped", "cf_domain_tests demo tests/demo demo")
     assert rc != 0 and "refusing to report PASS" in out, out
-    # Bootstrap only where every path of the check's component is a parent-owned directory, so "not
-    # started" is provable; rtl and linux sources include pinned submodules and stay strict.
-    sources = {"sw": "sw", "host_sw": "host", "fpga": "fpga"}
-    for check in ("sw", "rtl", "linux", "host_sw", "fpga"):
-        text = (REPO_ROOT / "scripts" / ("check_%s.sh" % check)).read_text(encoding="utf-8")
-        call = re.search(r"\n(cf_domain_check(?:_bootstrap)?) %s (\S+) (\S+) \"[^\"]+\" (.+)\n" % check, text)
-        assert call and call.group(3) == "tests/%s" % ("host" if check == "host_sw" else check), check
-        assert (call.group(1) == "cf_domain_check_bootstrap") == (check in sources), check
-        if check in sources:
-            assert call.group(4) == sources[check] and "exits 3 (NOT_RUN)" in text, check
-        else:
-            assert "exit 3 NOT_RUN" in text, check
+
+
+def _git(cwd, *args):
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(cwd), "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_NOSYSTEM": "1"}
+    return subprocess.run(["git"] + list(args), cwd=str(cwd), env=env, capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def _repo(path, files):
+    path.mkdir(parents=True, exist_ok=True)
+    _git(path, "init", "-q")
+    for rel, text in files.items():
+        (path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (path / rel).write_text(text)
+    _git(path, "add", "-A")
+    _git(path, "commit", "-q", "-m", "init")
+
+
+def _link(container, rel, child):
+    """Record child (a checkout at container/rel) as a gitlink plus .gitmodules entry and commit."""
+    gm = container / ".gitmodules"
+    gm.write_text((gm.read_text() if gm.exists() else "") + '[submodule "%s"]\n\tpath = %s\n\turl = ./%s\n'
+                  % (rel, rel, rel))
+    _git(container, "update-index", "--add", "--cacheinfo", "160000,%s,%s" % (_git(child, "rev-parse", "HEAD"), rel))
+    _git(container, "add", ".gitmodules")
+    _git(container, "commit", "-q", "-m", "link %s" % rel)
+
+
+def _pinned_fixture(root):
+    """root/cy (container) with gen/ (tree), Makefile (blob) and sub (gitlink) whose checkout has its own
+    checked-out gitlink inner; contracts/domain_baseline.json freezes demo's objects."""
+    _repo(root / "cy", {"Makefile": "all:\n", "gen/a.scala": "object A\n"})
+    _repo(root / "cy" / "sub", {"s.scala": "object S\n"})
+    _repo(root / "cy" / "sub" / "inner", {"x.v": "module x; endmodule\n"})
+    _link(root / "cy" / "sub", "inner", root / "cy" / "sub" / "inner")
+    _link(root / "cy", "sub", root / "cy" / "sub")
+    objs = [{"repo": "cy", "path": p, "type": t, "sha": _git(root / "cy", "rev-parse", "HEAD:" + p)}
+            for p, t in (("sub", "commit"), ("gen", "tree"), ("Makefile", "blob"))]
+    (root / "contracts").mkdir()
+    (root / "contracts" / "domain_baseline.json").write_text(json.dumps(
+        {"domains": {"demo": {"check": "demo", "parent_dirs": ["hwx"], "objects": objs}}}))
+
+
+def _domain_state(root, *extra):
+    r = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "lib" / "domain_state.py"), "--root", str(root),
+                        "--domain", "demo", "--dirs", "hwx", "--baseline-required"] + list(extra),
+                       capture_output=True, text=True, timeout=300)
+    return r.returncode, r.stdout
+
+
+def test_domain_state_pinned_baseline(tmp_path):
+    """scripts/lib/domain_state.py: a pinned domain is "not started" only while every frozen object is unchanged
+    and every checkout below it (recursively) is clean and at its recorded commit; anything unverifiable is
+    "cannot tell" (2), which the checks treat like started (exit 3)."""
+    def edit_inner(r):
+        (r / "cy" / "sub" / "inner" / "new.v").write_text("// untracked\n")
+
+    def dirty_tree(r):
+        (r / "cy" / "gen" / "a.scala").write_text("object B\n")
+
+    def commit_tree(r):
+        dirty_tree(r)
+        _git(r / "cy", "commit", "-q", "-am", "change gen")
+
+    def move_sub(r):
+        (r / "cy" / "sub" / "s.scala").write_text("object T\n")
+        _git(r / "cy" / "sub", "commit", "-q", "-am", "sub moves")
+
+    def move_link(r):
+        move_sub(r)
+        _git(r / "cy", "add", "sub")
+        _git(r / "cy", "commit", "-q", "-m", "bump sub")
+
+    def touch_makefile(r):
+        (r / "cy" / "Makefile").write_text("all: x\n")
+
+    cases = {"clean": (None, 0, "domain demo: not started"),
+             "parent_dir": (lambda r: (r / "hwx").mkdir(), 3, "hwx/ exists"),
+             "nested_untracked": (edit_inner, 3, "cy/sub/inner has 1 local change"),
+             "tree_dirty": (dirty_tree, 3, "cy/gen has 1 local change"),
+             "tree_committed": (commit_tree, 3, "cy/gen tree"),
+             "checkout_moved": (move_sub, 3, "cy/sub HEAD"),
+             "gitlink_moved": (move_link, 3, "cy/sub commit"),
+             "blob_dirty": (touch_makefile, 3, "cy/Makefile has 1 local change"),
+             "unchecked": (lambda r: shutil.rmtree(r / "cy" / "sub"), 2, "cannot prove")}
+    for name, (mutate, want, needle) in cases.items():
+        root = tmp_path / name
+        _pinned_fixture(root)
+        if mutate:
+            mutate(root)
+        rc, out = _domain_state(root)
+        assert rc == want and needle in out, (name, rc, out)
+    # A domain with no frozen entry is unverifiable when the baseline is required, dirs-only otherwise.
+    root = tmp_path / "clean"
+    r = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "lib" / "domain_state.py"), "--root", str(root),
+                        "--domain", "other", "--dirs", "hwx"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout
+    r = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "lib" / "domain_state.py"), "--root", str(root),
+                        "--domain", "other", "--baseline-required"], capture_output=True, text=True)
+    assert r.returncode == 2 and "no frozen baseline" in r.stdout, r.stdout
+
+
+def test_domain_checks_match_components():
+    """Each domain check's sources are exactly its .solace/coordination.json component paths: parent-owned
+    directories as source dirs, pinned-submodule paths as frozen objects of contracts/domain_baseline.json."""
+    base = _json("domain_baseline.json")["domains"]
+    assert sorted(base) == ["linux", "rtl"]
+    parent = {"sw": ["sw"], "host_sw": ["host"], "fpga": ["fpga"], "rtl": ["hw"], "linux": ["linux"]}
+    ids = {"sw": "sw-compiler", "host_sw": "host-sw", "fpga": "fpga-u50", "rtl": "rtl-sim", "linux": "linux-os"}
     coord = REPO_ROOT / ".solace" / "coordination.json"
-    if coord.is_file():
-        comps = json.loads(coord.read_text(encoding="utf-8"))["components"]
-        ids = {"sw": "sw-compiler", "host_sw": "host-sw", "fpga": "fpga-u50", "rtl": "rtl-sim", "linux": "linux-os"}
-        for check, cid in ids.items():
-            paths = sorted(q for c in comps if cid in c.get("checks", []) for q in c["paths"])
-            if check in sources:
-                assert paths == ["%s/**" % sources[check]], (check, paths)
-            else:
-                assert any(q.startswith("3rdparty/") for q in paths), (check, paths)
+    comps = json.loads(coord.read_text(encoding="utf-8"))["components"] if coord.is_file() else None
+    for check, dirs in parent.items():
+        text = (REPO_ROOT / "scripts" / ("check_%s.sh" % check)).read_text(encoding="utf-8")
+        fn = "cf_domain_check_pinned" if check in base else "cf_domain_check"
+        call = re.search(r"\n(cf_domain_check\w*) %s (\S+) (\S+) \"[^\"]+\" (.+)\n" % check, text)
+        assert call and call.group(1) == fn and call.group(4).split() == dirs, check
+        assert call.group(3) == "tests/%s" % ("host" if check == "host_sw" else check), check
+        assert "exits 3 (NOT_RUN)" in text and "exits 0" in text, check
+        want = {d + "/**" for d in dirs}
+        if check in base:
+            assert base[check]["check"] == ids[check] and base[check]["parent_dirs"] == dirs
+            assert all(o["type"] in ("commit", "tree", "blob") and re.fullmatch(r"[0-9a-f]{40}", o["sha"])
+                       for o in base[check]["objects"])
+            want |= {"%s/%s%s" % (o["repo"], o["path"], "" if o["type"] == "blob" else "/**")
+                     for o in base[check]["objects"]}
+        if comps is not None:
+            assert {q for c in comps if ids[check] in c.get("checks", []) for q in c["paths"]} == want, check
+
+
+@pytest.mark.skipif(not (REPO_ROOT / "3rdparty/chipyard/generators/boom/.git").exists(),
+                    reason="3rdparty/chipyard submodules not checked out")
+def test_domain_baseline_matches_pinned_tree():
+    """While tests/rtl and tests/linux are absent, the pinned tree must still be the frozen Phase-0 baseline,
+    so check_rtl.sh and check_linux.sh report NOT_RUN instead of PASS or a spurious start."""
+    for domain, dirs in (("rtl", ["hw"]), ("linux", ["linux"])):
+        if (REPO_ROOT / "tests" / domain).is_dir():
+            continue
+        r = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "lib" / "domain_state.py"), "--root",
+                            str(REPO_ROOT), "--domain", domain, "--dirs"] + dirs + ["--baseline-required"],
+                           capture_output=True, text=True, timeout=300)
+        assert r.returncode == 0 and "not started" in r.stdout, r.stdout
 
 
 def test_readiness_matrix():

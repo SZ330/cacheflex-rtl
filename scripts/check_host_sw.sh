@@ -9,4 +9,4 @@ CF_CHECK_NAME=check_host_sw
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 # shellcheck source=lib/domain_check.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/domain_check.sh"
-cf_domain_check_bootstrap host_sw tests/preflight/test_host_sw_preflight.py tests/host "U50 host XRT/PCIe library + CLI" host
+cf_domain_check host_sw tests/preflight/test_host_sw_preflight.py tests/host "U50 host XRT/PCIe library + CLI" host

@@ -1,0 +1,64 @@
+{
+  "baseline_version": 1,
+  "description": "Frozen Phase-0 state of the rtl-sim and linux-os sources that live in pinned submodules (.solace/coordination.json components ocelot_rtl, l2_cache_rtl, soc_rtl and linux_os). scripts/lib/domain_state.py treats a domain as not started only while none of its parent_dirs exist and every object below is unchanged and clean (gitlink checkouts recursively at their recorded commits); check_rtl.sh and check_linux.sh then report the domain gates NOT_RUN with exit 0, otherwise they require tests/rtl or tests/linux. Frozen by hand at Phase 0: never regenerate it, and never edit it to make a changed domain look unstarted.",
+  "frozen_at": {
+    "phase": "Phase 0 (no CacheFlex RTL or Linux sources yet)",
+    "parent_gitlink": {
+      "3rdparty/chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78"
+    }
+  },
+  "domains": {
+    "rtl": {
+      "check": "rtl-sim",
+      "parent_dirs": [
+        "hw"
+      ],
+      "objects": [
+        {
+          "repo": "3rdparty/chipyard",
+          "path": "generators/boom",
+          "type": "commit",
+          "sha": "419cb9491079f2362eb6d404791c2f588dc84243"
+        },
+        {
+          "repo": "3rdparty/chipyard",
+          "path": "generators/rocket-chip",
+          "type": "commit",
+          "sha": "25230cf0477ed7ad8e91642fc109dc4f87dc1c79"
+        },
+        {
+          "repo": "3rdparty/chipyard",
+          "path": "generators/sifive-cache",
+          "type": "commit",
+          "sha": "02e002b324c0e6316234045fa739fdb9d716170d"
+        },
+        {
+          "repo": "3rdparty/chipyard",
+          "path": "generators/chipyard",
+          "type": "tree",
+          "sha": "6b6afb00277fdcdb78dee4ef29e94e3fd0998281"
+        },
+        {
+          "repo": "3rdparty/chipyard",
+          "path": "Makefile",
+          "type": "blob",
+          "sha": "0cd4cddc892ed1a11715b88eb91729536a0cdeeb"
+        }
+      ]
+    },
+    "linux": {
+      "check": "linux-os",
+      "parent_dirs": [
+        "linux"
+      ],
+      "objects": [
+        {
+          "repo": "3rdparty/chipyard",
+          "path": "software/firemarshal",
+          "type": "commit",
+          "sha": "fb93e3116fed07191e669291b941e9eabb565ee3"
+        }
+      ]
+    }
+  }
+}
