@@ -164,7 +164,7 @@ def main():
                cell_id=f"P1-BL-{vlen}-build", environment="build_only", runtime_mode="none", status=build_status,
                vector=vec, workload=None, execution=dict(argv=["experiments/phase1_bl_qual/scripts/build_sim.sh",
                                                                str(vlen)], cwd=ROOT),
-               correctness=None, measurements=dict(stage_seconds={k: v.get("seconds") for k, v in build["stages"].items()}),
+               correctness=None, measurements=dict(stage_seconds=_stage_seconds(build)),
                build=build,
                artifacts=[artifact(sim, "simulator", "Verilator 5.026 simulator binary (fesvr-free P1 harness)"),
                           artifact(os.path.join(gen, f"{long}.dts"), "dts", "generated device tree")],
@@ -236,7 +236,7 @@ def main():
     q = dict(vlen_bits=vlen, vlenb=vlen // 8, config=cfg, classification=classification,
              build_status=build_status, qualification="PASS" if build_status == "PASS" and gating_ok else "FAIL",
              gating_tests=GATING, diagnostic_tests=DIAGNOSTIC, tests=tests,
-             build=dict(stage_seconds={k: v.get("seconds") for k, v in build["stages"].items()},
+             build=dict(stage_seconds=_stage_seconds(build),
                         simulator=sim, simulator_sha256=build["simulator_sha256"],
                         generated_verilog_tree_sha256=build["generated_verilog_tree_sha256"],
                         chirrtl_fir_sha256=build["chirrtl_fir_sha256"]),
@@ -244,6 +244,11 @@ def main():
     json.dump(q, open(os.path.join(res, "qualification.json"), "w"), indent=1)
     print(json.dumps(dict(vlen=vlen, qualification=q["qualification"],
                           tests={k: v["status"] for k, v in tests.items()})))
+
+
+def _stage_seconds(build):
+    # a stage re-run that make found up to date keeps the original run's time
+    return {k: v.get("first_successful_seconds", v.get("seconds")) for k, v in build["stages"].items()}
 
 
 def _vlenb_of(ver, attempts):

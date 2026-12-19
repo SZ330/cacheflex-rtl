@@ -1,0 +1,139 @@
+{
+ "test": "vcfg",
+ "vlen": 128,
+ "oracle": "p1lib exact-rational RVV/IEEE754 model",
+ "tolerance": "bit-exact (0 ULP): single IEEE op, RNE, canonical NaN",
+ "cases": [
+  {
+   "id": "vlenb",
+   "tier": "gate",
+   "desc": "vlenb == VLEN/8 = 16 B",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "vlenb": 16
+   }
+  },
+  {
+   "id": "misa_v",
+   "tier": "gate",
+   "desc": "misa.V set",
+   "status": "PASS",
+   "errors": []
+  },
+  {
+   "id": "vsetvl",
+   "tier": "gate",
+   "desc": "vsetvl: every SEW x LMUL x AVL class (VLMAX, ceil(AVL/2) rule, vta/vma kept)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "entries": 280,
+    "avl_between_vlmax_and_2vlmax": {
+     "e8mf8 avl=3": 2,
+     "e8mf4 avl=5": 4,
+     "e8mf4 avl=7": 4,
+     "e8mf2 avl=9": 8,
+     "e8mf2 avl=15": 8,
+     "e8m1 avl=17": 16,
+     "e8m1 avl=31": 16,
+     "e8m2 avl=33": 32,
+     "e8m2 avl=63": 32,
+     "e8m4 avl=65": 64,
+     "e8m4 avl=127": 64,
+     "e8m8 avl=129": 128,
+     "e8m8 avl=255": 128,
+     "e16mf4 avl=3": 2,
+     "e16mf2 avl=5": 4,
+     "e16mf2 avl=7": 4,
+     "e16m1 avl=9": 8,
+     "e16m1 avl=15": 8,
+     "e16m2 avl=17": 16,
+     "e16m2 avl=31": 16,
+     "e16m4 avl=33": 32,
+     "e16m4 avl=63": 32,
+     "e16m8 avl=65": 64,
+     "e16m8 avl=127": 64,
+     "e32mf2 avl=3": 2,
+     "e32m1 avl=5": 4,
+     "e32m1 avl=7": 4,
+     "e32m2 avl=9": 8,
+     "e32m2 avl=15": 8,
+     "e32m4 avl=17": 16,
+     "e32m4 avl=31": 16,
+     "e32m8 avl=33": 32,
+     "e32m8 avl=63": 32,
+     "e64m1 avl=3": 2,
+     "e64m2 avl=5": 4,
+     "e64m2 avl=7": 4,
+     "e64m4 avl=9": 8,
+     "e64m4 avl=15": 8,
+     "e64m8 avl=17": 16,
+     "e64m8 avl=31": 16
+    }
+   }
+  },
+  {
+   "id": "vsetvl_optional",
+   "tier": "info",
+   "desc": "SEW > LMUL*ELEN (support optional)",
+   "status": "INFO",
+   "errors": [],
+   "observed": {
+    "results": {
+     "e16mf8": "legal",
+     "e32mf8": "vill",
+     "e32mf4": "legal",
+     "e64mf8": "vill",
+     "e64mf4": "vill",
+     "e64mf2": "legal"
+    },
+    "inconsistencies": []
+   }
+  },
+  {
+   "id": "vsetivli",
+   "tier": "gate",
+   "desc": "vsetivli uimm 0..31 at e8m1 and e64m1",
+   "status": "PASS",
+   "errors": []
+  },
+  {
+   "id": "x0_forms",
+   "tier": "gate",
+   "desc": "rd!=x0,rs1=x0 -> VLMAX; rd=rs1=x0 keeps vl",
+   "status": "PASS",
+   "errors": []
+  },
+  {
+   "id": "vill",
+   "tier": "gate",
+   "desc": "reserved vlmul / vsew > ELEN set vill, vl=0",
+   "status": "PASS",
+   "errors": []
+  },
+  {
+   "id": "vill_reserved_bits",
+   "tier": "info",
+   "desc": "non-zero reserved vtype bits",
+   "status": "INFO",
+   "errors": [],
+   "observed": {
+    "0x100": "vill",
+    "0x4000000000000000": "vill"
+   }
+  },
+  {
+   "id": "smoke",
+   "tier": "gate",
+   "desc": "vid.v + vadd.vi at VLMAX e32m1",
+   "status": "PASS",
+   "errors": []
+  }
+ ],
+ "gate_total": 7,
+ "gate_fail": 0,
+ "ext_total": 0,
+ "ext_fail": 0,
+ "status": "PASS"
+}

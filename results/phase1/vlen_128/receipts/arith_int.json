@@ -1,0 +1,181 @@
+{
+ "schema_version": "RESULT_SCHEMA/VERIFICATION_SPEC-6 (phase1-bl-qual 1)",
+ "timestamp_utc": "2026-12-19T02:32:20+00:00",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "architecture": "riscv64 BOOM (SmallBoom) + Ocelot RVV VPU (OVI)",
+ "backend_id": "chipyard:SmallBobcatV128Config",
+ "build_profile": "BL-VLEN128-rtl_sim-verilator",
+ "variant": "BL",
+ "source_revisions": {
+  "parent": "54569b722dc6e2210a459640aba1a595863c7e90",
+  "parent_dirty": true,
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "chipyard_tracked_diff": false,
+  "ocelot_nested_generators_boom": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "ocelot_direct_gitlink": [
+   "419cb9491079f2362eb6d404791c2f588dc84243"
+  ],
+  "patch_hash": null,
+  "patch_note": "no Chipyard/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual/scripts (firtool shim, Verilator flags)"
+ },
+ "spec_revisions": {
+  "BENCHMARK_PERF_SPEC.md": "32e5c15c1c546583ae18d922c62e6b0006bfd68e8346cb69d0d8b3b437c1928f",
+  "BUILD_REPRO_SPEC.md": "02db27713580fa8ea6aae5bb12013efe37576338cd400484b8c36141efde7f52",
+  "COMPILER_SW_SPEC.md": "6a8ebc7440fc364db5e3957b48ce695e61acbd2afda3b9bb20a1fa9ef1aa9919",
+  "ISA_ABI_SPEC.md": "4a3dcdea81c1ed848cb89333fc390f3aaa73573c3cb4912c4b9c23e9628170d1",
+  "MICROARCH_HW_SPEC.md": "7c503d6aec7cd9b3686b30a6528dfbc0335402a3520e147beb96e8378a1e01d1",
+  "OS_LINUX_SPEC.md": "8c9094e14c5dc8b9b30191bea3294787f97acf2821f521dd3191b8015e38f268",
+  "SPEC.md": "6c4690b35cd6d149c6f520bf2885018930ac2d38a50f82ecc104e1443c9f31d9",
+  "U50_FPGA_HOST_SPEC.md": "556a9faa06337d110cecd5be4bee84156436fe7cfd6c11468dd9f3b5a930692a",
+  "VERIFICATION_SPEC.md": "4c5f53edc866ba6cff9b29d26de8a61aad6258b688ed1101bec21f3eda5b2336"
+ },
+ "tools": {
+  "riscv_gcc": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "march": "rv64gcv",
+  "mabi": "lp64d",
+  "verilator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)",
+  "firtool": "LLVM (http://llvm.org/):",
+  "java": "Picked up JAVA_TOOL_OPTIONS: -Xmx8g -Xss8m -Dsbt.supershell=false -Djava.io.tmpdir=/workspace/tmp/p1_java_tmp",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64"
+ },
+ "config": {
+  "chipyard_config": "SmallBobcatV128Config",
+  "l2": "InclusiveCache (Chipyard default, BL)",
+  "spm_ways": null,
+  "clock": "sim cycle (mbus 100 MHz nominal in DTS)",
+  "hbm_map": null,
+  "tiling": null,
+  "dram": "0x80000000 + 256 MiB (DTS memory@80000000)"
+ },
+ "run_id": "p1-bl-128-arith_int-f73442da9f32",
+ "test_id": "arith_int",
+ "cell_id": "P1-BL-128-arith_int",
+ "environment": "rtl_sim",
+ "runtime_mode": "bare_metal",
+ "status": "PASS",
+ "gating": true,
+ "vector": {
+  "VLEN_bits": 128,
+  "vlenb": 16,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf8",
+   "mf4",
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "per case (see verdicts)",
+  "fp16": "vector FP16 arithmetic exercised; Zvfh/Zfh/Zfhmin not advertised",
+  "isa_string_dts": "rv64imafdcvZicsr_Zifencei_Zihpm",
+  "lanes": 2,
+  "ovi_data_width_bits": 512
+ },
+ "workload": {
+  "description": "SIM-T01/TT-05 full-register RVV integer arithmetic, masks, tails, LMUL",
+  "seed": "0xCAFEF1E5",
+  "cases": 388,
+  "binary_sha256": "f73442da9f32edc69a76e2eaf379377ce9d34571be3ef604951214587ff2c0b2",
+  "input_sha256": "d9e4a8461de3cfdb6d581bafe40e778191d0b2b067549ea3b15c49159e19b908",
+  "output_sha256": [
+   "e9c1cd5ae820afa6ba2e9eacc9d094adf9d33e45b0600d6a11fb0f680c8092fa"
+  ]
+ },
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/simulator-SmallBobcatV128Config +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/arith_int.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=2000000 +max-cycles=30000000 +dump=80014f80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/runs/arith_int.dump"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3",
+  "timeout_cycles": null,
+  "exit_code": 0,
+  "sim_verdict": "PASS",
+  "attempts": 1,
+  "hang_probe_ids": [],
+  "rtl_assert_probe_ids": []
+ },
+ "correctness": {
+  "oracle": "p1lib exact-rational RVV/IEEE754 model",
+  "tolerances": "bit-exact (0 ULP): single IEEE op, RNE, canonical NaN",
+  "atol": 0.0,
+  "rtol": 0.0,
+  "fp_metrics": {
+   "n": 0,
+   "nan_exp": 0,
+   "nan_got": 0,
+   "max_abs": 0.0,
+   "max_rel": 0.0,
+   "max_ulp": 0
+  },
+  "verdict": "PASS",
+  "gate_total": 340,
+  "gate_fail": 0,
+  "ext_total": 48,
+  "ext_fail": 6,
+  "outcome_counts": null,
+  "rtl_assertions": [],
+  "vlenb_check": {
+   "expected": 16,
+   "observed": 16
+  }
+ },
+ "measurements": {
+  "cycles": 384802,
+  "duration_s": 149.5,
+  "sim_khz": [
+   2.579
+  ],
+  "clock_hz": null,
+  "gflops": null,
+  "bw": null,
+  "counters": {
+   "spm_lsq": {
+    "applicable": false,
+    "reason": "BL variant has no SPM/LSQ hardware"
+   }
+  },
+  "repetition_index": 0,
+  "roi": "whole program"
+ },
+ "artifacts": [
+  {
+   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/arith_int.elf",
+   "sha256": "f73442da9f32edc69a76e2eaf379377ce9d34571be3ef604951214587ff2c0b2",
+   "kind": "elf",
+   "description": "bare-metal test image"
+  },
+  {
+   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/arith_int.hex",
+   "sha256": "d9e4a8461de3cfdb6d581bafe40e778191d0b2b067549ea3b15c49159e19b908",
+   "kind": "loadmem",
+   "description": "+loadmem image"
+  },
+  {
+   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/runs/arith_int.dump",
+   "sha256": "e9c1cd5ae820afa6ba2e9eacc9d094adf9d33e45b0600d6a11fb0f680c8092fa",
+   "kind": "dump",
+   "description": "coherent result-buffer dump"
+  },
+  {
+   "path": "results/phase1/vlen_128/logs/arith_int.log",
+   "sha256": "9171004ce4a534669c831b34687bf1f83d93d60bd324515172d8a1b49fa54cdb",
+   "kind": "log",
+   "description": "simulation log (incl. RTL assertion output)"
+  },
+  {
+   "path": "results/phase1/vlen_128/verdicts/arith_int.json",
+   "sha256": "0aab9014972f53313fc66553d06fa83a39db751f66f4ddbae3dc1b1f88af61a2",
+   "kind": "oracle_verdict",
+   "description": "oracle verdict JSON"
+  }
+ ],
+ "blockers": []
+}
