@@ -314,6 +314,12 @@ RUN_NOTES = """Run notes for this rerun:
   limit before any `run_results.json` was written. Its partial outputs were discarded (`qualify_width.sh`
   clears the width) and 1024 was rerun from scratch. The run timestamps above are from that rerun, which
   started after 512's run had finished.
+- Chipyard pin: every build and run used `3rdparty/chipyard` at `0e7b0247` (`tools/cde` at `384c06b`),
+  and the receipts record those revisions. The coordinator later auto-committed the sbt build output under
+  `tools/cde/target/` to the task branch (cde `1e0048c`, chipyard `869c9ba2`). That output was reverted on
+  the branch without rewriting history (cde `4bf5cf6`, chipyard `218c5aef`). The parent's chipyard gitlink
+  is now `218c5aef`, whose only difference from `0e7b0247` is the `tools/cde` gitlink, and `4bf5cf6` has
+  the same source tree as `384c06b`. So the source content is identical to what was qualified.
 """
 
 
