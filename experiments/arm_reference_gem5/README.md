@@ -64,7 +64,8 @@ bash    experiments/arm_reference_gem5/check.sh                           # harn
 | `python_requirements` | the pinned `requirements.txt` (scons 4.10.1, numpy 2.4.4, matplotlib 3.11.0, ...) | `ARMREF_VENV` |
 | `host_gcc` | GCC/G++ 10–14 (default newest `/opt/rh/gcc-toolset-1[0-4]`) | `ARMREF_HOST_GCC_DIR` |
 | `aarch64_gcc` | Arm GNU Toolchain 15.2.rel1 `aarch64-none-linux-gnu-g++` compiling+linking SVE/FP16 at `-O3 -march=armv8.2-a+sve+fp16` | `ARMREF_TOOLS_DIR`, `ARMREF_CROSS_TC` |
-| `qemu` | `qemu-aarch64-static` 7.2.0 (sha256 vs. the artifact pin is recorded) | `ARMREF_TOOLS_DIR`, `ARMREF_QEMU` |
+| `qemu` | `qemu-aarch64-static` 7.2.0 (the hash-pinned v7.2.0-1 is preferred; its sha256 and pin match are recorded) | `ARMREF_TOOLS_DIR`, `ARMREF_QEMU` |
+| `network` | HTTPS to PyPI and the pinned `setup_tools.sh` download hosts (developer.arm.com, github.com); probed only while something still needs bootstrapping | `ARMREF_NET_URLS`, `*_proxy` / `no_proxy` |
 | `gem5_build_deps` | make, m4, pkg-config, wget, tar, xz, sha256sum, git, zlib headers | — |
 | `disk` | ≥ 20 GiB free for the work root on `/data2` (or the git-ignored `out/`), `TMPDIR` not on `/tmp` | `ARMREF_WORK_ROOT` |
 | `parallelism` | `--jobs` in 1..8 (`run_reference.sh` clamps larger values to 8) | — |
@@ -100,6 +101,15 @@ submodule it writes only `$H/tools` (it needs internet access and a 3.11/3.12 `p
 A cell is `PASS` only if its own checks pass **and** `run_all.sh` exited 0, the comparator log parses as exactly one
 `RESULT COMPARISON PASSED: limit=5% (...)` with exit 0 and a `[CHECK]` line for each of the five data files, the
 1.5% checksum audit passed, and nothing pinned was modified. G4 is `PASS` only if all 191 cells are `PASS`.
+
+Checksum and SPM rules (BENCHMARK_PERF_SPEC.md §4 as amended by SPE-133):
+- The run-level `checksum_receipts.json` must cover all 79 cells whose pinned kernel prints `CHECKSUM_LOGICAL*`:
+  21 Capacity, 42 GEMM, 12 Alternatives (`_L1` / `_WEIGHTED_L1`) and 4 BERT LayerNorm. Each checksum must be
+  present, finite and within 1.5% of its BL/CF group.
+- The other 112 Layer/Attention cells print no checksum. They carry the run-level file as their `checksum_logical`
+  artifact, and their own log is never labelled as a checksum receipt. They are judged by clean exit, ROI stats,
+  `system.l2.spmReads` and the comparator.
+- `system.l2.spmReads` must be > 0 in all 76 CacheFlex (SPM) cells and == 0 in all 115 cache-only cells.
 `reproduce.sh` re-plotting of the shipped measurements is never a substitute, and any artifact path under
 `results/reference/` is rejected.
 

@@ -145,12 +145,22 @@ def run_fake(tmp_path, manifest, steps, run_id="test-run"):
     return rc, (run_dirs[0] if run_dirs else None), lines
 
 
+def closed_url():
+    """http URL on a loopback port nothing listens on (connection refused at once; never leaves the host)."""
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return "http://127.0.0.1:%d/" % s.getsockname()[1]
+
+
 def blocked_env(tmp_path):
-    """Environment that guarantees a BLOCKED preflight on any host (no Python 3.11/3.12 selectable)."""
+    """Environment that guarantees a BLOCKED preflight on any host (no Python 3.11/3.12 selectable) and keeps
+    the network probe off the internet."""
     import os
     env = dict(os.environ)
     env.update(ARMREF_PYTHON=str(tmp_path / "missing" / "python3.11"), ARMREF_TOOLS_DIR=str(tmp_path / "no-tools"),
-               ARMREF_VENV=str(tmp_path / "no-venv"), ARMREF_WORK_ROOT=str(tmp_path / "work"))
+               ARMREF_VENV=str(tmp_path / "no-venv"), ARMREF_WORK_ROOT=str(tmp_path / "work"),
+               ARMREF_NET_URLS=closed_url(), no_proxy="*")
     env.setdefault("TMPDIR", "/data2/%s/tmp" % env.get("USER", "user"))
     return env
 

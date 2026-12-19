@@ -1,11 +1,14 @@
 """Host preflight probes: real-host shape, fake toolchains for accept/reject, fail-closed locations."""
 
+import functools
+import http.server
 import os
 import stat
+import threading
 
 import pytest
 
-from armref_testlib import blocked_env, manifest, needs_ae  # noqa: F401 (pytest fixtures)
+from armref_testlib import blocked_env, closed_url, manifest, needs_ae  # noqa: F401 (pytest fixtures)
 from armref import paths, preflight
 
 
@@ -53,7 +56,7 @@ def test_blocked_env_is_blocked_on_any_host(tmp_path):
     pre = preflight.run_preflight(tmp_path / "logs", jobs=8, env=blocked_env(tmp_path))
     assert not pre["ok"]
     ids = {b["reason"].split(":", 1)[0] for b in pre["blockers"]}
-    assert {"python", "aarch64_gcc", "qemu"} <= ids
+    assert {"python", "aarch64_gcc", "qemu", "network"} <= ids
 
 
 @needs_ae
@@ -120,6 +123,56 @@ def test_disk_jobs_and_tmpdir_guards(tmp_path):
 def test_build_deps_probe_reports_missing_commands(tmp_path):
     p = preflight.probe_build_tools(_ctx(tmp_path, PATH=str(tmp_path / "empty-bin")))
     assert not p["ok"] and "make" in p["detail"] and "m4" in p["detail"]
+
+
+@needs_ae
+def test_network_hosts_are_the_pinned_setup_tools_downloads(tmp_path):
+    assert preflight._download_hosts(_ctx(tmp_path)) == ["https://developer.arm.com/", "https://github.com/"]
+
+
+def test_network_probe_is_skipped_when_nothing_needs_bootstrapping(tmp_path):
+    ctx = _ctx(tmp_path, ARMREF_NET_URLS=closed_url())
+    ctx.update(venv_python="/x/venv/bin/python3", cross_tc={"gxx": "g++"}, qemu={"path": "q"})
+    p = preflight.probe_network(ctx)
+    assert p["ok"] and p["found"] == {} and "not needed" in p["detail"]
+
+
+@pytest.fixture()
+def local_http(tmp_path):
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(tmp_path))
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        yield "http://127.0.0.1:%d/" % srv.server_address[1]
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_network_probe_accepts_any_http_answer(tmp_path, local_http):
+    missing = local_http + "no-such-file"
+    p = preflight.probe_network(_ctx(tmp_path, ARMREF_NET_URLS="%s,%s" % (local_http, missing)))
+    assert p["ok"], p["detail"]
+    assert p["found"] == {local_http: "HTTP 200", missing: "HTTP 404"}
+    assert "HEAD %s -> HTTP 200" % local_http in p["_log"].text()
+
+
+def test_network_probe_uses_the_probe_environment_proxies(tmp_path, local_http):
+    dead_proxy = closed_url()
+    p = preflight.probe_network(_ctx(tmp_path, ARMREF_NET_URLS=local_http, http_proxy=dead_proxy))
+    assert not p["ok"], "a dead proxy from the probe environment must be used, not bypassed"
+    p = preflight.probe_network(_ctx(tmp_path, ARMREF_NET_URLS=local_http, http_proxy=dead_proxy, no_proxy="127.0.0.1"))
+    assert p["ok"], p["detail"]
+
+
+def test_network_probe_fails_closed_when_bootstrap_hosts_are_unreachable(tmp_path):
+    url = closed_url()
+    ctx = _ctx(tmp_path, ARMREF_NET_URLS=url)
+    ctx.update(venv_python=None, cross_tc=None, qemu=None)
+    p = preflight.probe_network(ctx)
+    assert not p["ok"] and p["found"][url].startswith("unreachable")
+    assert "cannot reach " + url in p["blocker"]["reason"]
+    assert "127.0.0.1" in p["blocker"]["next_action"] and "--find-links" in p["blocker"]["next_action"]
 
 
 @needs_ae

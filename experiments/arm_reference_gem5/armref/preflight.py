@@ -12,6 +12,7 @@ downloaded here, and 3rdparty/cacheflex-ae is only read.  Tool locations (all op
   ARMREF_VENV        venv with the pinned requirements.txt installed
   ARMREF_HOST_GCC_DIR  bin dir holding gcc/g++ 10-14 (default: newest /opt/rh/gcc-toolset-1[0-4])
   ARMREF_WORK_ROOT   out-of-tree staging/build root (must be on /data2 or under the git-ignored out/)
+  ARMREF_NET_URLS    comma-separated URLs the network probe checks instead of the bootstrap download hosts
 """
 
 import collections
@@ -25,6 +26,9 @@ import re
 import shutil
 import subprocess
 import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import paths
@@ -46,6 +50,8 @@ int main() {
 }
 """
 CXX17_PROBE = "#include <optional>\nint main() { std::optional<int> v = 0; return *v; }\n"
+PYPI_URL = "https://pypi.org/simple/"
+NET_TIMEOUT_S = 10
 
 
 def defaults(env=None) -> Dict[str, str]:
@@ -401,6 +407,61 @@ def probe_qemu(ctx) -> Dict[str, Any]:
                   "with ARMREF_TOOLS_DIR=%s" % (cmd, pinned, filled, filled))
 
 
+def _download_hosts(ctx) -> List[str]:
+    """Hosts the pinned setup_tools.sh downloads the Arm toolchain and QEMU from."""
+    text = paths.ae_blob("scripts/setup_tools.sh", ctx["ae_sha"], ctx["ae_dir"]).decode("utf-8", "replace")
+    return ["%s/" % m for m in re.findall(r'^(?:ARM_TC|QEMU)_URL="(https://[^/"$]+)/', text, re.M)]
+
+
+def _reach(url: str, env) -> Tuple[bool, str]:
+    """A server answering at all (any HTTP status) proves network access; no answer does not.  Proxies come
+    from the probe environment (*_proxy / no_proxy, lowercase winning as in urllib), not this process's."""
+    proxies = {k[:-6].lower(): v for k, v in sorted(env.items(), key=lambda kv: kv[0].islower())
+               if v and k.lower().endswith("_proxy")}
+    if urllib.request.proxy_bypass_environment(urllib.parse.urlsplit(url).hostname or "", proxies):
+        proxies = {}
+    proxies.pop("no", None)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler(proxies))
+    try:
+        with opener.open(urllib.request.Request(url, method="HEAD"), timeout=NET_TIMEOUT_S) as r:
+            return True, "HTTP %d" % r.status
+    except urllib.error.HTTPError as e:
+        return True, "HTTP %d" % e.code
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        return False, "unreachable: %s" % getattr(e, "reason", e)
+
+
+def probe_network(ctx) -> Dict[str, Any]:
+    """Network access, required only while bootstrapping (pip from PyPI, setup_tools.sh downloads)."""
+    log = ProbeLog("network")
+    urls: List[str] = []
+    if not ctx.get("venv_python"):
+        urls.append(PYPI_URL)
+    if not (ctx.get("cross_tc") and ctx.get("qemu")):
+        urls.extend(_download_hosts(ctx))
+    override = [u.strip() for u in ctx["env"].get("ARMREF_NET_URLS", "").split(",") if u.strip()]
+    if urls and override:
+        log.note("ARMREF_NET_URLS overrides %s" % urls)
+        urls = override
+    found, down = collections.OrderedDict(), []
+    for url in urls:
+        ok, detail = _reach(url, ctx["env"])
+        log.note("HEAD %s -> %s" % (url, detail))
+        found[url] = detail
+        if not ok:
+            down.append(url)
+    if not urls:
+        log.note("pinned requirements, Arm GNU Toolchain 15.2 and QEMU 7.2.0 are provisioned; nothing to download")
+    hosts = ", ".join(urllib.parse.urlsplit(u).netloc or u for u in down)
+    detail = ("not needed (nothing to bootstrap)" if not urls else
+              "cannot reach %s" % ", ".join(down) if down else "reachable: %s" % ", ".join(urls))
+    return _probe("network", "network access for bootstrapping (pip install -r requirements.txt from PyPI; "
+                  "setup_tools.sh downloads); not needed once everything is provisioned", not down, found, detail, log,
+                  "Allow outbound HTTPS (or export https_proxy) to %s, or provision offline: copy a tools dir made by "
+                  "setup_tools.sh on a networked host to ARMREF_TOOLS_DIR and pip install --no-index --find-links "
+                  "<wheelhouse> -r 3rdparty/cacheflex-ae/requirements.txt into ARMREF_VENV." % (hosts or "the hosts above"))
+
+
 def probe_build_tools(ctx) -> Dict[str, Any]:
     log = ProbeLog("gem5_build_deps")
     env = ctx["env"]
@@ -462,7 +523,8 @@ def probe_jobs(ctx) -> Dict[str, Any]:
 
 PROBES = (("host_platform", probe_platform), ("ae_pin", probe_ae), ("python", probe_python),
           ("python_dev", probe_python_dev), ("python_requirements", probe_requirements), ("host_gcc", probe_host_gcc),
-          ("aarch64_gcc", probe_cross_gcc), ("qemu", probe_qemu), ("gem5_build_deps", probe_build_tools),
+          ("aarch64_gcc", probe_cross_gcc), ("qemu", probe_qemu), ("network", probe_network),
+          ("gem5_build_deps", probe_build_tools),
           ("disk", probe_disk), ("parallelism", probe_jobs))
 
 

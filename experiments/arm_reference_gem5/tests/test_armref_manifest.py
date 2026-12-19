@@ -69,6 +69,20 @@ def test_cell_semantics(manifest):
     assert sum(bool(c["checksum_keys"]) for c in manifest["cells"]) == 79
 
 
+def test_spe133_checksum_and_spm_partitions(manifest):
+    """BENCHMARK_PERF_SPEC.md section 4 / SPE-133: 79 checksum-emitting cells (21 Capacity, 42 GEMM, 12 Alternatives
+    with _L1/_WEIGHTED_L1, 4 BERT LayerNorm) vs 112 Layer/Attention cells without; 76 SPM vs 115 cache-only cells."""
+    cells = manifest["cells"]
+    ck = [c for c in cells if c["checksum_keys"]]
+    assert collections.Counter(c["suite"] for c in ck) == {"capacity": 21, "gemm": 42, "alternatives": 12, "layer": 4}
+    assert all(c["workload"]["model"] == "BERT-Base" and "layernorm" in c["name"].lower()
+               for c in ck if c["suite"] == "layer")
+    assert {tuple(sorted(c["checksum_keys"])) for c in ck if c["suite"] == "alternatives"} == \
+        {("CHECKSUM_LOGICAL_L1", "CHECKSUM_LOGICAL_WEIGHTED_L1")}
+    assert collections.Counter(c["suite"] for c in cells if not c["checksum_keys"]) == {"layer": 104, "attention": 8}
+    assert (sum(c["uses_spm"] for c in cells), sum(not c["uses_spm"] for c in cells)) == (76, 115)
+
+
 @needs_ae
 def test_frozen_manifest_equals_rederivation_from_pinned_submodule(manifest):
     assert grid.check_manifest(manifest) == []

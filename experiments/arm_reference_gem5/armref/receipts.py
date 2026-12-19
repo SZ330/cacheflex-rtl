@@ -16,6 +16,7 @@ import datetime
 import glob
 import hashlib
 import json
+import math
 import os
 import pathlib
 from typing import Any, Dict, List, Optional
@@ -293,9 +294,10 @@ def _pass_rules(r, base_dir, manifest, cell, corr, meas, exe) -> List[str]:
             ck = json.loads(_read_artifact(receipts[0], base_dir) or "null")
         except ValueError:
             ck = None
-        want = sum(1 for c in manifest["cells"] if c["checksum_keys"])
-        if not isinstance(ck, dict) or ck.get("verdict") != "PASS" or len(ck.get("cells") or {}) != want:
-            errs.append("%s must report verdict PASS over all %d CHECKSUM_LOGICAL cells" % (CHECKSUM_RECEIPTS, want))
+        errs += _checksum_receipt_problems(ck, manifest)
+        if cell is not None and cell["checksum_keys"] and isinstance(ck, dict) and isinstance(ck.get("cells"), dict) \
+                and ck["cells"].get(cell["cell_id"]) != corr.get("checksums"):
+            errs.append("%s: %s entry disagrees with correctness.checksums" % (cell["cell_id"], CHECKSUM_RECEIPTS))
     counters = meas.get("counters") if isinstance(meas.get("counters"), dict) else {}
     if cell is not None:
         errs += _pass_cell(r, base_dir, cell, kinds, corr, counters)
@@ -308,6 +310,30 @@ def _pass_rules(r, base_dir, manifest, cell, corr, meas, exe) -> List[str]:
         for kind in ("config_ini", "stats_txt"):
             if len(kinds.get(kind, [])) != grid.TOTAL_CELLS:
                 errs.append("G4 PASS requires %d %s artifacts (got %d)" % (grid.TOTAL_CELLS, kind, len(kinds.get(kind, []))))
+    return errs
+
+
+def _finite(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _checksum_receipt_problems(ck, manifest) -> List[str]:
+    """The run-level receipt set (BENCHMARK_PERF_SPEC.md section 4, SPE-133): verdict PASS over exactly the cells
+    whose pinned kernel prints CHECKSUM_LOGICAL* (79: Capacity, GEMM, Alternatives, BERT LayerNorm), each with a
+    finite value for exactly its own keys."""
+    want = collections.OrderedDict((c["cell_id"], c["checksum_keys"]) for c in manifest["cells"] if c["checksum_keys"])
+    if not isinstance(ck, dict) or ck.get("verdict") != "PASS" or not isinstance(ck.get("cells"), dict):
+        return ["%s must report verdict PASS over all %d CHECKSUM_LOGICAL cells" % (CHECKSUM_RECEIPTS, len(want))]
+    errs = []
+    missing, extra = sorted(set(want) - set(ck["cells"])), sorted(set(ck["cells"]) - set(want))
+    if missing or extra:
+        errs.append("%s must cover exactly the %d CHECKSUM_LOGICAL cells (missing %s; unexpected %s)"
+                    % (CHECKSUM_RECEIPTS, len(want), missing[:3] or "none", extra[:3] or "none"))
+    for cid, keys in want.items():
+        vals = ck["cells"].get(cid)
+        if cid in ck["cells"] and not (isinstance(vals, dict) and sorted(vals) == sorted(keys)
+                                       and all(_finite(v) for v in vals.values())):
+            errs.append("%s: %s entry must hold finite %s" % (cid, CHECKSUM_RECEIPTS, "/".join(keys)))
     return errs
 
 
@@ -332,8 +358,14 @@ def _pass_cell(r, base_dir, cell, kinds, corr, counters) -> List[str]:
     ctext = _read_artifact(configs[0], base_dir) or ""
     if evidence.config_value(ctext, "system.cpu.isa", "sve_vl_se") != str(cell["sve_vl_quadwords"]):
         errs.append("%s: config.ini SVE VL does not match %d-bit" % (cell["cell_id"], cell["vlen_bits"]))
-    if cell["checksum_keys"]:
-        own = [a for a in kinds.get("checksum_logical", []) if not a.get("path", "").endswith(CHECKSUM_RECEIPTS)]
+    own = [a for a in kinds.get("checksum_logical", []) if not a.get("path", "").endswith(CHECKSUM_RECEIPTS)]
+    if not cell["checksum_keys"]:
+        if own:
+            errs.append("%s: pinned kernel prints no CHECKSUM_LOGICAL*; its own log must not be a checksum_logical "
+                        "artifact" % cell["cell_id"])
+        if corr.get("checksums"):
+            errs.append("%s: pinned kernel prints no CHECKSUM_LOGICAL*; correctness.checksums must be empty" % cell["cell_id"])
+    else:
         if len(own) != 1:
             errs.append("%s: PASS requires its own CHECKSUM_LOGICAL* log artifact" % cell["cell_id"])
         else:

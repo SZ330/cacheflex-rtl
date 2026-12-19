@@ -3,12 +3,13 @@
 import copy
 import json
 import re
+import shutil
 
 import pytest
 
 from armref_testlib import (  # noqa: F401 (pytest fixtures)
     FAILED_LOG, FakeSteps, manifest, needs_ae, receipt_ctx, run_fake)
-from armref import paths, receipts
+from armref import grid, paths, receipts
 
 pytestmark = needs_ae
 
@@ -113,6 +114,56 @@ def test_pass_cell_receipts_carry_required_evidence(pass_run, manifest):
         edit(bad)
         errs = receipts.validate_arm_receipt(bad, base, manifest)
         assert errs and any(needle in e for e in errs), (needle, errs)
+
+
+def test_cells_without_pinned_checksums_are_never_labelled_checksum_receipts(pass_run, manifest):
+    _rc, run_dir, _lines, _steps = pass_run
+    cid = "ARMREF-LAYER-512-llama_T256_unfused"
+    assert not grid.cells_by_id(manifest)[cid]["checksum_keys"]
+    base = run_dir / "cells" / "layer"
+    r = json.loads((base / ("%s.json" % cid)).read_text())
+    assert r["status"] == "PASS" and not r["correctness"]["checksums"]
+    assert [a["path"].rsplit("/", 1)[-1] for a in r["artifacts"] if a["kind"] == "checksum_logical"] == \
+        [receipts.CHECKSUM_RECEIPTS]
+    assert receipts.validate_arm_receipt(r, base, manifest) == []
+    log = next(a for a in r["artifacts"] if a["kind"] == "gem5_log")
+    for edit, needle in [
+        (lambda b: b["artifacts"].append(dict(log, kind="checksum_logical")), "must not be a checksum_logical"),
+        (lambda b: b["correctness"].update(checksums={"CHECKSUM_LOGICAL": 1.0}), "checksums must be empty"),
+    ]:
+        bad = copy.deepcopy(r)
+        edit(bad)
+        errs = receipts.validate_arm_receipt(bad, base, manifest)
+        assert any(needle in e for e in errs), (needle, errs)
+
+
+GEMM_CF = "ARMREF-GEMM-2048-W5_v3_vl16"
+
+
+@pytest.mark.parametrize("edit, needle", [
+    (lambda ck: ck.update(verdict="FAIL"), "verdict PASS"),
+    (lambda ck: ck["cells"].pop(GEMM_CF), "must cover exactly the 79"),
+    (lambda ck: ck["cells"].update({"ARMREF-LAYER-512-llama_T256_unfused": {"CHECKSUM_LOGICAL": 1.0}}),
+     "must cover exactly the 79"),
+    (lambda ck: ck["cells"]["ARMREF-GEMM-512-W1_v1_vl4"].clear(), "must hold finite"),
+    (lambda ck: ck["cells"]["ARMREF-GEMM-512-W1_v1_vl4"].update(CHECKSUM_LOGICAL_L1=None), "must hold finite"),
+    (lambda ck: ck["cells"][GEMM_CF].update(CHECKSUM_LOGICAL_L1=101.0), "disagrees with correctness.checksums"),
+])
+def test_run_level_checksum_receipts_cover_exactly_the_79_cells(tmp_path, pass_run, manifest, edit, needle):
+    _rc, run_dir, _lines, _steps = pass_run
+    copy_dir = tmp_path / "run"
+    shutil.copytree(run_dir, copy_dir)
+    path = copy_dir / receipts.CHECKSUM_RECEIPTS
+    ck = json.loads(path.read_text())
+    edit(ck)
+    path.write_text(json.dumps(ck))
+    r = json.loads((copy_dir / "cells" / "gemm" / ("%s.json" % GEMM_CF)).read_text())
+    errs = receipts.validate_arm_receipt(r, copy_dir / "cells" / "gemm", manifest)
+    assert any(needle in e for e in errs), (needle, errs)
+    if needle != "disagrees with correctness.checksums":
+        g = json.loads((copy_dir / "manifest.json").read_text())
+        errs = receipts.validate_arm_receipt(g, copy_dir, manifest)
+        assert any(needle in e for e in errs), (needle, errs)
 
 
 def test_gate_pass_cannot_be_forged(pass_run, manifest):
