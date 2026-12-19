@@ -1,0 +1,1444 @@
+{
+  "version": 2,
+  "details": "Implement and execute Gate G4 — the isolated 191-cell Arm SVE / gem5 reference reproduction harness from read-only submodule 3rdparty/cacheflex-ae per BENCHMARK_PERF_SPEC.md §4, VERIFICATION_SPEC.md §§1,4,6 (SIM-004, SIM-T13, IT-115, RESULT_SCHEMA), BUILD_REPRO_SPEC.md §§3–4, and SPEC.md SYS-06/SYS-08/SYS-15.\n\nDeliverables under experiments/arm_reference_gem5/ and results/arm_reference_gem5/:\n1. Reproducible host-preflight + runner script (supporting the `arm-reference-rerun` contract) that inspects pinned 3rdparty/cacheflex-ae SHA and checks all BENCHMARK_PERF_SPEC.md §4 prerequisites (x86-64 Linux, Python 3.11/3.12, GCC 10–14, AArch64 GCC 15.2 with `-O3 -march=armv8.2-a+sve+fp16`, QEMU 7.2.0, gem5 build deps, >=20 GB free on /data2). Keep 3rdparty/cacheflex-ae strictly read-only; place any out-of-tree build/work directories and TMPDIR on /data2 (or git-ignored out/), capped at `-j8`.\n2. Immutable 191-cell manifest & receipt generator/validator strictly enforcing `environment=\"arm_reference_gem5\"`, `runtime_mode=\"arm_reference\"`, `classification=\"REFERENCE_REPRODUCTION\"`, the fixed 191-cell grid (21 Capacity + 42 GEMM + 12 Alternatives + 108 Layer + 8 Attention), and `contracts/interface_registry.json` RESULT_SCHEMA rules (requiring pinned cacheflex-ae SHA, config.ini, stats.txt, CHECKSUM_LOGICAL*, spmReads > 0, and unmodified 5% comparator `RESULT COMPARISON PASSED` for PASS).\n3. If ALL required tools are present on this host, build `build/ARM/gem5.opt` + `m5op.o` (at `-j8`), execute the full unmodified 191-cell `run_all.sh -j 8` + 5% comparator, and emit PASS/FAIL receipts and summary report under results/arm_reference_gem5/.\n4. If any mandatory prerequisite (e.g., AArch64 GCC 15.2, QEMU 7.2.0, gem5 build deps) is absent on this host, NEVER fake PASS and NEVER substitute `reproduce.sh` re-plotting for G4: emit honest RESULT_SCHEMA-valid `BLOCKED` receipts (with full probe logs, exact missing prerequisites, and reproducible next_action commands) plus a self-contained unit test suite under experiments/arm_reference_gem5/tests/ verifying the 191-cell manifest, comparator parser, and receipt schema checks (including negative fail-closed tests).\n5. Stay strictly inside experiments/arm_reference_gem5/ and results/arm_reference_gem5/ (do not modify 3rdparty/, sw/, host/, tests/, scripts/, contracts/, or experiments/phase1_bl_qual/) so there is zero overlap with active workers. Verify all unit tests and preflight/runner checks pass cleanly before submitting.",
+  "depends_on": [],
+  "replaces": null,
+  "implements": [
+    "spec:benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae"
+  ],
+  "spec_edits": [],
+  "spec_reads": [
+    {
+      "spec": "u50_fpga_host",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "lines": null,
+      "sections": [
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software",
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/1-physical-board-sku-resource-budgets-board-001-board-015",
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/2-synthesis-timing-completion-categories-fpga-lnx-01-02",
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses",
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02"
+      ],
+      "source": "delivery",
+      "version": "2"
+    },
+    {
+      "spec": "isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "lines": [
+        [
+          88,
+          99
+        ]
+      ],
+      "sections": [
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007"
+      ],
+      "source": "delivery",
+      "version": "5"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "lines": [
+        [
+          99,
+          115
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "delivery",
+      "version": "1"
+    },
+    {
+      "spec": "u50_fpga_host",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "lines": [
+        [
+          7,
+          39
+        ]
+      ],
+      "sections": [
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/1-physical-board-sku-resource-budgets-board-001-board-015"
+      ],
+      "source": "delivery",
+      "version": "2"
+    },
+    {
+      "spec": "u50_fpga_host",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "lines": [
+        [
+          51,
+          102
+        ]
+      ],
+      "sections": [
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses",
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02"
+      ],
+      "source": "delivery",
+      "version": "2"
+    },
+    {
+      "spec": "u50_fpga_host",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "lines": [
+        [
+          60,
+          102
+        ]
+      ],
+      "sections": [
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses",
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02"
+      ],
+      "source": "delivery",
+      "version": "2"
+    },
+    {
+      "spec": "u50_fpga_host",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "lines": [
+        [
+          82,
+          102
+        ]
+      ],
+      "sections": [
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02"
+      ],
+      "source": "delivery",
+      "version": "2"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "lines": null,
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "delivery",
+      "version": "1"
+    },
+    {
+      "spec": "u50_fpga_host",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "blob": "2c5068c09d038b3657aa1d2619d64144c58f2a37",
+      "lines": [
+        [
+          51,
+          81
+        ]
+      ],
+      "sections": [
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/3-host-to-card-control-register-map-little-endian-32-bit-word-accesses"
+      ],
+      "source": "delivery",
+      "version": "2"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "lines": null,
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae/rounded-arm-reference-headline-values-comparator-sanity-only-not-fpga-thresholds"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "lines": null,
+      "sections": [
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "system",
+      "path": "specs_cacheflex/SPEC.md",
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "lines": null,
+      "sections": [
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "lines": [
+        [
+          1,
+          18
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "lines": [
+        [
+          74,
+          86
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "lines": [
+        [
+          99,
+          115
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "1"
+    }
+  ],
+  "summary_for_later": "Verify: `TMPDIR=/workspace/tmp bash experiments/arm_reference_gem5/check.sh` (about 45 s, exit 0). Rerun: `bash experiments/arm_reference_gem5/run_reference.sh --jobs 8 --publish` (exit 2 = BLOCKED here). pytest runner: /opt/eda_tools/cadence/IC251/tools.lnx86/atlas/python3.12/bin/python3 -m pytest. Key paths: experiments/arm_reference_gem5/{armref/*.py, manifest/arm_reference_191.json, tests/}; results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/{manifest.json (G4 gate), cells/<suite>/<cell_id>.json (IT-115)}. Host facts: outbound HTTPS works (PyPI, developer.arm.com, github.com); /usr/bin/python3.11 has no -devel package; the Cadence python3.12 has Python.h but its LIBDIR is baked to a nonexistent path; gcc-toolset-14 (14.2.1) is fine; there is no aarch64-none-linux-gnu 15.2 and no qemu-aarch64. Unblock: sudo dnf install -y python3.11-devel; python3.11 -m venv /data2/$USER/armref/venv && venv/bin/pip install -r 3rdparty/cacheflex-ae/requirements.txt; PATH=venv/bin:$PATH CACHEFLEX_ROOT=/data2/$USER/armref bash 3rdparty/cacheflex-ae/scripts/setup_tools.sh; then run_reference.sh. A full run_all.sh -j 8 is a long campaign (the AE's per-cell timeout defaults to 24 h) and exceeds a 2 h run_job window, so it needs an authorized long run. Open items for the scripts/ and contracts/ owners: scripts/run_arm_reference.sh and contracts/host_tools.json use the wrong gem5 path (inside the read-only submodule; the AE builds gem5/build/ARM/gem5.opt), and scripts/flows/arm_reference.sh is missing (should `exec bash experiments/arm_reference_gem5/run_reference.sh \"$@\"`). Suggest adding check.sh as the experiments component check.",
+  "provisional_goals": [],
+  "sign_off": {
+    "kind": "change-approval",
+    "by": "coordinator",
+    "option": "approve",
+    "note": null,
+    "review": null
+  },
+  "flags": [],
+  "assigned_spec_snapshot": {
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae",
+      "ref": "spec:benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        77,
+        91
+      ],
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "version": 2,
+      "implements": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference",
+      "ref": "spec:benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "version": 2,
+      "implements": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01",
+      "ref": "spec:benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        7,
+        15
+      ],
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "version": 2,
+      "implements": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020",
+      "ref": "spec:benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        16,
+        42
+      ],
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "version": 2,
+      "implements": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+      "ref": "spec:benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        43,
+        66
+      ],
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "version": 2,
+      "implements": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024",
+      "ref": "spec:benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        67,
+        76
+      ],
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "version": 2,
+      "implements": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae/rounded-arm-reference-headline-values-comparator-sanity-only-not-fpga-thresholds": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae/rounded-arm-reference-headline-values-comparator-sanity-only-not-fpga-thresholds",
+      "ref": "spec:benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        92,
+        108
+      ],
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "version": 2,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+      "ref": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        7,
+        18
+      ],
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "version": 1,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+      "ref": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        74,
+        86
+      ],
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "version": 1,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "ref": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        99,
+        115
+      ],
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        7,
+        44
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        45,
+        61
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        62,
+        73
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        74,
+        92
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        93,
+        100
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        1,
+        11
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        12,
+        27
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        28,
+        39
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        40,
+        57
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        58,
+        77
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        78,
+        91
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        92,
+        119
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        120,
+        134
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    }
+  },
+  "spec_fetch_status": {
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        77,
+        91
+      ],
+      "fetched": true,
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "rebased": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "fetched": true,
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "rebased": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        7,
+        15
+      ],
+      "fetched": true,
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "rebased": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        16,
+        42
+      ],
+      "fetched": true,
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "rebased": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        43,
+        66
+      ],
+      "fetched": true,
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "rebased": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        67,
+        76
+      ],
+      "fetched": true,
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "rebased": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae/rounded-arm-reference-headline-values-comparator-sanity-only-not-fpga-thresholds": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae/rounded-arm-reference-headline-values-comparator-sanity-only-not-fpga-thresholds",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        92,
+        108
+      ],
+      "fetched": true,
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        7,
+        18
+      ],
+      "fetched": true,
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        74,
+        86
+      ],
+      "fetched": true,
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        99,
+        115
+      ],
+      "fetched": true,
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        7,
+        44
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        45,
+        61
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        62,
+        73
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        74,
+        92
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        93,
+        100
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        1,
+        11
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        12,
+        27
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        28,
+        39
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        40,
+        57
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        58,
+        77
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        78,
+        91
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        92,
+        119
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        120,
+        134
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    }
+  },
+  "integration": {
+    "selected": [],
+    "candidate": "345ce633efbcf9fd1d6967e15652f11f60d38861",
+    "failures": [],
+    "reruns": 0
+  },
+  "worker": "Phase4-Arm-Gem5-Ref",
+  "task": {
+    "id": "TASK-12",
+    "summary": "Implement and execute Gate G4 — the isolated 191-cell Arm SVE / gem5 reference reproduction harness from read-only subm…"
+  },
+  "engine": "claude-code/claude-opus-5-5",
+  "plan": {
+    "changes": [
+      "experiments/arm_reference_gem5/**",
+      "results/arm_reference_gem5/**"
+    ],
+    "reads": [
+      "spec:benchmark_perf",
+      "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+      "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+      "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "spec:build_repro",
+      "spec:system"
+    ],
+    "approved_by": "rules",
+    "widened": []
+  },
+  "read": [
+    {
+      "artifact": "spec:benchmark_perf",
+      "version": "2",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+      "version": "1",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+      "version": "1",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "version": "1",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:build_repro",
+      "version": "1",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:system",
+      "version": "1",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:verification",
+      "version": "1",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "version": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/VERIFICATION_SPEC.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/SPEC.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.solace/coordination.json",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:Makefile",
+      "version": "2684e132493b9540704e40b8b37513823130b38c",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.gitignore",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.gitmodules",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/run_arm_reference.sh",
+      "version": "0d02ca92f2fa6837efb30c2d59399779cad4b53b",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/common.sh",
+      "version": "76bd7c1b95486943fd1393f92ce9feaa3d91c342",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/emit_receipt.py",
+      "version": "af0e3c08e1b1cea1eb919d9020fb1def6c700e77",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/validate_receipt.py",
+      "version": "fec68fb1b58cf184eaa57ae648240623c024e2f7",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/receipt.py",
+      "version": "741660066415d0b7e217e1d1f9076a08e3bb5b26",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/interface_registry.json",
+      "version": "a1faae8c07f8b174163d84add645b77f17c0a6ca",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/source_lock.json",
+      "version": "5441c9273007c064d016e3dfc43d68cd6d2e0d46",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/README.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/SETUP.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/run_all.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/reproduce.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/requirements.txt",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/setup_env.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/scripts/compare_results.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/scripts/cell_manifest.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/scripts/setup_tools.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/scripts/run_helpers.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/experiments",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/scripts",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/kernels/gemm/cacheflex/src",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/tests",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/experiments/vl_length/audit_results.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/experiments/vl_length/run.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/experiments/end2end/run.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/experiments/capacity_motivation/run.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/experiments/software_alternatives/run.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/experiments/software_alternatives/runners/run_cell_headh0.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/conftest.py",
+      "version": "7f02fb855663620f0a032a17b7efe311bd0f6a92",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/preflight/blocked.py",
+      "version": "b2b998564328c66446cd17ac387817c6372e9255",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/registry.py",
+      "version": "f224415cbbc28361981dfda6410c1c3479cc622a",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/check_contracts.sh",
+      "version": "4b0d64d26759d3cfadcc5251f9547290fa011202",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/check_oracle.sh",
+      "version": "d0e818db4fd862d073db76af376660b4220fced0",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/experiments/software_alternatives/twosize_ladder/run_cell_hwpfoff_headh0.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/generated/result_receipt.schema.json",
+      "version": "336fd6ae6f805edbe60a7a62d1581389452d6b75",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/experiments/end2end/results/reference/table4/vl16/llama_T1024_sflash_br64_bc384/config.ini",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/experiments/software_alternatives/results/reference/best/w3_cacheflex_kc256_mc32/stdout.txt",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/arm_reference_gem5/tests/conftest.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/arm_reference_gem5/armref/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/arm_reference_gem5/tests/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/arm_reference_gem5/tests",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:results/arm_reference_gem5/20261219T073443Z-armref-37a0ed1d/SUMMARY.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/*.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/cacheflex-ae/*.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file::!results/arm_reference_gem5/20261219T073443Z-armref-37a0ed1d",
+      "version": null,
+      "seen": "observed"
+    }
+  ],
+  "wrote": [
+    "experiments/arm_reference_gem5/README.md",
+    "experiments/arm_reference_gem5/armref/__init__.py",
+    "experiments/arm_reference_gem5/armref/cli.py",
+    "experiments/arm_reference_gem5/armref/comparator.py",
+    "experiments/arm_reference_gem5/armref/evidence.py",
+    "experiments/arm_reference_gem5/armref/grid.py",
+    "experiments/arm_reference_gem5/armref/paths.py",
+    "experiments/arm_reference_gem5/armref/preflight.py",
+    "experiments/arm_reference_gem5/armref/receipts.py",
+    "experiments/arm_reference_gem5/armref/runner.py",
+    "experiments/arm_reference_gem5/armref_cli.py",
+    "experiments/arm_reference_gem5/check.sh",
+    "experiments/arm_reference_gem5/manifest/arm_reference_191.json",
+    "experiments/arm_reference_gem5/run_reference.sh",
+    "experiments/arm_reference_gem5/tests/armref_testlib.py",
+    "experiments/arm_reference_gem5/tests/test_armref_comparator.py",
+    "experiments/arm_reference_gem5/tests/test_armref_evidence.py",
+    "experiments/arm_reference_gem5/tests/test_armref_manifest.py",
+    "experiments/arm_reference_gem5/tests/test_armref_preflight.py",
+    "experiments/arm_reference_gem5/tests/test_armref_receipts.py",
+    "experiments/arm_reference_gem5/tests/test_armref_runner.py",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/SHA256SUMS",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/SUMMARY.md",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/arm_reference_191.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/alternatives/ARMREF-ALTERNATIVES-2048-g2048_cacheflex_kc256_mc64.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/alternatives/ARMREF-ALTERNATIVES-2048-g2048_cacheopt_kc512_mc16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/alternatives/ARMREF-ALTERNATIVES-2048-g2048_nt_kc512_mc16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/alternatives/ARMREF-ALTERNATIVES-2048-g2048_pfoff_kc512_mc16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/alternatives/ARMREF-ALTERNATIVES-2048-g2048_pldl2keep_kc512_mc16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/alternatives/ARMREF-ALTERNATIVES-2048-g2048_shbw_kc256_mc64.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/alternatives/ARMREF-ALTERNATIVES-2048-w3_cacheflex_kc256_mc32.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/alternatives/ARMREF-ALTERNATIVES-2048-w3_cacheopt_kc64_mc16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/alternatives/ARMREF-ALTERNATIVES-2048-w3_nt_kc128_mc16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/alternatives/ARMREF-ALTERNATIVES-2048-w3_pfoff_kc64_mc16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/alternatives/ARMREF-ALTERNATIVES-2048-w3_pldl2keep_kc64_mc16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/alternatives/ARMREF-ALTERNATIVES-2048-w3_shbw_kc256_mc32.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/attention/ARMREF-ATTENTION-2048-llama_T1024_cflash_br64_bc384.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/attention/ARMREF-ATTENTION-2048-llama_T1024_sflash_br64_bc384.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/attention/ARMREF-ATTENTION-2048-llama_T2048_cflash_br64_bc384.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/attention/ARMREF-ATTENTION-2048-llama_T2048_sflash_br64_bc384.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/attention/ARMREF-ATTENTION-512-llama_T1024_cflash_br64_bc576.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/attention/ARMREF-ATTENTION-512-llama_T1024_sflash_br64_bc576.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/attention/ARMREF-ATTENTION-512-llama_T2048_cflash_br64_bc576.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/attention/ARMREF-ATTENTION-512-llama_T2048_sflash_br64_bc576.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-1024-fused_vl8_l1256k4w_ld2st1_kc768_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-1024-fused_vl8_l1256k4w_ld4st2_kc768_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-1024-fused_vl8_l1512k4w_ld2st1_kc768_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-1024-fused_vl8_l1512k4w_ld4st2_kc768_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-1024-fused_vl8_l164k4w_ld2st1_kc768_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-1024-fused_vl8_l164k4w_ld4st2_kc768_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-1024-v3fused_vl8_kc512_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-2048-fused_vl16_l1256k4w_ld2st1_kc512_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-2048-fused_vl16_l1256k4w_ld4st2_kc512_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-2048-fused_vl16_l1512k4w_ld2st1_kc512_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-2048-fused_vl16_l1512k4w_ld4st2_kc512_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-2048-fused_vl16_l164k4w_ld2st1_kc512_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-2048-fused_vl16_l164k4w_ld4st2_kc512_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-2048-v3fused_vl16_kc320_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-512-fused_vl4_l1256k4w_ld2st1_kc1024_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-512-fused_vl4_l1256k4w_ld4st2_kc1024_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-512-fused_vl4_l1512k4w_ld2st1_kc1024_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-512-fused_vl4_l1512k4w_ld4st2_kc1024_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-512-fused_vl4_l164k4w_ld2st1_kc1024_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-512-fused_vl4_l164k4w_ld4st2_kc1024_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/capacity/ARMREF-CAPACITY-512-v3fused_vl4_kc1024_mc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-1024-W1_v1_vl8.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-1024-W1_v3_vl8.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-1024-W2_v1_vl8.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-1024-W2_v3_vl8.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-1024-W3_v1_vl8.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-1024-W3_v3_vl8.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-1024-W4_v1_vl8.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-1024-W4_v3_vl8.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-1024-W5_v1_vl8.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-1024-W5_v3_vl8.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-1024-W6_v1_vl8.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-1024-W6_v3_vl8.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-1024-W7_v1_vl8.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-1024-W7_v3_vl8.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-2048-W1_v1_vl16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-2048-W1_v3_vl16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-2048-W2_v1_vl16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-2048-W2_v3_vl16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-2048-W3_v1_vl16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-2048-W3_v3_vl16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-2048-W4_v1_vl16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-2048-W4_v3_vl16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-2048-W5_v1_vl16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-2048-W5_v3_vl16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-2048-W6_v1_vl16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-2048-W6_v3_vl16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-2048-W7_v1_vl16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-2048-W7_v3_vl16.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-512-W1_v1_vl4.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-512-W1_v3_vl4.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-512-W2_v1_vl4.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-512-W2_v3_vl4.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-512-W3_v1_vl4.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-512-W3_v3_vl4.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-512-W4_v1_vl4.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-512-W4_v3_vl4.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-512-W5_v1_vl4.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-512-W5_v3_vl4.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-512-W6_v1_vl4.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-512-W6_v3_vl4.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-512-W7_v1_vl4.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/gemm/ARMREF-GEMM-512-W7_v3_vl4.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T256_cache_K3072_N768_mc256_kc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T256_cache_K768_N768_mc256_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T256_cflash_br64_bc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T256_ffn_seq_mc256_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T256_ffn_seq_spm_mc256_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T256_layernorm.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T256_residual.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T256_sflash_br32_bc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T256_spm_K3072_N768_mc256_kc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T256_spm_K768_N768_mc256_kc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T256_spm_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T256_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T4096_cache_K3072_N768_mc1024_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T4096_cache_K768_N768_mc1024_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T4096_cflash_br64_bc384.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T4096_ffn_seq_mc1024_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T4096_ffn_seq_spm_mc512_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T4096_layernorm.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T4096_residual.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T4096_sflash_br32_bc384.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T4096_spm_K3072_N768_mc512_kc320.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T4096_spm_K768_N768_mc512_kc320.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T4096_spm_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-bert_T4096_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_cache_K2048_N2048_mc256_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_cache_K2048_N512_mc256_kc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_cache_K8192_N2048_mc256_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_cflash_br64_bc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_ffn_seq_mc256_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_ffn_seq_spm_mc256_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_residual.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_rmsnorm.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_rope.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_sflash_br32_bc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_spm_K2048_N2048_mc256_kc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_spm_K2048_N512_mc256_kc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_spm_K8192_N2048_mc256_kc320.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_spm_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T256_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_cache_K2048_N2048_mc512_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_cache_K2048_N512_mc1024_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_cache_K8192_N2048_mc512_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_cflash_br64_bc384.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_ffn_seq_mc1024_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_ffn_seq_spm_mc256_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_residual.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_rmsnorm.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_rope.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_sflash_br32_bc384.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_spm_K2048_N2048_mc512_kc320.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_spm_K2048_N512_mc512_kc320.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_spm_K8192_N2048_mc512_kc341.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_spm_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-2048-llama_T4096_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T256_cache_K3072_N768_mc256_kc384.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T256_cache_K768_N768_mc256_kc384.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T256_cflash_br40_bc576.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T256_ffn_seq_mc256_kc384.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T256_ffn_seq_spm_mc256_kc768.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T256_layernorm.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T256_residual.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T256_sflash_br32_bc576.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T256_spm_K3072_N768_mc256_kc512.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T256_spm_K768_N768_mc256_kc768.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T256_spm_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T256_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T4096_cache_K3072_N768_mc1024_kc1024.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T4096_cache_K768_N768_mc1024_kc768.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T4096_cflash_br64_bc576.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T4096_ffn_seq_mc1024_kc768.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T4096_ffn_seq_spm_mc1024_kc768.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T4096_layernorm.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T4096_residual.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T4096_sflash_br64_bc576.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T4096_spm_K3072_N768_mc1024_kc1024.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T4096_spm_K768_N768_mc1024_kc768.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T4096_spm_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-bert_T4096_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_cache_K2048_N2048_mc256_kc512.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_cache_K2048_N512_mc256_kc256.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_cache_K8192_N2048_mc256_kc512.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_cflash_br64_bc576.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_ffn_seq_mc256_kc512.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_ffn_seq_spm_mc256_kc1024.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_residual.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_rmsnorm.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_rope.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_sflash_br64_bc384.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_spm_K2048_N2048_mc256_kc512.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_spm_K2048_N512_mc256_kc512.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_spm_K8192_N2048_mc256_kc1024.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_spm_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T256_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_cache_K2048_N2048_mc1024_kc1024.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_cache_K2048_N512_mc1024_kc1024.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_cache_K8192_N2048_mc1024_kc1024.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_cflash_br64_bc576.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_ffn_seq_mc1024_kc1024.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_ffn_seq_spm_mc1024_kc1024.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_residual.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_rmsnorm.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_rope.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_sflash_br64_bc576.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_spm_K2048_N2048_mc1024_kc1024.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_spm_K2048_N512_mc1024_kc1024.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_spm_K8192_N2048_mc1024_kc1024.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_spm_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/cells/layer/ARMREF-LAYER-512-llama_T4096_unfused.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/manifest.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/preflight.json",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/probe_logs/aarch64_gcc.log",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/probe_logs/ae_pin.log",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/probe_logs/disk.log",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/probe_logs/gem5_build_deps.log",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/probe_logs/host_gcc.log",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/probe_logs/host_platform.log",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/probe_logs/network.log",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/probe_logs/parallelism.log",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/probe_logs/python.log",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/probe_logs/python_dev.log",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/probe_logs/python_requirements.log",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/probe_logs/qemu.log",
+    "results/arm_reference_gem5/20261219T074606Z-armref-56c523c4/summary.json",
+    "results/arm_reference_gem5/README.md"
+  ],
+  "checks": [],
+  "guard": [],
+  "decisions": [
+    {
+      "kind": "spec-question",
+      "question": "Phase4-Arm-Gem5-Ref asks about the spec: arm_reference_gem5 PASS requires CHECKSUM_LOGICAL* receipts, but in the pinned cacheflex-ae only 79/191 cells print any CHECKSUM_LOGICAL* line: 21 Capacity, 42 GEMM, 12 Alternatives (only _L1 and _WEIGHTED_L1), and 4 BERT LayerNorm. The other 104 Layer and 8 Attention cells print none. BENCHMARK_PERF_SPEC section 4 calls them '1.5% GEMM checksum receipts'. How should per-cell PASS be judged for cells that print none? The harness attaches the run-level checksum_receipts.json (kind checksum_logical) to those cells and never labels their own logs as checksum receipts. (6. Machine-Readable Result Receipt Contract (`RESULT_SCHEMA`)) 'spmReads > 0 is required' can only apply to CacheFlex (SPM-binary) cells. 115 of the 191 cells are cache-only (BL, prefetch alternatives, shared elementwise kernels) and have spmReads == 0 by construction; the AE's own audit rejects SPM reads in baseline cells. The harness requires > 0 on the 76 SPM cells and == 0 on the rest. Is that the intended reading? (4. Immutable 191-Cell Arm SVE / gem5 Reference Suite (`3rdparty/cacheflex-ae`)) The prerequisite list omits things the pinned artifact needs: Python 3.11/3.12 development headers and libpython (gem5 embeds Python), the pinned requirements.txt environment (scons 4.10.1, numpy 2.4.4, matplotlib 3.11.0, ...) used by the gem5 build and run_all.sh's plotting/comparison, and internet access for setup_tools.sh. It also doesn't say whether any QEMU 7.2.0 build is acceptable or only the artifact's hash-pinned qemu-aarch64-static v7.2.0-1 (the harness requires version 7.2.0 and records whether the sha256 matches the pin). (4. Immutable 191-Cell Arm SVE / gem5 Reference Suite (`3rdparty/cacheflex-ae`))",
+      "option": "answered",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "Resume Phase4-Arm-Gem5-Ref — all 3 empirical findings are approved and carried in SPE-133 on BENCHMARK_PERF_SPEC.md §4 (note that under SOLACE, carried spec edits apply when your work lands, so do NOT pause again over your local specs_cacheflex/ copy still showing pre-landing text):\n\n1. CHECKSUM_LOGICAL* receipts (BENCHMARK_PERF_SPEC.md §4, SPE-133; VERIFICATION_SPEC.md §6): Approved as implemented. Verify the run-level CHECKSUM_LOGICAL* receipt set across all 79 checksum-emitting cells (21 Capacity, 42 GEMM, 12 Alternatives _L1/_WEIGHTED_L1, and 4 BERT LayerNorm — present, finite, and within 1.5% of BL/CF group). For the remaining 112 Layer/Attention cells whose pinned kernels emit no checksum, attach the run-level checksum_receipts.json (kind checksum_logical) without mislabeling their own logs as checksum receipts, and judge them by clean exit, ROI stats, system.l2.spmReads, and the unmodified 5% comparator (RESULT COMPARISON PASSED).\n\n2. system.l2.spmReads check (BENCHMARK_PERF_SPEC.md §4, SPE-133): Approved — require system.l2.spmReads > 0 in all 76 CacheFlex (SPM) cells and == 0 in all 115 cache-only cells.\n\n3. Prerequisites & QEMU 7.2.0 pin (BENCHMARK_PERF_SPEC.md §4, SPE-133): Approved — check Python 3.11/3.12 with dev headers/libpython, the pinned 3rdparty/cacheflex-ae/requirements.txt environment (scons, numpy, matplotlib, etc.), GCC 10–14, AArch64 GCC 15.2, QEMU 7.2.0 (hash-pinned qemu-aarch64-static v7.2.0-1 preferred; record actual sha256 and pin-match status), gem5 ARM build deps, >=20 GB disk on /data2, and network access if bootstrapping via setup_tools.sh.\n\nFinalize your harness, unit tests, and honest receipts/report under experiments/arm_reference_gem5/ and results/arm_reference_gem5/, verify all tests pass cleanly, and submit.",
+      "reason": "All 3 empirical 3rdparty/cacheflex-ae clarifications (79/191 CHECKSUM_LOGICAL* run-level receipt semantics, 76 SPM > 0 vs 115 cache-only == 0 spmReads split, and complete Python/requirements/QEMU-7.2.0 prerequisite list) are approved and carried in SPE-133 on BENCHMARK_PERF_SPEC §4, unblocking Phase4-Arm-Gem5-Ref to finish and submit."
+    },
+    {
+      "kind": "change-approval",
+      "question": "Land Phase4-Arm-Gem5-Ref's work: Implement and execute Gate G4 — the isolated 191-cell Arm SVE / gem5 reference reproduction harness from read-only subm…?",
+      "option": "approve",
+      "by": "coordinator",
+      "note": null,
+      "reason": "Autonomous fallback (manager-unanswered): auto-applied \"approve\"."
+    }
+  ],
+  "spend": {
+    "usd": 13.227205099999999,
+    "tokens": {
+      "input": 234,
+      "output": 244404,
+      "reasoning": 0,
+      "cache": {
+        "read": 21149719,
+        "write": 478543
+      }
+    },
+    "by_model": {
+      "claude-haiku-5-5": 0.0006445000000000001,
+      "claude-opus-5-5": 13.2265606
+    },
+    "by_source": {
+      "task": 10.232417099999997,
+      "compact": 2.9947880000000016
+    },
+    "inferred_usd": 0
+  },
+  "landed": {
+    "change": "CHG-25",
+    "candidate": "345ce633efbcf9fd1d6967e15652f11f60d38861",
+    "onto": "b9bd5e4cf900b32ce19b82b0b2d27f729728b04c",
+    "at": "2026-12-19T07:50:13.612Z"
+  }
+}
