@@ -14,6 +14,7 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 | R4 | Manager, three Phase-0 errata | `spm_status[63:56]` = log2(sets) = 10; read-only Directory owner checks over `[spm_off, spm_off + vlenb)` at vl == 0 without conversion; `spm_deallocate` keeps normal lines, wipes only `X_STATE`, two-phase preserve spill (zero-mask `PutPartialData` probe, ack-gated invalidation, committed prefix on transient bus error) |
 | R5 | Manager, AUD-02 bitfield reconciliation | `spm_ctl`: `ENABLE[0] ACTIVE_WAYS[8:1] PRESERVE_DEFAULT[9] RES[15:10] OWNER_ID[31:16] FAULTS[39:32] RES[63:40]`; `spm_status`: `VLENB[15:0] MAX_WAYS[23:16] ACTIVE_WAYS[31:24] PENDING_BRIDGES[39:32] SPM_ISA_VERSION[55:40] NUM_SETS_LOG2[63:56]` |
 | R6 | Owner answers, Phase-0 spec edits SPE-63..SPE-72 approved | `spm_ld`/`spm_st` need `spm_off % vlenb == 0` (LMUL <= 1); `spm_cp`/`spm_wb` fixed 64 B with `spm_off` and `reg_va` 64 B aligned; `spm_base`/`spm_bound` 64 B aligned; `spm_backing_ptr` 4 KiB aligned; mtval subcodes 0x01-0x08 and `OP_ID[55:52]`, `[51:48]` = 0, `OPERAND[47:0]` confirmed; 32-byte 8-field `cf_caps_t` confirmed; OSK-012 restore split into retained and spilled paths, installing the incoming `OWNER_ID` before any `spm_cp` refill (`spm_ctl.context_switch`); pytest discovery `CF_PYTEST_PYTHON`, then `python3 -m pytest`, then `pytest` on PATH |
+| R7 | Owner confirmation (SPE-66) | `spm_base`/`spm_bound` bits [5:0] WARL 0 on CSR and `spm_config` writes, kernel `EINVAL` for unaligned windows; `spm_backing_ptr` 4 KiB alignment checked atomically before any spill write (`BACKING_PMP_WRAP`, 0x05); OSK-012 restore: retained = regs, `spm_ctl` (saved ENABLE/PRESERVE_DEFAULT/OWNER_ID, FAULTS = 0), verify; spilled = regs, `spm_allocate` (same absolute ways), `spm_ctl` (incoming OWNER_ID, ENABLE = 1, FAULTS = 0), `spm_cp` refill, `PENDING_BRIDGES == 0`, saved ENABLE, verify |
 
 ## Worker-level choices (needing confirmation where noted)
 
@@ -33,13 +34,11 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
   Cadence IC251's Python 3.12, pytest 8.3.3, because the system `python3` has no pytest). There is no jsonschema
   package, so `contracts/cfcontracts/minischema.py` evaluates the generated schemas and fails closed on
   unsupported keywords.
-* **Window alignment enforcement:** `spm_base`/`spm_bound` bits [5:0] are WARL hardwired to 0 and the kernel
-  rejects unaligned windows with `EINVAL`. `spm_backing_ptr` keeps all 64 bits and its 4 KiB alignment is checked
-  atomically at spill time (`BACKING_PMP_WRAP`). The owner fixed the alignments but not the enforcement, so this
-  needs confirmation.
+* **`spm_allocate` and ENABLE:** the confirmed spilled restore runs `spm_allocate` before the incoming
+  `spm_ctl` write, so `spm_allocate` no longer requires `spm_ctl.ENABLE == 1`. ENABLE gates only the SPM data path
+  (`spm_ld`/`spm_st`/`spm_cp`/`spm_wb`); `spm_deallocate` and `spm_config` never checked it.
 * **Restore details (OSK-012):** `ctx.allocated_ways` comes from the per-thread descriptor, not the global
-  `ACTIVE_WAYS` mirror; the spilled path re-allocates the same absolute ways, refills with `spm_cp`, waits for
-  `PENDING_BRIDGES == 0`, and restores a saved `ENABLE = 0` only after the refill.
+  `ACTIVE_WAYS` mirror, which also covers other contexts' retained ways.
 
 ## Resolved discrepancies
 

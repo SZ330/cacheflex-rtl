@@ -239,7 +239,7 @@
         ],
         "match": "0x0000002B",
         "mask": "0xFE007FFF",
-        "semantics": "Equivalent to csrw (0x5C0 + x[rs1]), x[rs2] for selector values 0..3 (spm_ctl, spm_base, spm_bound, spm_backing_ptr) with identical CSR write semantics (W1C faults, RO fields ignored). Any selector value >= 4 raises spm_fault ILLEGAL_BITMAP_SELECTOR (0x04) with zero state change."
+        "semantics": "Equivalent to csrw (0x5C0 + x[rs1]), x[rs2] for selector values 0..3 (spm_ctl, spm_base, spm_bound, spm_backing_ptr) with identical CSR write semantics (W1C faults, RO fields ignored, spm_base/spm_bound bits [5:0] WARL 0). Any selector value >= 4 raises spm_fault ILLEGAL_BITMAP_SELECTOR (0x04) with zero state change."
       },
       {
         "mnemonic": "spm_allocate",
@@ -296,7 +296,7 @@
         ],
         "match": "0x0000102B",
         "mask": "0xFFF0707F",
-        "semantics": "Requires spm_ctl.ENABLE == 1. Atomically ORs way_operand.WAYS (rs1[7:0]) into the active SPM way set without flushing L2 (lazy conversion). rs1[63:8] != 0 or WAYS == 0 raises ILLEGAL_BITMAP_SELECTOR; a selected way that is already active or a result leaving fewer than min_normal_ways (1) normal ways raises CAPACITY_BUSY. All faults are atomic (zero state change). On success x[rd] = resulting active way bitmap (zero-extended)."
+        "semantics": "Independent of spm_ctl.ENABLE (ENABLE gates only spm_ld/spm_st/spm_cp/spm_wb). Atomically ORs way_operand.WAYS (rs1[7:0]) into the active SPM way set without flushing L2 (lazy conversion). rs1[63:8] != 0 or WAYS == 0 raises ILLEGAL_BITMAP_SELECTOR; a selected way that is already active or a result leaving fewer than min_normal_ways (1) normal ways raises CAPACITY_BUSY. All faults are atomic (zero state change). On success x[rd] = resulting active way bitmap (zero-extended)."
       },
       {
         "mnemonic": "spm_deallocate",
@@ -639,7 +639,6 @@
       ],
       "spm_allocate": [
         "illegal_instruction: decode or U-mode",
-        "spm_fault OWNER_DISABLED (0x03): spm_ctl.ENABLE == 0 (operand = rs1 value)",
         "spm_fault ILLEGAL_BITMAP_SELECTOR (0x04): rs1[63:8] != 0 or WAYS == 0 (operand = rs1 value)",
         "spm_fault CAPACITY_BUSY (0x07): a selected way is already active, or fewer than min_normal_ways normal ways would remain (operand = rs1 value)"
       ],
@@ -793,7 +792,7 @@
       "preserve_prechecks": "Before any write: spm_backing_ptr 4 KiB aligned; no 64-bit wrap of [spm_backing_ptr, spm_backing_ptr + m * way_bytes); every 4 KiB page of that span (deallocated ways only, never first/last only) passes PMP/PMA for an S-mode write. Any failure raises BACKING_PMP_WRAP atomically.",
       "preserve_image": "The full image of each deallocated way is written: X-state slots owned by spm_ctl.OWNER_ID with their contents, every other slot (unconverted or owned by another OWNER_ID) as zeros, so the backing content is deterministic and never leaks cross-owner data.",
       "preserve_protocol": {
-        "phase_0_prechecks": "Atomic backing pre-checks (preserve_prechecks); failure raises BACKING_PMP_WRAP with zero side effects.",
+        "phase_0_prechecks": "Atomic backing pre-checks (preserve_prechecks), run before the phase-1 probe; failure raises BACKING_PMP_WRAP (0x05) with zero side effects. Together with the phase-1 probe they form the pre-write validation: no backing write precedes either.",
         "phase_1_write_permission_probe": "For every backing line of the spill range, an outer zero-mask PutPartialData (mask = 0, no bytes written) probes write permission. Any AccessAck with denied || corrupt raises BUS_DENIED_CORRUPT (operand = failing line PA) with zero backing writes and zero cache, X_STATE, ACTIVE_WAYS or rd change.",
         "phase_2_spill": "Lines are spilled in ascending (k, set) order. Per line: L1 shootdown, then a coherent outer full-line PutFullData of the line image. Only after that line's AccessAck arrives with !denied && !corrupt is any matching normal-L2 hit invalidated (ack-gated invalidation) and the line counted as committed.",
         "transient_failure": "If a phase-2 AccessAck for line i carries denied || corrupt after phase 1 passed, hardware halts the deallocation and raises BUS_DENIED_CORRUPT (operand = failing line PA). Lines 0..i-1 form a committed spill prefix identical to the oracle's (empty when i == 0); the failing line's normal-L2 hit (if any), every X_STATE slot of every selected way, ACTIVE_WAYS (spm_ctl and spm_status) and rd are unmodified, so software can retry the whole deallocation (re-spilling the prefix rewrites identical data).",
@@ -888,21 +887,20 @@
           ],
           "restore": {
             "rule_id": "OSK-012",
-            "order_rule": "The incoming thread's OWNER_ID (with ENABLE = 1) is installed in spm_ctl before any spm_allocate or spm_cp of the restore, because spm_allocate and spm_cp require ENABLE == 1 and spm_cp converts its destination slot tagged with the live spm_ctl.OWNER_ID.",
-            "common": [
-              "write spm_base, spm_bound and spm_backing_ptr from the descriptor",
-              "csrrw spm_ctl with the incoming OWNER_ID, PRESERVE_DEFAULT, ENABLE = 1 and FAULTS[39:32] = 0 (W1C: preserves hardware FAULTS; software never forges FAULTS bits)"
-            ],
+            "order_rule": "Spilled contexts: spm_allocate of the same absolute ways, then the incoming OWNER_ID with ENABLE = 1 in spm_ctl, strictly before any spm_cp refill (spm_cp requires ENABLE == 1 and tags each converted slot with the live spm_ctl.OWNER_ID); the saved ENABLE is restored only after the refill drains. Retained contexts skip spm_allocate and the refill.",
             "retained": [
-              "no spm_allocate and no refill: ctx.allocated_ways are still SPM-allocated and their X_STATE slots still carry the incoming OWNER_ID"
+              "write spm_base, spm_bound and spm_backing_ptr from the descriptor",
+              "csrrw spm_ctl with the incoming saved ENABLE, PRESERVE_DEFAULT and OWNER_ID and FAULTS[39:32] = 0 (W1C: preserves hardware FAULTS; software never forges FAULTS bits)",
+              "no spm_allocate and no refill: ctx.allocated_ways are still in ACTIVE_WAYS and their X_STATE slots still carry the incoming OWNER_ID",
+              "verify the isolation invariants before resuming: spm_ctl.OWNER_ID == ctx.owner_id, ctx.allocated_ways is a subset of spm_ctl.ACTIVE_WAYS, and [spm_base, spm_bound) lies inside ctx.allocated_ways"
             ],
             "spilled": [
+              "write spm_base, spm_bound and spm_backing_ptr from the descriptor",
               "spm_allocate the same absolute ways ctx.allocated_ways (spm_off values are absolute; a way held by another context is first freed by spilling that context)",
+              "csrrw spm_ctl with the incoming OWNER_ID, PRESERVE_DEFAULT, ENABLE = 1 and FAULTS[39:32] = 0, before any spm_cp",
               "refill every line with spm_cp: backing line spm_backing_ptr + k * way_bytes + set * 64 (through the kernel mapping of the backing buffer) to spm_off = w_k * way_bytes + set * 64, which converts each slot to X_STATE tagged with the incoming OWNER_ID",
-              "wait until spm_status.PENDING_BRIDGES == 0 so every refill bridge has installed"
-            ],
-            "finish": [
-              "if the saved ENABLE is 0, clear spm_ctl.ENABLE with csrrc (mask 1) after the refill",
+              "wait until spm_status.PENDING_BRIDGES == 0 so every refill bridge has installed",
+              "restore the saved ENABLE: if it is 0, clear spm_ctl.ENABLE with csrrc (mask 1)",
               "verify the isolation invariants before resuming: spm_ctl.OWNER_ID == ctx.owner_id, ctx.allocated_ways is a subset of spm_ctl.ACTIVE_WAYS, and [spm_base, spm_bound) lies inside ctx.allocated_ways"
             ]
           },
@@ -938,7 +936,7 @@
         "alignment": {
           "bytes": 64,
           "warl": true,
-          "enforcement": "WARL: bits [5:0] are hardwired to 0 (read as 0, written values ignored); the kernel rejects an unaligned window with EINVAL before writing the CSR"
+          "enforcement": "WARL: bits [5:0] are hardwired to 0 (read as 0; written values ignored on csrrw/csrrs/csrrc and spm_config); the kernel rejects an unaligned user window with EINVAL before writing the CSR"
         }
       },
       {
@@ -959,7 +957,7 @@
         "alignment": {
           "bytes": 64,
           "warl": true,
-          "enforcement": "WARL: bits [5:0] are hardwired to 0 (read as 0, written values ignored); the kernel rejects an unaligned window with EINVAL before writing the CSR"
+          "enforcement": "WARL: bits [5:0] are hardwired to 0 (read as 0; written values ignored on csrrw/csrrs/csrrc and spm_config); the kernel rejects an unaligned user window with EINVAL before writing the CSR"
         }
       },
       {
@@ -1094,7 +1092,7 @@
         {
           "name": "OWNER_DISABLED",
           "code": 3,
-          "description": "slot owned by a different OWNER_ID, or spm_ctl.ENABLE == 0"
+          "description": "slot owned by a different OWNER_ID, or spm_ctl.ENABLE == 0 on spm_ld/spm_st/spm_cp/spm_wb"
         },
         {
           "name": "ILLEGAL_BITMAP_SELECTOR",

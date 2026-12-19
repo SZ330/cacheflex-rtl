@@ -1,13 +1,13 @@
 // GENERATED FILE - DO NOT EDIT.
 // Source: contracts/interface_registry.json v1.0.0
-// Registry SHA-256: 6faa669d5a240a654dffda273462e1c921f7208ec7ce5633c0ac53f82222773d
+// Registry SHA-256: c7ee85d23c73255a13aac3bb5cdc3521a40797950f83213cfa2a2ed9cdc33781
 // Regenerate: python3 contracts/gen_contracts.py --generate ; verify: --check
 package cacheflex.contracts
 
 /** Frozen Phase-0 CacheFlex constants (pure Scala; wrap *Bitpat strings with chisel3.util.BitPat). */
 object CacheFlexContracts {
   val RegistryVersion: String = "1.0.0"
-  val RegistrySha256: String = "6faa669d5a240a654dffda273462e1c921f7208ec7ce5633c0ac53f82222773d"
+  val RegistrySha256: String = "c7ee85d23c73255a13aac3bb5cdc3521a40797950f83213cfa2a2ed9cdc33781"
   val ProjectAbiVersion: Long = 0x00010000L
   val SpmIsaVersion: Int = 0x0100
 

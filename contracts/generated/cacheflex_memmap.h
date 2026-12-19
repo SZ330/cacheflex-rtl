@@ -1,7 +1,7 @@
 /*
  * GENERATED FILE - DO NOT EDIT.
  * Source: contracts/interface_registry.json v1.0.0
- * Registry SHA-256: 6faa669d5a240a654dffda273462e1c921f7208ec7ce5633c0ac53f82222773d
+ * Registry SHA-256: c7ee85d23c73255a13aac3bb5cdc3521a40797950f83213cfa2a2ed9cdc33781
  * Regenerate: python3 contracts/gen_contracts.py --generate ; verify: --check
  */
 #ifndef CACHEFLEX_MEMMAP_H

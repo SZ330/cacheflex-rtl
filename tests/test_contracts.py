@@ -132,31 +132,43 @@ def test_alignment_rules(reg):
 
 
 def test_context_switch_restore_order(reg):
-    """OSK-012: separate retained and spilled restore paths; incoming OWNER_ID installed before any refill."""
+    """OSK-012 / SPE-66 as confirmed by the owner: retained contexts skip spm_allocate and the refill; spilled
+    contexts run base/bound/ptr -> spm_allocate (same ways) -> spm_ctl(OWNER_ID, ENABLE = 1) -> spm_cp refill ->
+    PENDING_BRIDGES == 0 -> saved ENABLE -> verify."""
     cs = csr(reg, "spm_ctl")["context_switch"]
     assert any("csrrc spm_ctl, mask 0xFF << 32" in s for s in cs["save"])
     assert any("not from the global spm_ctl.ACTIVE_WAYS" in s for s in cs["save"])
     assert {"allocated_ways", "spilled", "latched_faults", "OWNER_ID"} <= set(cs["per_thread_state"])
     r = cs["restore"]
-    assert r["rule_id"] == "OSK-012" and list(r) == ["rule_id", "order_rule", "common", "retained", "spilled",
-                                                     "finish"]
+    assert r["rule_id"] == "OSK-012" and list(r) == ["rule_id", "order_rule", "retained", "spilled"]
+    tags = [("regs", lambda s: s.startswith("write spm_base, spm_bound and spm_backing_ptr")),
+            ("alloc", lambda s: s.startswith("spm_allocate the same absolute ways")),
+            ("ctl_en1", lambda s: s.startswith("csrrw spm_ctl with the incoming OWNER_ID") and "ENABLE = 1" in s
+             and "before any spm_cp" in s),
+            ("ctl_saved", lambda s: s.startswith("csrrw spm_ctl with the incoming saved ENABLE")),
+            ("refill", lambda s: s.startswith("refill every line with spm_cp")),
+            ("drain", lambda s: s.startswith("wait until spm_status.PENDING_BRIDGES == 0")),
+            ("enable", lambda s: s.startswith("restore the saved ENABLE")),
+            ("skip", lambda s: s.startswith("no spm_allocate and no refill")),
+            ("verify", lambda s: s.startswith("verify the isolation invariants"))]
 
-    def first(steps, pred):
-        return next(i for i, s in enumerate(steps) if pred(s))
+    def kinds(steps):
+        out = []
+        for s in steps:
+            hit = [t for t, pred in tags if pred(s)]
+            assert len(hit) == 1, s
+            out += hit
+        return out
 
-    spilled = r["common"] + r["spilled"] + r["finish"]
-    owner = first(spilled, lambda s: s.startswith("csrrw spm_ctl") and "incoming OWNER_ID" in s and "ENABLE = 1" in s)
-    alloc = first(spilled, lambda s: s.startswith("spm_allocate"))
-    refill = first(spilled, lambda s: s.startswith("refill every line with spm_cp"))
-    drain = first(spilled, lambda s: "PENDING_BRIDGES == 0" in s)
-    verify = first(spilled, lambda s: s.startswith("verify the isolation invariants"))
-    assert owner < alloc < refill < drain < verify
-    assert "spm_backing_ptr + k * way_bytes + set * 64" in spilled[refill]  # compacted layout
-    retained = r["common"] + r["retained"] + r["finish"]
-    assert not any(s.startswith(("spm_allocate", "refill")) for s in retained)
-    assert first(retained, lambda s: "incoming OWNER_ID" in s) < first(retained, lambda s: s.startswith("verify"))
+    assert kinds(r["spilled"]) == ["regs", "alloc", "ctl_en1", "refill", "drain", "enable", "verify"]
+    assert kinds(r["retained"]) == ["regs", "ctl_saved", "skip", "verify"]
+    assert "spm_backing_ptr + k * way_bytes + set * 64" in r["spilled"][3]  # compacted layout
+    # spm_allocate precedes the spm_ctl write, so it must not depend on the outgoing context's ENABLE.
+    assert not any("ENABLE" in s for s in reg["isa"]["fault_priority"]["spm_allocate"])
+    assert next(i for i in instructions(reg) if i["mnemonic"] == "spm_allocate")["semantics"].startswith(
+        "Independent of spm_ctl.ENABLE")
     # CSR model of the restore writes: OWNER_ID lands, ACTIVE_WAYS (RO) and latched hardware FAULTS are untouched.
-    hw = _ctl(reg, ENABLE=1, ACTIVE_WAYS=0x06, OWNER_ID=0x0007, FAULTS=0x10)
+    hw = _ctl(reg, ENABLE=0, ACTIVE_WAYS=0x06, OWNER_ID=0x0007, FAULTS=0x10)  # outgoing context had ENABLE = 0
     hw = csr_write(reg, "spm_ctl", hw, "rw", _ctl(reg, ENABLE=1, PRESERVE_DEFAULT=1, OWNER_ID=0x0042))
     assert (_get(reg, hw, "OWNER_ID"), _get(reg, hw, "ENABLE"), _get(reg, hw, "ACTIVE_WAYS"),
             _get(reg, hw, "FAULTS")) == (0x0042, 1, 0x06, 0x10)
@@ -723,5 +735,5 @@ def test_adr_and_decision_log():
                    "InclusiveCache.scala:78", "MSHR.scala:84", "ACTIVE_WAYS[8:1]", "NUM_SETS_LOG2[63:56]"):
         assert needle in adr, needle
     log = (CONTRACTS / "decision_log.md").read_text(encoding="utf-8")
-    assert all("| R%d |" % n in log for n in range(1, 7))
+    assert all("| R%d |" % n in log for n in range(1, 8))
     assert "## Open discrepancies" not in log and "min(vlenb, 64)` alignment," not in log
