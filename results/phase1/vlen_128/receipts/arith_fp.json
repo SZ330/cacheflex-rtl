@@ -1,13 +1,13 @@
 {
  "schema_version": "RESULT_SCHEMA/VERIFICATION_SPEC-6 (phase1-bl-qual 1)",
- "timestamp_utc": "2026-12-19T02:32:20+00:00",
+ "timestamp_utc": "2026-12-19T03:29:37+00:00",
  "classification": "DIAGNOSTIC_BRINGUP",
  "architecture": "riscv64 BOOM (SmallBoom) + Ocelot RVV VPU (OVI)",
  "backend_id": "chipyard:SmallBobcatV128Config",
  "build_profile": "BL-VLEN128-rtl_sim-verilator",
  "variant": "BL",
  "source_revisions": {
-  "parent": "54569b722dc6e2210a459640aba1a595863c7e90",
+  "parent": "ba7638f5b7836451d1b3563c5097eb8caddf13e5",
   "parent_dirty": true,
   "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
   "chipyard_tracked_diff": false,
@@ -31,7 +31,7 @@
  },
  "tools": {
   "riscv_gcc": "riscv64-unknown-elf-gcc (g) 13.2.0",
-  "march": "rv64gcv",
+  "march": "rv64imafdv",
   "mabi": "lp64d",
   "verilator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
   "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)",
@@ -49,7 +49,7 @@
   "tiling": null,
   "dram": "0x80000000 + 256 MiB (DTS memory@80000000)"
  },
- "run_id": "p1-bl-128-arith_fp-20f663e13ec8",
+ "run_id": "p1-bl-128-arith_fp-25c0143ad333",
  "test_id": "arith_fp",
  "cell_id": "P1-BL-128-arith_fp",
  "environment": "rtl_sim",
@@ -84,15 +84,15 @@
   "description": "TT-03/TT-05 RVV FP16/FP32/FP64 arithmetic + FMA vs exact oracle",
   "seed": "0xCAFEF1E5",
   "cases": 132,
-  "binary_sha256": "20f663e13ec868c5ef9fc2891f4c4e89b551c78b61291903cb26b0c0b264ea69",
-  "input_sha256": "26d8bfca0e139494add43625049fc1cdd097038d04413b5f9086ccc0a5ddf5f7",
+  "binary_sha256": "25c0143ad333154d16b5a7f0b3821af8386be8436b3f777abcb78500553a17fc",
+  "input_sha256": "19bc5e11ccba20cde6f92843decfbe472aea38ce22b3b5e9441cea5dc8bb1adb",
   "output_sha256": [
    "7c5909507216211894060cf07c067b5140a33ba3d2ed33787c501214e49e23e2"
   ]
  },
  "execution": {
   "argv": [
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/simulator-SmallBobcatV128Config +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/arith_fp.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=2000000 +max-cycles=30000000 +dump=80007140:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/runs/arith_fp.dump"
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/simulator-SmallBobcatV128Config +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/arith_fp.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=2000000 +max-cycles=30000000 +dump=80009b80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/runs/arith_fp.dump"
   ],
   "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3",
   "timeout_cycles": null,
@@ -128,10 +128,10 @@
   }
  },
  "measurements": {
-  "cycles": 128889,
-  "duration_s": 49.5,
+  "cycles": 136761,
+  "duration_s": 45.2,
   "sim_khz": [
-   2.612
+   3.026
   ],
   "clock_hz": null,
   "gflops": null,
@@ -148,13 +148,13 @@
  "artifacts": [
   {
    "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/arith_fp.elf",
-   "sha256": "20f663e13ec868c5ef9fc2891f4c4e89b551c78b61291903cb26b0c0b264ea69",
+   "sha256": "25c0143ad333154d16b5a7f0b3821af8386be8436b3f777abcb78500553a17fc",
    "kind": "elf",
    "description": "bare-metal test image"
   },
   {
    "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/arith_fp.hex",
-   "sha256": "26d8bfca0e139494add43625049fc1cdd097038d04413b5f9086ccc0a5ddf5f7",
+   "sha256": "19bc5e11ccba20cde6f92843decfbe472aea38ce22b3b5e9441cea5dc8bb1adb",
    "kind": "loadmem",
    "description": "+loadmem image"
   },
@@ -166,7 +166,7 @@
   },
   {
    "path": "results/phase1/vlen_128/logs/arith_fp.log",
-   "sha256": "74258618d79fad5b6623bbd2c190e0675824bc8d69afcc5d18e44b4f7f2ca4e0",
+   "sha256": "8370beac84f5a01770dfff5f3acebce8cd65d847c67d0e2e5dbcdb6700127f9b",
    "kind": "log",
    "description": "simulation log (incl. RTL assertion output)"
   },

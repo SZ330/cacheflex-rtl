@@ -1,0 +1,164 @@
+{
+ "test": "scalar",
+ "vlen": 256,
+ "oracle": "p1lib exact-rational RVV/IEEE754 model",
+ "tolerance": "bit-exact (0 ULP): single IEEE op, RNE, canonical NaN",
+ "cases": [
+  {
+   "id": "alu",
+   "tier": "gate",
+   "desc": "RV64IM ALU: 28 ops x 64 operand pairs",
+   "status": "PASS",
+   "errors": []
+  },
+  {
+   "id": "fp64",
+   "tier": "gate",
+   "desc": "RV64D: 12 ops x 64 operand triples (bit-exact, RNE)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "fflags": 23
+   }
+  },
+  {
+   "id": "mem",
+   "tier": "gate",
+   "desc": "lb/lbu/lh/lhu/lw/lwu/ld, sb/sh/sw/sd, amoadd.d, amoswap.w, lr.d/sc.d",
+   "status": "PASS",
+   "errors": []
+  },
+  {
+   "id": "csr",
+   "tier": "gate",
+   "desc": "misa (RV64IMAFDCV), mhartid, mcycle/minstret",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "misa": "0x800000000034112d",
+    "misa_exts": "ACDFIMSUV",
+    "mstatus": "0x8000000a00006680",
+    "marchid": "0x2",
+    "mimpid": "0x0",
+    "loop_cycles": 178,
+    "loop_instret": 59
+   }
+  },
+  {
+   "id": "trap11",
+   "tier": "gate",
+   "desc": "ecall from M-mode",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "mcause": 11,
+    "mepc_minus_pc": 0,
+    "mtval": "0x0"
+   }
+  },
+  {
+   "id": "trap12",
+   "tier": "gate",
+   "desc": "ebreak",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "mcause": 3,
+    "mepc_minus_pc": 0,
+    "mtval": "0x8000112c"
+   }
+  },
+  {
+   "id": "trap13",
+   "tier": "gate",
+   "desc": "unimp = csrrw x0,cycle,x0 (write to read-only CSR)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "mcause": 2,
+    "mepc_minus_pc": 0,
+    "mtval": "0x0"
+   }
+  },
+  {
+   "id": "trap14",
+   "tier": "gate",
+   "desc": "csrr hstatus (no H extension)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "mcause": 2,
+    "mepc_minus_pc": 0,
+    "mtval": "0x0"
+   }
+  },
+  {
+   "id": "trap15",
+   "tier": "gate",
+   "desc": "ld from unmapped 0x90000000",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "mcause": 5,
+    "mepc_minus_pc": 0,
+    "mtval": "0x90000000"
+   }
+  },
+  {
+   "id": "trap16",
+   "tier": "gate",
+   "desc": "sd to unmapped 0x90000000",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "mcause": 7,
+    "mepc_minus_pc": 0,
+    "mtval": "0x90000000"
+   }
+  },
+  {
+   "id": "trap17",
+   "tier": "gate",
+   "desc": "misaligned lw (hardware-handled or precise trap)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "mode": "trap mcause 4"
+   }
+  },
+  {
+   "id": "zfhmin18",
+   "tier": "info",
+   "desc": "flh f0,0(t1) (Zfhmin)",
+   "status": "INFO",
+   "errors": [],
+   "observed": {
+    "traps": 1,
+    "mcause": 2,
+    "absent": true
+   }
+  },
+  {
+   "id": "zfhmin19",
+   "tier": "info",
+   "desc": "fcvt.s.h f0,f0 (Zfhmin)",
+   "status": "INFO",
+   "errors": [],
+   "observed": {
+    "traps": 1,
+    "mcause": 2,
+    "absent": true
+   }
+  }
+ ],
+ "gate_total": 11,
+ "gate_fail": 0,
+ "ext_total": 0,
+ "ext_fail": 0,
+ "status": "PASS",
+ "zfhmin_absent": true,
+ "zfhmin_probes": {
+  "flh f0,0(t1) (Zfhmin)": "illegal-instruction trap",
+  "fcvt.s.h f0,f0 (Zfhmin)": "illegal-instruction trap"
+ }
+}

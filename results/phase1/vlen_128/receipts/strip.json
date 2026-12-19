@@ -1,13 +1,13 @@
 {
  "schema_version": "RESULT_SCHEMA/VERIFICATION_SPEC-6 (phase1-bl-qual 1)",
- "timestamp_utc": "2026-12-19T02:32:20+00:00",
+ "timestamp_utc": "2026-12-19T03:29:37+00:00",
  "classification": "DIAGNOSTIC_BRINGUP",
  "architecture": "riscv64 BOOM (SmallBoom) + Ocelot RVV VPU (OVI)",
  "backend_id": "chipyard:SmallBobcatV128Config",
  "build_profile": "BL-VLEN128-rtl_sim-verilator",
  "variant": "BL",
  "source_revisions": {
-  "parent": "54569b722dc6e2210a459640aba1a595863c7e90",
+  "parent": "ba7638f5b7836451d1b3563c5097eb8caddf13e5",
   "parent_dirty": true,
   "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
   "chipyard_tracked_diff": false,
@@ -31,7 +31,7 @@
  },
  "tools": {
   "riscv_gcc": "riscv64-unknown-elf-gcc (g) 13.2.0",
-  "march": "rv64gcv",
+  "march": "rv64imafdv",
   "mabi": "lp64d",
   "verilator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
   "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)",
@@ -49,7 +49,7 @@
   "tiling": null,
   "dram": "0x80000000 + 256 MiB (DTS memory@80000000)"
  },
- "run_id": "p1-bl-128-strip-19a6e81b66b9",
+ "run_id": "p1-bl-128-strip-b086fbc873cc",
  "test_id": "strip",
  "cell_id": "P1-BL-128-strip",
  "environment": "rtl_sim",
@@ -84,15 +84,15 @@
   "description": "SIM-T03 stripmining over odd lengths, vl == 0",
   "seed": "0xCAFEF1E5",
   "cases": 70,
-  "binary_sha256": "19a6e81b66b9e2c147064e02688e15bf9ffc18d1668d0a77271c985d7c9f386f",
-  "input_sha256": "22096246afb9ec0a2b6b2e0eef8439b3783c7d6d73c8a243af5dc692ad81f8b2",
+  "binary_sha256": "b086fbc873ccdbc23a40eebf4930f30f514234eb8f763cc37b590b40ddcd32c7",
+  "input_sha256": "56c2d997ad5101508fd0bcc22b60327a958da8fb2c0d376ad1195d483995624f",
   "output_sha256": [
    "b6b44d54ce15eac7960cf92246b15204d840fea799f6b0511fd0063a9582d2c3"
   ]
  },
  "execution": {
   "argv": [
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/simulator-SmallBobcatV128Config +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/strip.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=2000000 +max-cycles=30000000 +dump=800080c0:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/runs/strip.dump"
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/simulator-SmallBobcatV128Config +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/strip.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=2000000 +max-cycles=30000000 +dump=80009940:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/runs/strip.dump"
   ],
   "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3",
   "timeout_cycles": null,
@@ -128,10 +128,10 @@
   }
  },
  "measurements": {
-  "cycles": 237487,
-  "duration_s": 88.6,
+  "cycles": 241762,
+  "duration_s": 80.8,
   "sim_khz": [
-   2.69
+   2.992
   ],
   "clock_hz": null,
   "gflops": null,
@@ -148,13 +148,13 @@
  "artifacts": [
   {
    "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/strip.elf",
-   "sha256": "19a6e81b66b9e2c147064e02688e15bf9ffc18d1668d0a77271c985d7c9f386f",
+   "sha256": "b086fbc873ccdbc23a40eebf4930f30f514234eb8f763cc37b590b40ddcd32c7",
    "kind": "elf",
    "description": "bare-metal test image"
   },
   {
    "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/strip.hex",
-   "sha256": "22096246afb9ec0a2b6b2e0eef8439b3783c7d6d73c8a243af5dc692ad81f8b2",
+   "sha256": "56c2d997ad5101508fd0bcc22b60327a958da8fb2c0d376ad1195d483995624f",
    "kind": "loadmem",
    "description": "+loadmem image"
   },
@@ -166,7 +166,7 @@
   },
   {
    "path": "results/phase1/vlen_128/logs/strip.log",
-   "sha256": "5dd8cb56e98cf4a778725277b3ce8f517c551f001018d9ee6999799eeaff8093",
+   "sha256": "565b6198c5e6a074e6773c4ae550e7436325ee1e40ab59042ad2a766927fbded",
    "kind": "log",
    "description": "simulation log (incl. RTL assertion output)"
   },

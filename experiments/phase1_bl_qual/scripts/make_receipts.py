@@ -122,7 +122,9 @@ def main():
     )
     for log in glob.glob(os.path.join(w, "logs", "build_*.log")) + \
             glob.glob(os.path.join(w, "logs", "firtool_argv.log")):
-        with open(log, "rb") as fi, gzip.open(os.path.join(res, "logs", os.path.basename(log) + ".gz"), "wb") as fo:
+        gz = os.path.join(res, "logs", os.path.basename(log) + ".gz")
+        with open(log, "rb") as fi, open(gz, "wb") as raw, \
+                gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as fo:   # reproducible bytes
             shutil.copyfileobj(fi, fo)
     rep = glob.glob(os.path.join(gen, "*.fir2.report.txt"))
     if rep:

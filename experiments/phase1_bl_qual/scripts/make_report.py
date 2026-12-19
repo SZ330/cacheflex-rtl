@@ -149,7 +149,7 @@ def render(summary, widths):
         a("## Scalar FP16 (Zfhmin) absence\n")
         a("BOOM's scalar FPU decode has no half-precision ops and the DTS ISA string is "
           "`rv64imafdcvZicsr_Zifencei_Zihpm` (no Zfh/Zfhmin/Zvfh). All images are built with "
-          "`-march=rv64gcv`; FP16 vector arithmetic is emitted as plain V mnemonics on uint16_t data with "
+          "`-march=rv64imafdv` (MICROARCH_HW_SPEC §1 FP16 policy; no C, no zvfh/zfhmin/zfh); FP16 vector arithmetic is emitted as plain V mnemonics on uint16_t data with "
           "NaN-boxed `.vf` scalars (`fmv.d.x`), and `build_tests.sh` rejects any image containing scalar FP16 "
           "instructions. Raw-encoded probes in `scalar.c`:\n")
         for vl, v in z.items():
@@ -177,7 +177,7 @@ via `+loadmem` into the testchipip `mm_magic_t` model. RTL assertions run enable
 are counted, attributed to the current probe via the progress word, and reported; a per-cycle storm (e.g.
 BOOM's "Pipeline has hung" idle watchdog, `core.scala:1479`) turns assertions off and triggers the dump.
 
-**Tests** (`tests/`, `scripts/gen_tests.py`, seed 0xCAFEF1E5 ^ VLEN): GCC 13.2.0 `-march=rv64gcv
+**Tests** (`tests/`, `scripts/gen_tests.py`, seed 0xCAFEF1E5 ^ VLEN): GCC 13.2.0 `-march=rv64imafdv
 -mabi=lp64d`, bare-metal M-mode. scalar (TT-02), vcfg (vlenb, vsetvl rules), traps (precise vector traps),
 arith_int / arith_fp (full-register `.vv/.vx/.vf` at SEW 8..64, LMUL mf2..m4, masks, vta/vma, FP16/32/64
 including vfmacc/vfadd/vfmul), strip (odd-length stripmining, vl = 0), vmem (unit/strided/indexed/segment/

@@ -1,13 +1,13 @@
 {
  "schema_version": "RESULT_SCHEMA/VERIFICATION_SPEC-6 (phase1-bl-qual 1)",
- "timestamp_utc": "2026-12-19T02:32:20+00:00",
+ "timestamp_utc": "2026-12-19T03:29:37+00:00",
  "classification": "DIAGNOSTIC_BRINGUP",
  "architecture": "riscv64 BOOM (SmallBoom) + Ocelot RVV VPU (OVI)",
  "backend_id": "chipyard:SmallBobcatV128Config",
  "build_profile": "BL-VLEN128-rtl_sim-verilator",
  "variant": "BL",
  "source_revisions": {
-  "parent": "54569b722dc6e2210a459640aba1a595863c7e90",
+  "parent": "ba7638f5b7836451d1b3563c5097eb8caddf13e5",
   "parent_dirty": true,
   "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
   "chipyard_tracked_diff": false,
@@ -31,7 +31,7 @@
  },
  "tools": {
   "riscv_gcc": "riscv64-unknown-elf-gcc (g) 13.2.0",
-  "march": "rv64gcv",
+  "march": "rv64imafdv",
   "mabi": "lp64d",
   "verilator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
   "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)",
@@ -49,7 +49,7 @@
   "tiling": null,
   "dram": "0x80000000 + 256 MiB (DTS memory@80000000)"
  },
- "run_id": "p1-bl-128-scalar-1cfcf0bc10d4",
+ "run_id": "p1-bl-128-scalar-65cf9cc38088",
  "test_id": "scalar",
  "cell_id": "P1-BL-128-scalar",
  "environment": "rtl_sim",
@@ -84,15 +84,15 @@
   "description": "TT-02 scalar smoke: RV64IM ALU, RV64D FPU, loads/stores/AMO, CSRs, scalar traps, Zfhmin probe",
   "seed": "0xCAFEF1E5",
   "cases": 1,
-  "binary_sha256": "1cfcf0bc10d42d628eab438b1858da35a5051f5f14c91f2965e6309033327d9c",
-  "input_sha256": "855316a27b858b4ef9bf37891522a165d74647224aaee172dbc07d2d6dfe448d",
+  "binary_sha256": "65cf9cc380885cfa098061be9b4c1176aaa7d865ee09efa42de2da946c834b89",
+  "input_sha256": "664db9e61c38b08e8edfd3d2724a361a5038c1ef09d637ca43a88968366c8962",
   "output_sha256": [
-   "938001eb2db53f58720b77671769fcaebfd9f89888fc7f09d85b235377cbbb6c"
+   "26a0fcdc231e18ac91949f45b2c66ead7fabf9a877b6a6fd2181670fe8c04797"
   ]
  },
  "execution": {
   "argv": [
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/simulator-SmallBobcatV128Config +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/scalar.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=2000000 +max-cycles=10000000 +dump=80001680:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/runs/scalar.dump"
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/simulator-SmallBobcatV128Config +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/scalar.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=2000000 +max-cycles=10000000 +dump=80001ac0:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/runs/scalar.dump"
   ],
   "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3",
   "timeout_cycles": null,
@@ -121,10 +121,10 @@
   }
  },
  "measurements": {
-  "cycles": 144808,
-  "duration_s": 56.4,
+  "cycles": 145191,
+  "duration_s": 48.2,
   "sim_khz": [
-   2.577
+   3.015
   ],
   "clock_hz": null,
   "gflops": null,
@@ -141,31 +141,31 @@
  "artifacts": [
   {
    "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/scalar.elf",
-   "sha256": "1cfcf0bc10d42d628eab438b1858da35a5051f5f14c91f2965e6309033327d9c",
+   "sha256": "65cf9cc380885cfa098061be9b4c1176aaa7d865ee09efa42de2da946c834b89",
    "kind": "elf",
    "description": "bare-metal test image"
   },
   {
    "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/scalar.hex",
-   "sha256": "855316a27b858b4ef9bf37891522a165d74647224aaee172dbc07d2d6dfe448d",
+   "sha256": "664db9e61c38b08e8edfd3d2724a361a5038c1ef09d637ca43a88968366c8962",
    "kind": "loadmem",
    "description": "+loadmem image"
   },
   {
    "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/runs/scalar.dump",
-   "sha256": "938001eb2db53f58720b77671769fcaebfd9f89888fc7f09d85b235377cbbb6c",
+   "sha256": "26a0fcdc231e18ac91949f45b2c66ead7fabf9a877b6a6fd2181670fe8c04797",
    "kind": "dump",
    "description": "coherent result-buffer dump"
   },
   {
    "path": "results/phase1/vlen_128/logs/scalar.log",
-   "sha256": "58c6cd098d0faabe36d46874b6fbe558f04fac26074ff441fec8b60073ce1b1e",
+   "sha256": "0d3466e0c95ddbd993692f5e62a8120fa9f23a85ee1e2ae627c21d71a5708c64",
    "kind": "log",
    "description": "simulation log (incl. RTL assertion output)"
   },
   {
    "path": "results/phase1/vlen_128/verdicts/scalar.json",
-   "sha256": "3cf91ca8431412815233c2d276d706b89f389d4f1ba9a6a2fc60bbf73310953d",
+   "sha256": "0bd07b3a2121357b5b75e3d571932907d1f173503736881e43dd5c5be0707988",
    "kind": "oracle_verdict",
    "description": "oracle verdict JSON"
   }

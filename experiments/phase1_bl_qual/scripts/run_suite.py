@@ -5,7 +5,7 @@
 
 For each test: launch the simulator (fesvr-free harness, harness/p1_*.cc),
 collect the coherent result dump, re-launch past hung probes where the test
-supports it (vstart: +poke vstart_first; traps: +poke traps_skip), then run
+supports it (generated tests: +poke gen_first; traps: +poke traps_skip), then run
 the oracle. Logs/verdicts go to results/phase1/vlen_N/, dumps to $P1_OUT.
 """
 import argparse
@@ -33,6 +33,7 @@ MAX_ATTEMPTS = 256
 # BOOM idle-cycle watchdog: assert(!idle_cycles(13), "Pipeline has hung.") -- no
 # commit for 8192 cycles. Treated as a HANG (it fires every cycle once wedged).
 PIPELINE_HANG_SITES = ("core.scala:1479",)
+GEN_TESTS = ("arith_int", "arith_fp", "strip", "vmem", "vstart")
 
 RESULT_RE = re.compile(r"\[p1\] RESULT verdict=(\S+) exit_code=(-?\d+) cycles=(\d+) wall_s=([\d.]+) "
                        r"khz=([\d.]+)(?: rtl_errors=(\d+))?")
@@ -103,9 +104,11 @@ def run_test(a, test, man, sim, logdir, rundir, verdir, gendir):
     syms = t["syms"]
     attempts, hang_ids, assert_ids, pokes = [], [], [], []
     skip_mask = 0
-    # Probe tests re-launch past a probe that hung or tripped an RTL assertion
-    # (state after either is undefined); vstart progress = id + 1, traps = id.
-    to_id = (lambda p: p - 1) if test == "vstart" else (lambda p: p)
+    # Re-launch past a case/probe that hung or tripped an RTL assertion (state
+    # after either is undefined). Generated tests: progress = id + 1 and resume
+    # via gen_first; traps: progress = id and skip via traps_skip.
+    gen = test in GEN_TESTS
+    to_id = (lambda p: p - 1) if gen else (lambda p: p)
     for n in range(MAX_ATTEMPTS):
         sfx = "" if n == 0 else f".r{n}"
         r = run_once(sim, test, t, syms, os.path.join(rundir, f"{test}{sfx}.dump"),
@@ -113,7 +116,7 @@ def run_test(a, test, man, sim, logdir, rundir, verdir, gendir):
         attempts.append(r)
         print(f"[run_suite] VLEN={a.vlen} {test}{sfx}: {r['verdict']} cycles={r['cycles']} "
               f"progress={r['progress']} rtl_errors={r['rtl_errors']} wall={r['wall_s']}s", flush=True)
-        if test not in ("vstart", "traps"):
+        if not gen and test != "traps":
             break
         bad = None
         if r["rtl_assert_progress"]:
@@ -124,10 +127,10 @@ def run_test(a, test, man, sim, logdir, rundir, verdir, gendir):
         elif r["verdict"] == "HANG" and r["progress"] is not None:
             bad = r["progress"]
             hang_ids.append(to_id(bad))
-        if bad is None or bad == 0:
+        if bad is None or bad == 0 or (gen and bad >= 0x10000):   # 0x10000+: vmem stress kernels
             break
-        if test == "vstart":     # restart at the probe after the bad one
-            pokes = [(syms["vstart_first"], to_id(bad) + 1)]
+        if gen:                  # restart at the case after the bad one
+            pokes = [(syms["gen_first"], to_id(bad) + 1)]
         else:                    # skip the bad probe
             skip_mask |= 1 << bad
             pokes = [(syms["traps_skip"], skip_mask)]

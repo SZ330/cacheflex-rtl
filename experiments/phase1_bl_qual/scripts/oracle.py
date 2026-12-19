@@ -277,8 +277,9 @@ def check_vec_case(c, rec, pool, vlen):
             return vs2[j] if j < vmax_ else 0
         if form == "vid":
             return i & M
-        if form == "iota":
-            return sum(mask_bit(vs2_b, j) for j in range(i)) & M
+        if form == "iota":   # RVV 1.0 §15.8: when masked, only enabled elements contribute
+            return sum(mask_bit(vs2_b, j) for j in range(i)
+                       if not masked or mask_bit(mbuf, j)) & M
         raise ValueError(form)
 
     start = c["sc"] if (form == "slide" and base == "vslideup") else 0
@@ -502,6 +503,16 @@ def classify_probe(p, rec, pool, vlen):
 
 
 # ---------------------------------------------------------------------------
+def case_desc(test, c):
+    if test.startswith("arith"):
+        return f"{c['op']} e{c['sew']} m{c['lmul']} vl={c['avl']} " \
+               f"{'masked ' if c['masked'] else ''}{'ta' if c['vta'] else 'tu'}/{'ma' if c['vma'] else 'mu'}"
+    if test == "strip":
+        return f"{c['kernel']} n={c['n']}" if c["kind"] == "strip" else f"vl0 {c['op']}"
+    return f"{c['kind']} e{c['eew']} m{c['lmul']} vl={c['avl']} " \
+           f"{'masked' if c['masked'] else ''} stride={c.get('stride', 0)}"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--test", required=True)
@@ -565,11 +576,17 @@ def main():
         else:
             memsrc = open(os.path.join(a.gen, doc["blobs"]["memsrc"]), "rb").read() if "blobs" in doc else None
             fpagg = dict(n=0, nan_exp=0, nan_got=0, max_abs=0.0, max_rel=0.0, max_ulp=0)
+            hang_at = {int(x) for x in a.hang_progress}
+            assert_at = {int(x) for x in a.assert_probe}
             for c in doc["cases"]:
                 r = recs.get(c["id"])
-                if r is None:
-                    results.append(dict(id=c["id"], tier=c["tier"], status="FAIL", errors=["no record"],
-                                        desc=c.get("op", c.get("kind"))))
+                why = ("HANG: pipeline wedged during this case (re-launched past it)" if c["id"] in hang_at else
+                       "RTL assertion failed during this case (re-launched past it)" if c["id"] in assert_at else
+                       "no record" if r is None else None)
+                desc = case_desc(a.test, c)
+                if why:
+                    results.append(dict(id=c["id"], tier=c["tier"], status="FAIL", errors=[why], desc=desc,
+                                        outcome=why.split(":")[0].split(" ")[0]))
                     continue
                 if a.test.startswith("arith"):
                     errs, ck = check_vec_case(c, r, pool, vlen)
@@ -577,15 +594,10 @@ def main():
                         fpagg[kk] = max(fpagg[kk], ck.fp[kk]) if kk == "max_ulp" else fpagg[kk] + ck.fp[kk]
                     fpagg["max_abs"] = max(fpagg["max_abs"], ck.fp["max_abs"])
                     fpagg["max_rel"] = max(fpagg["max_rel"], ck.fp["max_rel"])
-                    desc = f"{c['op']} e{c['sew']} m{c['lmul']} vl={c['avl']} " \
-                           f"{'masked ' if c['masked'] else ''}{'ta' if c['vta'] else 'tu'}/{'ma' if c['vma'] else 'mu'}"
                 elif a.test == "strip":
                     errs = check_strip(c, r, pool, vlen)
-                    desc = (f"{c['kernel']} n={c['n']}" if c["kind"] == "strip" else f"vl0 {c['op']}")
                 else:
                     errs = check_vmem(c, r, pool, memsrc, vlen)
-                    desc = f"{c['kind']} e{c['eew']} m{c['lmul']} vl={c['avl']} " \
-                           f"{'masked' if c['masked'] else ''} stride={c.get('stride', 0)}"
                 errs = [e for e in errs if e is not None] + (["..."] if None in errs else [])
                 results.append(dict(id=c["id"], tier=c["tier"], desc=desc,
                                     status="PASS" if not errs else "FAIL", errors=errs[:8]))

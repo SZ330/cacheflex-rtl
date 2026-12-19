@@ -6,9 +6,10 @@
 # Products in $P1_OUT/vlen_<N>/tests/: gen/ (generated sources, operand pools,
 # case lists), <test>.elf/.hex/.dis/.syms.json and tests_manifest.json.
 #
-# ISA: -march=rv64gcv (= rv64imafdcv_zicsr_zifencei). No Zfh/Zfhmin/Zvfh:
-# BOOM's scalar FPU has no half-precision ops and the core does not advertise
-# Zvfh (DTS riscv,isa = rv64imafdcvZicsr_Zifencei_Zihpm). FP16 vector ops are
+# ISA: -march=rv64imafdv (GCC 13 implies zicsr via f/d; MICROARCH_HW_SPEC §1
+# FP16 ISA policy). No Zfh/Zfhmin/Zvfh: BOOM's scalar FPU has no
+# half-precision ops and the core does not advertise Zvfh (DTS riscv,isa =
+# rv64imafdcvZicsr_Zifencei_Zihpm). FP16 vector ops are
 # written as plain V mnemonics in inline asm on uint16_t data (GNU as accepts
 # vf*.vv/.vf without Zvfh; SEW is a run-time vtype property) and .vf scalars are
 # NaN-boxed via fmv.d.x, so the compiler can never emit flh/fsh/fcvt.*.h.
@@ -24,7 +25,8 @@ mkdir -p "$GEN"
 
 python3 "$P1_DIR/scripts/gen_tests.py" --vlen "$VLEN" --outdir "$GEN" --seed "$((SEED))"
 
-CFLAGS=(-march=rv64gcv -mabi=lp64d -mcmodel=medany -O2 -g
+MARCH=rv64imafdv
+CFLAGS=(-march=$MARCH -mabi=lp64d -mcmodel=medany -O2 -g
         -ffreestanding -fno-builtin -fno-tree-vectorize -fno-common
         -nostdlib -nostartfiles -static
         -Wall -Wno-unused-function
@@ -49,7 +51,7 @@ build() {
   # Symbols the runner needs (+tohost/+progress/+dump/+poke)
   "$RV_NM" "$T/$name.elf" | python3 -c '
 import json, sys
-want = {"tohost", "fromhost", "p1_progress", "p1_outbuf", "vstart_first", "traps_skip", "_end", "_bss_end"}
+want = {"tohost", "fromhost", "p1_progress", "p1_outbuf", "gen_first", "traps_skip", "_end", "_bss_end"}
 syms = {}
 for line in sys.stdin:
     p = line.split()
@@ -76,7 +78,7 @@ build strip 6 "$gm" "$GEN/strip_gen.c" "$GEN/strip_pool.S" -DP1_TEST=strip
 build vmem 7 "$gm" "$GEN/vmem_gen.c" "$GEN/vmem_pool.S" -DP1_TEST=vmem -DP1_HAS_STRESS
 build vstart 8 "$gm" "$GEN/vstart_gen.c" "$GEN/vstart_pool.S" -DP1_TEST=vstart
 
-python3 - "$T" "$VLEN" "$SEED" "$RV_GCC" <<'PYEOF'
+MARCH="$MARCH" python3 - "$T" "$VLEN" "$SEED" "$RV_GCC" <<'PYEOF'
 import hashlib, json, os, subprocess, sys
 t, vlen, seed, gcc = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
 ver = subprocess.run([gcc, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
@@ -86,7 +88,7 @@ for i, n in enumerate(["scalar", "vcfg", "traps", "arith_int", "arith_fp", "stri
     tests[n] = dict(test_id=i, elf=elf, hex=os.path.join(t, n + ".hex"),
                     sha256=hashlib.sha256(open(elf, "rb").read()).hexdigest(),
                     syms=json.load(open(os.path.join(t, n + ".syms.json"))))
-json.dump(dict(vlen=vlen, seed=seed, gcc=ver, march="rv64gcv", mabi="lp64d", tests=tests,
+json.dump(dict(vlen=vlen, seed=seed, gcc=ver, march=os.environ["MARCH"], mabi="lp64d", tests=tests,
                gen_summary=json.load(open(os.path.join(t, "gen", "gen_summary.json")))),
           open(os.path.join(t, "tests_manifest.json"), "w"), indent=1)
 PYEOF

@@ -19,7 +19,14 @@ void p1_putc(char c);
 void p1_puts(const char *s);
 int p1_printf(const char *fmt, ...);
 void p1_exit(int code) __attribute__((noreturn));
-static inline void p1_set_progress(uint64_t v) { p1_progress = v; }
+// The fence makes the new value globally visible before the next probe/case
+// starts: a probe that wedges the core early can otherwise leave this store
+// (and the record header) undrained, mis-attributing the hang to the
+// previous probe (observed at VLEN=256 in arith_int).
+static inline void p1_set_progress(uint64_t v) {
+  p1_progress = v;
+  __asm__ volatile("fence rw, rw" ::: "memory");
+}
 
 // ---- result buffer (dumped coherently by the harness after exit) -----------
 #define P1_OUT_MAGIC 0x4655424f54553150ULL  /* "P1OUTBUF" */
