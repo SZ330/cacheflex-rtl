@@ -1,0 +1,93 @@
+#!/bin/bash
+# Generate and build the Phase-1 bare-metal RV64+RVV test images for one VLEN.
+#
+#   build_tests.sh <vlen> [seed]
+#
+# Products in $P1_OUT/vlen_<N>/tests/: gen/ (generated sources, operand pools,
+# case lists), <test>.elf/.hex/.dis/.syms.json and tests_manifest.json.
+#
+# ISA: -march=rv64gcv (= rv64imafdcv_zicsr_zifencei). No Zfh/Zfhmin/Zvfh:
+# BOOM's scalar FPU has no half-precision ops and the core does not advertise
+# Zvfh (DTS riscv,isa = rv64imafdcvZicsr_Zifencei_Zihpm). FP16 vector ops are
+# written as plain V mnemonics in inline asm on uint16_t data (GNU as accepts
+# vf*.vv/.vf without Zvfh; SEW is a run-time vtype property) and .vf scalars are
+# NaN-boxed via fmv.d.x, so the compiler can never emit flh/fsh/fcvt.*.h.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
+
+VLEN="${1:?usage: build_tests.sh <vlen> [seed]}"
+SEED="${2:-0xCAFEF1E5}"
+T="$P1_OUT/vlen_$VLEN/tests"
+GEN="$T/gen"
+rm -rf "$T"
+mkdir -p "$GEN"
+
+python3 "$P1_DIR/scripts/gen_tests.py" --vlen "$VLEN" --outdir "$GEN" --seed "$((SEED))"
+
+CFLAGS=(-march=rv64gcv -mabi=lp64d -mcmodel=medany -O2 -g
+        -ffreestanding -fno-builtin -fno-tree-vectorize -fno-common
+        -nostdlib -nostartfiles -static
+        -Wall -Wno-unused-function
+        -DVLEN_BITS="$VLEN"
+        -I"$P1_DIR/tests/common" -I"$P1_DIR/tests" -I"$GEN"
+        -Wa,-I,"$GEN"
+        -Wl,--no-warn-rwx-segments
+        -T "$P1_DIR/tests/common/link.ld")
+RT=("$P1_DIR/tests/common/crt.S" "$P1_DIR/tests/common/p1_rt.c")
+
+# name test_id sources... (extra -D flags as leading -D args)
+build() {
+  local name="$1" id="$2"; shift 2
+  local srcs=() defs=()
+  for a in "$@"; do
+    case "$a" in -D*) defs+=("$a") ;; *) srcs+=("$a") ;; esac
+  done
+  "$RV_GCC" "${CFLAGS[@]}" "${defs[@]}" -DP1_TEST_ID="$id" -o "$T/$name.elf" "${RT[@]}" "${srcs[@]}"
+  "$RV_OBJDUMP" -d "$T/$name.elf" > "$T/$name.dis"
+  "$RV_OBJCOPY" -O binary "$T/$name.elf" "$T/$name.bin"
+  python3 "$P1_DIR/scripts/elf2hex.py" "$T/$name.bin" "$T/$name.hex"
+  # Symbols the runner needs (+tohost/+progress/+dump/+poke)
+  "$RV_NM" "$T/$name.elf" | python3 -c '
+import json, sys
+want = {"tohost", "fromhost", "p1_progress", "p1_outbuf", "vstart_first", "traps_skip", "_end", "_bss_end"}
+syms = {}
+for line in sys.stdin:
+    p = line.split()
+    if len(p) == 3 and p[2] in want:
+        syms[p[2]] = int(p[0], 16)
+json.dump(syms, open(sys.argv[1], "w"), indent=1, sort_keys=True)
+' "$T/$name.syms.json"
+  # Scalar half-precision must never appear (BOOM FPU lacks Zfh/Zfhmin): the only
+  # permitted encodings are the explicit .word probes in scalar.c.
+  if grep -E $'\t(flh|fsh|fcvt\\.[sdh]\\.h|fcvt\\.h\\.[sd]|fmv\\.x\\.h|fmv\\.h\\.x)\\b' "$T/$name.dis" \
+      | grep -v -E '^ *[0-9a-f]+:\s+(00031007|40200053)\s' >/dev/null; then
+    echo "error: $name.elf contains scalar FP16 instructions" >&2; exit 1
+  fi
+  echo "[build_tests] VLEN=$VLEN $name ok ($(stat -c %s "$T/$name.bin") B)"
+}
+
+build scalar 1 "$P1_DIR/tests/scalar.c" "$GEN/scalar_pool.S"
+build vcfg 2 "$P1_DIR/tests/vcfg.c"
+build traps 3 "$P1_DIR/tests/traps.c"
+gm="$P1_DIR/tests/gen_main.c"
+build arith_int 4 "$gm" "$GEN/arith_int_gen.c" "$GEN/arith_int_pool.S" -DP1_TEST=arith_int
+build arith_fp 5 "$gm" "$GEN/arith_fp_gen.c" "$GEN/arith_fp_pool.S" -DP1_TEST=arith_fp
+build strip 6 "$gm" "$GEN/strip_gen.c" "$GEN/strip_pool.S" -DP1_TEST=strip
+build vmem 7 "$gm" "$GEN/vmem_gen.c" "$GEN/vmem_pool.S" -DP1_TEST=vmem -DP1_HAS_STRESS
+build vstart 8 "$gm" "$GEN/vstart_gen.c" "$GEN/vstart_pool.S" -DP1_TEST=vstart
+
+python3 - "$T" "$VLEN" "$SEED" "$RV_GCC" <<'PYEOF'
+import hashlib, json, os, subprocess, sys
+t, vlen, seed, gcc = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+ver = subprocess.run([gcc, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
+tests = {}
+for i, n in enumerate(["scalar", "vcfg", "traps", "arith_int", "arith_fp", "strip", "vmem", "vstart"], 1):
+    elf = os.path.join(t, n + ".elf")
+    tests[n] = dict(test_id=i, elf=elf, hex=os.path.join(t, n + ".hex"),
+                    sha256=hashlib.sha256(open(elf, "rb").read()).hexdigest(),
+                    syms=json.load(open(os.path.join(t, n + ".syms.json"))))
+json.dump(dict(vlen=vlen, seed=seed, gcc=ver, march="rv64gcv", mabi="lp64d", tests=tests,
+               gen_summary=json.load(open(os.path.join(t, "gen", "gen_summary.json")))),
+          open(os.path.join(t, "tests_manifest.json"), "w"), indent=1)
+PYEOF
+echo "[build_tests] VLEN=$VLEN done -> $T"
