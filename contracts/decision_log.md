@@ -37,6 +37,12 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 * **`spm_allocate` and ENABLE:** the confirmed spilled restore runs `spm_allocate` before the incoming
   `spm_ctl` write, so `spm_allocate` no longer requires `spm_ctl.ENABLE == 1`. ENABLE gates only the SPM data path
   (`spm_ld`/`spm_st`/`spm_cp`/`spm_wb`); `spm_deallocate` and `spm_config` never checked it.
+* **Fail-closed PASS evidence (VERIFICATION_SPEC §6, CHG-6 review):** `result_schema.pass_rules` now checks
+  values, not just presence. `value_formats` requires every SHA-256 path to be 64 lowercase hex and every git
+  revision 40 lowercase hex. FPGA PASS needs LUT/FF/DSP/BRAM/URAM numbers >= 0 for both U50 dynamic SLRs
+  (`SLR0`, `SLR1`). The SW-009 `numeric` rule makes the policy named in `correctness.tolerances` bound the
+  receipt's own `norm_error`, `rtol` and `atol` (K-scaled policies also need an integer `correctness.k > 64`),
+  and requires `nan_inf_count == failing_elements == 0`. `arm_reference_gem5` stays on its 5% comparator.
 * **Restore details (OSK-012):** `ctx.allocated_ways` comes from the per-thread descriptor, not the global
   `ACTIVE_WAYS` mirror, which also covers other contexts' retained ways.
 

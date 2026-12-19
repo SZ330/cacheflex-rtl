@@ -2846,7 +2846,9 @@
         "vector.vlenb == vector.VLEN_bits / 8 whenever VLEN_bits > 0",
         "build_profile VLEN matches vector.VLEN_bits for hardware profiles",
         "environment, runtime_mode, classification, backend_id and architecture are mutually consistent",
-        "correctness.verdict == PASS, or NOT_APPLICABLE for build_only / fpga_synthesis / fpga_placed_routed"
+        "correctness.verdict == PASS, or NOT_APPLICABLE for build_only / fpga_synthesis / fpga_placed_routed",
+        "every value_formats path present with a non-null value is well-formed (sha256: 64 lowercase hex; git_sha1: 40 lowercase hex), and spec_revisions.interface_registry_sha256 / specs_sha256 are present",
+        "numeric: rtl_sim / isa_model / fpga_hardware_emulation / u50_board PASS receipts satisfy the SW-009 policy named in correctness.tolerances"
       ],
       "by_environment": {
         "rtl_sim": {
@@ -2889,7 +2891,22 @@
           "artifact_kinds": [
             "synthesis_report"
           ],
-          "verdict": "NOT_APPLICABLE"
+          "verdict": "NOT_APPLICABLE",
+          "per_slr": {
+            "path": "measurements.fpga.per_slr",
+            "slrs": [
+              "SLR0",
+              "SLR1"
+            ],
+            "resources": [
+              "LUT",
+              "FF",
+              "DSP",
+              "BRAM",
+              "URAM"
+            ],
+            "rule": "Object keyed by every U50 dynamic SLR (U50_FPGA_HOST_SPEC.md section 1); each SLR reports every resource as a number >= 0 (BRAM in RAMB36 tiles, may be fractional for RAMB18 halves)."
+          }
         },
         "fpga_placed_routed": {
           "paths": [
@@ -2912,7 +2929,22 @@
           },
           "true_flags": [
             "measurements.fpga.cdc_clean"
-          ]
+          ],
+          "per_slr": {
+            "path": "measurements.fpga.per_slr",
+            "slrs": [
+              "SLR0",
+              "SLR1"
+            ],
+            "resources": [
+              "LUT",
+              "FF",
+              "DSP",
+              "BRAM",
+              "URAM"
+            ],
+            "rule": "Object keyed by every U50 dynamic SLR (U50_FPGA_HOST_SPEC.md section 1); each SLR reports every resource as a number >= 0 (BRAM in RAMB36 tiles, may be fractional for RAMB18 halves)."
+          }
         },
         "fpga_hardware_emulation": {
           "paths": [
@@ -2985,7 +3017,58 @@
           ]
         }
       },
-      "cf_counter_rule": "For PASS receipts in rtl_sim, isa_model, fpga_hardware_emulation or u50_board: variants starting with 'CF' (except 'CF-OFF') require spm_reads + spm_writes + spm_bridge_ops > 0; variants starting with 'BL' require all three to be 0 (BE-07, L2-T10, IT-001..007)."
+      "cf_counter_rule": "For PASS receipts in rtl_sim, isa_model, fpga_hardware_emulation or u50_board: variants starting with 'CF' (except 'CF-OFF') require spm_reads + spm_writes + spm_bridge_ops > 0; variants starting with 'BL' require all three to be 0 (BE-07, L2-T10, IT-001..007).",
+      "all_paths": [
+        "spec_revisions.interface_registry_sha256",
+        "spec_revisions.specs_sha256"
+      ],
+      "value_formats": {
+        "sha256": [
+          "source_revisions.patch_hash",
+          "spec_revisions.interface_registry_sha256",
+          "spec_revisions.specs_sha256",
+          "workload.input_sha256",
+          "workload.output_sha256",
+          "workload.binary_sha256",
+          "config.fpga.xdc_sha256",
+          "config.fpga.netlist_sha256",
+          "config.board.bitstream_sha256",
+          "config.board.guest_image_sha256",
+          "config.linux.opensbi_sha256",
+          "config.linux.image_sha256",
+          "config.linux.dtb_sha256",
+          "config.linux.initramfs_sha256",
+          "config.linux.elf_sha256"
+        ],
+        "git_sha1": [
+          "source_revisions.parent",
+          "source_revisions.chipyard",
+          "source_revisions.ocelot",
+          "source_revisions.cacheflex_ae"
+        ],
+        "rule": "On PASS every listed path that is present with a non-null value must be well-formed; paths required by all_paths, by_environment or by_runtime_mode must also be present, so required hashes are present and well-formed."
+      },
+      "numeric": {
+        "id": "SW-009",
+        "environments": [
+          "rtl_sim",
+          "isa_model",
+          "fpga_hardware_emulation",
+          "u50_board"
+        ],
+        "policy_path": "correctness.tolerances",
+        "norm_path": "correctness.norm_error",
+        "atol_path": "correctness.atol",
+        "rtol_path": "correctness.rtol",
+        "k_path": "correctness.k",
+        "zero_count_paths": [
+          "correctness.nan_inf_count",
+          "correctness.failing_elements"
+        ],
+        "rule": "PASS receipts in these environments name a numerical_tolerances policy in correctness.tolerances and report: 0 <= norm_error (Frobenius relative error) <= policy frobenius_rel_max; 0 <= rtol <= policy rtol; 0 <= atol <= policy atol, or for K-scaled policies an integer correctness.k > atol_k_ref and atol <= atol_coefficient * sqrt(k / atol_k_ref); nan_inf_count == 0 and failing_elements == 0 (combined allclose). Non-finite numbers are rejected.",
+        "excluded": "arm_reference_gem5 PASS is judged by its pinned 5% comparator (checksum_logical / comparator_log artifacts), never by SW-009; build_only and fpga_* carry correctness.verdict NOT_APPLICABLE.",
+        "validator_only": "The K-scaled atol bound and finiteness are checked by contracts/cfcontracts/receipt.py; the generated JSON Schema enforces k > atol_k_ref and every other bound."
+      }
     },
     "consistency_rules": [
       "environment == arm_reference_gem5 <=> runtime_mode == arm_reference <=> classification == REFERENCE_REPRODUCTION; it also requires backend_id == arm_sve_reference and architecture == aarch64",

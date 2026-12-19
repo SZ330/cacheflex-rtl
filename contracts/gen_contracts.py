@@ -543,6 +543,51 @@ def _nested(paths: Dict[str, Any]) -> Dict[str, Any]:
     return build(tree)
 
 
+def _nested_optional(paths: Dict[str, Any]) -> Dict[str, Any]:
+    """Like _nested but nothing is required: each leaf applies only when its path is present."""
+    tree: Dict[str, Any] = OrderedDict()
+    for path, leaf in paths.items():
+        node = tree
+        parts = path.split(".")
+        for p in parts[:-1]:
+            node = node.setdefault(p, OrderedDict())
+        node[parts[-1]] = ("LEAF", leaf)
+
+    def build(node: Dict[str, Any]) -> Dict[str, Any]:
+        return OrderedDict([("properties", OrderedDict(
+            (k, v[1] if isinstance(v, tuple) else build(v)) for k, v in node.items()))])
+
+    return build(tree)
+
+
+def _per_slr_schema(rule: Dict[str, Any]) -> Dict[str, Any]:
+    counts = OrderedDict([("type", "object"), ("required", rule["resources"]), ("properties", OrderedDict(
+        (res, {"type": "number", "minimum": 0}) for res in rule["resources"]))])
+    return OrderedDict([("type", "object"), ("required", rule["slrs"]),
+                        ("properties", OrderedDict((slr, counts) for slr in rule["slrs"]))])
+
+
+def _numeric_rules(reg: Dict[str, Any], rule: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """SW-009 gate: the policy named by the receipt bounds its own reported numbers."""
+    pols = reg["numerical_tolerances"]["policies"]
+    cond = OrderedDict([("status", {"const": "PASS"}), ("environment", {"enum": rule["environments"]})])
+    nonneg = {"type": "number", "minimum": 0}
+    base = OrderedDict([(rule["policy_path"], {"enum": [p["name"] for p in pols]}),
+                        (rule["norm_path"], nonneg), (rule["rtol_path"], nonneg), (rule["atol_path"], nonneg)])
+    base.update((z, {"type": "integer", "const": 0}) for z in rule["zero_count_paths"])
+    out = [OrderedDict([("if", _nested(cond)), ("then", _nested(base))])]
+    for p in pols:
+        bounds = OrderedDict([(rule["norm_path"], {"maximum": p["frobenius_rel_max"]}),
+                              (rule["rtol_path"], {"maximum": p["rtol"]})])
+        if isinstance(p["atol"], (int, float)):
+            bounds[rule["atol_path"]] = {"maximum": p["atol"]}
+        else:  # K-scaled atol: the sqrt bound itself is validator-only
+            bounds[rule["k_path"]] = {"type": "integer", "minimum": p["atol_k_ref"] + 1}
+        out.append(OrderedDict([("if", _nested(OrderedDict(cond, **{rule["policy_path"]: {"const": p["name"]}}))),
+                                ("then", _nested(bounds))]))
+    return out
+
+
 def _contains_kind(kind: str) -> Dict[str, Any]:
     return {"properties": {"artifacts": {"contains": {"type": "object", "required": ["kind"],
                                                       "properties": {"kind": {"const": kind}}}}}}
@@ -597,13 +642,19 @@ def build_receipt_schema(ctx: Ctx) -> Dict[str, Any]:
     rules: List[Dict[str, Any]] = []
     pass_c = {"status": {"const": "PASS"}}
     rules.append(_if({"status": {"enum": ["BLOCKED", "UNSUPPORTED"]}}, {"properties": {"blockers": {"minItems": 1}}}))
-    rules.append(_if(pass_c, OrderedDict([
-        ("properties", OrderedDict([
+    fmt = {"sha256": hex64, "git_sha1": hex40}
+    vf = rs["pass_rules"]["value_formats"]
+    formats = OrderedDict((path, {"anyOf": [{"type": "null"}, fmt[kind]]})
+                          for kind in ("sha256", "git_sha1") for path in vf[kind])
+    rules.append(_if(pass_c, {"allOf": [
+        OrderedDict([("properties", OrderedDict([
             ("blockers", {"maxItems": 0}),
             ("artifacts", {"minItems": 1}),
             ("source_revisions", {"properties": {"parent": hex40, "chipyard": hex40, "ocelot": hex40}}),
             ("spec_revisions", {"properties": {"interface_registry_version": {"const": ctx.version}}}),
-        ]))])))
+        ]))]),
+        _nested(OrderedDict((p, PRESENT) for p in rs["pass_rules"]["all_paths"])),
+        _nested_optional(formats)]}))
     # consistency (all statuses)
     arm = "arm_reference_gem5"
     rules.append(_if({"environment": {"const": arm}}, {"properties": {
@@ -644,6 +695,8 @@ def build_receipt_schema(ctx: Ctx) -> Dict[str, Any]:
             leaves[p] = {"const": True}
         for p, vals in er.get("allowed_values", {}).items():
             leaves[p] = {"enum": vals}
+        if "per_slr" in er:
+            leaves[er["per_slr"]["path"]] = _per_slr_schema(er["per_slr"])
         leaves["correctness.verdict"] = {"enum": verdicts}
         then_parts = [_nested(leaves)] + [_contains_kind(k) for k in er["artifact_kinds"]]
         if env in ("rtl_sim", "isa_model"):
@@ -655,6 +708,7 @@ def build_receipt_schema(ctx: Ctx) -> Dict[str, Any]:
         rules.append(_if({"status": {"const": "PASS"}, "runtime_mode": {"const": mode},
                           "variant": {"pattern": "^CF", "not": {"const": "CF-OFF"}}},
                          {"allOf": [_contains_kind(k) for k in mr["cf_artifact_kinds"]]}))
+    rules += _numeric_rules(reg, rs["pass_rules"]["numeric"])
     counters = ["spm_reads", "spm_writes", "spm_bridge_ops"]
     hw_envs = ["rtl_sim", "isa_model", "fpga_hardware_emulation", "u50_board"]
     int0 = {"type": "integer", "minimum": 0}
@@ -670,7 +724,8 @@ def build_receipt_schema(ctx: Ctx) -> Dict[str, Any]:
         ("$id", "urn:cacheflex:result-receipt:%s" % rs["version"]),
         ("title", "CacheFlex RESULT_SCHEMA receipt v%s" % rs["version"]),
         ("$comment", "Generated by %s from interface_registry.json v%s (sha256 %s). Artifact-on-disk SHA-256 "
-                     "verification and expected-environment checks are enforced by contracts/validate_receipt.py."
+                     "verification, expected-environment checks, the K-scaled SW-009 atol bound and finiteness of "
+                     "numbers are enforced by contracts/validate_receipt.py."
          % (GENERATOR, ctx.version, ctx.sha)),
         ("type", "object"),
         ("required", rs["required_top_level"]),

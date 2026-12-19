@@ -26,6 +26,9 @@ SHA40 = "0123456789abcdef0123456789abcdef01234567"
 SHA64 = "ab" * 32
 
 
+SLR_COUNTS = {"LUT": 120000, "FF": 150000, "DSP": 64, "BRAM": 96.5, "URAM": 16}
+
+
 def _art(kind, path=None):
     return {"path": path or ("logs/%s.txt" % kind), "sha256": SHA64, "kind": kind, "description": kind}
 
@@ -51,7 +54,8 @@ def make(env="rtl_sim", variant="CF-ON", profile="U50CacheFlexVLEN512", mode=Non
         "execution": {"argv": ["sim"], "cwd": "/w", "timeout_s": 60, "exit_code": 0,
                       "start_utc": "2026-12-18T00:00:00Z", "end_utc": "2026-12-18T00:01:00Z"},
         "correctness": {"oracle": "numpy", "tolerances": "fp32_widening_or_small_k", "atol": 1e-3, "rtol": 2e-3,
-                        "norm_error": 1e-4, "checksums": {}, "verdict": "PASS"},
+                        "norm_error": 1e-4, "nan_inf_count": 0, "failing_elements": 0, "checksums": {},
+                        "verdict": "PASS"},
         "measurements": {"cycles": 1000, "duration_s": 1.0, "clock_hz": 50000000, "gflops": 0.1,
                          "bandwidth_gbps": 1.0, "repetition_index": 0, "roi": "kernel",
                          "counters": {"spm_reads": 10, "spm_writes": 5, "spm_bridge_ops": 2, "spm_lsq_ops": 15}},
@@ -82,7 +86,8 @@ def make(env="rtl_sim", variant="CF-ON", profile="U50CacheFlexVLEN512", mode=Non
         r["correctness"]["verdict"] = "NOT_APPLICABLE"
         r["config"]["fpga"] = {"part": "xcu50-fsvh2104-2-e", "shell": "xilinx_u50_gen3x16_xdma_5_202210_1",
                                "xdc_sha256": SHA64, "netlist_sha256": SHA64}
-        r["measurements"]["fpga"] = {"per_slr": {"SLR0": {"LUT": 1}}, "cdc_clean": True}
+        r["measurements"]["fpga"] = {"per_slr": {slr: dict(SLR_COUNTS) for slr in ("SLR0", "SLR1")},
+                                     "cdc_clean": True}
         r["artifacts"] = [_art("synthesis_report")]
         if env == "fpga_placed_routed":
             r["measurements"]["fpga"].update(wns_ns=0.012, tns_ns=0.0)
@@ -122,6 +127,12 @@ VALID = {
     "unsupported_u50": lambda: make(env="u50_board", status="UNSUPPORTED"),
     "not_run": lambda: dict(make(status="NOT_RUN"), artifacts=[]),
     "fail_numeric_status_fail": lambda: dict(make(status="FAIL"), correctness=dict(make()["correctness"], verdict="FAIL")),
+    "rtl_cf_large_k": lambda: dict(make(), correctness=dict(make()["correctness"], tolerances="fp16_accum_large_k",
+                                                            k=256, atol=0.02, rtol=0.01, norm_error=0.005)),
+    "rtl_exact_bitwise": lambda: dict(make(), correctness=dict(make()["correctness"], tolerances="exact_bitwise",
+                                                               atol=0, rtol=0, norm_error=0.0)),
+    "rtl_null_io_hashes": lambda: dict(make(), workload=dict(make()["workload"], input_sha256=None,
+                                                             output_sha256=None)),
 }
 
 
@@ -203,6 +214,38 @@ INVALID = {
     "unknown_build_profile": _mut(VALID["rtl_cf_bare"], ("build_profile", "MyProfile")),
     "empty_variant": _mut(VALID["rtl_cf_bare"], ("variant", "")),
     "receipt_not_object": lambda: ["not", "an", "object"],
+    # hash evidence must be well-formed, not merely present (VERIFICATION_SPEC.md section 6)
+    "binary_sha_not_hex": _mut(VALID["rtl_cf_bare"], ("workload.binary_sha256", "x")),
+    "binary_sha_uppercase": _mut(VALID["rtl_cf_bare"], ("workload.binary_sha256", SHA64.upper())),
+    "input_sha_not_hex": _mut(VALID["rtl_cf_bare"], ("workload.input_sha256", "x")),
+    "linux_dtb_sha_short": _mut(VALID["rtl_linux_cf"], ("config.linux.dtb_sha256", "ab" * 16)),
+    "u50_bitstream_sha_not_hex": _mut(VALID["u50_cf"], ("config.board.bitstream_sha256", "bitstream.xclbin")),
+    "fpga_netlist_sha_not_hex": _mut(VALID["fpga_synth"], ("config.fpga.netlist_sha256", "x")),
+    "arm_ae_sha_short": _mut(VALID["arm_reference"], ("source_revisions.cacheflex_ae", "abc123")),
+    "patch_hash_not_hex": _mut(VALID["rtl_cf_bare"], ("source_revisions.patch_hash", "dirty")),
+    "missing_specs_sha": _mut(VALID["rtl_cf_bare"], ("spec_revisions.specs_sha256", None)),
+    # per-SLR LUT/FF/DSP/BRAM/URAM for every U50 dynamic SLR
+    "fpga_lut_only": _mut(VALID["fpga_synth"], ("measurements.fpga.per_slr", {"SLR0": {"LUT": 1}})),
+    "fpga_missing_slr1": _mut(VALID["fpga_routed"], ("measurements.fpga.per_slr.SLR1", _DEL)),
+    "fpga_missing_uram": _mut(VALID["fpga_routed"], ("measurements.fpga.per_slr.SLR0.URAM", _DEL)),
+    "fpga_negative_dsp": _mut(VALID["fpga_synth"], ("measurements.fpga.per_slr.SLR1.DSP", -1)),
+    "fpga_string_ff": _mut(VALID["fpga_synth"], ("measurements.fpga.per_slr.SLR0.FF", "150K")),
+    "fpga_per_slr_list": _mut(VALID["fpga_synth"], ("measurements.fpga.per_slr", [{"LUT": 1}])),
+    # SW-009 numeric gate: the named policy bounds the receipt's own numbers
+    "norm_error_over_limit": _mut(VALID["rtl_cf_bare"], ("correctness.norm_error", 1.0)),
+    "norm_error_just_over": _mut(VALID["rtl_cf_bare"], ("correctness.norm_error", 0.0021)),
+    "norm_error_negative": _mut(VALID["rtl_cf_bare"], ("correctness.norm_error", -1e-6)),
+    "norm_error_missing": _mut(VALID["rtl_cf_bare"], ("correctness.norm_error", None)),
+    "rtol_looser_than_policy": _mut(VALID["rtl_cf_bare"], ("correctness.rtol", 0.05)),
+    "atol_looser_than_policy": _mut(VALID["u50_cf"], ("correctness.atol", 0.5)),
+    "unknown_tolerance_policy": _mut(VALID["rtl_cf_bare"], ("correctness.tolerances", "loose")),
+    "nan_inf_nonzero": _mut(VALID["rtl_cf_bare"], ("correctness.nan_inf_count", 1)),
+    "failing_elements_nonzero": _mut(VALID["rtl_cf_bare"], ("correctness.failing_elements", 3)),
+    "failing_elements_missing": _mut(VALID["rtl_cf_bare"], ("correctness.failing_elements", _DEL)),
+    "large_k_without_k": _mut(VALID["rtl_cf_large_k"], ("correctness.k", _DEL)),
+    "large_k_with_small_k": _mut(VALID["rtl_cf_large_k"], ("correctness.k", 64)),
+    "large_k_norm_over_limit": _mut(VALID["rtl_cf_large_k"], ("correctness.norm_error", 0.011)),
+    "exact_bitwise_nonzero_norm": _mut(VALID["rtl_exact_bitwise"], ("correctness.norm_error", 1e-9)),
 }
 
 
@@ -240,6 +283,46 @@ def test_invalid_receipts_rejected_by_validator_and_schema(name, reg, receipt_sc
     assert validate_receipt(r, reg), "%s accepted by validator" % name
     if isinstance(r, dict):
         assert _schema_errors(receipt_schema, r), "%s accepted by JSON schema" % name
+
+
+def test_value_formats_cover_every_hash_path(reg):
+    """Every *_sha256 path the registry names (object keys or PASS rules) has a format rule."""
+    rs = reg["result_schema"]
+    vf = rs["pass_rules"]["value_formats"]
+    named = {"%s.%s" % (obj, k) for obj, keys in rs["object_keys"].items() for k in keys if k.endswith("_sha256")}
+    rules = list(rs["pass_rules"]["by_environment"].values()) + list(rs["pass_rules"]["by_runtime_mode"].values())
+    named |= {p for rule in rules for p in rule["paths"] if p.endswith("_sha256")}
+    assert named <= set(vf["sha256"]), sorted(named - set(vf["sha256"]))
+    assert {"source_revisions.%s" % k for k in ("parent", "chipyard", "ocelot", "cacheflex_ae")} == set(vf["git_sha1"])
+    numeric = rs["pass_rules"]["numeric"]
+    assert set(numeric["environments"]) == {e for e, r in rs["pass_rules"]["by_environment"].items()
+                                            if r["verdict"] == "PASS"} - {"arm_reference_gem5"}
+    for env in ("fpga_synthesis", "fpga_placed_routed"):
+        slr = rs["pass_rules"]["by_environment"][env]["per_slr"]
+        assert slr["slrs"] == ["SLR0", "SLR1"] and slr["resources"] == ["LUT", "FF", "DSP", "BRAM", "URAM"]
+
+
+def test_validator_only_numeric_checks(reg):
+    """K-scaled atol bound and finiteness are validator-only (the JSON Schema cannot express them)."""
+    r = VALID["rtl_cf_large_k"]()
+    assert validate_receipt(r, reg) == []  # atol 0.02 == 0.01 * sqrt(256 / 64)
+    r["correctness"]["atol"] = 0.021
+    assert any("correctness.atol" in e for e in validate_receipt(r, reg))
+    for bad in (float("nan"), float("inf")):
+        r = make()
+        r["correctness"]["norm_error"] = bad
+        assert any("correctness.norm_error" in e for e in validate_receipt(r, reg))
+
+
+def test_reviewed_defects_rejected(reg, receipt_schema):
+    """CHG-6 review: these three receipts used to be accepted by both the validator and the schema."""
+    cases = [_mut(VALID["rtl_cf_bare"], ("workload.binary_sha256", "x"))(),
+             _mut(VALID["fpga_synth"], ("measurements.fpga.per_slr", {"SLR0": {"LUT": 1}}))(),
+             _mut(VALID["rtl_cf_bare"], ("correctness.norm_error", 1.0))()]
+    needles = ["workload.binary_sha256", "per_slr", "correctness.norm_error"]
+    for r, needle in zip(cases, needles):
+        assert any(needle in e for e in validate_receipt(r, reg)), needle
+        assert any(needle.split(".")[-1] in e for e in _schema_errors(receipt_schema, r)), needle
 
 
 def _write_artifacts(tmp_path, r):
@@ -288,6 +371,11 @@ def test_validate_receipt_cli(tmp_path):
     r = subprocess.run(cli + ["--expected-environment", "u50_board", str(tmp_path / "good.json")],
                        cwd=str(REPO_ROOT), capture_output=True, text=True)
     assert r.returncode == 1
+    nan = json.dumps(good).replace('"norm_error": 0.0001', '"norm_error": NaN')
+    assert "NaN" in nan
+    (tmp_path / "nan.json").write_text(nan)
+    r = subprocess.run(cli + [str(tmp_path / "nan.json")], cwd=str(REPO_ROOT), capture_output=True, text=True)
+    assert r.returncode == 1 and "not strict JSON" in r.stdout, r.stdout + r.stderr
 
 
 def _manifest():

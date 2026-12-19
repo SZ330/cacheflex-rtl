@@ -12,7 +12,7 @@ ANNOTATIONS = {"$schema", "$id", "$comment", "title", "description"}
 SUPPORTED = ANNOTATIONS | {
     "type", "const", "enum", "not", "allOf", "anyOf", "if", "then",
     "required", "properties", "items", "contains", "minItems", "maxItems",
-    "pattern", "minLength", "minimum",
+    "pattern", "minLength", "minimum", "maximum",
 }
 
 
@@ -100,6 +100,8 @@ def errors(schema: Dict[str, Any], inst: Any, path: str = "$") -> List[str]:
             out.append("%s: shorter than %d" % (path, schema["minLength"]))
     if _is_number(inst) and "minimum" in schema and inst < schema["minimum"]:
         out.append("%s: %r < minimum %r" % (path, inst, schema["minimum"]))
+    if _is_number(inst) and "maximum" in schema and inst > schema["maximum"]:
+        out.append("%s: %r > maximum %r" % (path, inst, schema["maximum"]))
     return out
 
 

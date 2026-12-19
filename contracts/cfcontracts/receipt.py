@@ -3,19 +3,22 @@
 All enumerations, required keys and conditional PASS rules come from
 registry["result_schema"]; this module only interprets them. The generated
 JSON Schema (contracts/generated/result_receipt.schema.json) encodes the same
-structural rules; artifact-on-disk hash checks and expected_environment are
-validator-only.
+rules; artifact-on-disk hash checks, expected_environment, the K-scaled SW-009
+atol bound and finiteness of numbers are validator-only.
 """
 
 import hashlib
+import math
 import os
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from .registry import load_registry, profile_by_id, registry_version
+from .tolerance import policy as tolerance_policy
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
+VALUE_FORMATS = {"sha256": HEX64, "git_sha1": HEX40}
 ISO_UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
 
 HW_ENVIRONMENTS_WITH_COUNTERS = ("rtl_sim", "isa_model", "fpga_hardware_emulation", "u50_board")
@@ -164,6 +167,76 @@ def _artifact_kinds(r: Dict[str, Any]) -> List[str]:
     return [a.get("kind") for a in arts if isinstance(a, dict)]
 
 
+def _is_finite_number(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _check_value_formats(r: Dict[str, Any], rules: Dict[str, Any], errors: List[str]) -> None:
+    for fmt, paths in rules["value_formats"].items():
+        if fmt == "rule":
+            continue
+        pattern = VALUE_FORMATS[fmt]
+        for path in paths:
+            v = get_path(r, path)
+            if v is _MISSING or v is None:
+                continue
+            if not (isinstance(v, str) and pattern.match(v)):
+                errors.append("PASS requires %s to be a %s (got %r)" % (path, fmt, v))
+
+
+def _check_per_slr(r: Dict[str, Any], env: str, rule: Dict[str, Any], errors: List[str]) -> None:
+    per_slr = get_path(r, rule["path"])
+    if not isinstance(per_slr, dict):
+        errors.append("%s PASS requires %s as an object keyed by SLR" % (env, rule["path"]))
+        return
+    for slr in rule["slrs"]:
+        counts = per_slr.get(slr)
+        if not isinstance(counts, dict):
+            errors.append("%s PASS requires %s.%s" % (env, rule["path"], slr))
+            continue
+        for res in rule["resources"]:
+            v = counts.get(res)
+            if not (_is_finite_number(v) and v >= 0):
+                errors.append("%s PASS requires %s.%s.%s as a number >= 0 (got %r)" % (env, rule["path"], slr, res, v))
+
+
+def _check_numeric(r: Dict[str, Any], reg: Dict[str, Any], rule: Dict[str, Any], errors: List[str]) -> None:
+    """SW-009: the receipt's own numbers must satisfy the tolerance policy it names."""
+    env = r.get("environment")
+    name = get_path(r, rule["policy_path"])
+    try:
+        pol = tolerance_policy(reg, name) if isinstance(name, str) else None
+    except KeyError:
+        pol = None
+    if pol is None:
+        errors.append("%s PASS requires %s to name a numerical_tolerances policy (got %r)"
+                      % (env, rule["policy_path"], None if name is _MISSING else name))
+        return
+
+    def bounded(path: str, limit: float) -> None:
+        v = get_path(r, path)
+        if not (_is_finite_number(v) and 0 <= v <= limit):
+            errors.append("%s PASS requires 0 <= %s <= %s under policy %s (got %r)"
+                          % (env, path, limit, name, None if v is _MISSING else v))
+
+    bounded(rule["norm_path"], float(pol["frobenius_rel_max"]))
+    bounded(rule["rtol_path"], float(pol["rtol"]))
+    if isinstance(pol["atol"], (int, float)):
+        bounded(rule["atol_path"], float(pol["atol"]))
+    else:
+        k = get_path(r, rule["k_path"])
+        k_ref = pol["atol_k_ref"]
+        if not (_is_finite_number(k) and float(k).is_integer() and k > k_ref):
+            errors.append("%s PASS under policy %s requires integer %s > %s (got %r)"
+                          % (env, name, rule["k_path"], k_ref, None if k is _MISSING else k))
+        else:
+            bounded(rule["atol_path"], float(pol["atol_coefficient"]) * math.sqrt(k / float(k_ref)))
+    for path in rule["zero_count_paths"]:
+        v = get_path(r, path)
+        if not (_is_finite_number(v) and v == 0):
+            errors.append("%s PASS requires %s == 0 (got %r)" % (env, path, None if v is _MISSING else v))
+
+
 def _check_pass(r: Dict[str, Any], rs: Dict[str, Any], reg: Dict[str, Any], base_dir: Optional[str],
                 errors: List[str]) -> None:
     env = r.get("environment")
@@ -188,6 +261,10 @@ def _check_pass(r: Dict[str, Any], rs: Dict[str, Any], reg: Dict[str, Any], base
     if spec.get("interface_registry_version") != registry_version(reg):
         errors.append("spec_revisions.interface_registry_version %r != registry %s"
                       % (spec.get("interface_registry_version"), registry_version(reg)))
+    for path in rules["all_paths"]:
+        if not is_present(get_path(r, path)):
+            errors.append("PASS requires %s" % path)
+    _check_value_formats(r, rules, errors)
     vec = r.get("vector") if isinstance(r.get("vector"), dict) else {}
     vlen, vlenb = vec.get("VLEN_bits"), vec.get("vlenb")
     if isinstance(vlen, int) and vlen > 0 and vlenb != vlen // 8:
@@ -219,6 +296,10 @@ def _check_pass(r: Dict[str, Any], rs: Dict[str, Any], reg: Dict[str, Any], base
     for path, values in env_rule.get("allowed_values", {}).items():
         if get_path(r, path) not in values:
             errors.append("%s PASS requires %s in %s" % (env, path, values))
+    if "per_slr" in env_rule:
+        _check_per_slr(r, env, env_rule["per_slr"], errors)
+    if env in rules["numeric"]["environments"]:
+        _check_numeric(r, reg, rules["numeric"], errors)
     mode_rule = rules["by_runtime_mode"].get(r.get("runtime_mode"))
     if mode_rule:
         for path in mode_rule["paths"]:

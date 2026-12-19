@@ -23,9 +23,20 @@ from cfcontracts.registry import GENERATED_DIR, load_registry  # noqa: E402
 SCHEMA_PATH = GENERATED_DIR / "result_receipt.schema.json"
 
 
+class NonStandardConstant(ValueError):
+    pass
+
+
+def _reject_constant(name: str):
+    raise NonStandardConstant(name)
+
+
 def check_one(path: str, reg, schema, base_dir, expected_env):
     with open(path, "r", encoding="utf-8") as f:
-        receipt = json.load(f)
+        try:
+            receipt = json.load(f, parse_constant=_reject_constant)
+        except NonStandardConstant as e:
+            return ["receipt is not strict JSON: %s is not a JSON number" % e]
     errs = ["schema: " + e for e in minischema.errors(schema, receipt)]
     root = base_dir if base_dir is not None else os.path.dirname(os.path.abspath(path))
     errs += validate_receipt(receipt, reg, base_dir=root, expected_environment=expected_env)
