@@ -1,7 +1,7 @@
 /*
  * GENERATED FILE - DO NOT EDIT.
  * Source: contracts/interface_registry.json v1.0.0
- * Registry SHA-256: caaf7972117e982331e18c8b3bcc7313f46ca155688e3412036c497b015df23b
+ * Registry SHA-256: 6faa669d5a240a654dffda273462e1c921f7208ec7ce5633c0ac53f82222773d
  * Regenerate: python3 contracts/gen_contracts.py --generate ; verify: --check
  */
 #ifndef CACHEFLEX_ISA_H
@@ -22,7 +22,7 @@
 #endif
 
 #define CF_REGISTRY_VERSION "1.0.0"
-#define CF_REGISTRY_SHA256 "caaf7972117e982331e18c8b3bcc7313f46ca155688e3412036c497b015df23b"
+#define CF_REGISTRY_SHA256 "6faa669d5a240a654dffda273462e1c921f7208ec7ce5633c0ac53f82222773d"
 #define CF_PROJECT_ABI_VERSION 0x00010000u
 #define CF_SPM_ISA_VERSION 0x0100u
 
@@ -130,16 +130,19 @@
 #define CF_SPM_BASE_BASE_SHIFT 0
 #define CF_SPM_BASE_BASE_WIDTH 64
 #define CF_SPM_BASE_BASE_MASK 0xFFFFFFFFFFFFFFFFull
+#define CF_SPM_BASE_ALIGN_BYTES 64u
 
 /* spm_bound fields (RW) */
 #define CF_SPM_BOUND_BOUND_SHIFT 0
 #define CF_SPM_BOUND_BOUND_WIDTH 64
 #define CF_SPM_BOUND_BOUND_MASK 0xFFFFFFFFFFFFFFFFull
+#define CF_SPM_BOUND_ALIGN_BYTES 64u
 
 /* spm_backing_ptr fields (RW) */
 #define CF_SPM_BACKING_PTR_PTR_SHIFT 0
 #define CF_SPM_BACKING_PTR_PTR_WIDTH 64
 #define CF_SPM_BACKING_PTR_PTR_MASK 0xFFFFFFFFFFFFFFFFull
+#define CF_SPM_BACKING_PTR_ALIGN_BYTES 4096u
 
 /* spm_status fields (RO) */
 #define CF_SPM_STATUS_VLENB_SHIFT 0

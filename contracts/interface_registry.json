@@ -623,7 +623,7 @@
       "spm_ld_spm_st": [
         "illegal_instruction: decode (ISA-DEC-01), mstatus.VS == Off, vtype.vill == 1, LMUL > 1, vm == 0 && vd == v0",
         "spm_fault OWNER_DISABLED (0x03): spm_ctl.ENABLE == 0 (operand = spm_off)",
-        "spm_fault ALIGN (0x02): spm_off % min(vlenb, 64) != 0 (operand = spm_off)",
+        "spm_fault ALIGN (0x02): spm_off % vlenb != 0 (operand = spm_off); LMUL <= 1, so the span is exactly vlenb and an aligned access never straddles a vlenb boundary",
         "spm_fault BOUNDS (0x01): spm_off < spm_base, spm_off + vlenb > spm_bound, 64-bit overflow, or a slot of the span in a way that is not SPM-allocated (operand = spm_off)",
         "spm_fault OWNER_DISABLED (0x03): a 64 B slot of the full span [spm_off, spm_off + vlenb) is in X state with owner != spm_ctl.OWNER_ID; read-only Directory check, also evaluated when vl == 0 or vstart >= vl, never converts (operand = spm_off)"
       ],
@@ -727,14 +727,16 @@
     "namespace": {
       "bytes": 524288,
       "addressing": "spm_off is an absolute logical byte offset in [0, l2_ways * way_bytes); it is never a guest virtual or physical address.",
-      "slot_mapping": "way = spm_off / way_bytes; set = (spm_off % way_bytes) / slot_bytes; byte = spm_off % slot_bytes. Way indices are absolute; offsets in ways that are not SPM-allocated raise NOT_ALLOCATED.",
+      "slot_mapping": "way = spm_off / way_bytes; set = (spm_off % way_bytes) / slot_bytes; byte = spm_off % slot_bytes. Way indices are absolute; offsets in ways that are not SPM-allocated raise spm_fault BOUNDS (0x01).",
       "window": "Each access must satisfy spm_base <= spm_off and spm_off + span <= spm_bound (64-bit, overflow faults). The kernel gives each owner a window covering only its own contiguous ways.",
-      "backing_layout": "The preserve spill target of a slot is spm_backing_ptr + spm_off (1:1 image); deallocating way w writes only within [spm_backing_ptr + w * way_bytes, spm_backing_ptr + (w + 1) * way_bytes)."
+      "backing_layout": "Preserve spills use the compacted layout of spm.ownership_and_deallocation.preserve_backing_layout: line (w_k, set) of the k-th deallocated way (ascending) is written to spm_backing_ptr + k * way_bytes + set * 64, so deallocating m ways writes only [spm_backing_ptr, spm_backing_ptr + m * way_bytes)."
     },
     "access": {
       "span_bytes": "spm_ld/spm_st: vlenb (single register, independent of vl/vstart/mask); spm_cp/spm_wb: 64",
-      "spm_alignment": "spm_off % min(span_bytes, 64) == 0 (16 B / 32 B sub-slot alignment at VLEN 128 / 256 for spm_ld/spm_st; 64 B otherwise and always for bridges)",
+      "spm_alignment": "spm_ld/spm_st: spm_off % vlenb == 0 (LMUL <= 1; 16 / 32 / 64 / 128 / 256 B at VLEN 128 / 256 / 512 / 1024 / 2048, i.e. a naturally aligned 16 B / 32 B sub-slot or 1 / 2 / 4 whole 64 B slots); spm_cp/spm_wb: spm_off % 64 == 0 (fixed 64 B bridge granularity). Misalignment raises spm_fault ALIGN (0x02) with zero state change.",
       "regular_alignment": "spm_cp/spm_wb: reg_va % 64 == 0",
+      "window_alignment": "spm_base % 64 == 0 and spm_bound % 64 == 0: CSR bits [5:0] of both are WARL hardwired to 0, so every window covers whole 64 B slots",
+      "backing_alignment": "spm_backing_ptr % 4096 == 0, checked atomically by spm_deallocate(PRESERVE = 1) before any write (BACKING_PMP_WRAP)",
       "slots_per_full_vector": {
         "128": "1/4",
         "256": "1/2",
@@ -880,15 +882,30 @@
           "save": [
             "read spm_ctl, spm_base, spm_bound and spm_backing_ptr",
             "OR-accumulate spm_ctl.FAULTS[39:32] into the thread descriptor (ctx.latched_faults)",
-            "record ctx.allocated_ways = spm_ctl.ACTIVE_WAYS[8:1]",
-            "W1C-clear the hardware FAULTS (write 0xFF << 32 with csrrw/csrrc)",
-            "retain the owner-tagged ways or spm_deallocate(PRESERVE = 1) to the thread's backing buffer"
+            "take ctx.allocated_ways from the thread's SPM descriptor (OSK-004..008), not from the global spm_ctl.ACTIVE_WAYS[8:1] mirror, which also covers other contexts' retained ways; assert ctx.allocated_ways is a subset of ACTIVE_WAYS",
+            "W1C-clear the hardware FAULTS with csrrc spm_ctl, mask 0xFF << 32 (clears only FAULTS; csrrw would also rewrite ENABLE, PRESERVE_DEFAULT and OWNER_ID)",
+            "either retain the owner-tagged ways (ctx.spilled = 0) or spm_deallocate(PRESERVE = 1) them to the thread's backing buffer (ctx.spilled = 1)"
           ],
-          "restore": [
-            "write spm_base, spm_bound and spm_backing_ptr",
-            "re-allocate ctx.allocated_ways with spm_allocate (updates the RO ACTIVE_WAYS mirror) and refill with spm_cp if the image was spilled",
-            "write spm_ctl with the saved ENABLE, PRESERVE_DEFAULT and OWNER_ID and FAULTS[39:32] = 0 (software never forges hardware FAULTS bits)"
-          ],
+          "restore": {
+            "rule_id": "OSK-012",
+            "order_rule": "The incoming thread's OWNER_ID (with ENABLE = 1) is installed in spm_ctl before any spm_allocate or spm_cp of the restore, because spm_allocate and spm_cp require ENABLE == 1 and spm_cp converts its destination slot tagged with the live spm_ctl.OWNER_ID.",
+            "common": [
+              "write spm_base, spm_bound and spm_backing_ptr from the descriptor",
+              "csrrw spm_ctl with the incoming OWNER_ID, PRESERVE_DEFAULT, ENABLE = 1 and FAULTS[39:32] = 0 (W1C: preserves hardware FAULTS; software never forges FAULTS bits)"
+            ],
+            "retained": [
+              "no spm_allocate and no refill: ctx.allocated_ways are still SPM-allocated and their X_STATE slots still carry the incoming OWNER_ID"
+            ],
+            "spilled": [
+              "spm_allocate the same absolute ways ctx.allocated_ways (spm_off values are absolute; a way held by another context is first freed by spilling that context)",
+              "refill every line with spm_cp: backing line spm_backing_ptr + k * way_bytes + set * 64 (through the kernel mapping of the backing buffer) to spm_off = w_k * way_bytes + set * 64, which converts each slot to X_STATE tagged with the incoming OWNER_ID",
+              "wait until spm_status.PENDING_BRIDGES == 0 so every refill bridge has installed"
+            ],
+            "finish": [
+              "if the saved ENABLE is 0, clear spm_ctl.ENABLE with csrrc (mask 1) after the refill",
+              "verify the isolation invariants before resuming: spm_ctl.OWNER_ID == ctx.owner_id, ctx.allocated_ways is a subset of spm_ctl.ACTIVE_WAYS, and [spm_base, spm_bound) lies inside ctx.allocated_ways"
+            ]
+          },
           "per_thread_state": [
             "ENABLE",
             "PRESERVE_DEFAULT",
@@ -897,6 +914,7 @@
             "spm_bound",
             "spm_backing_ptr",
             "allocated_ways",
+            "spilled",
             "latched_faults"
           ]
         },
@@ -913,10 +931,15 @@
             "msb": 63,
             "lsb": 0,
             "access": "RW",
-            "description": "inclusive lower bound of the owner's SPM window (absolute logical byte offset)"
+            "description": "inclusive lower bound of the owner's SPM window (absolute logical byte offset, 64 B aligned: bits [5:0] WARL 0)"
           }
         ],
-        "context_switch": "Saved/restored at the precise context-switch boundary"
+        "context_switch": "Saved/restored at the precise context-switch boundary",
+        "alignment": {
+          "bytes": 64,
+          "warl": true,
+          "enforcement": "WARL: bits [5:0] are hardwired to 0 (read as 0, written values ignored); the kernel rejects an unaligned window with EINVAL before writing the CSR"
+        }
       },
       {
         "name": "spm_bound",
@@ -929,10 +952,15 @@
             "msb": 63,
             "lsb": 0,
             "access": "RW",
-            "description": "exclusive upper bound of the owner's SPM window; checked across the full access span"
+            "description": "exclusive upper bound of the owner's SPM window (64 B aligned: bits [5:0] WARL 0); checked across the full access span"
           }
         ],
-        "context_switch": "Saved/restored at the precise context-switch boundary"
+        "context_switch": "Saved/restored at the precise context-switch boundary",
+        "alignment": {
+          "bytes": 64,
+          "warl": true,
+          "enforcement": "WARL: bits [5:0] are hardwired to 0 (read as 0, written values ignored); the kernel rejects an unaligned window with EINVAL before writing the CSR"
+        }
       },
       {
         "name": "spm_backing_ptr",
@@ -948,7 +976,12 @@
             "description": "physical (untranslated) base of the compacted spill image; 4 KiB alignment, wrap and PMP/PMA are checked atomically at spill time (BACKING_PMP_WRAP)"
           }
         ],
-        "context_switch": "Saved/restored at the precise context-switch boundary"
+        "context_switch": "Saved/restored at the precise context-switch boundary",
+        "alignment": {
+          "bytes": 4096,
+          "warl": false,
+          "enforcement": "Checked, not WARL: the register holds all 64 bits; spm_deallocate(PRESERVE = 1) raises BACKING_PMP_WRAP atomically before any write when spm_backing_ptr % 4096 != 0"
+        }
       },
       {
         "name": "spm_status",

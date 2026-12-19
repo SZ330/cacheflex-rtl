@@ -32,46 +32,65 @@ cf_log()  { printf '[%s] %s\n' "${CF_CHECK_NAME:-cacheflex}" "$*"; }
 cf_warn() { printf '[%s] WARN: %s\n' "${CF_CHECK_NAME:-cacheflex}" "$*" >&2; }
 cf_die()  { printf '[%s] FAIL: %s\n' "${CF_CHECK_NAME:-cacheflex}" "$*" >&2; exit 1; }
 
-# Interpreters that already exist on this server, in preference order.  Override with
-# CF_PYTEST_PYTHON=/path/to/python3 (must already provide pytest).
-cf_python_candidates() {
-  [ -n "${CF_PYTEST_PYTHON:-}" ] && echo "${CF_PYTEST_PYTHON}"
-  command -v python3 2>/dev/null
-  command -v python3.11 2>/dev/null
-  command -v python3.12 2>/dev/null
-  command -v python3.13 2>/dev/null
-  local p
-  for p in /opt/eda_tools/cadence/IC251/tools.lnx86/atlas/python3.12/bin/python3 \
-           /opt/eda_tools/cadence/*/tools.lnx86/atlas/python3*/bin/python3 \
-           /opt/eda_tools/cadence/*/tools.lnx86/voltus_components/xp_services/python3*/bin/python3; do
-    [ -x "$p" ] && echo "$p"
-  done
+_cf_py_has_pytest() {
+  env -u PYTHONPATH -u PYTHONHOME "$1" -c \
+    'import sys, pytest; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1
 }
 
-# Prints the first interpreter (>= 3.8) that can import pytest; returns 1 if none.
-cf_find_pytest_python() {
-  local py
-  while IFS= read -r py; do
-    [ -n "$py" ] || continue
-    if env -u PYTHONPATH -u PYTHONHOME "$py" -c \
-        'import sys, pytest; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
-      echo "$py"
+# cf_find_pytest: sets the array CF_PYTEST_CMD to the first local pytest runner; returns 1 if none.
+# Order: CF_PYTEST_PYTHON (authoritative when set: python >= 3.8 that imports pytest), python3 -m pytest
+# (then python3.13/3.12/3.11), a pytest executable on PATH, then Python interpreters bundled with the EDA
+# tools already on this server.  Nothing is installed and no network access is needed.
+cf_find_pytest() {
+  local py exe
+  CF_PYTEST_CMD=()
+  if [ -n "${CF_PYTEST_PYTHON:-}" ]; then
+    if _cf_py_has_pytest "${CF_PYTEST_PYTHON}"; then
+      CF_PYTEST_CMD=("${CF_PYTEST_PYTHON}" -m pytest)
       return 0
     fi
-  done < <(cf_python_candidates | awk '!seen[$0]++')
+    cf_warn "CF_PYTEST_PYTHON=${CF_PYTEST_PYTHON} is not a python >= 3.8 that can import pytest"
+    return 1
+  fi
+  for py in python3 python3.13 python3.12 python3.11; do
+    py="$(command -v "$py" 2>/dev/null)" || continue
+    if _cf_py_has_pytest "$py"; then
+      CF_PYTEST_CMD=("$py" -m pytest)
+      return 0
+    fi
+  done
+  if exe="$(command -v pytest 2>/dev/null)" && env -u PYTHONPATH -u PYTHONHOME "$exe" --version >/dev/null 2>&1; then
+    CF_PYTEST_CMD=("$exe")
+    return 0
+  fi
+  for py in /opt/eda_tools/cadence/IC251/tools.lnx86/atlas/python3.12/bin/python3 \
+            /opt/eda_tools/cadence/*/tools.lnx86/atlas/python3*/bin/python3 \
+            /opt/eda_tools/cadence/*/tools.lnx86/voltus_components/xp_services/python3*/bin/python3; do
+    if [ -x "$py" ] && _cf_py_has_pytest "$py"; then
+      CF_PYTEST_CMD=("$py" -m pytest)
+      return 0
+    fi
+  done
   return 1
+}
+
+# cf_pytest_describe: prints "<runner path> <pytest version>" for the discovered runner.
+cf_pytest_describe() {
+  cf_find_pytest || return 1
+  printf '%s %s\n' "${CF_PYTEST_CMD[0]}" \
+    "$(env -u PYTHONPATH -u PYTHONHOME "${CF_PYTEST_CMD[@]}" --version 2>&1 | sed -n 's/^pytest \([0-9][^ ]*\).*/\1/p' | head -n1)"
 }
 
 # cf_pytest <pytest args...>: run real pytest; fails closed if pytest is unavailable or
 # collects nothing (pytest exit 5).
 cf_pytest() {
-  local py rc
-  if ! py="$(cf_find_pytest_python)"; then
-    cf_warn "no interpreter with pytest found (set CF_PYTEST_PYTHON); refusing to report PASS"
+  local rc
+  if ! cf_find_pytest; then
+    cf_warn "no local pytest found (set CF_PYTEST_PYTHON); refusing to report PASS"
     return 2
   fi
-  cf_log "pytest via ${py} ($(env -u PYTHONPATH -u PYTHONHOME "$py" -c 'import pytest,sys;print("pytest",pytest.__version__,"python",sys.version.split()[0])'))"
-  (cd "${CF_ROOT}" && env -u PYTHONPATH -u PYTHONHOME "$py" -m pytest -p no:cacheprovider -rs -q "$@")
+  cf_log "pytest via ${CF_PYTEST_CMD[*]} ($(env -u PYTHONPATH -u PYTHONHOME "${CF_PYTEST_CMD[@]}" --version 2>&1 | head -n1))"
+  (cd "${CF_ROOT}" && env -u PYTHONPATH -u PYTHONHOME "${CF_PYTEST_CMD[@]}" -p no:cacheprovider -rs -q "$@")
   rc=$?
   if [ "$rc" -eq 5 ]; then
     cf_warn "pytest collected no tests"

@@ -99,11 +99,11 @@ def probe(tmp: pathlib.Path) -> OrderedDict:
     py = shutil.which("python3")
     tools.append(tool("python3", "core", py, first(run([py, "--version"]) if py else None, r"Python (\S+)"), "3.",
                       "test harness interpreter"))
-    pyt = run(["bash", "-c", "source '%s/scripts/lib/common.sh' && cf_find_pytest_python" % ROOT])
-    pyt = pyt.strip().splitlines()[-1] if pyt else None
-    pyt_ver = first(run([pyt, "-c", "import pytest;print(pytest.__version__)"]) if pyt else None, r"(\d+\.\d+\.\d+)")
-    tools.append(tool("pytest", "core", pyt, pyt_ver, None,
-                      "scripts/lib/common.sh cf_find_pytest_python (nothing installed; existing interpreter)"))
+    desc = run(["bash", "-c", "source '%s/scripts/lib/common.sh' && cf_pytest_describe" % ROOT])
+    m = re.match(r"(\S+) (\d+\.\d+\.\d+)", desc.strip().splitlines()[-1]) if desc and desc.strip() else None
+    tools.append(tool("pytest", "core", m.group(1) if m else None, m.group(2) if m else None, None,
+                      "scripts/lib/common.sh cf_find_pytest (CF_PYTEST_PYTHON, python3 -m pytest, pytest on PATH, "
+                      "then EDA-bundled interpreters; nothing installed)"))
     xrt = next((p for p in ("/opt/xilinx/xrt/bin/xrt-smi", "/opt/xilinx/xrt/bin/xbutil") if os.path.exists(p)), None)
     tools.append(tool("xrt", "u50", xrt, None, None, "U50 host runtime (u50-run-*)"))
     lspci = run(["lspci", "-d", "10ee:"])

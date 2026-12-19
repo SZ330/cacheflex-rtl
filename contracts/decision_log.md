@@ -13,6 +13,7 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 | R3 | Manager, final spec review (Zvfh/Zfhmin gating) | No `zvfh`/`zfhmin`/`zfh` in ISA strings, DTBs or manifests; global `-march = rv64imafdv`; vector FP16 only in scoped `.option arch, +zvfh` regions or exact encodings (`guest_abi.fp16_isa_gating`) |
 | R4 | Manager, three Phase-0 errata | `spm_status[63:56]` = log2(sets) = 10; read-only Directory owner checks over `[spm_off, spm_off + vlenb)` at vl == 0 without conversion; `spm_deallocate` keeps normal lines, wipes only `X_STATE`, two-phase preserve spill (zero-mask `PutPartialData` probe, ack-gated invalidation, committed prefix on transient bus error) |
 | R5 | Manager, AUD-02 bitfield reconciliation | `spm_ctl`: `ENABLE[0] ACTIVE_WAYS[8:1] PRESERVE_DEFAULT[9] RES[15:10] OWNER_ID[31:16] FAULTS[39:32] RES[63:40]`; `spm_status`: `VLENB[15:0] MAX_WAYS[23:16] ACTIVE_WAYS[31:24] PENDING_BRIDGES[39:32] SPM_ISA_VERSION[55:40] NUM_SETS_LOG2[63:56]` |
+| R6 | Owner answers, Phase-0 spec edits SPE-63..SPE-72 approved | `spm_ld`/`spm_st` need `spm_off % vlenb == 0` (LMUL <= 1); `spm_cp`/`spm_wb` fixed 64 B with `spm_off` and `reg_va` 64 B aligned; `spm_base`/`spm_bound` 64 B aligned; `spm_backing_ptr` 4 KiB aligned; mtval subcodes 0x01-0x08 and `OP_ID[55:52]`, `[51:48]` = 0, `OPERAND[47:0]` confirmed; 32-byte 8-field `cf_caps_t` confirmed; OSK-012 restore split into retained and spilled paths, installing the incoming `OWNER_ID` before any `spm_cp` refill (`spm_ctl.context_switch`); pytest discovery `CF_PYTEST_PYTHON`, then `python3 -m pytest`, then `pytest` on PATH |
 
 ## Worker-level choices (needing confirmation where noted)
 
@@ -26,16 +27,26 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
   for end-to-end outputs. This is a clarification and still needs confirmation.
 * **PLAT-01..06 split:** one check per requirement in BUILD_REPRO_SPEC §1, because the spec groups them
   without numbering. Needs confirmation.
-* **pytest provisioning:** nothing may be installed, so the check scripts use an interpreter already on the
-  server that provides pytest (currently Cadence IC251's bundled Python 3.12, pytest 8.3.3). There is no
-  jsonschema package, so `contracts/cfcontracts/minischema.py` evaluates the generated schemas and fails
-  closed on unsupported keywords.
+* **pytest provisioning:** nothing may be installed. `scripts/lib/common.sh` `cf_find_pytest` uses, in order,
+  `CF_PYTEST_PYTHON` (authoritative when set), `python3 -m pytest` (then `python3.13`/`3.12`/`3.11`), a `pytest`
+  executable on PATH, and finally the Python interpreters bundled with EDA tools already on the server (today
+  Cadence IC251's Python 3.12, pytest 8.3.3, because the system `python3` has no pytest). There is no jsonschema
+  package, so `contracts/cfcontracts/minischema.py` evaluates the generated schemas and fails closed on
+  unsupported keywords.
+* **Window alignment enforcement:** `spm_base`/`spm_bound` bits [5:0] are WARL hardwired to 0 and the kernel
+  rejects unaligned windows with `EINVAL`. `spm_backing_ptr` keeps all 64 bits and its 4 KiB alignment is checked
+  atomically at spill time (`BACKING_PMP_WRAP`). The owner fixed the alignments but not the enforcement, so this
+  needs confirmation.
+* **Restore details (OSK-012):** `ctx.allocated_ways` comes from the per-thread descriptor, not the global
+  `ACTIVE_WAYS` mirror; the spilled path re-allocates the same absolute ways, refills with `spm_cp`, waits for
+  `PENDING_BRIDGES == 0`, and restores a saved `ENABLE = 0` only after the refill.
 
-## Open discrepancies (reported to the Manager)
+## Resolved discrepancies
 
-* AUD-02 (`results/phase0/cross_spec_audit.md` on `solace/task/TASK-2`) also proposes a different subcode
-  table (0x03 OWNER, 0x04 ILLEGAL_WAY_BITMAP, 0x05 SPM_DISABLED, 0x06 BACKING_PMP_WRAP,
-  0x07 BUS_DENIED_CORRUPT, 0x08 CONFIG_SELECTOR). It also proposes `spm_off % vlenb` alignment and standard
-  page/access-fault causes for `spm_cp`/`spm_wb`. The registry keeps the R1-ratified values: subcodes
-  0x01-0x08 as above, `spm_off % min(vlenb, 64)` alignment, and `BRIDGE_XLATE`/`BACKING_PMP_WRAP` via cause 24.
-* `COMPILER_SW_SPEC` §3 still shows a 3-field `cf_caps_t`. The registry follows R2's 32-byte struct.
+* AUD-02 (`results/phase0/cross_spec_audit.md` on `solace/task/TASK-2`) proposed a different subcode table and
+  `spm_off % vlenb` alignment. The owner's answers (R6) keep the registry's subcode table 0x01-0x08 and adopt
+  `spm_off % vlenb` for `spm_ld`/`spm_st`, replacing the earlier `spm_off % min(vlenb, 64)`. Bridge translation
+  and backing faults stay on cause 24 (`BRIDGE_XLATE`, `BACKING_PMP_WRAP`).
+* `COMPILER_SW_SPEC` §3 still shows a 3-field `cf_caps_t`. The owner confirmed the 32-byte 8-field struct (SPE-69);
+  the registry already follows it; the spec text changes through that approved edit, which is not yet in this
+  tree.

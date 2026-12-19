@@ -102,6 +102,66 @@ def test_vl_zero_and_deallocation_rules_frozen(reg):
         assert phrase in pp["transient_failure"], phrase
     assert "phase-1 zero-mask PutPartialData" in reg["isa"]["fault_priority"]["spm_deallocate"][-1]
     assert "spm_backing_ptr + k * way_bytes + set * 64" in od["preserve_backing_layout"]
+    assert "spm_backing_ptr + k * way_bytes + set * 64" in reg["spm"]["namespace"]["backing_layout"]
+
+
+def test_alignment_rules(reg):
+    """Owner answer (SPE-63..72): spm_ld/spm_st spm_off % vlenb; bridges 64 B; window 64 B; backing 4 KiB."""
+    text = json.dumps(reg)
+    assert "min(vlenb" not in text and "min(span_bytes" not in text and "NOT_ALLOCATED" not in text
+    fp = reg["isa"]["fault_priority"]
+    assert any(s.startswith("spm_fault ALIGN (0x02): spm_off % vlenb != 0") for s in fp["spm_ld_spm_st"])
+    assert any("spm_off % 64 != 0" in s and "reg_va % 64 != 0" in s for s in fp["spm_cp_spm_wb"])
+    assert any("spm_backing_ptr % 4096 != 0" in s for s in fp["spm_deallocate"])
+    acc = reg["spm"]["access"]
+    assert "spm_off % vlenb == 0 (LMUL <= 1" in acc["spm_alignment"] and "spm_off % 64 == 0" in acc["spm_alignment"]
+    assert "spm_base % 64 == 0 and spm_bound % 64 == 0" in acc["window_alignment"]
+    assert "spm_backing_ptr % 4096 == 0" in acc["backing_alignment"]
+    assert all(w["alignment"] == w["vlenb"] for w in reg["spm"]["sub_slot"]["widths"])
+    assert "spm_off % vlenb != 0" in reg["spm"]["sub_slot"]["misaligned"]
+    al = {c["name"]: c.get("alignment") for c in reg["csrs"]["registers"]}
+    assert (al["spm_base"]["bytes"], al["spm_base"]["warl"]) == (al["spm_bound"]["bytes"], al["spm_bound"]["warl"]) \
+        == (64, True)
+    assert (al["spm_backing_ptr"]["bytes"], al["spm_backing_ptr"]["warl"]) == (4096, False)
+    assert al["spm_ctl"] is None and al["spm_status"] is None
+    for name in ("spm_base", "spm_bound"):
+        assert csr_write(reg, name, 0, "rw", 0x12345) == 0x12340
+        assert csr_write(reg, name, 0x40, "rs", 0x3F) == 0x40  # low bits stay 0 under rs/rc too
+        assert csr_write(reg, name, 0, "rw", (1 << 64) - 1) == (1 << 64) - 64
+    assert csr_write(reg, "spm_backing_ptr", 0, "rw", 0x12345) == 0x12345  # checked at spill, not WARL
+
+
+def test_context_switch_restore_order(reg):
+    """OSK-012: separate retained and spilled restore paths; incoming OWNER_ID installed before any refill."""
+    cs = csr(reg, "spm_ctl")["context_switch"]
+    assert any("csrrc spm_ctl, mask 0xFF << 32" in s for s in cs["save"])
+    assert any("not from the global spm_ctl.ACTIVE_WAYS" in s for s in cs["save"])
+    assert {"allocated_ways", "spilled", "latched_faults", "OWNER_ID"} <= set(cs["per_thread_state"])
+    r = cs["restore"]
+    assert r["rule_id"] == "OSK-012" and list(r) == ["rule_id", "order_rule", "common", "retained", "spilled",
+                                                     "finish"]
+
+    def first(steps, pred):
+        return next(i for i, s in enumerate(steps) if pred(s))
+
+    spilled = r["common"] + r["spilled"] + r["finish"]
+    owner = first(spilled, lambda s: s.startswith("csrrw spm_ctl") and "incoming OWNER_ID" in s and "ENABLE = 1" in s)
+    alloc = first(spilled, lambda s: s.startswith("spm_allocate"))
+    refill = first(spilled, lambda s: s.startswith("refill every line with spm_cp"))
+    drain = first(spilled, lambda s: "PENDING_BRIDGES == 0" in s)
+    verify = first(spilled, lambda s: s.startswith("verify the isolation invariants"))
+    assert owner < alloc < refill < drain < verify
+    assert "spm_backing_ptr + k * way_bytes + set * 64" in spilled[refill]  # compacted layout
+    retained = r["common"] + r["retained"] + r["finish"]
+    assert not any(s.startswith(("spm_allocate", "refill")) for s in retained)
+    assert first(retained, lambda s: "incoming OWNER_ID" in s) < first(retained, lambda s: s.startswith("verify"))
+    # CSR model of the restore writes: OWNER_ID lands, ACTIVE_WAYS (RO) and latched hardware FAULTS are untouched.
+    hw = _ctl(reg, ENABLE=1, ACTIVE_WAYS=0x06, OWNER_ID=0x0007, FAULTS=0x10)
+    hw = csr_write(reg, "spm_ctl", hw, "rw", _ctl(reg, ENABLE=1, PRESERVE_DEFAULT=1, OWNER_ID=0x0042))
+    assert (_get(reg, hw, "OWNER_ID"), _get(reg, hw, "ENABLE"), _get(reg, hw, "ACTIVE_WAYS"),
+            _get(reg, hw, "FAULTS")) == (0x0042, 1, 0x06, 0x10)
+    hw = csr_write(reg, "spm_ctl", hw, "rc", _ctl(reg, ENABLE=1))  # saved ENABLE == 0, after the refill
+    assert (_get(reg, hw, "ENABLE"), _get(reg, hw, "OWNER_ID")) == (0, 0x0042)
 
 
 # ----------------------------------------------------------------- ISA-DEC-01
@@ -529,6 +589,12 @@ def test_c_scala_json_parity(reg, c_isa, scala, asm_table):
             assert c_isa["CF_%s_MASK" % key] == field_mask(f["msb"], f["lsb"])
     for fname, val in csr(reg, "spm_status")["constant_fields"].items():
         assert c_isa["CF_SPM_STATUS_%s_VALUE" % fname] == sc_csr["SPM_STATUS_%s_VALUE" % fname] == to_int(val)
+    for c in reg["csrs"]["registers"]:
+        up = c["name"].upper()
+        if "alignment" in c:
+            assert c_isa["CF_%s_ALIGN_BYTES" % up] == sc_csr["%s_ALIGN_BYTES" % up] == c["alignment"]["bytes"]
+        else:
+            assert "CF_%s_ALIGN_BYTES" % up not in c_isa
     assert c_isa["CF_CAUSE_SPM_FAULT"] == sc_fault["Cause"] == 24
     for name, code in fault_codes(reg).items():
         assert c_isa["CF_SPM_FAULT_" + name] == sc_fault[name] == code
@@ -606,6 +672,32 @@ def test_host_tools_snapshot():
         assert tools[name]["ok"] or name in h["blocked_capabilities"]
 
 
+def _find_pytest(tmp_path, ok, env_py=None):
+    """Run cf_find_pytest with stub python3/python3.1x/pytest executables; ok = names whose stub succeeds."""
+    bindir = tmp_path / "bin"
+    bindir.mkdir(parents=True)
+    for name in ("python3", "python3.13", "python3.12", "python3.11", "pytest", "envpy"):
+        (bindir / name).write_text("#!/bin/sh\nexit %d\n" % (0 if name in ok else 1))
+        (bindir / name).chmod(0o755)
+    env = {"PATH": "%s:/usr/bin:/bin" % bindir, "HOME": str(tmp_path), "TMPDIR": str(tmp_path)}
+    if env_py:
+        env["CF_PYTEST_PYTHON"] = str(bindir / env_py)
+    r = subprocess.run(["bash", "-c", 'source scripts/lib/common.sh; cf_find_pytest; rc=$?; '
+                        'echo "$rc"; for w in "${CF_PYTEST_CMD[@]}"; do echo "${w##*/}"; done'],
+                       cwd=str(REPO_ROOT), env=env, capture_output=True, text=True)
+    lines = r.stdout.split()
+    return int(lines[0]), lines[1:]
+
+
+def test_pytest_discovery_order(tmp_path):
+    """CF_PYTEST_PYTHON (authoritative) > python3 -m pytest > pytest on PATH; nothing is installed."""
+    assert _find_pytest(tmp_path / "a", {"python3", "pytest", "envpy"}, "envpy") == (0, ["envpy", "-m", "pytest"])
+    assert _find_pytest(tmp_path / "b", {"python3", "pytest"}, "envpy") == (1, [])
+    assert _find_pytest(tmp_path / "c", {"python3", "pytest"}) == (0, ["python3", "-m", "pytest"])
+    assert _find_pytest(tmp_path / "d", {"python3.12", "pytest"}) == (0, ["python3.12", "-m", "pytest"])
+    assert _find_pytest(tmp_path / "e", {"pytest"}) == (0, ["pytest"])
+
+
 def test_readiness_matrix():
     m = _json("readiness_matrix.json")
     ids = [i["id"] for i in m["items"]]
@@ -631,4 +723,5 @@ def test_adr_and_decision_log():
                    "InclusiveCache.scala:78", "MSHR.scala:84", "ACTIVE_WAYS[8:1]", "NUM_SETS_LOG2[63:56]"):
         assert needle in adr, needle
     log = (CONTRACTS / "decision_log.md").read_text(encoding="utf-8")
-    assert all("| R%d |" % n in log for n in range(1, 6))
+    assert all("| R%d |" % n in log for n in range(1, 7))
+    assert "## Open discrepancies" not in log and "min(vlenb, 64)` alignment," not in log

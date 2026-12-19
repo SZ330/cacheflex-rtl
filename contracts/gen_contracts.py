@@ -131,6 +131,8 @@ def gen_isa_h(ctx: Ctx) -> str:
         out += c_field_macros("CF_" + cname(c["name"]), c["fields"])
         for fname, val in c.get("constant_fields", {}).items():
             out.append("#define CF_%s_%s_VALUE %su" % (cname(c["name"]), cname(fname), val))
+        if "alignment" in c:
+            out.append("#define CF_%s_ALIGN_BYTES %du" % (cname(c["name"]), c["alignment"]["bytes"]))
         out.append("")
     ctl_faults = next(f for f in reg["csrs"]["registers"][0]["fields"] if f["name"] == "FAULTS")
     exc = reg["exceptions"]["spm_fault"]
@@ -385,6 +387,8 @@ def gen_scala(ctx: Ctx) -> str:
             out.append("    val %s_%s_WIDTH: Int = %d" % (cname(c["name"]), cname(f["name"]), f["msb"] - f["lsb"] + 1))
         for fname, val in c.get("constant_fields", {}).items():
             out.append("    val %s_%s_VALUE: Int = %s" % (cname(c["name"]), cname(fname), val))
+        if "alignment" in c:
+            out.append("    val %s_ALIGN_BYTES: Int = %d" % (cname(c["name"]), c["alignment"]["bytes"]))
     out += ["  }", ""]
     exc = reg["exceptions"]["spm_fault"]
     out += ["  object SpmFault {", "    val Cause: Int = %d" % exc["cause"]]

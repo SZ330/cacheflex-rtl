@@ -2,6 +2,7 @@
 
 W1C is applied to the instruction's explicit mask, never to the merged
 read-modify-write data, so csrrs cannot clear or forge fault bits.
+CSRs whose registry "alignment" is WARL keep their low address bits at 0.
 """
 
 from typing import Any, Dict
@@ -49,6 +50,9 @@ def csr_write(reg: Dict[str, Any], name: str, old: int, cmd: str, operand: int) 
         else:
             raise ValueError("unknown access %s" % acc)
         new |= v & fm
+    al = c.get("alignment")
+    if al and al["warl"]:
+        new &= ~(al["bytes"] - 1)  # low address bits hardwired to 0 (spm_base / spm_bound)
     return new & XLEN_MASK
 
 

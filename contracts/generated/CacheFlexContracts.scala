@@ -1,13 +1,13 @@
 // GENERATED FILE - DO NOT EDIT.
 // Source: contracts/interface_registry.json v1.0.0
-// Registry SHA-256: caaf7972117e982331e18c8b3bcc7313f46ca155688e3412036c497b015df23b
+// Registry SHA-256: 6faa669d5a240a654dffda273462e1c921f7208ec7ce5633c0ac53f82222773d
 // Regenerate: python3 contracts/gen_contracts.py --generate ; verify: --check
 package cacheflex.contracts
 
 /** Frozen Phase-0 CacheFlex constants (pure Scala; wrap *Bitpat strings with chisel3.util.BitPat). */
 object CacheFlexContracts {
   val RegistryVersion: String = "1.0.0"
-  val RegistrySha256: String = "caaf7972117e982331e18c8b3bcc7313f46ca155688e3412036c497b015df23b"
+  val RegistrySha256: String = "6faa669d5a240a654dffda273462e1c921f7208ec7ce5633c0ac53f82222773d"
   val ProjectAbiVersion: Long = 0x00010000L
   val SpmIsaVersion: Int = 0x0100
 
@@ -92,10 +92,13 @@ object CacheFlexContracts {
     val SPM_CTL_RESERVED1_WIDTH: Int = 24
     val SPM_BASE_BASE_LSB: Int = 0
     val SPM_BASE_BASE_WIDTH: Int = 64
+    val SPM_BASE_ALIGN_BYTES: Int = 64
     val SPM_BOUND_BOUND_LSB: Int = 0
     val SPM_BOUND_BOUND_WIDTH: Int = 64
+    val SPM_BOUND_ALIGN_BYTES: Int = 64
     val SPM_BACKING_PTR_PTR_LSB: Int = 0
     val SPM_BACKING_PTR_PTR_WIDTH: Int = 64
+    val SPM_BACKING_PTR_ALIGN_BYTES: Int = 4096
     val SPM_STATUS_VLENB_LSB: Int = 0
     val SPM_STATUS_VLENB_WIDTH: Int = 16
     val SPM_STATUS_MAX_WAYS_LSB: Int = 16
