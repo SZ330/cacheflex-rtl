@@ -1,0 +1,196 @@
+{
+ "schema_version": "RESULT_SCHEMA/VERIFICATION_SPEC-6 (phase1-bl-qual 1)",
+ "timestamp_utc": "2026-12-19T04:43:05+00:00",
+ "classification": "FUNCTIONAL_SUBSET",
+ "architecture": "riscv64 BOOM (SmallBoom) + Ocelot RVV VPU (OVI)",
+ "backend_id": "chipyard:SmallBobcatV1024Config",
+ "build_profile": "BL-VLEN1024-rtl_sim-verilator",
+ "variant": "BL",
+ "source_revisions": {
+  "parent": "ff54ed2e69e9ad770c1969e48758f55342d47793",
+  "parent_dirty": true,
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "chipyard_tracked_diff": false,
+  "ocelot_nested_generators_boom": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "ocelot_direct_gitlink": [
+   "419cb9491079f2362eb6d404791c2f588dc84243"
+  ],
+  "patch_hash": null,
+  "patch_note": "no Chipyard/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual/scripts (firtool shim, Verilator flags)"
+ },
+ "spec_revisions": {
+  "BENCHMARK_PERF_SPEC.md": "32e5c15c1c546583ae18d922c62e6b0006bfd68e8346cb69d0d8b3b437c1928f",
+  "BUILD_REPRO_SPEC.md": "02db27713580fa8ea6aae5bb12013efe37576338cd400484b8c36141efde7f52",
+  "COMPILER_SW_SPEC.md": "6a8ebc7440fc364db5e3957b48ce695e61acbd2afda3b9bb20a1fa9ef1aa9919",
+  "ISA_ABI_SPEC.md": "4a3dcdea81c1ed848cb89333fc390f3aaa73573c3cb4912c4b9c23e9628170d1",
+  "MICROARCH_HW_SPEC.md": "7c503d6aec7cd9b3686b30a6528dfbc0335402a3520e147beb96e8378a1e01d1",
+  "OS_LINUX_SPEC.md": "8c9094e14c5dc8b9b30191bea3294787f97acf2821f521dd3191b8015e38f268",
+  "SPEC.md": "6c4690b35cd6d149c6f520bf2885018930ac2d38a50f82ecc104e1443c9f31d9",
+  "U50_FPGA_HOST_SPEC.md": "556a9faa06337d110cecd5be4bee84156436fe7cfd6c11468dd9f3b5a930692a",
+  "VERIFICATION_SPEC.md": "4c5f53edc866ba6cff9b29d26de8a61aad6258b688ed1101bec21f3eda5b2336"
+ },
+ "tools": {
+  "riscv_gcc": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "march": "rv64imafdv",
+  "mabi": "lp64d",
+  "verilator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)",
+  "firtool": "LLVM (http://llvm.org/):",
+  "java": "Picked up JAVA_TOOL_OPTIONS: -Xmx8g -Xss8m -Dsbt.supershell=false -Djava.io.tmpdir=/workspace/tmp/p1_java_tmp",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64"
+ },
+ "config": {
+  "chipyard_config": "SmallBobcatV1024Config",
+  "l2": "InclusiveCache (Chipyard default, BL)",
+  "spm_ways": null,
+  "clock": "sim cycle (mbus 100 MHz nominal in DTS)",
+  "hbm_map": null,
+  "tiling": null,
+  "dram": "0x80000000 + 256 MiB (DTS memory@80000000)"
+ },
+ "run_id": "p1-bl-build-1024-aa0ba06d6a4c",
+ "test_id": "TT-01/TT-04 build",
+ "cell_id": "P1-BL-1024-build",
+ "environment": "build_only",
+ "runtime_mode": "none",
+ "status": "PASS",
+ "vector": {
+  "VLEN_bits": 1024,
+  "vlenb": 128,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf8",
+   "mf4",
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "per case (see verdicts)",
+  "fp16": "vector FP16 arithmetic exercised; Zvfh/Zfh/Zfhmin not advertised",
+  "isa_string_dts": "rv64imafdcvZicsr_Zifencei_Zihpm",
+  "lanes": 16,
+  "ovi_data_width_bits": 1024
+ },
+ "workload": null,
+ "execution": {
+  "argv": [
+   "experiments/phase1_bl_qual/scripts/build_sim.sh",
+   "1024"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3"
+ },
+ "correctness": null,
+ "measurements": {
+  "stage_seconds": {
+   "compile": 220.7,
+   "elab": 31.3,
+   "verilate": 75.1,
+   "verilog": 147.5
+  }
+ },
+ "build": {
+  "config": "SmallBobcatV1024Config",
+  "vlen_bits": 1024,
+  "stages": {
+   "compile": {
+    "end_epoch": 1797650945.4081779,
+    "noop": false,
+    "rc": 0,
+    "seconds": 220.7,
+    "start_epoch": 1797650724.7552292
+   },
+   "elab": {
+    "end_epoch": 1797650502.1126373,
+    "noop": false,
+    "rc": 0,
+    "seconds": 31.3,
+    "start_epoch": 1797650470.8471415
+   },
+   "verilate": {
+    "end_epoch": 1797650724.7278676,
+    "noop": false,
+    "rc": 0,
+    "seconds": 75.1,
+    "start_epoch": 1797650649.6475
+   },
+   "verilog": {
+    "end_epoch": 1797650649.622734,
+    "noop": false,
+    "rc": 0,
+    "seconds": 147.5,
+    "start_epoch": 1797650502.1356597
+   }
+  },
+  "stage_history": [
+   {
+    "end_epoch": 1797650502.1126373,
+    "noop": false,
+    "rc": 0,
+    "seconds": 31.3,
+    "stage": "elab",
+    "start_epoch": 1797650470.8471415
+   },
+   {
+    "end_epoch": 1797650649.622734,
+    "noop": false,
+    "rc": 0,
+    "seconds": 147.5,
+    "stage": "verilog",
+    "start_epoch": 1797650502.1356597
+   },
+   {
+    "end_epoch": 1797650724.7278676,
+    "noop": false,
+    "rc": 0,
+    "seconds": 75.1,
+    "stage": "verilate",
+    "start_epoch": 1797650649.6475
+   },
+   {
+    "end_epoch": 1797650945.4081779,
+    "noop": false,
+    "rc": 0,
+    "seconds": 220.7,
+    "stage": "compile",
+    "start_epoch": 1797650724.7552292
+   }
+  ],
+  "chirrtl_fir_sha256": "03e66b523d5b3afeda67340acd5d593197140f7a2a4241ce7a1e64decd13e4f6",
+  "sfc_lowfirrtl_sha256": "d0b68b38ccf98d4566464e80b83bb68cae07716787a7e7423143c6f6ffbf7212",
+  "generated_verilog_tree_sha256": "35ec5dc89b4f9cb6114515b41b8d2be3d2d9dd75ec87f68dac4d0d50f338a744",
+  "generated_verilog_files": 660,
+  "dts_sha256": "fe5cea77e84714ccd81a69881c62f90d83cfecf998425ef5891c2f580bc7d728",
+  "simulator_path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/simulator-SmallBobcatV1024Config",
+  "simulator_sha256": "aa0ba06d6a4c64466dc4ff02dd819082905dcac9d8123845b0129a4569ce749d",
+  "firtool_shim_log": [
+   "real: /workspace/local_tools/firtool-1.99.1/bin/firtool",
+   "dropped: --dedup --emit-metadata --repl-seq-mem-circuit=TestHarness",
+   "relabelled: /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/generated-src/chipyard.TestHarness.SmallBobcatV1024Config/chipyard.TestHarness.SmallBobcatV1024Config.sfc.fir -> /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/generated-src/chipyard.TestHarness.SmallBobcatV1024Config/chipyard.TestHarness.SmallBobcatV1024Config.sfc.fir2.fir",
+   "annotations: /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/generated-src/chipyard.TestHarness.SmallBobcatV1024Config/chipyard.TestHarness.SmallBobcatV1024Config.sfc.anno.json -> /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/generated-src/chipyard.TestHarness.SmallBobcatV1024Config/chipyard.TestHarness.SmallBobcatV1024Config.sfc.anno.fir2.json ({\"kept\": 126, \"remapped\": 99, \"expanded_leaves\": 2409, \"dropped\": 1})",
+   "argv: --format=fir --export-module-hierarchy --verify-each=true --warn-on-unprocessed-annotations --disable-annotation-classless --disable-annotation-unknown --mlir-timing --lowering-options=emittedLineLength=2048,noAlwaysComb,disallowLocalVariables,verifLabels,locationInfoStyle=wrapInAtSquareBracket --repl-seq-mem --repl-seq-mem-file=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/generated-src/chipyard.TestHarness.SmallBobcatV1024Config/chipyard.TestHarness.SmallBobcatV1024Config.mems.conf --annotation-file=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/generated-src/chipyard.TestHarness.SmallBobcatV1024Config/chipyard.TestHarness.SmallBobcatV1024Config.sfc.anno.fir2.json --split-verilog -o /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/generated-src/chipyard.TestHarness.SmallBobcatV1024Config/gen-collateral /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/generated-src/chipyard.TestHarness.SmallBobcatV1024Config/chipyard.TestHarness.SmallBobcatV1024Config.sfc.fir2.fir"
+  ]
+ },
+ "artifacts": [
+  {
+   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/simulator-SmallBobcatV1024Config",
+   "sha256": "aa0ba06d6a4c64466dc4ff02dd819082905dcac9d8123845b0129a4569ce749d",
+   "kind": "simulator",
+   "description": "Verilator 5.026 simulator binary (fesvr-free P1 harness)"
+  },
+  {
+   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/generated-src/chipyard.TestHarness.SmallBobcatV1024Config/chipyard.TestHarness.SmallBobcatV1024Config.dts",
+   "sha256": "fe5cea77e84714ccd81a69881c62f90d83cfecf998425ef5891c2f580bc7d728",
+   "kind": "dts",
+   "description": "generated device tree"
+  }
+ ],
+ "blockers": []
+}

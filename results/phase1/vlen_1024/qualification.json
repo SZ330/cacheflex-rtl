@@ -1,0 +1,264 @@
+{
+ "vlen_bits": 1024,
+ "vlenb": 128,
+ "config": "SmallBobcatV1024Config",
+ "classification": "FUNCTIONAL_SUBSET",
+ "build_status": "PASS",
+ "qualification": "FAIL",
+ "gating_tests": [
+  "scalar",
+  "vcfg",
+  "traps",
+  "arith_int",
+  "arith_fp",
+  "strip",
+  "vmem",
+  "vload_lmul8"
+ ],
+ "diagnostic_tests": [
+  "vstart"
+ ],
+ "tests": {
+  "scalar": {
+   "status": "PASS",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "11/11",
+   "ext": "0/0",
+   "cycles": 143962,
+   "wall_s": 103.4,
+   "rtl_asserts": [],
+   "outcome_counts": null,
+   "gate_failures": []
+  },
+  "vcfg": {
+   "status": "PASS",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "7/7",
+   "ext": "0/0",
+   "cycles": 75471,
+   "wall_s": 54.5,
+   "rtl_asserts": [],
+   "outcome_counts": null,
+   "gate_failures": []
+  },
+  "traps": {
+   "status": "PASS",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "15/15",
+   "ext": "0/2",
+   "cycles": 68548,
+   "wall_s": 50.4,
+   "rtl_asserts": [
+    "LoadGen.sv:870 assert__assert_15 @[loadgen.scala:298:{11,12}]"
+   ],
+   "outcome_counts": null,
+   "gate_failures": []
+  },
+  "arith_int": {
+   "status": "PASS",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "340/340",
+   "ext": "36/48",
+   "cycles": 1037030,
+   "wall_s": 766.7,
+   "rtl_asserts": [
+    "BoomCore.sv:1505 assert__assert_13 @[Counters.scala:50:31, core.scala:1479:{10,11,30}]"
+   ],
+   "outcome_counts": null,
+   "gate_failures": []
+  },
+  "arith_fp": {
+   "status": "PASS",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "126/126",
+   "ext": "6/6",
+   "cycles": 309556,
+   "wall_s": 218.8,
+   "rtl_asserts": [],
+   "outcome_counts": null,
+   "gate_failures": []
+  },
+  "strip": {
+   "status": "PASS",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "70/70",
+   "ext": "0/0",
+   "cycles": 208999,
+   "wall_s": 145.6,
+   "rtl_asserts": [],
+   "outcome_counts": null,
+   "gate_failures": []
+  },
+  "vmem": {
+   "status": "FAIL",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "93/94",
+   "ext": "0/0",
+   "cycles": 1409278,
+   "wall_s": 1034.9,
+   "rtl_asserts": [],
+   "outcome_counts": null,
+   "gate_failures": [
+    {
+     "id": 10,
+     "desc": "vle e16 m8 vl=512  stride=0",
+     "errors": [
+      "elem 320: got 0xd73e allowed ['0x5e42']",
+      "elem 321: got 0x2d73 allowed ['0x36aa']",
+      "elem 322: got 0x8f83 allowed ['0x9c88']"
+     ]
+    }
+   ]
+  },
+  "vstart": {
+   "status": "FAIL",
+   "gating": false,
+   "sim_verdict": "PASS",
+   "gate": "0/None",
+   "ext": "0/None",
+   "cycles": 1821176,
+   "wall_s": 1361.0,
+   "rtl_asserts": [
+    "BoomCore.sv:1505 assert__assert_13 @[Counters.scala:50:31, core.scala:1479:{10,11,30}]"
+   ],
+   "outcome_counts": {
+    "OK": 80,
+    "HANG": 96
+   },
+   "gate_failures": []
+  },
+  "vload_lmul8": {
+   "status": "FAIL",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "52/62",
+   "ext": "0/0",
+   "cycles": 420235,
+   "rtl_asserts": [],
+   "gate_failures": [
+    {
+     "id": 4,
+     "desc": "vle8 m8 v8 off=2 vl=1024 rb=vs8r",
+     "errors": [
+      "v11: 6 B wrong from byte 0 (got 40474e555c638725 exp d3710fad4be98725)",
+      "v12: 6 B wrong from byte 0 (got c7c0c9d2dbe4c462 exp 10ae4cea8826c462)",
+      "v13: 6 B wrong from byte 0 (got 464148535a65c462 exp 10ae4cea8826c462)"
+     ]
+    },
+    {
+     "id": 5,
+     "desc": "vle8 m8 v8 off=2 vl=1024 rb=vse8 per register",
+     "errors": [
+      "v11: 6 B wrong from byte 0 (got 40474e555c638725 exp d3710fad4be98725)",
+      "v12: 6 B wrong from byte 0 (got c7c0c9d2dbe4c462 exp 10ae4cea8826c462)",
+      "v13: 6 B wrong from byte 0 (got 464148535a65c462 exp 10ae4cea8826c462)"
+     ]
+    },
+    {
+     "id": 6,
+     "desc": "vle8 m8 v8 off=2 vl=1023 rb=vs8r",
+     "errors": [
+      "v11: 6 B wrong from byte 0 (got 40474e555c638725 exp d3710fad4be98725)",
+      "v12: 6 B wrong from byte 0 (got c7c0c9d2dbe4c462 exp 10ae4cea8826c462)",
+      "v13: 6 B wrong from byte 0 (got 464148535a65c462 exp 10ae4cea8826c462)"
+     ]
+    },
+    {
+     "id": 7,
+     "desc": "vle8 m8 v8 off=2 vl=1023 rb=vse8 per register",
+     "errors": [
+      "v11: 6 B wrong from byte 0 (got 40474e555c638725 exp d3710fad4be98725)",
+      "v12: 6 B wrong from byte 0 (got c7c0c9d2dbe4c462 exp 10ae4cea8826c462)",
+      "v13: 6 B wrong from byte 0 (got 464148535a65c462 exp 10ae4cea8826c462)"
+     ]
+    },
+    {
+     "id": 20,
+     "desc": "vle16 m8 v8 off=2 vl=512 rb=vs8r",
+     "errors": [
+      "v13: 6 B wrong from byte 0 (got 464148535a65c462 exp 10ae4cea8826c462)",
+      "v14: 6 B wrong from byte 0 (got c5c2cbd0d9e6019f exp 4deb8927c563019f)",
+      "v15: 6 B wrong from byte 0 (got 44434a515867019f exp 4deb8927c563019f)"
+     ]
+    },
+    {
+     "id": 21,
+     "desc": "vle16 m8 v8 off=2 vl=512 rb=vse8 per register",
+     "errors": [
+      "v13: 6 B wrong from byte 0 (got 464148535a65c462 exp 10ae4cea8826c462)",
+      "v14: 6 B wrong from byte 0 (got c5c2cbd0d9e6019f exp 4deb8927c563019f)",
+      "v15: 6 B wrong from byte 0 (got 44434a515867019f exp 4deb8927c563019f)"
+     ]
+    },
+    {
+     "id": 22,
+     "desc": "vle16 m8 v8 off=2 vl=511 rb=vs8r",
+     "errors": [
+      "v13: 6 B wrong from byte 0 (got 464148535a65c462 exp 10ae4cea8826c462)",
+      "v14: 6 B wrong from byte 0 (got c5c2cbd0d9e6019f exp 4deb8927c563019f)",
+      "v15: 6 B wrong from byte 0 (got 44434a515867019f exp 4deb8927c563019f)"
+     ]
+    },
+    {
+     "id": 23,
+     "desc": "vle16 m8 v8 off=2 vl=511 rb=vse8 per register",
+     "errors": [
+      "v13: 6 B wrong from byte 0 (got 464148535a65c462 exp 10ae4cea8826c462)",
+      "v14: 6 B wrong from byte 0 (got c5c2cbd0d9e6019f exp 4deb8927c563019f)",
+      "v15: 6 B wrong from byte 0 (got 44434a515867019f exp 4deb8927c563019f)"
+     ]
+    },
+    {
+     "id": 56,
+     "desc": "vle16 m8 v16 off=2 vl=512 rb=vs8r",
+     "errors": [
+      "v21: 6 B wrong from byte 0 (got 464148535a65c462 exp 10ae4cea8826c462)",
+      "v22: 6 B wrong from byte 0 (got c5c2cbd0d9e6019f exp 4deb8927c563019f)",
+      "v23: 6 B wrong from byte 0 (got 44434a515867019f exp 4deb8927c563019f)"
+     ]
+    },
+    {
+     "id": 59,
+     "desc": "vle16 m8 v16 off=2 vl=512 rb=vse8 per register",
+     "errors": [
+      "v21: 6 B wrong from byte 0 (got 464148535a65c462 exp 10ae4cea8826c462)",
+      "v22: 6 B wrong from byte 0 (got c5c2cbd0d9e6019f exp 4deb8927c563019f)",
+      "v23: 6 B wrong from byte 0 (got 44434a515867019f exp 4deb8927c563019f)"
+     ]
+    }
+   ]
+  }
+ },
+ "build": {
+  "stage_seconds": {
+   "compile": 220.7,
+   "elab": 31.3,
+   "verilate": 75.1,
+   "verilog": 147.5
+  },
+  "simulator": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/simulator-SmallBobcatV1024Config",
+  "simulator_sha256": "aa0ba06d6a4c64466dc4ff02dd819082905dcac9d8123845b0129a4569ce749d",
+  "generated_verilog_tree_sha256": "35ec5dc89b4f9cb6114515b41b8d2be3d2d9dd75ec87f68dac4d0d50f338a744",
+  "chirrtl_fir_sha256": "03e66b523d5b3afeda67340acd5d593197140f7a2a4241ce7a1e64decd13e4f6"
+ },
+ "source_revisions": {
+  "parent": "ff54ed2e69e9ad770c1969e48758f55342d47793",
+  "parent_dirty": true,
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "chipyard_tracked_diff": false,
+  "ocelot_nested_generators_boom": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "ocelot_direct_gitlink": [
+   "419cb9491079f2362eb6d404791c2f588dc84243"
+  ],
+  "patch_hash": null,
+  "patch_note": "no Chipyard/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual/scripts (firtool shim, Verilator flags)"
+ },
+ "generated_utc": "2026-12-19T04:43:05+00:00"
+}

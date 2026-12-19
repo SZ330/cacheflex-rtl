@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 RES = os.path.join(ROOT, "results", "phase1")
 WIDTHS = [128, 256, 512, 1024, 2048]
-TESTS = ["scalar", "vcfg", "traps", "arith_int", "arith_fp", "strip", "vmem", "vstart"]
+TESTS = ["scalar", "vcfg", "traps", "arith_int", "arith_fp", "strip", "vmem", "vload_lmul8", "vstart"]
 
 
 def load(p):
@@ -105,9 +105,23 @@ def render(summary, widths):
         a(f"| {vl} | {q['vlenb']} | `{q['config']}` | {q['build_status']} | " + " | ".join(cells)
           + f" | **{q['qualification']}** |")
     a("")
-    a("Gating tests: scalar, vcfg, traps, arith_int, arith_fp, strip, vmem (gate tier). `ext` cases "
-      "(integer divide/permute, FP divide/sqrt, optional-trap conformance) and the vstart probe are "
-      "reported but do not gate the width.\n")
+    a("Gating tests: scalar, vcfg, traps, arith_int, arith_fp, strip, vmem (gate tier) and the directed "
+      "LMUL-group load check vload_lmul8. `ext` cases (integer divide/permute, FP divide/sqrt, optional-trap "
+      "conformance) and the vstart probe are reported but do not gate the width.\n")
+    a("## Gating failures\n")
+    nf = 0
+    for vl in WIDTHS:
+        q = widths[vl]
+        for t, tt in (q.get("tests") or {}).items():
+            if tt.get("gating") and tt.get("status") != "PASS":
+                nf += 1
+                a(f"- VLEN={vl} `{t}`: {tt.get('status')}")
+                for g in tt.get("gate_failures") or []:
+                    a(f"  - #{g['id']} {g['desc']}: {'; '.join(map(str, g['errors']))}")
+    if not nf:
+        a("None.")
+    a("")
+    a(LMUL8_NOTE)
     a("## Build (elaboration → Verilog → Verilator → C++)\n")
     a("| VLEN | elab s | verilog s | verilate s | compile s | simulator SHA-256 | Verilog tree SHA-256 |")
     a("|---:|---:|---:|---:|---:|---|---|")
@@ -157,6 +171,32 @@ def render(summary, widths):
         a("")
     a(METHOD)
     return "\n".join(L) + "\n"
+
+
+LMUL8_NOTE = """### Root cause: unit-stride load into the upper registers of an LMUL=8 group
+
+Found by vmem gate case 10 at VLEN=1024 (`vle16.v` e16 m8 vl=512, source 2 B past a 64 B line): the first
+6 B of v13, v14 and v15 kept their previous contents. The failure is deterministic: it reproduces
+bit-identically from a cold start at case 10 and in a full rerun (`logs/diag_vmem10_{cold,rerun}.log`).
+`scripts/diag_lmul8.py` (`tests/diag_lmul8.c`, results in `vlen_N/diag_lmul8.json`) isolates it:
+
+- **Load side, not store side.** Per-register `vse8.v` readback shows the same bytes as `vs8r.v`.
+- **Trigger: base address not 8-byte aligned.** Line offset 2 fails; offsets 0, 8 and 64 are clean at
+  every EEW.
+- **Seen only with LMUL=8 and vl > 256.** The registers whose first element index is ≥ 320 lose their
+  first `8 - (base mod 8)` bytes, which keep their old value:
+  - e8 m8 at 512: v13–v15;
+  - e8 m8 at 1024: v11–v15;
+  - e16 m8 at 1024: v13–v15, or v21–v23 for a v16 group.
+- **Not seen in these cases.** vl = VLMAX−1 gives the same result as VLMAX. An e8 **m4** group with
+  vl = 512 at 1024 (v15 starts at element 384) is clean, as are 128/256, where vl ≤ 256.
+- **Where the suite stood.** The 512 suite's random cases never hit this case and the directed check
+  catches it. 1024's vmem#10 hit it.
+- **Not root-caused in RTL.** The location in the Ocelot OVI load-data/sequence path (element index or
+  partial-beat handling) is still open; that is Phase-2 work.
+
+This is a gating load-correctness defect for 512+. The regression is `diag_lmul8.py`.
+"""
 
 
 METHOD = """## Method

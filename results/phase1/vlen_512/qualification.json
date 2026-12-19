@@ -4,7 +4,7 @@
  "config": "SmallBobcatV512Config",
  "classification": "FUNCTIONAL_SUBSET",
  "build_status": "PASS",
- "qualification": "PASS",
+ "qualification": "FAIL",
  "gating_tests": [
   "scalar",
   "vcfg",
@@ -12,7 +12,8 @@
   "arith_int",
   "arith_fp",
   "strip",
-  "vmem"
+  "vmem",
+  "vload_lmul8"
  ],
  "diagnostic_tests": [
   "vstart"
@@ -27,7 +28,8 @@
    "cycles": 146047,
    "wall_s": 73.8,
    "rtl_asserts": [],
-   "outcome_counts": null
+   "outcome_counts": null,
+   "gate_failures": []
   },
   "vcfg": {
    "status": "PASS",
@@ -38,7 +40,8 @@
    "cycles": 75123,
    "wall_s": 37.8,
    "rtl_asserts": [],
-   "outcome_counts": null
+   "outcome_counts": null,
+   "gate_failures": []
   },
   "traps": {
    "status": "PASS",
@@ -51,7 +54,8 @@
    "rtl_asserts": [
     "LoadGen.sv:870 assert__assert_15 @[loadgen.scala:298:{11,12}]"
    ],
-   "outcome_counts": null
+   "outcome_counts": null,
+   "gate_failures": []
   },
   "arith_int": {
    "status": "PASS",
@@ -64,7 +68,8 @@
    "rtl_asserts": [
     "BoomCore.sv:1505 assert__assert_13 @[Counters.scala:50:31, core.scala:1479:{10,11,30}]"
    ],
-   "outcome_counts": null
+   "outcome_counts": null,
+   "gate_failures": []
   },
   "arith_fp": {
    "status": "PASS",
@@ -75,7 +80,8 @@
    "cycles": 193549,
    "wall_s": 95.6,
    "rtl_asserts": [],
-   "outcome_counts": null
+   "outcome_counts": null,
+   "gate_failures": []
   },
   "strip": {
    "status": "PASS",
@@ -86,7 +92,8 @@
    "cycles": 212560,
    "wall_s": 104.1,
    "rtl_asserts": [],
-   "outcome_counts": null
+   "outcome_counts": null,
+   "gate_failures": []
   },
   "vmem": {
    "status": "PASS",
@@ -97,7 +104,8 @@
    "cycles": 1274209,
    "wall_s": 646.5,
    "rtl_asserts": [],
-   "outcome_counts": null
+   "outcome_counts": null,
+   "gate_failures": []
   },
   "vstart": {
    "status": "FAIL",
@@ -113,7 +121,55 @@
    "outcome_counts": {
     "OK": 76,
     "HANG": 88
-   }
+   },
+   "gate_failures": []
+  },
+  "vload_lmul8": {
+   "status": "FAIL",
+   "gating": true,
+   "sim_verdict": "PASS",
+   "gate": "58/62",
+   "ext": "0/0",
+   "cycles": 232394,
+   "rtl_asserts": [],
+   "gate_failures": [
+    {
+     "id": 4,
+     "desc": "vle8 m8 v8 off=2 vl=512 rb=vs8r",
+     "errors": [
+      "v13: 6 B wrong from byte 0 (got 01060f141d2207a5 exp 53f18f2dcb6907a5)",
+      "v14: 6 B wrong from byte 0 (got 40474e555c638725 exp d3710fad4be98725)",
+      "v15: 6 B wrong from byte 0 (got 80878e959ca307a5 exp 53f18f2dcb6907a5)"
+     ]
+    },
+    {
+     "id": 5,
+     "desc": "vle8 m8 v8 off=2 vl=512 rb=vse8 per register",
+     "errors": [
+      "v13: 6 B wrong from byte 0 (got 01060f141d2207a5 exp 53f18f2dcb6907a5)",
+      "v14: 6 B wrong from byte 0 (got 40474e555c638725 exp d3710fad4be98725)",
+      "v15: 6 B wrong from byte 0 (got 80878e959ca307a5 exp 53f18f2dcb6907a5)"
+     ]
+    },
+    {
+     "id": 6,
+     "desc": "vle8 m8 v8 off=2 vl=511 rb=vs8r",
+     "errors": [
+      "v13: 6 B wrong from byte 0 (got 01060f141d2207a5 exp 53f18f2dcb6907a5)",
+      "v14: 6 B wrong from byte 0 (got 40474e555c638725 exp d3710fad4be98725)",
+      "v15: 6 B wrong from byte 0 (got 80878e959ca307a5 exp 53f18f2dcb6907a5)"
+     ]
+    },
+    {
+     "id": 7,
+     "desc": "vle8 m8 v8 off=2 vl=511 rb=vse8 per register",
+     "errors": [
+      "v13: 6 B wrong from byte 0 (got 01060f141d2207a5 exp 53f18f2dcb6907a5)",
+      "v14: 6 B wrong from byte 0 (got 40474e555c638725 exp d3710fad4be98725)",
+      "v15: 6 B wrong from byte 0 (got 80878e959ca307a5 exp 53f18f2dcb6907a5)"
+     ]
+    }
+   ]
   }
  },
  "build": {
@@ -129,8 +185,8 @@
   "chirrtl_fir_sha256": "93c8efda70944ee22f8d8f1882481c5aaf6e57a3736827d13aa4a6deebf4b7f1"
  },
  "source_revisions": {
-  "parent": "2c80d742e3df17163501d258091b6966373f2d2c",
-  "parent_dirty": false,
+  "parent": "ff54ed2e69e9ad770c1969e48758f55342d47793",
+  "parent_dirty": true,
   "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
   "chipyard_tracked_diff": false,
   "ocelot_nested_generators_boom": "419cb9491079f2362eb6d404791c2f588dc84243",
@@ -140,5 +196,5 @@
   "patch_hash": null,
   "patch_note": "no Chipyard/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual/scripts (firtool shim, Verilator flags)"
  },
- "generated_utc": "2026-12-19T03:42:56+00:00"
+ "generated_utc": "2026-12-19T04:43:04+00:00"
 }
