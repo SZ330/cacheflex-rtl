@@ -1,61 +1,34 @@
 {
- "schema_version": "RESULT_SCHEMA/VERIFICATION_SPEC-6 (phase1-bl-qual 1)",
- "timestamp_utc": "2026-12-19T06:26:38+00:00",
+ "schema_version": "1.0.0",
  "classification": "DIAGNOSTIC_BRINGUP",
- "architecture": "riscv64 BOOM (SmallBoom) + Ocelot RVV VPU (OVI)",
- "backend_id": "chipyard:SmallBobcatConfig",
- "build_profile": "BL-VLEN256-rtl_sim-verilator",
+ "architecture": "riscv64",
+ "backend_id": "riscv_rvv_baseline",
+ "build_profile": "OcelotReference256",
  "variant": "BL",
  "source_revisions": {
-  "parent": "fc9798de327cd583f4e161bcc1e29ca8e4589555",
-  "parent_dirty": true,
+  "parent": "cf5cd45bc537eaa47488754a65ae4b4b91be7ad1",
   "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
-  "chipyard_tracked_diff": false,
-  "ocelot_nested_generators_boom": "419cb9491079f2362eb6d404791c2f588dc84243",
-  "ocelot_direct_gitlink": [
-   "419cb9491079f2362eb6d404791c2f588dc84243"
-  ],
+  "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
   "patch_hash": null,
-  "patch_note": "no Chipyard/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual/scripts (firtool shim, Verilator flags)"
+  "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "phase1_scripts_dirty_at_run": true,
+  "receipts_generated_at_parent": "8df41db688a4ef4d0545abc6a2c9d42662d4566a",
+  "patch_note": "no Chipyard/BOOM/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual (firtool shim, Verilator flags, harness)"
  },
  "spec_revisions": {
-  "BENCHMARK_PERF_SPEC.md": "32e5c15c1c546583ae18d922c62e6b0006bfd68e8346cb69d0d8b3b437c1928f",
-  "BUILD_REPRO_SPEC.md": "02db27713580fa8ea6aae5bb12013efe37576338cd400484b8c36141efde7f52",
-  "COMPILER_SW_SPEC.md": "6a8ebc7440fc364db5e3957b48ce695e61acbd2afda3b9bb20a1fa9ef1aa9919",
-  "ISA_ABI_SPEC.md": "4a3dcdea81c1ed848cb89333fc390f3aaa73573c3cb4912c4b9c23e9628170d1",
-  "MICROARCH_HW_SPEC.md": "7c503d6aec7cd9b3686b30a6528dfbc0335402a3520e147beb96e8378a1e01d1",
-  "OS_LINUX_SPEC.md": "8c9094e14c5dc8b9b30191bea3294787f97acf2821f521dd3191b8015e38f268",
-  "SPEC.md": "6c4690b35cd6d149c6f520bf2885018930ac2d38a50f82ecc104e1443c9f31d9",
-  "U50_FPGA_HOST_SPEC.md": "556a9faa06337d110cecd5be4bee84156436fe7cfd6c11468dd9f3b5a930692a",
-  "VERIFICATION_SPEC.md": "4c5f53edc866ba6cff9b29d26de8a61aad6258b688ed1101bec21f3eda5b2336"
+  "interface_registry_version": "1.0.0",
+  "interface_registry_sha256": "ced0577937aeb09691b1af465594b4249e15dcd2ccd91c9a3f31ad85d537095c",
+  "specs_sha256": "261258f33d44f495bbc8786fe3f027a231af03a0565d3844512ad56fb1e29caf"
  },
  "tools": {
-  "riscv_gcc": "riscv64-unknown-elf-gcc (g) 13.2.0",
-  "march": "rv64imafdv",
-  "mabi": "lp64d",
-  "verilator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
-  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)",
-  "firtool": "LLVM (http://llvm.org/):",
-  "java": "Picked up JAVA_TOOL_OPTIONS: -Xmx8g -Xss8m -Dsbt.supershell=false -Djava.io.tmpdir=/workspace/tmp/p1_java_tmp",
+  "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
   "vivado_xrt": null,
-  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64"
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "firtool": "CIRCT firtool-1.99.1",
+  "chisel": "3.5.6 (3rdparty/chipyard/build.sbt)",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)"
  },
- "config": {
-  "chipyard_config": "SmallBobcatConfig",
-  "l2": "InclusiveCache (Chipyard default, BL)",
-  "spm_ways": null,
-  "clock": "sim cycle (mbus 100 MHz nominal in DTS)",
-  "hbm_map": null,
-  "tiling": null,
-  "dram": "0x80000000 + 256 MiB (DTS memory@80000000)"
- },
- "run_id": "p1-bl-256-vstart-2e6b6482c3f8",
- "test_id": "vstart",
- "cell_id": "P1-BL-256-vstart",
- "environment": "rtl_sim",
- "runtime_mode": "bare_metal",
- "status": "FAIL",
- "gating": false,
  "vector": {
   "VLEN_bits": 256,
   "vlenb": 32,
@@ -66,136 +39,1761 @@
    64
   ],
   "LMUL": [
-   "mf8",
-   "mf4",
    "mf2",
    "m1",
    "m2",
    "m4",
    "m8"
   ],
-  "vl": "per case (see verdicts)",
-  "fp16": "vector FP16 arithmetic exercised; Zvfh/Zfh/Zfhmin not advertised",
-  "isa_string_dts": "rv64imafdcvZicsr_Zifencei_Zihpm",
-  "lanes": 4,
-  "ovi_data_width_bits": 512
+  "vl": "per case (verdicts/<test>.json)",
+  "fp16": {
+   "vector_fp16": "executed as SEW=16 V encodings (vf*.vv/.vf, vfmacc family, vfredosum, vfdiv/vfsqrt)",
+   "zvfh_advertised": false,
+   "scalar_zfhmin": false
+  },
+  "isa_flags": "-march=rv64imafdv -mabi=lp64d",
+  "physical_lanes": null,
+  "bus_width_bits": null,
+  "dts_isa": "rv64imafdcvZicsr_Zifencei_Zihpm"
+ },
+ "config": {
+  "l2_ways": 8,
+  "spm_ways": 0,
+  "clock_hz": null,
+  "memory_map": "MEM-MAP-1",
+  "tiling": null,
+  "chipyard_config": "SmallBobcatConfig",
+  "supplied_reference_config": "SmallBobcatConfig",
+  "l2": {
+   "kind": "InclusiveCache (sifive-cache, Chipyard default)",
+   "ways": 8,
+   "sets": 1024,
+   "line_bytes": 64,
+   "bytes": 524288
+  },
+  "dram": "0x80000000 + 256 MiB (testchipip SimDRAM); test images use the first 16 MiB",
+  "profile_note": "build_profile OcelotReference256 is realized by the supplied SmallBobcatConfig (no separate <id>Config class yet)"
+ },
+ "run_id": "p1-bl-256-vstart-20261219T065459Z",
+ "test_id": "P1-BL-vstart",
+ "cell_id": "OcelotReference256/BL/vstart",
+ "timestamp_utc": "2026-12-19T07:00:36.378045Z",
+ "environment": "rtl_sim",
+ "runtime_mode": "bare_metal",
+ "status": "FAIL",
+ "gates": [
+  "HW-SAFE-01.3 (diagnostic)"
+ ],
+ "qualification": {
+  "full_rvv_status": "FAIL",
+  "core_status": "DIAGNOSTIC",
+  "tier_rule": "core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32; vstart != 0 probes are diagnostic; everything else is core",
+  "core": "n/a",
+  "ext": "n/a",
+  "diag": "88/136",
+  "outcome_counts": {
+   "OK": 88,
+   "HANG": 48
+  },
+  "failures": [
+   {
+    "id": 5,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e8 m2 vstart=32 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 6,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e8 m2 vstart=48 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 7,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e8 m2 vstart=63 (63 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 10,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e8 m4 vstart=32 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 11,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e8 m4 vstart=48 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 13,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e8 m4 vstart=127 (127 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 19,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e16 m2 vstart=16 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 20,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e16 m2 vstart=24 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 21,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e16 m2 vstart=31 (62 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 24,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e16 m4 vstart=16 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 25,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e16 m4 vstart=24 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 27,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e16 m4 vstart=63 (126 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 33,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e32 m2 vstart=8 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 34,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e32 m2 vstart=12 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 35,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e32 m2 vstart=15 (60 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 38,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e32 m4 vstart=8 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 39,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e32 m4 vstart=12 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 41,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e32 m4 vstart=31 (124 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 47,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e64 m2 vstart=4 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 48,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e64 m2 vstart=6 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 49,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e64 m2 vstart=7 (56 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 52,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e64 m4 vstart=4 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 53,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e64 m4 vstart=6 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 55,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse e64 m4 vstart=15 (120 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 61,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e8 m2 vstart=32 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 62,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e8 m2 vstart=48 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 63,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e8 m2 vstart=63 (63 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 66,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e8 m4 vstart=32 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 67,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e8 m4 vstart=48 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 69,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e8 m4 vstart=127 (127 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 75,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e16 m2 vstart=16 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 76,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e16 m2 vstart=24 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 77,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e16 m2 vstart=31 (62 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 80,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e16 m4 vstart=16 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 81,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e16 m4 vstart=24 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 83,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e16 m4 vstart=63 (126 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 89,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e32 m2 vstart=8 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 90,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e32 m2 vstart=12 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 91,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e32 m2 vstart=15 (60 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 94,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e32 m4 vstart=8 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 95,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e32 m4 vstart=12 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 97,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e32 m4 vstart=31 (124 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 103,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e64 m2 vstart=4 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 104,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e64 m2 vstart=6 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 105,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e64 m2 vstart=7 (56 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 108,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e64 m4 vstart=4 (32 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 109,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e64 m4 vstart=6 (48 B)",
+    "error": "no forward progress within the watchdog window"
+   },
+   {
+    "id": 111,
+    "tier": "diag",
+    "mode": "hang",
+    "desc": "vse_m e64 m4 vstart=15 (120 B)",
+    "error": "no forward progress within the watchdog window"
+   }
+  ]
  },
  "workload": {
-  "description": "HW-SAFE-01.3 diagnostic: vstart != 0 restart probes (Phase-2 evidence)",
+  "shape": {
+   "op": "data_movement",
+   "dims": {
+    "cases": 136
+   }
+  },
+  "layout": "RVV register groups <-> flat little-endian memory",
+  "precision": "int8..int64",
   "seed": "0xCAFEF1E5",
-  "cases": 136,
-  "binary_sha256": "2e6b6482c3f81d8f6133493c8fe0c3f0e8cd2daf6ff37e3d3e3689689ce1def2",
+  "description": "vstart != 0 restart probes (unmasked/masked stores, loads, arithmetic); diagnostic, not part of the core subset",
   "input_sha256": "91affa01e916a2fbc809967c71e2ce43fc22e23851d3bf1bacd07ea2f8d8be4b",
-  "output_sha256": [
-   "e06ded4036a65f674d80a70ee8e8f668e432d4700034038c5a70775c71ce323b",
-   "15335cf771bb7045a87e6c5febe89ceaf8966b1981eaade5ea8fcefe5110baa7",
-   "45ac363e1eacaf3a69f3fc6037561ea10b9bd36a522a05c98b3b3c078c03a863",
-   "ebb22550cbf6a83a1bc34095d19630ab8985e3cbaefdeb5e3c39fd90e81601a8",
-   "4fa7296edf2a79bb1dee963553b3a5eb02705cdb4364a9ed2e695ed63d54f00a",
-   "c41b425999cfd2c90bc137504329d673d0765570f5d288de8e8804580b97a302",
-   "feae0e71e6aa9f1640a07dd6cf627f79ea99d209e3890fb5d5a2d660806024d1",
-   "759247338ca0d3002d66eb4523f1b158b3882090cfbd953840b67743f49ce1f1",
-   "23cc80221189a49e005dfaf63ec434b1866a9f379306219a9750fc63cef259fa",
-   "06a64d0c76a0af588c1a376e87392c66851739dd504812f2b6d04372ed2a7bfa",
-   "c50c3db5f46f06d4644efd090faa4259eefdf4f25495b7fca183b688fb402372",
-   "5f5499f5d532239159e30be3dc60aa10c9808c96bd67713a041cfd1a8a9acc7d",
-   "6537950a9a053c4ac63652f3976485f8fbaae709e5a0fc6a36cd93c6811246a6",
-   "85b589217f18214f38080b035ccf0140acb8a9a2e550f07e27f6823dcbb22202",
-   "2c6921d761746216710a146eb3e2f3f56a3a8413c35db2b5d76e47f45317af0e",
-   "ec44563fafadec61369c7bb39460265e9aec55a705b087ac0f9f84058af42769",
-   "ba552110393fc03e1efee10643ba1a0ab4892f58496ace4e29961d7c810ee0e5",
-   "9ca7784452e4001e900dca9067e3cc9ba1031db00f62e7d5d88ce7850ab0cd11",
-   "f68794f0c92c8d4ba501576c47265327516f80784693023240c5d1a464ffc0cc",
-   "e851f211b655004b69a48b315f74fd072a958cf281b79918f5514bc304b1cc28",
-   "9f69949df1abd00bf68ae4b82f30154c9573ceb4a98cbe3eb353d914ec251ad4",
-   "1d18784ef976d9a9c216884603e51b888370f9efd02e6351d63778dcde62d1ff",
-   "63a9ba846e944e2760e945509d3ef8d0f40508db4857db7de73f3c7909efbfcf",
-   "b0718a0c51b42b225beab4835f38ef36a5fd465731295a3b3f1b9e113c13b723",
-   "922675837e7cd515b20f0377447cfb4f4061883c102306d329fca01433775d09",
-   "9a5eb7f71d901e23a150e8d43fad4753a4eccc406337b1e360e8cb16d420f3a6",
-   "8a4d1311a10b8a72ca2a59df6b563fe7d9d038f7ec1def83d2e723d21e8286a4",
-   "c703d8b218b5d079f5d564b7f859933f684c1a8a4d7d9bc899b07bf3d4dfd248",
-   "dc6dbb11a1688735eb21cc1b43e0927c1aaa3c59a299a36f71b91979867afd63",
-   "06a7580edcece7f8b8cddf0cee1f04ba9d99c270a92560288f63c3ec3d620997",
-   "eac386e69b42433d11b6cee071d296939d189c693d7c9e298f9f8f3276dba137",
-   "621ddb35f4600a35acd826517b62795551912dc8faf815709663a08c9ba7ba73",
-   "a39b96f6c606a461876c5dcce4aa040301ce37dff8298faf0f82f5f190b3cb9c",
-   "7079b00d7c4a8c61e99d9f2524e4e320fba2db8afd03b711198ffd05c5d477f6",
-   "dfae7743f6ab668566409de9b7ed9422040d7749ee6396aca39d108da1cd74bc",
-   "e888e030c238cbfab381a8275f9475d3935e02bf8d57ec1acdfa88dbca1fe1dd",
-   "6b95dfe7140b0128c4e1b94691297568a827fe31888f9b9e2996a8be4900e18a",
-   "8f23c8ce81a716aab05b92adcc5c4501d30967102bc80ca45b8a19b1f361bd3a",
-   "3f23fd07a13c6623799d58f7d2237d7cd17f5aff81fe3bdfe648ff04a211e16b",
-   "5c17fa4ff2ada1fd282aa16e9aa4905210a895a505c3663f0ac9b2dd059dd899",
-   "d2561e0eff6249d580c64953129b24acde25d3891a043a83e24c6cf413c3c3a8",
-   "909e54bc2fec365667ab71921a065c1ac5b8ee2941eb1e9482ef00b9ed3024be",
-   "0c7949377a198d6598a385f8b19a26b1f4a47d5a1aaca6fdc840af58e42ff958",
-   "7c1fd5fa7225c0c61081c810e9055360fa4d2bac7e9cea135695aaca6cfd4365",
-   "ccc2a2a919763d9750d97d11e5a6a0209275f3b6b7c7af6fbe5e1499eafcb69f",
-   "b88780f30424410942764b5738f6e3b4a1547c3488e7225280783ad3fb7f6c1e",
-   "965e4fa2533082de66f7f20444595e6a740abab3460a9007fbd99b41561eacc4",
-   "c51115e4a53bbec864b696b35778ce0bf288c3dc7586bed52d6da99f9b82d97f",
-   "d2b47e2d6edd5caa6896871cc94a7a6466f766059b6f925b5408a544b2affd08"
-  ]
+  "output_sha256": "73e9fba3cc2591ab812f2beba7f1a6fd3a847e46db454f58064e1f1ceb688a4a",
+  "binary_sha256": "ba4ff518298a9eb541b1f7661cd81a8461bde90a5daa7cf5e3ab0a2cb1a6a53e",
+  "loaded_image_sha256": "91affa01e916a2fbc809967c71e2ce43fc22e23851d3bf1bacd07ea2f8d8be4b",
+  "flat_bin_sha256": "f01f56050c895e93859369779eea7d6cce0b227ff62bca50ed30625968cb4364",
+  "image_provenance": "source ELF (riscv64-unknown-elf-gcc 13.2.0, two-step compile with fixed object paths: byte-reproducible) -> flat image of its PT_LOAD contents at 0x80000000 (objcopy -O binary) -> 64-bit hex words (scripts/elf2hex.py) -> +loadmem=<hex> +loadmem_addr=80000000 preloads the testchipip SimDRAM backing store before reset; the program is started by a TSI (SerialAdapter) write of the hart's CLINT MSIP and tohost/fromhost are polled over TSI (experiments/phase1_bl_qual/harness/p1_tsi.cc). workload.binary_sha256 = source ELF, workload.loaded_image_sha256 = the +loadmem hex actually loaded.",
+  "cases": null
  },
  "execution": {
   "argv": [
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.dump",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r1.dump +poke=80000280:6",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r2.dump +poke=80000280:7",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r3.dump +poke=80000280:8",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r4.dump +poke=80000280:b",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r5.dump +poke=80000280:c",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r6.dump +poke=80000280:e",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r7.dump +poke=80000280:14",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r8.dump +poke=80000280:15",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r9.dump +poke=80000280:16",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r10.dump +poke=80000280:19",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r11.dump +poke=80000280:1a",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r12.dump +poke=80000280:1c",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r13.dump +poke=80000280:22",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r14.dump +poke=80000280:23",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r15.dump +poke=80000280:24",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r16.dump +poke=80000280:27",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r17.dump +poke=80000280:28",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r18.dump +poke=80000280:2a",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r19.dump +poke=80000280:30",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r20.dump +poke=80000280:31",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r21.dump +poke=80000280:32",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r22.dump +poke=80000280:35",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r23.dump +poke=80000280:36",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r24.dump +poke=80000280:38",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r25.dump +poke=80000280:3e",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r26.dump +poke=80000280:3f",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r27.dump +poke=80000280:40",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r28.dump +poke=80000280:43",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r29.dump +poke=80000280:44",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r30.dump +poke=80000280:46",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r31.dump +poke=80000280:4c",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r32.dump +poke=80000280:4d",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r33.dump +poke=80000280:4e",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r34.dump +poke=80000280:51",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r35.dump +poke=80000280:52",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r36.dump +poke=80000280:54",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r37.dump +poke=80000280:5a",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r38.dump +poke=80000280:5b",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r39.dump +poke=80000280:5c",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r40.dump +poke=80000280:5f",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r41.dump +poke=80000280:60",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r42.dump +poke=80000280:62",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r43.dump +poke=80000280:68",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r44.dump +poke=80000280:69",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r45.dump +poke=80000280:6a",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r46.dump +poke=80000280:6d",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r47.dump +poke=80000280:6e",
-   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=30000000 +dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r48.dump +poke=80000280:70"
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=800001c0",
+   "+fromhost=80000240",
+   "+progress=80000200",
+   "+stall=400000",
+   "+max-cycles=30000000",
+   "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.dump"
   ],
   "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3",
-  "timeout_cycles": null,
+  "timeout_s": 21600,
   "exit_code": 0,
+  "start_utc": "2026-12-19T06:54:59.370830Z",
+  "end_utc": "2026-12-19T07:00:36.378045Z",
+  "timeout_cycles": 30000000,
+  "stall_cycles": 400000,
+  "timeout_policy": "deterministic cycle watchdogs, a timeout after launch is FAIL: +max-cycles per launch, +stall cycles without a progress-word change (HANG), BOOM's 8192-idle-cycle 'Pipeline has hung' assertion (core.scala:1479), plus a wall-clock guard per launch; a hung or asserting case is recorded FAIL and the image is relaunched past it (+poke gen_first / traps_skip)",
   "sim_verdict": "PASS",
-  "attempts": 49,
-  "hang_probe_ids": [
+  "launches": [
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.dump"
+    ],
+    "start_utc": "2026-12-19T06:54:59.370830Z",
+    "end_utc": "2026-12-19T06:55:07.399887Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 20605,
+    "rtl_errors": 200,
+    "pokes": [],
+    "log": "../logs/vstart.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r1.dump",
+     "+poke=80000280:6"
+    ],
+    "start_utc": "2026-12-19T06:55:07.425838Z",
+    "end_utc": "2026-12-19T06:55:12.999801Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14211,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x6"
+     ]
+    ],
+    "log": "../logs/vstart.r1.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r2.dump",
+     "+poke=80000280:7"
+    ],
+    "start_utc": "2026-12-19T06:55:13.043086Z",
+    "end_utc": "2026-12-19T06:55:18.618489Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14221,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x7"
+     ]
+    ],
+    "log": "../logs/vstart.r2.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r3.dump",
+     "+poke=80000280:8"
+    ],
+    "start_utc": "2026-12-19T06:55:18.660822Z",
+    "end_utc": "2026-12-19T06:55:25.788721Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 18164,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x8"
+     ]
+    ],
+    "log": "../logs/vstart.r3.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r4.dump",
+     "+poke=80000280:b"
+    ],
+    "start_utc": "2026-12-19T06:55:25.832359Z",
+    "end_utc": "2026-12-19T06:55:31.506875Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14679,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0xb"
+     ]
+    ],
+    "log": "../logs/vstart.r4.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r5.dump",
+     "+poke=80000280:c"
+    ],
+    "start_utc": "2026-12-19T06:55:31.550033Z",
+    "end_utc": "2026-12-19T06:55:37.875932Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 16457,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0xc"
+     ]
+    ],
+    "log": "../logs/vstart.r5.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r6.dump",
+     "+poke=80000280:e"
+    ],
+    "start_utc": "2026-12-19T06:55:37.919220Z",
+    "end_utc": "2026-12-19T06:55:46.051258Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 21072,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0xe"
+     ]
+    ],
+    "log": "../logs/vstart.r6.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r7.dump",
+     "+poke=80000280:14"
+    ],
+    "start_utc": "2026-12-19T06:55:46.094889Z",
+    "end_utc": "2026-12-19T06:55:51.770515Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14464,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x14"
+     ]
+    ],
+    "log": "../logs/vstart.r7.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r8.dump",
+     "+poke=80000280:15"
+    ],
+    "start_utc": "2026-12-19T06:55:51.814390Z",
+    "end_utc": "2026-12-19T06:55:57.391610Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14479,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x15"
+     ]
+    ],
+    "log": "../logs/vstart.r8.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r9.dump",
+     "+poke=80000280:16"
+    ],
+    "start_utc": "2026-12-19T06:55:57.429331Z",
+    "end_utc": "2026-12-19T06:56:04.510245Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 18342,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x16"
+     ]
+    ],
+    "log": "../logs/vstart.r9.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r10.dump",
+     "+poke=80000280:19"
+    ],
+    "start_utc": "2026-12-19T06:56:04.544641Z",
+    "end_utc": "2026-12-19T06:56:10.422336Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14929,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x19"
+     ]
+    ],
+    "log": "../logs/vstart.r10.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r11.dump",
+     "+poke=80000280:1a"
+    ],
+    "start_utc": "2026-12-19T06:56:10.447590Z",
+    "end_utc": "2026-12-19T06:56:16.874518Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 16740,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x1a"
+     ]
+    ],
+    "log": "../logs/vstart.r11.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r12.dump",
+     "+poke=80000280:1c"
+    ],
+    "start_utc": "2026-12-19T06:56:16.902732Z",
+    "end_utc": "2026-12-19T06:56:25.131853Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 21155,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x1c"
+     ]
+    ],
+    "log": "../logs/vstart.r12.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r13.dump",
+     "+poke=80000280:22"
+    ],
+    "start_utc": "2026-12-19T06:56:25.170494Z",
+    "end_utc": "2026-12-19T06:56:30.844295Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14578,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x22"
+     ]
+    ],
+    "log": "../logs/vstart.r13.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r14.dump",
+     "+poke=80000280:23"
+    ],
+    "start_utc": "2026-12-19T06:56:30.882878Z",
+    "end_utc": "2026-12-19T06:56:36.556816Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14597,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x23"
+     ]
+    ],
+    "log": "../logs/vstart.r14.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r15.dump",
+     "+poke=80000280:24"
+    ],
+    "start_utc": "2026-12-19T06:56:36.595815Z",
+    "end_utc": "2026-12-19T06:56:43.772777Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 18463,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x24"
+     ]
+    ],
+    "log": "../logs/vstart.r15.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r16.dump",
+     "+poke=80000280:27"
+    ],
+    "start_utc": "2026-12-19T06:56:43.807602Z",
+    "end_utc": "2026-12-19T06:56:49.684209Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 15050,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x27"
+     ]
+    ],
+    "log": "../logs/vstart.r16.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r17.dump",
+     "+poke=80000280:28"
+    ],
+    "start_utc": "2026-12-19T06:56:49.722598Z",
+    "end_utc": "2026-12-19T06:56:56.249432Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 16777,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x28"
+     ]
+    ],
+    "log": "../logs/vstart.r17.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r18.dump",
+     "+poke=80000280:2a"
+    ],
+    "start_utc": "2026-12-19T06:56:56.274643Z",
+    "end_utc": "2026-12-19T06:57:04.450528Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 21254,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x2a"
+     ]
+    ],
+    "log": "../logs/vstart.r18.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r19.dump",
+     "+poke=80000280:30"
+    ],
+    "start_utc": "2026-12-19T06:57:04.475712Z",
+    "end_utc": "2026-12-19T06:57:10.147745Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14705,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x30"
+     ]
+    ],
+    "log": "../logs/vstart.r19.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r20.dump",
+     "+poke=80000280:31"
+    ],
+    "start_utc": "2026-12-19T06:57:10.172802Z",
+    "end_utc": "2026-12-19T06:57:15.895956Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14702,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x31"
+     ]
+    ],
+    "log": "../logs/vstart.r20.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r21.dump",
+     "+poke=80000280:32"
+    ],
+    "start_utc": "2026-12-19T06:57:15.935302Z",
+    "end_utc": "2026-12-19T06:57:23.113964Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 18620,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x32"
+     ]
+    ],
+    "log": "../logs/vstart.r21.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r22.dump",
+     "+poke=80000280:35"
+    ],
+    "start_utc": "2026-12-19T06:57:23.152955Z",
+    "end_utc": "2026-12-19T06:57:29.026190Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 15179,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x35"
+     ]
+    ],
+    "log": "../logs/vstart.r22.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r23.dump",
+     "+poke=80000280:36"
+    ],
+    "start_utc": "2026-12-19T06:57:29.050906Z",
+    "end_utc": "2026-12-19T06:57:35.576181Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 16890,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x36"
+     ]
+    ],
+    "log": "../logs/vstart.r23.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r24.dump",
+     "+poke=80000280:38"
+    ],
+    "start_utc": "2026-12-19T06:57:35.604671Z",
+    "end_utc": "2026-12-19T06:57:43.930808Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 21531,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x38"
+     ]
+    ],
+    "log": "../logs/vstart.r24.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r25.dump",
+     "+poke=80000280:3e"
+    ],
+    "start_utc": "2026-12-19T06:57:43.957508Z",
+    "end_utc": "2026-12-19T06:57:49.732320Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14833,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x3e"
+     ]
+    ],
+    "log": "../logs/vstart.r25.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r26.dump",
+     "+poke=80000280:3f"
+    ],
+    "start_utc": "2026-12-19T06:57:49.771346Z",
+    "end_utc": "2026-12-19T06:57:55.595399Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14817,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x3f"
+     ]
+    ],
+    "log": "../logs/vstart.r26.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r27.dump",
+     "+poke=80000280:40"
+    ],
+    "start_utc": "2026-12-19T06:57:55.631889Z",
+    "end_utc": "2026-12-19T06:58:03.059221Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 19143,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x40"
+     ]
+    ],
+    "log": "../logs/vstart.r27.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r28.dump",
+     "+poke=80000280:43"
+    ],
+    "start_utc": "2026-12-19T06:58:03.088895Z",
+    "end_utc": "2026-12-19T06:58:09.113287Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 15365,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x43"
+     ]
+    ],
+    "log": "../logs/vstart.r28.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r29.dump",
+     "+poke=80000280:44"
+    ],
+    "start_utc": "2026-12-19T06:58:09.150490Z",
+    "end_utc": "2026-12-19T06:58:15.775257Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 17156,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x44"
+     ]
+    ],
+    "log": "../logs/vstart.r29.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r30.dump",
+     "+poke=80000280:46"
+    ],
+    "start_utc": "2026-12-19T06:58:15.813114Z",
+    "end_utc": "2026-12-19T06:58:24.140688Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 21551,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x46"
+     ]
+    ],
+    "log": "../logs/vstart.r30.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r31.dump",
+     "+poke=80000280:4c"
+    ],
+    "start_utc": "2026-12-19T06:58:24.166053Z",
+    "end_utc": "2026-12-19T06:58:29.988520Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14999,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x4c"
+     ]
+    ],
+    "log": "../logs/vstart.r31.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r32.dump",
+     "+poke=80000280:4d"
+    ],
+    "start_utc": "2026-12-19T06:58:30.013546Z",
+    "end_utc": "2026-12-19T06:58:35.835968Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 15015,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x4d"
+     ]
+    ],
+    "log": "../logs/vstart.r32.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r33.dump",
+     "+poke=80000280:4e"
+    ],
+    "start_utc": "2026-12-19T06:58:35.861357Z",
+    "end_utc": "2026-12-19T06:58:43.186880Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 19044,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x4e"
+     ]
+    ],
+    "log": "../logs/vstart.r33.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r34.dump",
+     "+poke=80000280:51"
+    ],
+    "start_utc": "2026-12-19T06:58:43.211808Z",
+    "end_utc": "2026-12-19T06:58:49.134202Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 15470,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x51"
+     ]
+    ],
+    "log": "../logs/vstart.r34.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r35.dump",
+     "+poke=80000280:52"
+    ],
+    "start_utc": "2026-12-19T06:58:49.159250Z",
+    "end_utc": "2026-12-19T06:58:55.834388Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 17193,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x52"
+     ]
+    ],
+    "log": "../logs/vstart.r35.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r36.dump",
+     "+poke=80000280:54"
+    ],
+    "start_utc": "2026-12-19T06:58:55.859963Z",
+    "end_utc": "2026-12-19T06:59:04.188307Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 21565,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x54"
+     ]
+    ],
+    "log": "../logs/vstart.r36.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r37.dump",
+     "+poke=80000280:5a"
+    ],
+    "start_utc": "2026-12-19T06:59:04.219328Z",
+    "end_utc": "2026-12-19T06:59:10.093732Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 15104,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x5a"
+     ]
+    ],
+    "log": "../logs/vstart.r37.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r38.dump",
+     "+poke=80000280:5b"
+    ],
+    "start_utc": "2026-12-19T06:59:10.119493Z",
+    "end_utc": "2026-12-19T06:59:15.992781Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 15149,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x5b"
+     ]
+    ],
+    "log": "../logs/vstart.r38.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r39.dump",
+     "+poke=80000280:5c"
+    ],
+    "start_utc": "2026-12-19T06:59:16.028060Z",
+    "end_utc": "2026-12-19T06:59:23.603795Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 19062,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x5c"
+     ]
+    ],
+    "log": "../logs/vstart.r39.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r40.dump",
+     "+poke=80000280:5f"
+    ],
+    "start_utc": "2026-12-19T06:59:23.629209Z",
+    "end_utc": "2026-12-19T06:59:29.702796Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 15549,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x5f"
+     ]
+    ],
+    "log": "../logs/vstart.r40.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r41.dump",
+     "+poke=80000280:60"
+    ],
+    "start_utc": "2026-12-19T06:59:29.727891Z",
+    "end_utc": "2026-12-19T06:59:36.653270Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 17324,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x60"
+     ]
+    ],
+    "log": "../logs/vstart.r41.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r42.dump",
+     "+poke=80000280:62"
+    ],
+    "start_utc": "2026-12-19T06:59:36.689981Z",
+    "end_utc": "2026-12-19T06:59:45.117508Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 21667,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x62"
+     ]
+    ],
+    "log": "../logs/vstart.r42.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r43.dump",
+     "+poke=80000280:68"
+    ],
+    "start_utc": "2026-12-19T06:59:45.148278Z",
+    "end_utc": "2026-12-19T06:59:51.072695Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 15208,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x68"
+     ]
+    ],
+    "log": "../logs/vstart.r43.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r44.dump",
+     "+poke=80000280:69"
+    ],
+    "start_utc": "2026-12-19T06:59:51.104430Z",
+    "end_utc": "2026-12-19T06:59:57.028487Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 15179,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x69"
+     ]
+    ],
+    "log": "../logs/vstart.r44.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r45.dump",
+     "+poke=80000280:6a"
+    ],
+    "start_utc": "2026-12-19T06:59:57.061580Z",
+    "end_utc": "2026-12-19T07:00:04.539367Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 19128,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x6a"
+     ]
+    ],
+    "log": "../logs/vstart.r45.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r46.dump",
+     "+poke=80000280:6d"
+    ],
+    "start_utc": "2026-12-19T07:00:04.582496Z",
+    "end_utc": "2026-12-19T07:00:10.705528Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 15649,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x6d"
+     ]
+    ],
+    "log": "../logs/vstart.r46.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r47.dump",
+     "+poke=80000280:6e"
+    ],
+    "start_utc": "2026-12-19T07:00:10.731125Z",
+    "end_utc": "2026-12-19T07:00:17.454981Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 17357,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x6e"
+     ]
+    ],
+    "log": "../logs/vstart.r47.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/simulator-SmallBobcatConfig",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=400000",
+     "+max-cycles=30000000",
+     "+dump=80007f00:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r48.dump",
+     "+poke=80000280:70"
+    ],
+    "start_utc": "2026-12-19T07:00:17.480254Z",
+    "end_utc": "2026-12-19T07:00:36.378045Z",
+    "verdict": "PASS",
+    "exit_code": 0,
+    "cycles": 48580,
+    "rtl_errors": 0,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x70"
+     ]
+    ],
+    "log": "../logs/vstart.r48.log"
+   }
+  ],
+  "hang_case_ids": [
    5,
    6,
    7,
@@ -245,704 +1843,477 @@
    109,
    111
   ],
-  "rtl_assert_probe_ids": []
+  "rtl_assert_case_ids": []
  },
  "correctness": {
   "oracle": "p1lib exact-rational RVV/IEEE754 model",
-  "tolerances": "bit-exact (0 ULP): single IEEE op, RNE, canonical NaN",
+  "tolerances": "exact_bitwise",
   "atol": 0.0,
   "rtol": 0.0,
-  "fp_metrics": null,
-  "verdict": "DIAGNOSTIC",
-  "gate_total": null,
-  "gate_fail": null,
-  "ext_total": null,
-  "ext_fail": null,
-  "outcome_counts": {
-   "OK": 88,
-   "HANG": 48
+  "norm_error": 0.0,
+  "tolerance_detail": "bit-exact (0 ULP): single IEEE op, RNE, canonical NaN",
+  "checksums": {
+   "dumps": {
+    "vstart.dump": "e06ded4036a65f674d80a70ee8e8f668e432d4700034038c5a70775c71ce323b",
+    "vstart.r1.dump": "15335cf771bb7045a87e6c5febe89ceaf8966b1981eaade5ea8fcefe5110baa7",
+    "vstart.r2.dump": "45ac363e1eacaf3a69f3fc6037561ea10b9bd36a522a05c98b3b3c078c03a863",
+    "vstart.r3.dump": "ebb22550cbf6a83a1bc34095d19630ab8985e3cbaefdeb5e3c39fd90e81601a8",
+    "vstart.r4.dump": "4fa7296edf2a79bb1dee963553b3a5eb02705cdb4364a9ed2e695ed63d54f00a",
+    "vstart.r5.dump": "c41b425999cfd2c90bc137504329d673d0765570f5d288de8e8804580b97a302",
+    "vstart.r6.dump": "feae0e71e6aa9f1640a07dd6cf627f79ea99d209e3890fb5d5a2d660806024d1",
+    "vstart.r7.dump": "759247338ca0d3002d66eb4523f1b158b3882090cfbd953840b67743f49ce1f1",
+    "vstart.r8.dump": "23cc80221189a49e005dfaf63ec434b1866a9f379306219a9750fc63cef259fa",
+    "vstart.r9.dump": "06a64d0c76a0af588c1a376e87392c66851739dd504812f2b6d04372ed2a7bfa",
+    "vstart.r10.dump": "c50c3db5f46f06d4644efd090faa4259eefdf4f25495b7fca183b688fb402372",
+    "vstart.r11.dump": "5f5499f5d532239159e30be3dc60aa10c9808c96bd67713a041cfd1a8a9acc7d",
+    "vstart.r12.dump": "6537950a9a053c4ac63652f3976485f8fbaae709e5a0fc6a36cd93c6811246a6",
+    "vstart.r13.dump": "85b589217f18214f38080b035ccf0140acb8a9a2e550f07e27f6823dcbb22202",
+    "vstart.r14.dump": "2c6921d761746216710a146eb3e2f3f56a3a8413c35db2b5d76e47f45317af0e",
+    "vstart.r15.dump": "ec44563fafadec61369c7bb39460265e9aec55a705b087ac0f9f84058af42769",
+    "vstart.r16.dump": "ba552110393fc03e1efee10643ba1a0ab4892f58496ace4e29961d7c810ee0e5",
+    "vstart.r17.dump": "9ca7784452e4001e900dca9067e3cc9ba1031db00f62e7d5d88ce7850ab0cd11",
+    "vstart.r18.dump": "f68794f0c92c8d4ba501576c47265327516f80784693023240c5d1a464ffc0cc",
+    "vstart.r19.dump": "e851f211b655004b69a48b315f74fd072a958cf281b79918f5514bc304b1cc28",
+    "vstart.r20.dump": "9f69949df1abd00bf68ae4b82f30154c9573ceb4a98cbe3eb353d914ec251ad4",
+    "vstart.r21.dump": "1d18784ef976d9a9c216884603e51b888370f9efd02e6351d63778dcde62d1ff",
+    "vstart.r22.dump": "63a9ba846e944e2760e945509d3ef8d0f40508db4857db7de73f3c7909efbfcf",
+    "vstart.r23.dump": "b0718a0c51b42b225beab4835f38ef36a5fd465731295a3b3f1b9e113c13b723",
+    "vstart.r24.dump": "922675837e7cd515b20f0377447cfb4f4061883c102306d329fca01433775d09",
+    "vstart.r25.dump": "9a5eb7f71d901e23a150e8d43fad4753a4eccc406337b1e360e8cb16d420f3a6",
+    "vstart.r26.dump": "8a4d1311a10b8a72ca2a59df6b563fe7d9d038f7ec1def83d2e723d21e8286a4",
+    "vstart.r27.dump": "c703d8b218b5d079f5d564b7f859933f684c1a8a4d7d9bc899b07bf3d4dfd248",
+    "vstart.r28.dump": "dc6dbb11a1688735eb21cc1b43e0927c1aaa3c59a299a36f71b91979867afd63",
+    "vstart.r29.dump": "06a7580edcece7f8b8cddf0cee1f04ba9d99c270a92560288f63c3ec3d620997",
+    "vstart.r30.dump": "eac386e69b42433d11b6cee071d296939d189c693d7c9e298f9f8f3276dba137",
+    "vstart.r31.dump": "621ddb35f4600a35acd826517b62795551912dc8faf815709663a08c9ba7ba73",
+    "vstart.r32.dump": "a39b96f6c606a461876c5dcce4aa040301ce37dff8298faf0f82f5f190b3cb9c",
+    "vstart.r33.dump": "7079b00d7c4a8c61e99d9f2524e4e320fba2db8afd03b711198ffd05c5d477f6",
+    "vstart.r34.dump": "dfae7743f6ab668566409de9b7ed9422040d7749ee6396aca39d108da1cd74bc",
+    "vstart.r35.dump": "e888e030c238cbfab381a8275f9475d3935e02bf8d57ec1acdfa88dbca1fe1dd",
+    "vstart.r36.dump": "6b95dfe7140b0128c4e1b94691297568a827fe31888f9b9e2996a8be4900e18a",
+    "vstart.r37.dump": "8f23c8ce81a716aab05b92adcc5c4501d30967102bc80ca45b8a19b1f361bd3a",
+    "vstart.r38.dump": "3f23fd07a13c6623799d58f7d2237d7cd17f5aff81fe3bdfe648ff04a211e16b",
+    "vstart.r39.dump": "5c17fa4ff2ada1fd282aa16e9aa4905210a895a505c3663f0ac9b2dd059dd899",
+    "vstart.r40.dump": "d2561e0eff6249d580c64953129b24acde25d3891a043a83e24c6cf413c3c3a8",
+    "vstart.r41.dump": "909e54bc2fec365667ab71921a065c1ac5b8ee2941eb1e9482ef00b9ed3024be",
+    "vstart.r42.dump": "0c7949377a198d6598a385f8b19a26b1f4a47d5a1aaca6fdc840af58e42ff958",
+    "vstart.r43.dump": "7c1fd5fa7225c0c61081c810e9055360fa4d2bac7e9cea135695aaca6cfd4365",
+    "vstart.r44.dump": "ccc2a2a919763d9750d97d11e5a6a0209275f3b6b7c7af6fbe5e1499eafcb69f",
+    "vstart.r45.dump": "b88780f30424410942764b5738f6e3b4a1547c3488e7225280783ad3fb7f6c1e",
+    "vstart.r46.dump": "965e4fa2533082de66f7f20444595e6a740abab3460a9007fbd99b41561eacc4",
+    "vstart.r47.dump": "c51115e4a53bbec864b696b35778ce0bf288c3dc7586bed52d6da99f9b82d97f",
+    "vstart.r48.dump": "d2b47e2d6edd5caa6896871cc94a7a6466f766059b6f925b5408a544b2affd08"
+   }
   },
+  "verdict": "FAIL",
+  "nan_inf_count": null,
+  "failing_elements": null,
+  "failing_checks": 0,
+  "fp_metrics": null,
   "rtl_assertions": [
    "BoomCore.sv:1505 assert__assert_13 @[Counters.scala:50:31, core.scala:1479:{10,11,30}]"
   ],
   "vlenb_check": {
    "expected": 32,
    "observed": 32
-  }
+  },
+  "nan_inf_note": "counted as bit-exact mismatches: NaN/Inf outputs are checked bit-exactly against the oracle (canonical NaN), none outside the oracle's"
  },
  "measurements": {
   "cycles": 862971,
-  "duration_s": 336.9,
-  "sim_khz": [
-   2.579,
-   2.579,
-   2.519,
-   2.528,
-   2.582,
-   2.554,
-   2.595,
-   2.559,
-   2.595,
-   2.594,
-   2.537,
-   2.437,
-   2.53,
-   2.542,
-   2.543,
-   2.551,
-   2.513,
-   2.567,
-   2.554,
-   2.559,
-   2.565,
-   2.613,
-   2.609,
-   2.606,
-   2.612,
-   2.586,
-   2.59,
-   2.55,
-   2.563,
-   2.601,
-   2.607,
-   2.616,
-   2.427,
-   2.607,
-   2.548,
-   2.575,
-   2.608,
-   2.61,
-   2.566,
-   2.546,
-   2.595,
-   2.554,
-   2.6,
-   2.6,
-   2.591,
-   2.598,
-   2.61,
-   2.609,
-   2.584
-  ],
+  "duration_s": 335.3,
   "clock_hz": null,
   "gflops": null,
-  "bw": null,
+  "bandwidth_gbps": null,
   "counters": {
-   "spm_lsq": {
-    "applicable": false,
-    "reason": "BL variant has no SPM/LSQ hardware"
-   }
+   "spm_reads": 0,
+   "spm_writes": 0,
+   "spm_bridge_ops": 0,
+   "spm_lsq_ops": 0
   },
+  "spm_counters_instrumented": false,
+  "spm_counters_applicable": false,
+  "counters_note": "supplied BL has no SPM/LSQ hardware: SPM counters are uninstrumented integer 0 (an instrumented CF-OFF run reports measured 0)",
+  "sim_khz": [
+   2.589,
+   2.572,
+   2.579,
+   2.567,
+   2.599,
+   2.62,
+   2.611,
+   2.58,
+   2.623,
+   2.611,
+   2.557,
+   2.621,
+   2.591,
+   2.595,
+   2.595,
+   2.589,
+   2.59,
+   2.586,
+   2.608,
+   2.605,
+   2.596,
+   2.618,
+   2.598,
+   2.603,
+   2.607,
+   2.591,
+   2.561,
+   2.6,
+   2.579,
+   2.599,
+   2.603,
+   2.597,
+   2.595,
+   2.612,
+   2.631,
+   2.599,
+   2.607,
+   2.598,
+   2.589,
+   2.539,
+   2.569,
+   2.518,
+   2.584,
+   2.585,
+   2.59,
+   2.58,
+   2.579,
+   2.591,
+   2.576
+  ],
   "repetition_index": 0,
-  "roi": "whole program"
+  "roi": "whole program (all launches)"
  },
  "artifacts": [
   {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.elf",
-   "sha256": "2e6b6482c3f81d8f6133493c8fe0c3f0e8cd2daf6ff37e3d3e3689689ce1def2",
-   "kind": "elf",
-   "description": "bare-metal test image"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/tests/vstart.hex",
-   "sha256": "91affa01e916a2fbc809967c71e2ce43fc22e23851d3bf1bacd07ea2f8d8be4b",
-   "kind": "loadmem",
-   "description": "+loadmem image"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.dump",
-   "sha256": "e06ded4036a65f674d80a70ee8e8f668e432d4700034038c5a70775c71ce323b",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r1.dump",
-   "sha256": "15335cf771bb7045a87e6c5febe89ceaf8966b1981eaade5ea8fcefe5110baa7",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r2.dump",
-   "sha256": "45ac363e1eacaf3a69f3fc6037561ea10b9bd36a522a05c98b3b3c078c03a863",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r3.dump",
-   "sha256": "ebb22550cbf6a83a1bc34095d19630ab8985e3cbaefdeb5e3c39fd90e81601a8",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r4.dump",
-   "sha256": "4fa7296edf2a79bb1dee963553b3a5eb02705cdb4364a9ed2e695ed63d54f00a",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r5.dump",
-   "sha256": "c41b425999cfd2c90bc137504329d673d0765570f5d288de8e8804580b97a302",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r6.dump",
-   "sha256": "feae0e71e6aa9f1640a07dd6cf627f79ea99d209e3890fb5d5a2d660806024d1",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r7.dump",
-   "sha256": "759247338ca0d3002d66eb4523f1b158b3882090cfbd953840b67743f49ce1f1",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r8.dump",
-   "sha256": "23cc80221189a49e005dfaf63ec434b1866a9f379306219a9750fc63cef259fa",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r9.dump",
-   "sha256": "06a64d0c76a0af588c1a376e87392c66851739dd504812f2b6d04372ed2a7bfa",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r10.dump",
-   "sha256": "c50c3db5f46f06d4644efd090faa4259eefdf4f25495b7fca183b688fb402372",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r11.dump",
-   "sha256": "5f5499f5d532239159e30be3dc60aa10c9808c96bd67713a041cfd1a8a9acc7d",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r12.dump",
-   "sha256": "6537950a9a053c4ac63652f3976485f8fbaae709e5a0fc6a36cd93c6811246a6",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r13.dump",
-   "sha256": "85b589217f18214f38080b035ccf0140acb8a9a2e550f07e27f6823dcbb22202",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r14.dump",
-   "sha256": "2c6921d761746216710a146eb3e2f3f56a3a8413c35db2b5d76e47f45317af0e",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r15.dump",
-   "sha256": "ec44563fafadec61369c7bb39460265e9aec55a705b087ac0f9f84058af42769",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r16.dump",
-   "sha256": "ba552110393fc03e1efee10643ba1a0ab4892f58496ace4e29961d7c810ee0e5",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r17.dump",
-   "sha256": "9ca7784452e4001e900dca9067e3cc9ba1031db00f62e7d5d88ce7850ab0cd11",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r18.dump",
-   "sha256": "f68794f0c92c8d4ba501576c47265327516f80784693023240c5d1a464ffc0cc",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r19.dump",
-   "sha256": "e851f211b655004b69a48b315f74fd072a958cf281b79918f5514bc304b1cc28",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r20.dump",
-   "sha256": "9f69949df1abd00bf68ae4b82f30154c9573ceb4a98cbe3eb353d914ec251ad4",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r21.dump",
-   "sha256": "1d18784ef976d9a9c216884603e51b888370f9efd02e6351d63778dcde62d1ff",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r22.dump",
-   "sha256": "63a9ba846e944e2760e945509d3ef8d0f40508db4857db7de73f3c7909efbfcf",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r23.dump",
-   "sha256": "b0718a0c51b42b225beab4835f38ef36a5fd465731295a3b3f1b9e113c13b723",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r24.dump",
-   "sha256": "922675837e7cd515b20f0377447cfb4f4061883c102306d329fca01433775d09",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r25.dump",
-   "sha256": "9a5eb7f71d901e23a150e8d43fad4753a4eccc406337b1e360e8cb16d420f3a6",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r26.dump",
-   "sha256": "8a4d1311a10b8a72ca2a59df6b563fe7d9d038f7ec1def83d2e723d21e8286a4",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r27.dump",
-   "sha256": "c703d8b218b5d079f5d564b7f859933f684c1a8a4d7d9bc899b07bf3d4dfd248",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r28.dump",
-   "sha256": "dc6dbb11a1688735eb21cc1b43e0927c1aaa3c59a299a36f71b91979867afd63",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r29.dump",
-   "sha256": "06a7580edcece7f8b8cddf0cee1f04ba9d99c270a92560288f63c3ec3d620997",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r30.dump",
-   "sha256": "eac386e69b42433d11b6cee071d296939d189c693d7c9e298f9f8f3276dba137",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r31.dump",
-   "sha256": "621ddb35f4600a35acd826517b62795551912dc8faf815709663a08c9ba7ba73",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r32.dump",
-   "sha256": "a39b96f6c606a461876c5dcce4aa040301ce37dff8298faf0f82f5f190b3cb9c",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r33.dump",
-   "sha256": "7079b00d7c4a8c61e99d9f2524e4e320fba2db8afd03b711198ffd05c5d477f6",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r34.dump",
-   "sha256": "dfae7743f6ab668566409de9b7ed9422040d7749ee6396aca39d108da1cd74bc",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r35.dump",
-   "sha256": "e888e030c238cbfab381a8275f9475d3935e02bf8d57ec1acdfa88dbca1fe1dd",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r36.dump",
-   "sha256": "6b95dfe7140b0128c4e1b94691297568a827fe31888f9b9e2996a8be4900e18a",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r37.dump",
-   "sha256": "8f23c8ce81a716aab05b92adcc5c4501d30967102bc80ca45b8a19b1f361bd3a",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r38.dump",
-   "sha256": "3f23fd07a13c6623799d58f7d2237d7cd17f5aff81fe3bdfe648ff04a211e16b",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r39.dump",
-   "sha256": "5c17fa4ff2ada1fd282aa16e9aa4905210a895a505c3663f0ac9b2dd059dd899",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r40.dump",
-   "sha256": "d2561e0eff6249d580c64953129b24acde25d3891a043a83e24c6cf413c3c3a8",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r41.dump",
-   "sha256": "909e54bc2fec365667ab71921a065c1ac5b8ee2941eb1e9482ef00b9ed3024be",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r42.dump",
-   "sha256": "0c7949377a198d6598a385f8b19a26b1f4a47d5a1aaca6fdc840af58e42ff958",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r43.dump",
-   "sha256": "7c1fd5fa7225c0c61081c810e9055360fa4d2bac7e9cea135695aaca6cfd4365",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r44.dump",
-   "sha256": "ccc2a2a919763d9750d97d11e5a6a0209275f3b6b7c7af6fbe5e1499eafcb69f",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r45.dump",
-   "sha256": "b88780f30424410942764b5738f6e3b4a1547c3488e7225280783ad3fb7f6c1e",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r46.dump",
-   "sha256": "965e4fa2533082de66f7f20444595e6a740abab3460a9007fbd99b41561eacc4",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r47.dump",
-   "sha256": "c51115e4a53bbec864b696b35778ce0bf288c3dc7586bed52d6da99f9b82d97f",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vstart.r48.dump",
-   "sha256": "d2b47e2d6edd5caa6896871cc94a7a6466f766059b6f925b5408a544b2affd08",
-   "kind": "dump",
-   "description": "coherent result-buffer dump"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.log",
-   "sha256": "323addf76be304521f234d4796bfdf87c968668e5df8ea69d679be58da42569c",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r1.log",
-   "sha256": "024f69d857f100b737c5c0bd8bcd7905e0ddf8a94ad15b76c331958b29410fcd",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r2.log",
-   "sha256": "fa274299cb5ca112ac254a3eb226d5ba50b09a0b74d7edfa161ccdb73977d751",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r3.log",
-   "sha256": "08ea9dc7ea7990178f44212287b7d5b569db3b10624ba3ce9afb74935186e0d7",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r4.log",
-   "sha256": "cedd9536ebb10408594dead9602916174091f59e91df7bba9470d04263c9aa07",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r5.log",
-   "sha256": "344e9e4ad5c442957f3099a8aba47cd68b476b0b8a2a30f83be0423289f69feb",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r6.log",
-   "sha256": "bac44c36eaa1a6e43220e170d12cbb15a63126425e7a7532f322219af6e146ac",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r7.log",
-   "sha256": "a6bed05330c636e534f8b1cd85f28d965dbe799b199603226d594a88a395495a",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r8.log",
-   "sha256": "0f0bb4e677b66bfb00629870817332d1a535b608f1aad7f79c461b69ab671c61",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r9.log",
-   "sha256": "9943b788f74dc0e20d41371e631b4aa498093b263e8eb8c50d80bac1c488558d",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r10.log",
-   "sha256": "36fd4abf7547788590f94414631d9f9a71fb6cd959f2538d4b1a67967dac9ad3",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r11.log",
-   "sha256": "1357df37ab94489c7ad8915705c5c171a057021faa4cc8fc71d37aac0c3ab84a",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r12.log",
-   "sha256": "54d6088de17088b24d4e64cd5bd736b5bff54f9478429bd5d0de0b46a6bc283d",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r13.log",
-   "sha256": "c9dd4e0c197bbac7ec8596688643482cbff469a854585e1a97b8b2688afd0508",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r14.log",
-   "sha256": "84a0cab3d5adc5dd5bb1bebfccb33b29e1c17a36b3bde9b27700eefa339d055d",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r15.log",
-   "sha256": "f70715adc711c8a18aad894c9d5bd93c70566db0f316b83cdaca6021ea9bed19",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r16.log",
-   "sha256": "fb3187353abeb8c992b4d81a7077e87d8b8e4ec61ee6b480a9d2c661a67c9f3c",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r17.log",
-   "sha256": "eec2c0bffa888c41bbb00a91442a7dbe4fe186e830520caa8f265902b4811a8d",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r18.log",
-   "sha256": "e9d0f8f88d0a58d696d80bb1ed5281e87d2cd8ba9565b6978118fe115907bf35",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r19.log",
-   "sha256": "eb23b9a440f95284b2f5b1a15c5b15291a445709df6e085bc52cd0adb8d8d937",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r20.log",
-   "sha256": "3c26aa52f06afd7999354afe9be96a8eb887732b028d331cad91a70446e5db88",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r21.log",
-   "sha256": "49811b253931a5240d48685c584e0597585a37a31b7cd1cae8d56a5aca0d5244",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r22.log",
-   "sha256": "c3a86da71cd4fe0bdbd49b6152bdd09a35d6614e5ace5f62d58869a3f3210c59",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r23.log",
-   "sha256": "71a8f2826ff57ee084c5c5fa102373f25052c75fe7079c42ca1c6985cb88c0eb",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r24.log",
-   "sha256": "ad9b468b80bcfb185359dae31bcd73f5ff3b884e41fb9e5c7c7983dcb3d8405e",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r25.log",
-   "sha256": "f364edcd57371b28220d74da7df63e7dbbb2f02cd0e5cb823b9d236cdc7a2296",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r26.log",
-   "sha256": "a3fbbc50fbac6182164abaca1b42729f596140ba9310ffc56cf9a320c4a39a8a",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r27.log",
-   "sha256": "5509feb96c2a9215a754ce300644a42c70a1b04d076b3440aaa9a197166aec2f",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r28.log",
-   "sha256": "f6dd613068cb387295a918ef137bd6cc8f6a03340780b865079eb1d7b0d2a10a",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r29.log",
-   "sha256": "d0ee8f93ac8783fd7237094db3db7b22e77835ff8edbd239bf14047effeaa221",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r30.log",
-   "sha256": "942d72790c2f6b714795122da3ca8106090ce06ea4088637426c699de874600c",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r31.log",
-   "sha256": "06bd0b364071c2d5e42da27ee586b5e122c85d47bc8d159c7cd8c0b5117d2ef3",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r32.log",
-   "sha256": "8201388179055a7033d65ff3adbd9582efc264f2dfbd56291f3871065f273dc1",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r33.log",
-   "sha256": "89cb29e5c4eb6ea0e0d9793f6013d9121a125d35726cfa87bad580c61672daa9",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r34.log",
-   "sha256": "ac4664a888cd42b8321230a3a0879f2d63243ab2c359f14bad3eb3c4067015c6",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r35.log",
-   "sha256": "5aff4b492e6acdf6da9f3d9c60a6fa941ef78cd23bc4de3a0d5acaa7c6c2e9cb",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r36.log",
-   "sha256": "fd6c86a5319fa678c298bcba132a5d7bfffe710ee191b38753ec11bc1d4be12e",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r37.log",
-   "sha256": "9d1d9bf4b877b00ab211b8c9b244e49044b0f3000c0c080cae58d6c2f92c0133",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r38.log",
-   "sha256": "195fdf79a98888ca6707a3b70c62c185b814f2f4f00710ce02da63676bb8341b",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r39.log",
-   "sha256": "ce31c4ebbe1db440a3ae60f2f21b19d48e670535c4e9053880fe6d2934bbe777",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r40.log",
-   "sha256": "e1f282bbe99fea57e8b3eef4512d0b80966855a8ee7a2e31ecc7d9d86fcd1c43",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r41.log",
-   "sha256": "eb5fee434951a1168b18d56155a58b9da34291e04c1e4fb176b0de62e6dfee6b",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r42.log",
-   "sha256": "baa6033f44edbe9a3756e735e7745122922d668b1bfc05de27e1ccfe77046ea0",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r43.log",
-   "sha256": "8d45aad08c279da3f5a23d27f30ab2078b25c5a7789f63f5137e8466f8f51f79",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r44.log",
-   "sha256": "47e863970047a5615c939d6bc08227a15ec27b0589de574d24f09f24cf150ace",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r45.log",
-   "sha256": "57ea3d3db6018d0b69a8cd8c2b1453b48d86f0dbb8d1c60c1b05cca3c98daf67",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r46.log",
-   "sha256": "9e86716be9f98ffa10743879ae4d615a6755871a718e28af037b96c4237cf521",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r47.log",
-   "sha256": "78ed076e590cd5e872f7d89d78d0a86bb779cbd837ad837948270af4bb0ea02b",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/logs/vstart.r48.log",
-   "sha256": "34b2f08f263abad2b62f8c7f06e2675ed6c1a780ac10d8fb5f0b9f9557e39761",
-   "kind": "log",
-   "description": "simulation log (incl. RTL assertion output)"
-  },
-  {
-   "path": "results/phase1/vlen_256/verdicts/vstart.json",
+   "path": "../verdicts/vstart.json",
    "sha256": "433ed9141a0af1a615b198959bd25346a0163331740b517d2f40ae54c00574f4",
    "kind": "oracle_verdict",
-   "description": "oracle verdict JSON"
+   "description": "oracle verdict (per case/probe)"
+  },
+  {
+   "path": "../logs/vstart.assertions.log",
+   "sha256": "372654600a2a615a8d67f5f24bd35d9a06ab9099f2c0383f9ec740f6233987e6",
+   "kind": "assertion_log",
+   "description": "RTL assertion summary over all launches"
+  },
+  {
+   "path": "../coverage/vstart.txt",
+   "sha256": "96ea252ac67e6388618afedbf2959d73a95a62492be453f17222b54a7d9957cc",
+   "kind": "coverage_log",
+   "description": "functional case coverage (no RTL code coverage)"
+  },
+  {
+   "path": "../logs/vstart.oracle.log",
+   "sha256": "85ee3d58c15e0cb224cad99c0b5d10caa3472b65b22097d83b715cf960ad27ca",
+   "kind": "oracle_log",
+   "description": "oracle invocation and summary"
+  },
+  {
+   "path": "../logs/vstart.log",
+   "sha256": "6374df9b16fc21d31ecbc3d6c8c96c9d8b73a45df2597a273813b0e5fafc3a7e",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 0 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r1.log",
+   "sha256": "25a39a19097c830b4d7c757c3dea2c4b1b514cf056e3d8ef0e5a2f8fd3efaf67",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 1 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r2.log",
+   "sha256": "7ec495a944456df8f4fd51bf85097b9ee0747a5491a96e3ed48ab336f309f69b",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 2 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r3.log",
+   "sha256": "fd2b67a4018a3641ce0cfd7ccfd2874705c7fa4a5b727041d9efe7e1fbbd7984",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 3 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r4.log",
+   "sha256": "3f919c665fb66c93a33a5d8c523c4bebb2ecc8147ecc159cebebe42cee7a9fda",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 4 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r5.log",
+   "sha256": "fc934ce8d6234b50f860b1e17c8e54ae0a0507b9de5df49f23469d285505dd55",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 5 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r6.log",
+   "sha256": "8fcc7e007a6c7977b03f86bb7a9bb6115c0d260b9ba4889640981f713619882f",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 6 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r7.log",
+   "sha256": "857a997a4b392113532209f43d00ff0fb34f4c167dae7498879ae32ed32582a2",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 7 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r8.log",
+   "sha256": "b168e2b32fc5d4c6d830c21ae0e217a36d91bc27637f4ae7ea5608a7cc21c061",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 8 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r9.log",
+   "sha256": "0cc2edcc9bf4e2e14965e9c1adf362c6175d7f5241c3ba4d0d8ce78988573041",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 9 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r10.log",
+   "sha256": "148079fd444cd334589e9d3153a07b54059ccd430ee4362d63da0ea135de35d3",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 10 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r11.log",
+   "sha256": "6e840d2969c0719e107538d3f9efa5e1ba5ec3403a90b59ca9ac087e15416d52",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 11 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r12.log",
+   "sha256": "b9378a4e02112521a2bdcde1d83b015177610b80770bf93e4310373ea75ac8c5",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 12 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r13.log",
+   "sha256": "6f53962632460e1408d72b874bcb18ea1cd9e5ce31b8effdb5b41dce474fac04",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 13 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r14.log",
+   "sha256": "5523294280035a1acbc77241c25be731010fdb6a0b36863df5251b1828dc9cc0",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 14 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r15.log",
+   "sha256": "850ef479bd09c79aa9d1fc01503e7a18eca4eec41d990faed282f13e7f90aa2c",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 15 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r16.log",
+   "sha256": "7067e750d9eef38389bdc682649bc5b15f9ac33678caf60374d4291b68baf34c",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 16 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r17.log",
+   "sha256": "14fad098be482e41f2d8ad4361c48d1a09aa2d9f991280054e30c29ebe7eb059",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 17 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r18.log",
+   "sha256": "24b5ae28c4e08f330355acc6dbfd6047254c86efb5adf23e2667cdce757e97ca",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 18 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r19.log",
+   "sha256": "3a6f1f4a53d95d9983f66df85ced417879325e0e0b56b80680a82eab94aeb747",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 19 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r20.log",
+   "sha256": "3c9ff62eb2e8e41c93836980a69fb82382f777e378d3460a5f0f7fa12a3470e9",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 20 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r21.log",
+   "sha256": "d6c080b79a3e9c70c99b81301ef58c0a3c6983f10cc6fff0b22c495b38ee183d",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 21 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r22.log",
+   "sha256": "b75d39aa27a728795d456cf839b1d33d8d48f0974ca31ce324b1012f1ef3f389",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 22 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r23.log",
+   "sha256": "fb9ecc8efbe677a108d1924527c92f059e045ed4a037e5c5e8699a52e161cba6",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 23 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r24.log",
+   "sha256": "f8c2f46f13af8ee8ca30d40ba742285589cc180a27786d302c973066cecaf33f",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 24 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r25.log",
+   "sha256": "ff36bf5c9b91c5cc252a0a97dd5f442dcac372e10d5d4720a10cb80cd4b9bb9d",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 25 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r26.log",
+   "sha256": "b2b5645b3d4998dd1fc7d9881e10588cb12d9b701f605dd37f18456ae8fa2d9e",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 26 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r27.log",
+   "sha256": "6ae3a4e93fe9c5c6721df41689800eccee05b5583b0a2c9f17fe45f5d33da28f",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 27 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r28.log",
+   "sha256": "1b89ad91d70ec5c84ef8b7705aacb8034d477c6d324055bcf357784768cab3e7",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 28 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r29.log",
+   "sha256": "3ac241680d95231f755443f3cf64aaf9e17cab83321a1ceee34a7f08c509a4e0",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 29 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r30.log",
+   "sha256": "21646fb1f871aa2f24d4d86cae78885e4f24ee756fc260ad79ec4a1ce3b73050",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 30 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r31.log",
+   "sha256": "6f763bd75402f15d897232002f146fb5f3dac162f93e0322626a821bd185d8b6",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 31 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r32.log",
+   "sha256": "11d0f305a9572195c36896e57015e5c35b25ae5a3c21d3198d1dcc2258519ef5",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 32 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r33.log",
+   "sha256": "4499e7f766e9b2de349b56906e5c3dd87596e4116f749a0bea4e7230d29e09c2",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 33 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r34.log",
+   "sha256": "a8e2271b6c68acb8519117bc7ae85595eac937a86eaa08fc1c991c10582952e6",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 34 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r35.log",
+   "sha256": "ddc6895f91636280a4b0ff359d0f58858332f8bf91e1ba0de4f3ad9ec1852c91",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 35 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r36.log",
+   "sha256": "b111b142f6d74b65cfd7f9293f87392ee86e0f7a860c1802c6b8837f4cf8e6c3",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 36 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r37.log",
+   "sha256": "f1a359cc242af5a0a5587eee1914072abdbfb2ed250c19042a1d31403cd4180a",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 37 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r38.log",
+   "sha256": "c446cddb0ba37a2ac6ae9e8f9d7e06807d3adb4ad18bbaca411eae5fe9b0a52d",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 38 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r39.log",
+   "sha256": "00a121fc9092b8c00e4320ec454e1f443d830726536080f353bcfb851b0057bf",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 39 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r40.log",
+   "sha256": "8c3afa07b4235422614a26fa7c6f419a8ff4520d09ae57ce6ac326c1ab9843ee",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 40 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r41.log",
+   "sha256": "8a6749e07d8b548274bf832f3a2c299392144ea8f85d2d7af8c86e85b9bc6558",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 41 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r42.log",
+   "sha256": "744e66b9573efd6d56eb94a0eb65ea5ef9e707e3f80419182dd07feb64269e85",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 42 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r43.log",
+   "sha256": "2d579fc6ef0d4077d0c49d1b6ce32a3fc858079002638fceea0195fb3656685b",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 43 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r44.log",
+   "sha256": "d973c2f3a6d7766a14fd5f3038c94ff5311dc591c8b5b836b0821fd824bb7851",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 44 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r45.log",
+   "sha256": "2b2d9333b19f795cac035874b123a6cf4596d178e756af5f9380aca4d6ac476d",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 45 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r46.log",
+   "sha256": "90e19e12a0695640a5e2401d27f7376dff1281c471602fa50748acbd5c4c7dfb",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 46 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r47.log",
+   "sha256": "4606f8073bfee30ace123f36769d0aa6c3a50312b0d760364a6f54c76748df66",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 47 (argv on line 1)"
+  },
+  {
+   "path": "../logs/vstart.r48.log",
+   "sha256": "5522ecc50c152111dc9cd095c495ded148f3cef827cfba79699b0e01c4bd08eb",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 48 (argv on line 1)"
   }
  ],
- "blockers": []
+ "blockers": [
+  {
+   "reason": "48 diag-tier check(s) hang: #5 vse e8 m2 vstart=32 (32 B); #6 vse e8 m2 vstart=48 (48 B); #7 vse e8 m2 vstart=63 (63 B); #10 vse e8 m4 vstart=32 (32 B); #11 vse e8 m4 vstart=48 (48 B); #13 vse e8 m4 vstart=127 (127 B) ...",
+   "prerequisite": "supplied-BL RTL fix (Phase 2) or owner ruling",
+   "evidence": "../verdicts/vstart.json",
+   "next_action": "root-cause in the Ocelot/BOOM RTL; rerun this test as the regression"
+  }
+ ]
 }

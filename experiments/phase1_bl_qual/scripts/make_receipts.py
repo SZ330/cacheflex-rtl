@@ -140,10 +140,11 @@ def git(*args, cwd=ROOT):
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True).stdout.strip() or None
 
 
-def first_line(cmd):
+def first_line(cmd, match=""):
     try:
         out = subprocess.run(cmd, capture_output=True, text=True)
-        return ((out.stdout or out.stderr).splitlines() or ["?"])[0].strip()
+        lines = [x.strip() for x in (out.stdout or out.stderr).splitlines() if match in x]
+        return (lines or ["?"])[0]
     except OSError as e:
         return f"unavailable: {e}"
 
@@ -212,7 +213,7 @@ def common(W, cls, git0):
                             interface_registry_sha256=sha256(str(REGISTRY_PATH)), specs_sha256=specs.hexdigest()),
         tools=dict(compiler=W.man.get("gcc"), simulator=first_line(["verilator", "--version"]), vivado_xrt=None,
                    host_os=f"{platform.system()} {platform.release()} {platform.machine()}",
-                   firtool=first_line([FIRTOOL, "--version"]), chisel="3.5.6 (3rdparty/chipyard/build.sbt)",
+                   firtool=first_line([FIRTOOL, "--version"], "firtool"), chisel="3.5.6 (3rdparty/chipyard/build.sbt)",
                    host_cxx=first_line([os.environ.get("CXX", "g++"), "--version"])),
         vector=dict(VLEN_bits=W.vlen, vlenb=W.vlen // 8, SEW=[8, 16, 32, 64],
                     LMUL=["mf2", "m1", "m2", "m4", "m8"], vl="per case (verdicts/<test>.json)",
@@ -372,13 +373,18 @@ def test_receipt(W, base, t, r, build_sha, errors):
                 evidence=os.path.relpath(r["verdict_file"], rdir),
                 next_action="root-cause in the Ocelot/BOOM RTL; rerun this test as the regression"))
     nfail = (ver.get("core_fail") or 0) + (ver.get("ext_fail") or 0)
+
+    def passed(tier):
+        tot = ver.get(f"{tier}_total")
+        return "n/a" if tot is None else f"{tot - (ver.get(f'{tier}_fail') or 0)}/{tot}"
+    oc = ver.get("outcome_counts") or {}
     rec = dict(
         base, run_id=f"p1-bl-{W.vlen}-{t}-{compact(r['start_utc'])}", test_id=f"P1-BL-{t}",
         cell_id=f"{W.prof['id']}/BL/{t}", timestamp_utc=r["end_utc"], environment="rtl_sim",
         runtime_mode="bare_metal", status=status, gates=gates,
         qualification=dict(full_rvv_status=full, core_status=core, tier_rule=TIER_RULE,
-                           core=f"{(ver.get('core_total') or 0) - (ver.get('core_fail') or 0)}/{ver.get('core_total')}",
-                           ext=f"{(ver.get('ext_total') or 0) - (ver.get('ext_fail') or 0)}/{ver.get('ext_total')}",
+                           core=passed("core"), ext=passed("ext"),
+                           diag=f"{oc.get('OK', 0)}/{sum(oc.values())}" if t == "vstart" else "n/a",
                            outcome_counts=ver.get("outcome_counts"), failures=fm[:64]),
         workload=dict(shape=dict(op=op, dims={"cases": max(1, len(ver.get("cases") or ver.get("probes") or []))}),
                       layout="RVV register groups <-> flat little-endian memory", precision=prec,
@@ -417,7 +423,8 @@ def test_receipt(W, base, t, r, build_sha, errors):
         artifacts=arts, blockers=blockers if status != "PASS" else [])
     write(path, rec, errors)
     return dict(status=status, full_status=full, core_status=core, gates=gates, receipt=path,
-                core=rec["qualification"]["core"], ext=rec["qualification"]["ext"], failures=fm,
+                core=rec["qualification"]["core"], ext=rec["qualification"]["ext"],
+                diag=rec["qualification"]["diag"], failures=fm,
                 sim_verdict=r["sim_verdict"], cycles=r.get("cycles_total"), wall_s=r.get("wall_s_total"),
                 start_utc=r["start_utc"], end_utc=r["end_utc"], launches=len(att),
                 rtl_asserts=r.get("rtl_asserts", []), outcome_counts=ver.get("outcome_counts"),
@@ -476,7 +483,7 @@ def build_receipt(W, base, git0, errors):
         shim=dict(path=os.path.relpath(shim, ROOT), sha256=sha256(shim)),
         anno_fix=dict(path="experiments/phase1_bl_qual/scripts/bin/p1_fix_annos.py",
                       sha256=sha256(os.path.join(P1_DIR, "scripts", "bin", "p1_fix_annos.py"))),
-        firtool=dict(path=FIRTOOL, sha256=sha256(FIRTOOL), version=first_line([FIRTOOL, "--version"])),
+        firtool=dict(path=FIRTOOL, sha256=sha256(FIRTOOL), version=first_line([FIRTOOL, "--version"], "firtool")),
         determinism=det,
         synthesizability=dict(
             evidence=["firtool lowering options target synthesizable SV (noAlwaysComb, disallowLocalVariables); "

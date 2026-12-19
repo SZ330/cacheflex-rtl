@@ -40,7 +40,7 @@ def main():
         if not q:
             continue
         s = q["sys22"]
-        order.append(dict(vlen=vl, **s["this_width"], **{k: v for k, v in s["checks"].items()}))
+        order.append(dict(s["this_width"], **s["checks"]))
     summary = dict(
         task="Phase 1: independent qualification of the supplied SZ330 Ocelot BL RTL in Verilator",
         generated_utc=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -159,13 +159,12 @@ def render(S, W, rm):
         if not q:
             a(f"| {vl} | {vl // 8} | — | NOT_RUN | NOT_RUN | NOT_RUN | | | | |")
             continue
-        core = ext = [0, 0]
         cp, ct, ep, et = 0, 0, 0, 0
         for t in ALL_TESTS:
             tt = q["tests"][t]
             for key, acc in (("core", "c"), ("ext", "e")):
                 s = tt.get(key) or ""
-                if "/" in s and "None" not in s:
+                if "/" in s and s != "n/a":
                     p, n = (int(x) for x in s.split("/"))
                     if acc == "c":
                         cp, ct = cp + p, ct + n
@@ -191,7 +190,10 @@ def render(S, W, rm):
                 cells.append("NOT_RUN")
                 continue
             tt = q["tests"][t]
-            cells.append(f"{tt['full_status']} / {tt['core_status']} (core {tt.get('core')}, ext {tt.get('ext')})")
+            if tt.get("diag", "n/a") != "n/a":
+                cells.append(f"{tt['full_status']} / {tt['core_status']} (diag {tt['diag']} probes OK)")
+            else:
+                cells.append(f"{tt['full_status']} / {tt['core_status']} (core {tt.get('core')}, ext {tt.get('ext')})")
         a(f"| `{t}` | " + " | ".join(cells) + " |")
     a("")
     a("## Phase-1 readiness matrix\n")
@@ -275,7 +277,7 @@ def render(S, W, rm):
         a("")
         a(f"Shim `{lo['shim']['path']}` sha256 `{lo['shim']['sha256']}`; annotation fixer sha256 "
           f"`{lo['anno_fix']['sha256']}`; `{lo['firtool']['version']}` sha256 `{lo['firtool']['sha256']}`.")
-        a(f"Synthesizability: {' '.join(lo['synthesizability']['evidence'])}. Limits: "
+        a(f"Synthesizability: {'. '.join(lo['synthesizability']['evidence'])}. Limits: "
           f"{lo['synthesizability']['limits']}.\n")
         a("Elaboration at 256 and above reuses the Chipyard classes that sbt compiled during the first "
           "(VLEN=128) build, so 128's elab time includes that Scala compile. Sources other than the harness "

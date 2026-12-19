@@ -1,0 +1,1655 @@
+{
+ "schema_version": "1.0.0",
+ "classification": "FUNCTIONAL_SUBSET",
+ "architecture": "riscv64",
+ "backend_id": "riscv_rvv_baseline",
+ "build_profile": "U50CacheBaselineVLEN2048",
+ "variant": "BL",
+ "source_revisions": {
+  "parent": "532ef8a5b34f56e4e518e936331c825747079d2b",
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "patch_hash": null,
+  "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "phase1_scripts_dirty_at_run": false,
+  "receipts_generated_at_parent": "8df41db688a4ef4d0545abc6a2c9d42662d4566a",
+  "patch_note": "no Chipyard/BOOM/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual (firtool shim, Verilator flags, harness)"
+ },
+ "spec_revisions": {
+  "interface_registry_version": "1.0.0",
+  "interface_registry_sha256": "ced0577937aeb09691b1af465594b4249e15dcd2ccd91c9a3f31ad85d537095c",
+  "specs_sha256": "261258f33d44f495bbc8786fe3f027a231af03a0565d3844512ad56fb1e29caf"
+ },
+ "tools": {
+  "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "firtool": "CIRCT firtool-1.99.1",
+  "chisel": "3.5.6 (3rdparty/chipyard/build.sbt)",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)"
+ },
+ "vector": {
+  "VLEN_bits": 2048,
+  "vlenb": 256,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "per case (verdicts/<test>.json)",
+  "fp16": {
+   "vector_fp16": "executed as SEW=16 V encodings (vf*.vv/.vf, vfmacc family, vfredosum, vfdiv/vfsqrt)",
+   "zvfh_advertised": false,
+   "scalar_zfhmin": false
+  },
+  "isa_flags": "-march=rv64imafdv -mabi=lp64d",
+  "physical_lanes": null,
+  "bus_width_bits": null,
+  "dts_isa": "rv64imafdcvZicsr_Zifencei_Zihpm"
+ },
+ "config": {
+  "l2_ways": 8,
+  "spm_ways": 0,
+  "clock_hz": null,
+  "memory_map": "MEM-MAP-1",
+  "tiling": null,
+  "chipyard_config": "SmallBobcatV2048Config",
+  "supplied_reference_config": "SmallBobcatV2048Config",
+  "l2": {
+   "kind": "InclusiveCache (sifive-cache, Chipyard default)",
+   "ways": 8,
+   "sets": 1024,
+   "line_bytes": 64,
+   "bytes": 524288
+  },
+  "dram": "0x80000000 + 256 MiB (testchipip SimDRAM); test images use the first 16 MiB",
+  "profile_note": "build_profile U50CacheBaselineVLEN2048 is realized by the supplied SmallBobcatV2048Config (no separate <id>Config class yet)"
+ },
+ "run_id": "p1-bl-2048-core_subset-20261219T080847Z",
+ "test_id": "TT-04",
+ "gates": [
+  "G1",
+  "CPU-02",
+  "CPU-03",
+  "CPU-04",
+  "CPU-14",
+  "SIM-001",
+  "TT-02",
+  "TT-05",
+  "TT-04"
+ ],
+ "cell_id": "U50CacheBaselineVLEN2048/BL/core",
+ "timestamp_utc": "2026-12-19T09:09:18.249256Z",
+ "environment": "rtl_sim",
+ "runtime_mode": "bare_metal",
+ "status": "PASS",
+ "qualification": {
+  "scope": "core_subset",
+  "definition": "kernel-required core subset: 100% of core checks pass in every core-bearing test; ext failures (arith_div, ext rows) and the vstart diagnostic are documented, not gating",
+  "full_rvv_status": "FAIL",
+  "core_subset_status": "PASS",
+  "tier_rule": "core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32; vstart != 0 probes are diagnostic; everything else is core",
+  "tests": {
+   "scalar": {
+    "full_status": "PASS",
+    "core_status": "PASS",
+    "core": "11/11",
+    "ext": "0/0",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 142800,
+    "wall_s": 230.8,
+    "start_utc": "2026-12-19T08:16:41.353183Z",
+    "end_utc": "2026-12-19T08:20:32.122253Z"
+   },
+   "vcfg": {
+    "full_status": "PASS",
+    "core_status": "PASS",
+    "core": "7/7",
+    "ext": "0/0",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 76120,
+    "wall_s": 109.1,
+    "start_utc": "2026-12-19T08:19:41.268485Z",
+    "end_utc": "2026-12-19T08:21:30.412054Z"
+   },
+   "traps": {
+    "full_status": "FAIL",
+    "core_status": "PASS",
+    "core": "15/15",
+    "ext": "0/2",
+    "sim_verdict": "PASS",
+    "launches": 2,
+    "cycles": 84489,
+    "wall_s": 125.6,
+    "start_utc": "2026-12-19T08:20:32.164639Z",
+    "end_utc": "2026-12-19T08:22:37.851473Z"
+   },
+   "arith_int": {
+    "full_status": "FAIL",
+    "core_status": "PASS",
+    "core": "360/360",
+    "ext": "0/4",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 1341169,
+    "wall_s": 2230.9,
+    "start_utc": "2026-12-19T08:08:47.716199Z",
+    "end_utc": "2026-12-19T08:45:58.575291Z"
+   },
+   "arith_fp": {
+    "full_status": "PASS",
+    "core_status": "PASS",
+    "core": "132/132",
+    "ext": "0/0",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 542130,
+    "wall_s": 964.1,
+    "start_utc": "2026-12-19T08:08:47.716000Z",
+    "end_utc": "2026-12-19T08:24:51.776302Z"
+   },
+   "strip": {
+    "full_status": "PASS",
+    "core_status": "PASS",
+    "core": "70/70",
+    "ext": "0/0",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 211641,
+    "wall_s": 473.5,
+    "start_utc": "2026-12-19T08:08:47.715901Z",
+    "end_utc": "2026-12-19T08:16:41.251376Z"
+   },
+   "vmem": {
+    "full_status": "FAIL",
+    "core_status": "PASS",
+    "core": "84/84",
+    "ext": "9/10",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 1693608,
+    "wall_s": 2871.0,
+    "start_utc": "2026-12-19T08:08:47.716037Z",
+    "end_utc": "2026-12-19T08:56:38.684420Z"
+   },
+   "vstart": {
+    "full_status": "FAIL",
+    "core_status": "DIAGNOSTIC",
+    "core": "n/a",
+    "ext": "n/a",
+    "sim_verdict": "PASS",
+    "launches": 97,
+    "cycles": 2161533,
+    "wall_s": 3628.0,
+    "start_utc": "2026-12-19T08:08:47.715731Z",
+    "end_utc": "2026-12-19T09:09:18.204542Z"
+   },
+   "vload_lmul8": {
+    "full_status": "PASS",
+    "core_status": "PASS",
+    "core": "16/16",
+    "ext": "46/46",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 804434,
+    "wall_s": 1253.4,
+    "start_utc": "2026-12-19T08:08:47.718431Z",
+    "end_utc": "2026-12-19T08:29:41.154825Z"
+   },
+   "vlse_directed": {
+    "full_status": "FAIL",
+    "core_status": "PASS",
+    "core": "29/29",
+    "ext": "6/21",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 463738,
+    "wall_s": 799.0,
+    "start_utc": "2026-12-19T08:08:47.718524Z",
+    "end_utc": "2026-12-19T08:22:06.764479Z"
+   },
+   "arith_div": {
+    "full_status": "FAIL",
+    "core_status": "N/A",
+    "core": "0/0",
+    "ext": "6/24",
+    "sim_verdict": "PASS",
+    "launches": 19,
+    "cycles": 355669,
+    "wall_s": 652.8,
+    "start_utc": "2026-12-19T08:08:47.715949Z",
+    "end_utc": "2026-12-19T08:19:41.239744Z"
+   }
+  },
+  "ext_and_diagnostic_failures": {
+   "traps": [
+    {
+     "id": 6,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vfadd.vv at SEW=8 (reserved FP width) [known supplied-BL gap BL-GAP-FP-SEW8]",
+     "error": "0 traps (expected 1)"
+    },
+    {
+     "id": 16,
+     "tier": "ext",
+     "mode": "rtl_assertion",
+     "desc": "misaligned vle32 (handle or trap mcause 4/5)",
+     "error": "RTL assertion failed while this probe ran"
+    }
+   ],
+   "arith_int": [
+    {
+     "id": 365,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vslideup.vx e8 m2 vl=512 tu/mu",
+     "error": "elem 363: got 0xba allowed ['0x20']"
+    },
+    {
+     "id": 366,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vslideup.vx e8 m4 vl=959 masked tu/mu",
+     "error": "elem 833: got 0xb4 allowed ['0xe6']"
+    },
+    {
+     "id": 371,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vslidedown.vx e8 m2 vl=512 tu/mu",
+     "error": "elem 256: got 0x7f allowed ['0x92']"
+    },
+    {
+     "id": 377,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vrgather.vv e8 m2 vl=512 tu/mu",
+     "error": "elem 256: got 0x7a allowed ['0xe9']"
+    }
+   ],
+   "vmem": [
+    {
+     "id": 34,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse e8 m1 vl=256  stride=-2",
+     "error": "elem 131: got 0x3f allowed ['0xcb']"
+    }
+   ],
+   "vstart": [
+    {
+     "id": 2,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m1 vstart=32 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 3,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m1 vstart=48 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 4,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m1 vstart=64 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 5,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m1 vstart=255 (255 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 8,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m2 vstart=32 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 9,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m2 vstart=48 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 10,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m2 vstart=64 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 11,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m2 vstart=511 (511 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 14,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m4 vstart=32 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 15,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m4 vstart=48 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 16,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m4 vstart=64 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 17,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m4 vstart=1023 (1023 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 20,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m1 vstart=16 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 21,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m1 vstart=24 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 22,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m1 vstart=32 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 23,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m1 vstart=127 (254 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 26,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m2 vstart=16 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 27,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m2 vstart=24 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 28,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m2 vstart=32 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 29,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m2 vstart=255 (510 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 32,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m4 vstart=16 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 33,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m4 vstart=24 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 34,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m4 vstart=32 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 35,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m4 vstart=511 (1022 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 38,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m1 vstart=8 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 39,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m1 vstart=12 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 40,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m1 vstart=16 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 41,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m1 vstart=63 (252 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 44,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m2 vstart=8 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 45,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m2 vstart=12 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 46,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m2 vstart=16 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 47,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m2 vstart=127 (508 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 50,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m4 vstart=8 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 51,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m4 vstart=12 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 52,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m4 vstart=16 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 53,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m4 vstart=255 (1020 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 56,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m1 vstart=4 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 57,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m1 vstart=6 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 58,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m1 vstart=8 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 59,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m1 vstart=31 (248 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 62,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m2 vstart=4 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 63,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m2 vstart=6 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 64,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m2 vstart=8 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 65,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m2 vstart=63 (504 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 68,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m4 vstart=4 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 69,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m4 vstart=6 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 70,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m4 vstart=8 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 71,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m4 vstart=127 (1016 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 74,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m1 vstart=32 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 75,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m1 vstart=48 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 76,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m1 vstart=64 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 77,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m1 vstart=255 (255 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 80,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m2 vstart=32 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 81,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m2 vstart=48 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 82,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m2 vstart=64 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 83,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m2 vstart=511 (511 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 86,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m4 vstart=32 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 87,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m4 vstart=48 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 88,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m4 vstart=64 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 89,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m4 vstart=1023 (1023 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 92,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m1 vstart=16 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 93,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m1 vstart=24 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 94,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m1 vstart=32 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 95,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m1 vstart=127 (254 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 98,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m2 vstart=16 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 99,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m2 vstart=24 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 100,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m2 vstart=32 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 101,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m2 vstart=255 (510 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 104,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m4 vstart=16 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 105,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m4 vstart=24 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 106,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m4 vstart=32 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 107,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m4 vstart=511 (1022 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 110,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m1 vstart=8 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 111,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m1 vstart=12 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 112,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m1 vstart=16 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 113,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m1 vstart=63 (252 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 116,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m2 vstart=8 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 117,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m2 vstart=12 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 118,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m2 vstart=16 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 119,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m2 vstart=127 (508 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 122,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m4 vstart=8 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 123,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m4 vstart=12 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 124,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m4 vstart=16 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 125,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m4 vstart=255 (1020 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 128,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m1 vstart=4 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 129,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m1 vstart=6 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 130,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m1 vstart=8 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 131,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m1 vstart=31 (248 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 134,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m2 vstart=4 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 135,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m2 vstart=6 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 136,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m2 vstart=8 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 137,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m2 vstart=63 (504 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 140,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m4 vstart=4 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 141,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m4 vstart=6 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 142,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m4 vstart=8 (64 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 143,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m4 vstart=127 (1016 B)",
+     "error": "no forward progress within the watchdog window"
+    }
+   ],
+   "vlse_directed": [
+    {
+     "id": 0,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-2 base line+52 vl=256 (target)",
+     "error": "123 element(s) wrong [131..255]: 123 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 3,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-2 base line+52 vl=256 (target)",
+     "error": "123 element(s) wrong [131..255]: 123 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 5,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-2 base line+52 vl=256 (target)",
+     "error": "125 element(s) wrong [131..255]: 0 zero, 125 stale (= prime record 4 data), 0 other"
+    },
+    {
+     "id": 13,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-4 base line+52 vl=256 (target)",
+     "error": "190 element(s) wrong [66..255]: 0 zero, 0 stale, 190 other"
+    },
+    {
+     "id": 17,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-64 base line+52 vl=256 (target)",
+     "error": "256 element(s) wrong [0..255]: 256 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 29,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-2 base line+52 vl=132 (target)",
+     "error": "1 element(s) wrong [131..131]: 1 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 31,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-2 base line+52 vl=192 (target)",
+     "error": "61 element(s) wrong [131..191]: 2 zero, 0 stale, 59 other"
+    },
+    {
+     "id": 33,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-2 base line+0 vl=256 (target)",
+     "error": "125 element(s) wrong [129..255]: 123 zero, 0 stale, 2 other"
+    },
+    {
+     "id": 37,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-32 base line+52 vl=256 (target)",
+     "error": "254 element(s) wrong [0..255]: 254 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 39,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-63 base line+52 vl=256 (target)",
+     "error": "256 element(s) wrong [0..255]: 256 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 41,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-65 base line+52 vl=256 (target)",
+     "error": "255 element(s) wrong [0..255]: 255 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 43,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-128 base line+52 vl=256 (target)",
+     "error": "254 element(s) wrong [0..255]: 254 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 45,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse16.v m1 stride=-64 base line+0 vl=128 (target)",
+     "error": "128 element(s) wrong [0..127]: 128 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 47,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse32.v m1 stride=-64 base line+0 vl=64 (target)",
+     "error": "64 element(s) wrong [0..63]: 64 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 49,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse64.v m1 stride=-64 base line+0 vl=32 (target)",
+     "error": "32 element(s) wrong [0..31]: 32 zero, 0 stale, 0 other"
+    }
+   ],
+   "arith_div": [
+    {
+     "id": 340,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vdiv.vv e8 m1 vl=256 tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 341,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vdiv.vv e8 m2 vl=512 tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 342,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vdiv.vv e8 m1 vl=158 masked tu/ma",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 344,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vdiv.vv e64 m4 vl=128 tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 346,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vdivu.vv e8 m1 vl=256 tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 347,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vdivu.vv e8 m2 vl=512 tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 348,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vdivu.vv e8 m4 vl=114 masked tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 350,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vdivu.vv e64 m4 vl=128 tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 352,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vrem.vv e8 m1 vl=256 tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 353,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vrem.vv e8 m2 vl=512 tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 354,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vrem.vv e8 m2 vl=16 masked tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 356,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vrem.vv e64 m4 vl=128 tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 357,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vrem.vv e64 m4 vl=87 tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 358,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vremu.vv e8 m1 vl=256 tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 359,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vremu.vv e8 m2 vl=512 tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 360,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vremu.vv e8 m2 vl=106 masked ta/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 362,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vremu.vv e64 m4 vl=128 tu/mu",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 363,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vremu.vv e64 m4 vl=100 masked tu/ma",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    }
+   ]
+  },
+  "known_bl_gaps": [
+   {
+    "id": "BL-GAP-ZVFH-DTS",
+    "tier": "known_bl_gap",
+    "gap": "the supplied SZ330 Ocelot BL advertises no Zvfh/Zfh/Zfhmin (DTS riscv,isa = rv64imafdcvZicsr_Zifencei_Zihpm) although the Ocelot VPU executes vector FP16; BOOM's scalar FPU lacks Zfhmin (flh and fcvt.s.h raise illegal instruction, mcause 2)",
+    "policy": "per MICROARCH_HW_SPEC.md section 1 and OS_LINUX_SPEC.md section 3 (LNX-005..011) ISA strings, DTBs and -march must not advertise/target zvfh/zfhmin/zfh until Zfhmin is qualified: tests are built with -march=rv64imafdv and vector FP16 is issued as scoped SEW=16 V encodings",
+    "evidence": [
+     "logs/dts.txt",
+     "verdicts/scalar.json (Zfhmin probe)"
+    ]
+   },
+   {
+    "id": "BL-GAP-FP-SEW8",
+    "tier": "ext",
+    "gap": "vfadd.vv at SEW=8 (a reserved FP element width without Zvfbf*/Zvfofp8) executes without raising an illegal-instruction exception",
+    "policy": "documented supplied-BL RTL gap (owner ruling: ext known-BL-gap tier)",
+    "evidence": [
+     "verdicts/traps.json case 6"
+    ]
+   }
+  ],
+  "sibling_receipt": "manifest.json"
+ },
+ "sys22": {
+  "order": [
+   128,
+   256,
+   512,
+   1024,
+   2048
+  ],
+  "rule": "SYS-22 per stage: build N+1 after N's build passed; run N+1's functional suite only after N's run completed (owner ruling)",
+  "diagnostic_exception": "Advancing to width N+1 after capturing width N's full failure receipt and root-cause diagnosis is a Phase-1 supplied-BL diagnostic characterization exception while width N's full-RVV G1/TT-03/TT-04 qualification gates remain open (FAIL).",
+  "this_width": {
+   "vlen": 2048,
+   "build_started_utc": "2026-12-19T03:29:54Z",
+   "build_compiled_utc": "2026-12-19T03:40:51Z",
+   "build_last_change_utc": "2026-12-19T03:40:51Z",
+   "run_started_utc": "2026-12-19T08:08:47.704250Z",
+   "run_finished_utc": "2026-12-19T09:09:18.249256Z"
+  },
+  "previous_width": {
+   "vlen": 1024,
+   "build_started_utc": "2026-12-19T03:21:10Z",
+   "build_compiled_utc": "2026-12-19T03:29:05Z",
+   "build_last_change_utc": "2026-12-19T03:29:05Z",
+   "run_started_utc": "2026-12-19T07:45:34.234077Z",
+   "run_finished_utc": "2026-12-19T08:08:38.902729Z"
+  },
+  "checks": {
+   "build_after_previous_build": true,
+   "run_after_previous_run": true
+  },
+  "note": "build_started_utc is the first recorded stage start; harness relinks after the initial ascending builds are listed in build_receipt.json stage_history"
+ },
+ "workload": {
+  "shape": {
+   "op": "data_movement",
+   "dims": {
+    "tests": 11
+   }
+  },
+  "layout": "bare-metal suite",
+  "precision": "int8..int64, fp16, fp32, fp64",
+  "seed": "0xCAFEF1E5",
+  "input_sha256": "9f47810b79eb894a11caf4f07dc2d53acd4ed5fdf9db45cd8a943725c9cd0e9a",
+  "output_sha256": null,
+  "binary_sha256": "abb47dd59d1287c4fe69c8d7a449c112cbb5421b5962f62b992cff5752747adb",
+  "binaries": {
+   "scalar": {
+    "elf_sha256": "654b361fb8f4633d163510334529868676243855259e71a34c3d43dac22d9017",
+    "loaded_image_sha256": "0875650d630d5c713d2d90c41da8813223721120f5cc6965a4aab106d233c870",
+    "flat_bin_sha256": "b01685c28a794e9a2a2d4ed7d4d7fca1993f6832eb14f27990428155da33e773"
+   },
+   "vcfg": {
+    "elf_sha256": "2d933ee9e8486009668ffab5a3eb4182f271dae4ead4911dd86ffef62ceaef30",
+    "loaded_image_sha256": "bb25da377a7c2fdefa0601f3324e1a5b2f5107faaf929332bec0c616cab3dbd0",
+    "flat_bin_sha256": "1ae58928b6908ba18bafb620e1110043b2309e5e2057847e1a24ede19cd3b434"
+   },
+   "traps": {
+    "elf_sha256": "a256c1becf35e83edfb56ff39f6895027cad0d1aea538ddf74d75fc88d39f28a",
+    "loaded_image_sha256": "1dbb88fb740f093004f826216ee5f7a2bb89a21f6ce4e58ffb89fcffb609d529",
+    "flat_bin_sha256": "7d6f7e457d00aeb08c22a4e80cb067a19c8970c4cd4e08311987f903d8c3bb0e"
+   },
+   "arith_int": {
+    "elf_sha256": "4f4f6554cb56e548ff2f01ecf915078ab72a41c40f9a31cf21c3d5f39cae4ac0",
+    "loaded_image_sha256": "5e611ad5f774c229f068894e30ee154b6b8b67c3648a2293e63ff26e157f802b",
+    "flat_bin_sha256": "1b750e6b62da77206edb8662c2f887bb8d5fd7681f64dd8ab69a383014995163"
+   },
+   "arith_fp": {
+    "elf_sha256": "b8a8804b21443f3aa830e0b571223cfd578aa929457e5d68ec7117946951670b",
+    "loaded_image_sha256": "741acea8ce0306cc2b9bd41c4e5629a91d20f31138238c6b34e301d7eb1f95bd",
+    "flat_bin_sha256": "6499ae5383059904a52334a04c225d9ab3da3363813d28b2fc943da8fb96d7ba"
+   },
+   "strip": {
+    "elf_sha256": "f5b1d344bd5e0d5616a1d044e977f9f2a703309a2a1289dcc8f4325b671eeb92",
+    "loaded_image_sha256": "bf718dc69dd4b644d475eb41c9d3363bc5df740a58d6d1bb722ae011ce20374a",
+    "flat_bin_sha256": "fd121ff208929e9244c900dfd065f9e4761a05d08d192a9b303f83e4f24d84f2"
+   },
+   "vmem": {
+    "elf_sha256": "6583ce31b3039852131c065835759bc858f7630a78f3e417a8d5092685c3bb85",
+    "loaded_image_sha256": "283f80e844443c8ef5d4e56604be37da6ee845868eb0ee71bad4c46e169979bf",
+    "flat_bin_sha256": "9a49b6d5f0b39df072cc269cfff9d0ad7e1da2686fc22b1abd12d1c6621dbed4"
+   },
+   "vstart": {
+    "elf_sha256": "1a8bd52dd12a3e748d6582ee71879273cd2bc4ae5b2787853e52c49033c36fb8",
+    "loaded_image_sha256": "c3fba9c07031849adf993b1398f53e042c926cc2a3d02ecdec8226f443b6b62d",
+    "flat_bin_sha256": "3183b02cf7ddfb0f73a1fd4508ece47dd1aeea2689f553124a6dc70fce1d1ca2"
+   },
+   "vload_lmul8": {
+    "elf_sha256": "1803bd8eb9e4e27b7f0509847b1f3f4a1fa23c09ff10428b28682cff5208f26f",
+    "loaded_image_sha256": "135ebf80f33f07ff7db731c5957fc87a2e6cbec265d0a5712821fb84f051a691",
+    "flat_bin_sha256": "1bffd9afed213d8bcda3d2f66b71991490fc078fdbbeaead8a75cd4b4a6ae934"
+   },
+   "vlse_directed": {
+    "elf_sha256": "87ff215b8a80932bbbbbe165593c95668c13c79477141fd320aa340c9f247649",
+    "loaded_image_sha256": "0aacce66c2761474fa578b727f03c5d6dd796e24dd9c6f484fc7a2bd81ba6ec5",
+    "flat_bin_sha256": "54e713017309a082c27484169f33cbc241301e07b8837eec7f037e1a5b7088ba"
+   },
+   "arith_div": {
+    "elf_sha256": "99ebbb64c62bd81a5686ab14471a2db9d6c4563de848be0286620f6e704d5178",
+    "loaded_image_sha256": "6c1b9db27b571440e17a6da9f6502c27b971f5311a66adf625191defa2e65c3f",
+    "flat_bin_sha256": "fb00285f101fe3d8d0ec7d66db124d09d965ff243eafb937ff7abbc10865f7b7"
+   }
+  },
+  "binary_sha256_note": "sha256 over the concatenated per-test ELF SHA-256 hex strings in suite order (input_sha256: same over the loaded images)",
+  "image_provenance": "source ELF (riscv64-unknown-elf-gcc 13.2.0, two-step compile with fixed object paths: byte-reproducible) -> flat image of its PT_LOAD contents at 0x80000000 (objcopy -O binary) -> 64-bit hex words (scripts/elf2hex.py) -> +loadmem=<hex> +loadmem_addr=80000000 preloads the testchipip SimDRAM backing store before reset; the program is started by a TSI (SerialAdapter) write of the hart's CLINT MSIP and tohost/fromhost are polled over TSI (experiments/phase1_bl_qual/harness/p1_tsi.cc). workload.binary_sha256 = source ELF, workload.loaded_image_sha256 = the +loadmem hex actually loaded.",
+  "simulator_sha256": "de92247788d8e2b92d311175495eb2ad42b35856632c53b42e0308a82aeceac3"
+ },
+ "execution": {
+  "argv": [
+   "/usr/bin/python3",
+   "experiments/phase1_bl_qual/scripts/run_suite.py",
+   "--vlen",
+   "2048"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3",
+  "timeout_s": null,
+  "exit_code": 1,
+  "start_utc": "2026-12-19T08:08:47.715731Z",
+  "end_utc": "2026-12-19T09:09:18.204542Z",
+  "invocations": [
+   {
+    "tests": [
+     "scalar",
+     "vcfg",
+     "traps",
+     "arith_int",
+     "arith_fp",
+     "strip",
+     "vmem",
+     "vstart",
+     "vload_lmul8",
+     "vlse_directed",
+     "arith_div"
+    ],
+    "started_utc": "2026-12-19T08:08:47.704250Z",
+    "finished_utc": "2026-12-19T09:09:18.249256Z",
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3/experiments/phase1_bl_qual/scripts/run_suite.py",
+     "--vlen",
+     "2048",
+     "--jobs",
+     "8"
+    ],
+    "jobs": 8,
+    "git": {
+     "parent": "532ef8a5b34f56e4e518e936331c825747079d2b",
+     "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+     "phase1_scripts_dirty": false
+    }
+   }
+  ],
+  "timeout_policy": "deterministic cycle watchdogs, a timeout after launch is FAIL: +max-cycles per launch, +stall cycles without a progress-word change (HANG), BOOM's 8192-idle-cycle 'Pipeline has hung' assertion (core.scala:1479), plus a wall-clock guard per launch; a hung or asserting case is recorded FAIL and the image is relaunched past it (+poke gen_first / traps_skip)",
+  "entry_point": "bash experiments/phase1_bl_qual/scripts/qualify_width.sh 2048"
+ },
+ "correctness": {
+  "oracle": "independent oracles: p1lib exact-rational RVV/IEEE-754 model (generated tests), architectural rules (scalar/vcfg/traps), byte-exact directed checks",
+  "tolerances": "exact_bitwise",
+  "atol": 0.0,
+  "rtol": 0.0,
+  "norm_error": 0.0,
+  "checksums": {
+   "scalar": "0875650d630d5c713d2d90c41da8813223721120f5cc6965a4aab106d233c870",
+   "vcfg": "bb25da377a7c2fdefa0601f3324e1a5b2f5107faaf929332bec0c616cab3dbd0",
+   "traps": "1dbb88fb740f093004f826216ee5f7a2bb89a21f6ce4e58ffb89fcffb609d529",
+   "arith_int": "5e611ad5f774c229f068894e30ee154b6b8b67c3648a2293e63ff26e157f802b",
+   "arith_fp": "741acea8ce0306cc2b9bd41c4e5629a91d20f31138238c6b34e301d7eb1f95bd",
+   "strip": "bf718dc69dd4b644d475eb41c9d3363bc5df740a58d6d1bb722ae011ce20374a",
+   "vmem": "283f80e844443c8ef5d4e56604be37da6ee845868eb0ee71bad4c46e169979bf",
+   "vstart": "c3fba9c07031849adf993b1398f53e042c926cc2a3d02ecdec8226f443b6b62d",
+   "vload_lmul8": "135ebf80f33f07ff7db731c5957fc87a2e6cbec265d0a5712821fb84f051a691",
+   "vlse_directed": "0aacce66c2761474fa578b727f03c5d6dd796e24dd9c6f484fc7a2bd81ba6ec5",
+   "arith_div": "6c1b9db27b571440e17a6da9f6502c27b971f5311a66adf625191defa2e65c3f"
+  },
+  "verdict": "PASS",
+  "nan_inf_count": 0,
+  "failing_elements": 0,
+  "vlenb_check": {
+   "expected": 256
+  }
+ },
+ "measurements": {
+  "cycles": 7877331,
+  "duration_s": 13338.199999999999,
+  "clock_hz": null,
+  "gflops": null,
+  "bandwidth_gbps": null,
+  "counters": {
+   "spm_reads": 0,
+   "spm_writes": 0,
+   "spm_bridge_ops": 0,
+   "spm_lsq_ops": 0
+  },
+  "spm_counters_instrumented": false,
+  "spm_counters_applicable": false,
+  "repetition_index": 0,
+  "roi": "all tests"
+ },
+ "lowering": {
+  "path": [
+   "Chisel 3.5.6 generator (sbt; unmodified Chipyard Makefile `firrtl` target) -> CHIRRTL chipyard.TestHarness.SmallBobcatV2048Config.fir (FIRRTL 1.1.0)",
+   "Scala FIRRTL compiler -X low (official ENABLE_CUSTOM_FIRRTL_PASS=1 switch) -> Low FIRRTL .sfc.fir",
+   "firtool shim scripts/bin/firtool: relabel 'FIRRTL version 1.1.0' -> 2.0.0 in a sibling copy (.sfc.fir2.fir), drop --dedup/--emit-metadata/--repl-seq-mem-circuit (defaults / removed in firtool 1.99.1), remap DontTouch targets of flattened aggregates to Low-FIRRTL leaves (scripts/bin/p1_fix_annos.py)",
+   "CIRCT firtool-1.99.1 --split-verilog -> SystemVerilog in gen-collateral/ (lowering options from Chipyard common.mk: noAlwaysComb, disallowLocalVariables, verifLabels, ...)",
+   "Chipyard uniquify-module-names.py + MacroCompiler (unmodified) -> final file lists",
+   "Verilator 5.026 --cc (-Wno-ENUMVALUE, --no-timing for the SimJTAG #0.1 delays) -> C++ -> g++ 14"
+  ],
+  "shim": {
+   "path": "experiments/phase1_bl_qual/scripts/bin/firtool",
+   "sha256": "347d20ea991ac8a7796d1c8236caa9e411cdcf2e6a1a22811734dfe0ed5bc7ea"
+  },
+  "anno_fix": {
+   "path": "experiments/phase1_bl_qual/scripts/bin/p1_fix_annos.py",
+   "sha256": "139df08ecf57f04247eb0ad1ef1802c915322b27350ffb8b214b332f74a77fc7"
+  },
+  "firtool": {
+   "path": "/workspace/local_tools/firtool-1.99.1/bin/firtool",
+   "sha256": "80a6502fb999dd597a02b6ae5f9c5d3c97d757796f56f843a59408e4b98c62dc",
+   "version": "CIRCT firtool-1.99.1"
+  },
+  "determinism": {
+   "vlen": 2048,
+   "config": "SmallBobcatV2048Config",
+   "cpu_affinity": "127",
+   "firtool": "/workspace/local_tools/firtool-1.99.1/bin/firtool",
+   "firtool_sha256": "80a6502fb999dd597a02b6ae5f9c5d3c97d757796f56f843a59408e4b98c62dc",
+   "shim": "experiments/phase1_bl_qual/scripts/bin/firtool",
+   "shim_sha256": "347d20ea991ac8a7796d1c8236caa9e411cdcf2e6a1a22811734dfe0ed5bc7ea",
+   "fix_annos_sha256": "139df08ecf57f04247eb0ad1ef1802c915322b27350ffb8b214b332f74a77fc7",
+   "inputs": {
+    "sfc_fir_sha256": "d745af3d5d8f20e747770aa84e7cd898702fee7b501a0119c0e8cc2a35c5f724",
+    "sfc_anno_sha256": "e997a6e17c71555b075bcebf44485170951913c9396b16b271faaab78b83b57e"
+   },
+   "runs": [
+    {
+     "run": 1,
+     "seconds": 24.3,
+     "rc": 0,
+     "tree_sha256": "905c7fa6a8251d72cba30bea403d3c25387058f9416d0f825e0097f96e63a808",
+     "files": 663,
+     "shim_log": [
+      "real: /workspace/local_tools/firtool-1.99.1/bin/firtool",
+      "dropped: --dedup --emit-metadata --repl-seq-mem-circuit=TestHarness",
+      "relabelled: /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/in/chipyard.TestHarness.SmallBobcatV2048Config.sfc.fir -> /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/in/chipyard.TestHarness.SmallBobcatV2048Config.sfc.fir2.fir",
+      "annotations: /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/run1/chipyard.TestHarness.SmallBobcatV2048Config.sfc.anno.json -> /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/run1/chipyard.TestHarness.SmallBobcatV2048Config.sfc.anno.fir2.json ({\"kept\": 126, \"remapped\": 99, \"expanded_leaves\": 2409, \"dropped\": 1})",
+      "argv: --format=fir --export-module-hierarchy --verify-each=true --warn-on-unprocessed-annotations --disable-annotation-classless --disable-annotation-unknown --mlir-timing --lowering-options=emittedLineLength=2048,noAlwaysComb,disallowLocalVariables,verifLabels,locationInfoStyle=wrapInAtSquareBracket --repl-seq-mem --repl-seq-mem-file=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/run1/out/chipyard.TestHarness.SmallBobcatV2048Config.mems.conf --annotation-file=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/run1/chipyard.TestHarness.SmallBobcatV2048Config.sfc.anno.fir2.json --split-verilog -o /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/run1/out/gen-collateral /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/in/chipyard.TestHarness.SmallBobcatV2048Config.sfc.fir2.fir"
+     ],
+     "hierarchy_outputs_redirected": [
+      "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/generated-src/chipyard.TestHarness.SmallBobcatV2048Config/model_module_hierarchy.json",
+      "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/generated-src/chipyard.TestHarness.SmallBobcatV2048Config/top_module_hierarchy.json"
+     ]
+    },
+    {
+     "run": 2,
+     "seconds": 24.3,
+     "rc": 0,
+     "tree_sha256": "905c7fa6a8251d72cba30bea403d3c25387058f9416d0f825e0097f96e63a808",
+     "files": 663,
+     "shim_log": [
+      "real: /workspace/local_tools/firtool-1.99.1/bin/firtool",
+      "dropped: --dedup --emit-metadata --repl-seq-mem-circuit=TestHarness",
+      "relabelled: /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/in/chipyard.TestHarness.SmallBobcatV2048Config.sfc.fir -> /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/in/chipyard.TestHarness.SmallBobcatV2048Config.sfc.fir2.fir",
+      "annotations: /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/run2/chipyard.TestHarness.SmallBobcatV2048Config.sfc.anno.json -> /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/run2/chipyard.TestHarness.SmallBobcatV2048Config.sfc.anno.fir2.json ({\"kept\": 126, \"remapped\": 99, \"expanded_leaves\": 2409, \"dropped\": 1})",
+      "argv: --format=fir --export-module-hierarchy --verify-each=true --warn-on-unprocessed-annotations --disable-annotation-classless --disable-annotation-unknown --mlir-timing --lowering-options=emittedLineLength=2048,noAlwaysComb,disallowLocalVariables,verifLabels,locationInfoStyle=wrapInAtSquareBracket --repl-seq-mem --repl-seq-mem-file=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/run2/out/chipyard.TestHarness.SmallBobcatV2048Config.mems.conf --annotation-file=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/run2/chipyard.TestHarness.SmallBobcatV2048Config.sfc.anno.fir2.json --split-verilog -o /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/run2/out/gen-collateral /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/firtool_recheck/in/chipyard.TestHarness.SmallBobcatV2048Config.sfc.fir2.fir"
+     ],
+     "hierarchy_outputs_redirected": [
+      "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/generated-src/chipyard.TestHarness.SmallBobcatV2048Config/model_module_hierarchy.json",
+      "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/generated-src/chipyard.TestHarness.SmallBobcatV2048Config/top_module_hierarchy.json"
+     ]
+    }
+   ],
+   "deterministic": true,
+   "run1_vs_run2_differing_files": [],
+   "vs_build": {
+    "compared": 660,
+    "identical": 641,
+    "differing": [
+     "gen-collateral/AsyncQueueSink_3.sv",
+     "gen-collateral/AsyncQueueSource_3.sv",
+     "gen-collateral/AsyncResetSynchronizerShiftReg_w4_d3_i0.sv",
+     "gen-collateral/Queue_78.sv",
+     "gen-collateral/Queue_79.sv",
+     "gen-collateral/SimDRAM.cc",
+     "gen-collateral/SimJTAG.cc",
+     "gen-collateral/SimSerial.cc",
+     "gen-collateral/TLBuffer_24.sv",
+     "gen-collateral/TLSerdesser_1.sv",
+     "gen-collateral/UARTAdapter.sv",
+     "gen-collateral/mm.cc",
+     "gen-collateral/mm.h",
+     "gen-collateral/mm_dramsim2.cc",
+     "gen-collateral/mm_dramsim2.h",
+     "gen-collateral/remote_bitbang.cc",
+     "gen-collateral/remote_bitbang.h",
+     "gen-collateral/testchip_tsi.cc",
+     "gen-collateral/testchip_tsi.h"
+    ],
+    "n_differing": 19,
+    "not_in_build": [],
+    "note": "the build's gen-collateral is post-processed in place by Chipyard (uniquify-module-names.py, MacroCompiler); files it rewrites differ"
+   },
+   "utc": "2026-12-19T06:56:26Z"
+  },
+  "synthesizability": {
+   "evidence": [
+    "firtool lowering options target synthesizable SV (noAlwaysComb, disallowLocalVariables); simulation-only constructs are guarded by `ifndef SYNTHESIS` in the emitted code",
+    "Verilator 5.026 elaborates and compiles the complete design (lint waivers only: ENUMVALUE in Ocelot tt_id.sv; --no-timing for the TestHarness-only SimJTAG delays)"
+   ],
+   "limits": "no FPGA/ASIC synthesis run in Phase 1: Vivado synthesis of the same SV is u50-synth-<w> (U50-CPU-05)"
+  }
+ },
+ "build": {
+  "simulator_sha256": "de92247788d8e2b92d311175495eb2ad42b35856632c53b42e0308a82aeceac3",
+  "stages": {
+   "compile": {
+    "start_utc": "2026-12-19T03:34:41Z",
+    "end_utc": "2026-12-19T03:40:51Z",
+    "seconds": 369.5,
+    "rc": 0
+   },
+   "elab": {
+    "start_utc": "2026-12-19T03:29:54Z",
+    "end_utc": "2026-12-19T03:30:25Z",
+    "seconds": 31.4,
+    "rc": 0
+   },
+   "verilate": {
+    "start_utc": "2026-12-19T03:32:54Z",
+    "end_utc": "2026-12-19T03:34:41Z",
+    "seconds": 107.5,
+    "rc": 0
+   },
+   "verilog": {
+    "start_utc": "2026-12-19T03:30:25Z",
+    "end_utc": "2026-12-19T03:32:54Z",
+    "seconds": 148.5,
+    "rc": 0
+   }
+  }
+ },
+ "artifacts": [
+  {
+   "path": "build_receipt.json",
+   "sha256": "b4df5a3db2048c691bc7019cd525342fce2593e8225312f2aecaeffe8aa7a8b2",
+   "kind": "receipt",
+   "description": "build_only receipt"
+  },
+  {
+   "path": "run_results.json",
+   "sha256": "91f0d784fbfb7b888f4b5ba6fd2f5fb85cd391aa5874ed4d396456518354c692",
+   "kind": "run_results",
+   "description": "per-launch run records"
+  },
+  {
+   "path": "logs/assertions.log",
+   "sha256": "11a493c5c4e8e225aa68158d449e0f35303fe7626de08799342a46b953c0adac",
+   "kind": "assertion_log",
+   "description": "RTL assertion summary, all tests"
+  },
+  {
+   "path": "coverage/summary.txt",
+   "sha256": "0c9cdc80c52d16257f91a0b8919123ef9828bc52c0a9b2a7fce6f0acc3d1d850",
+   "kind": "coverage_log",
+   "description": "functional coverage summary (no RTL code coverage)"
+  },
+  {
+   "path": "receipts/scalar.json",
+   "sha256": "3532d6d18a5e2f4d970f2864eca5452f12d322ca3c5212a56ba71fafd202ee97",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for scalar"
+  },
+  {
+   "path": "receipts/vcfg.json",
+   "sha256": "feb1d5c9530c53790567b1e66abdf3918e286064c15152116fe3013af26e07a0",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for vcfg"
+  },
+  {
+   "path": "receipts/traps.json",
+   "sha256": "817f7c469c6ae17642468ea311a60d32c9cd5bc00548c70cfe43475c1151f4fa",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for traps"
+  },
+  {
+   "path": "receipts/arith_int.json",
+   "sha256": "44dda531dfac608bdbee953cf92e0efe3b3f26d02ba7aa024c8331c631e17b30",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for arith_int"
+  },
+  {
+   "path": "receipts/arith_fp.json",
+   "sha256": "c62cc69dbf392b10a0da8ccab6de24b8acf77de0c05df9c82aa2fd54b038feb3",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for arith_fp"
+  },
+  {
+   "path": "receipts/strip.json",
+   "sha256": "f5e86eaaf9dafa5c11311ff1a21e3cf51eef6fe91a09db47b957bd2a4f6eeba0",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for strip"
+  },
+  {
+   "path": "receipts/vmem.json",
+   "sha256": "094e022f96ca2b97b9412171ec7354cad160a04e76c27b08b69173382f3c7b34",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for vmem"
+  },
+  {
+   "path": "receipts/vstart.json",
+   "sha256": "bc060ee81bd2fd0d7ec9279c2fdaa803da419a646eef93fbbd87b5d72bd6a3e2",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for vstart"
+  },
+  {
+   "path": "receipts/vload_lmul8.json",
+   "sha256": "1b5cbbf5e52344dcb0eb3bda0392f7946f368b552b1a6bd923381552b51d5c58",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for vload_lmul8"
+  },
+  {
+   "path": "receipts/vlse_directed.json",
+   "sha256": "b2ddf355b16373c383e1c60aec419d526cec91ea65526d1cd9667ef7495b9eb5",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for vlse_directed"
+  },
+  {
+   "path": "receipts/arith_div.json",
+   "sha256": "3fffff4b4ff218e1fd859ebda2bc86ca785d3eb4579bc56dea433308436c40a2",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for arith_div"
+  }
+ ],
+ "blockers": []
+}

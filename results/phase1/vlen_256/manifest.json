@@ -1,0 +1,1172 @@
+{
+ "schema_version": "1.0.0",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "architecture": "riscv64",
+ "backend_id": "riscv_rvv_baseline",
+ "build_profile": "OcelotReference256",
+ "variant": "BL",
+ "source_revisions": {
+  "parent": "cf5cd45bc537eaa47488754a65ae4b4b91be7ad1",
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "patch_hash": null,
+  "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "phase1_scripts_dirty_at_run": true,
+  "receipts_generated_at_parent": "8df41db688a4ef4d0545abc6a2c9d42662d4566a",
+  "patch_note": "no Chipyard/BOOM/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual (firtool shim, Verilator flags, harness)"
+ },
+ "spec_revisions": {
+  "interface_registry_version": "1.0.0",
+  "interface_registry_sha256": "ced0577937aeb09691b1af465594b4249e15dcd2ccd91c9a3f31ad85d537095c",
+  "specs_sha256": "261258f33d44f495bbc8786fe3f027a231af03a0565d3844512ad56fb1e29caf"
+ },
+ "tools": {
+  "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "firtool": "CIRCT firtool-1.99.1",
+  "chisel": "3.5.6 (3rdparty/chipyard/build.sbt)",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)"
+ },
+ "vector": {
+  "VLEN_bits": 256,
+  "vlenb": 32,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "per case (verdicts/<test>.json)",
+  "fp16": {
+   "vector_fp16": "executed as SEW=16 V encodings (vf*.vv/.vf, vfmacc family, vfredosum, vfdiv/vfsqrt)",
+   "zvfh_advertised": false,
+   "scalar_zfhmin": false
+  },
+  "isa_flags": "-march=rv64imafdv -mabi=lp64d",
+  "physical_lanes": null,
+  "bus_width_bits": null,
+  "dts_isa": "rv64imafdcvZicsr_Zifencei_Zihpm"
+ },
+ "config": {
+  "l2_ways": 8,
+  "spm_ways": 0,
+  "clock_hz": null,
+  "memory_map": "MEM-MAP-1",
+  "tiling": null,
+  "chipyard_config": "SmallBobcatConfig",
+  "supplied_reference_config": "SmallBobcatConfig",
+  "l2": {
+   "kind": "InclusiveCache (sifive-cache, Chipyard default)",
+   "ways": 8,
+   "sets": 1024,
+   "line_bytes": 64,
+   "bytes": 524288
+  },
+  "dram": "0x80000000 + 256 MiB (testchipip SimDRAM); test images use the first 16 MiB",
+  "profile_note": "build_profile OcelotReference256 is realized by the supplied SmallBobcatConfig (no separate <id>Config class yet)"
+ },
+ "run_id": "p1-bl-256-full_rvv-20261219T065459Z",
+ "test_id": "TT-04",
+ "gates": [
+  "G1",
+  "CPU-02",
+  "CPU-03",
+  "CPU-04",
+  "CPU-14",
+  "SIM-001",
+  "TT-02",
+  "TT-05",
+  "TT-04"
+ ],
+ "cell_id": "OcelotReference256/BL",
+ "timestamp_utc": "2026-12-19T07:02:50.736763Z",
+ "environment": "rtl_sim",
+ "runtime_mode": "bare_metal",
+ "status": "FAIL",
+ "qualification": {
+  "scope": "full_rvv",
+  "definition": "full RVV: every core and ext check of every test passes (G1 / CPU-02); FAIL keeps the G1 full-RVV gap open",
+  "full_rvv_status": "FAIL",
+  "core_subset_status": "PASS",
+  "tier_rule": "core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32; vstart != 0 probes are diagnostic; everything else is core",
+  "tests": {
+   "scalar": {
+    "full_status": "PASS",
+    "core_status": "PASS",
+    "core": "11/11",
+    "ext": "0/0",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 144073,
+    "wall_s": 55.1,
+    "start_utc": "2026-12-19T06:55:53.637968Z",
+    "end_utc": "2026-12-19T06:56:48.739581Z"
+   },
+   "vcfg": {
+    "full_status": "PASS",
+    "core_status": "PASS",
+    "core": "7/7",
+    "ext": "0/0",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 75260,
+    "wall_s": 28.9,
+    "start_utc": "2026-12-19T06:55:58.994038Z",
+    "end_utc": "2026-12-19T06:56:27.918579Z"
+   },
+   "traps": {
+    "full_status": "FAIL",
+    "core_status": "PASS",
+    "core": "15/15",
+    "ext": "0/2",
+    "sim_verdict": "PASS",
+    "launches": 2,
+    "cycles": 58913,
+    "wall_s": 22.7,
+    "start_utc": "2026-12-19T06:56:02.124326Z",
+    "end_utc": "2026-12-19T06:56:24.901657Z"
+   },
+   "arith_int": {
+    "full_status": "PASS",
+    "core_status": "PASS",
+    "core": "364/364",
+    "ext": "0/0",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 393217,
+    "wall_s": 151.8,
+    "start_utc": "2026-12-19T06:54:59.368656Z",
+    "end_utc": "2026-12-19T06:57:31.171270Z"
+   },
+   "arith_fp": {
+    "full_status": "PASS",
+    "core_status": "PASS",
+    "core": "132/132",
+    "ext": "0/0",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 156815,
+    "wall_s": 59.5,
+    "start_utc": "2026-12-19T06:54:59.368850Z",
+    "end_utc": "2026-12-19T06:55:58.895177Z"
+   },
+   "strip": {
+    "full_status": "PASS",
+    "core_status": "PASS",
+    "core": "70/70",
+    "ext": "0/0",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 222274,
+    "wall_s": 85.4,
+    "start_utc": "2026-12-19T06:54:59.369457Z",
+    "end_utc": "2026-12-19T06:56:24.731503Z"
+   },
+   "vmem": {
+    "full_status": "PASS",
+    "core_status": "PASS",
+    "core": "88/88",
+    "ext": "6/6",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 1229527,
+    "wall_s": 471.3,
+    "start_utc": "2026-12-19T06:54:59.368439Z",
+    "end_utc": "2026-12-19T07:02:50.692264Z"
+   },
+   "vstart": {
+    "full_status": "FAIL",
+    "core_status": "DIAGNOSTIC",
+    "core": "n/a",
+    "ext": "n/a",
+    "sim_verdict": "PASS",
+    "launches": 49,
+    "cycles": 862971,
+    "wall_s": 335.3,
+    "start_utc": "2026-12-19T06:54:59.370830Z",
+    "end_utc": "2026-12-19T07:00:36.378045Z"
+   },
+   "vload_lmul8": {
+    "full_status": "PASS",
+    "core_status": "PASS",
+    "core": "62/62",
+    "ext": "0/0",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 140732,
+    "wall_s": 54.2,
+    "start_utc": "2026-12-19T06:54:59.372838Z",
+    "end_utc": "2026-12-19T06:55:53.602763Z"
+   },
+   "vlse_directed": {
+    "full_status": "FAIL",
+    "core_status": "PASS",
+    "core": "23/23",
+    "ext": "7/15",
+    "sim_verdict": "PASS",
+    "launches": 1,
+    "cycles": 71413,
+    "wall_s": 27.7,
+    "start_utc": "2026-12-19T06:55:34.428584Z",
+    "end_utc": "2026-12-19T06:56:02.093862Z"
+   },
+   "arith_div": {
+    "full_status": "FAIL",
+    "core_status": "N/A",
+    "core": "0/0",
+    "ext": "18/24",
+    "sim_verdict": "PASS",
+    "launches": 2,
+    "cycles": 90040,
+    "wall_s": 35.0,
+    "start_utc": "2026-12-19T06:54:59.370895Z",
+    "end_utc": "2026-12-19T06:55:34.397789Z"
+   }
+  },
+  "ext_and_diagnostic_failures": {
+   "traps": [
+    {
+     "id": 6,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vfadd.vv at SEW=8 (reserved FP width) [known supplied-BL gap BL-GAP-FP-SEW8]",
+     "error": "0 traps (expected 1)"
+    },
+    {
+     "id": 16,
+     "tier": "ext",
+     "mode": "rtl_assertion",
+     "desc": "misaligned vle32 (handle or trap mcause 4/5)",
+     "error": "RTL assertion failed while this probe ran"
+    }
+   ],
+   "vstart": [
+    {
+     "id": 5,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m2 vstart=32 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 6,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m2 vstart=48 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 7,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m2 vstart=63 (63 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 10,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m4 vstart=32 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 11,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m4 vstart=48 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 13,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e8 m4 vstart=127 (127 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 19,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m2 vstart=16 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 20,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m2 vstart=24 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 21,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m2 vstart=31 (62 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 24,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m4 vstart=16 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 25,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m4 vstart=24 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 27,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e16 m4 vstart=63 (126 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 33,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m2 vstart=8 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 34,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m2 vstart=12 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 35,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m2 vstart=15 (60 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 38,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m4 vstart=8 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 39,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m4 vstart=12 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 41,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e32 m4 vstart=31 (124 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 47,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m2 vstart=4 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 48,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m2 vstart=6 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 49,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m2 vstart=7 (56 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 52,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m4 vstart=4 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 53,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m4 vstart=6 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 55,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse e64 m4 vstart=15 (120 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 61,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m2 vstart=32 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 62,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m2 vstart=48 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 63,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m2 vstart=63 (63 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 66,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m4 vstart=32 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 67,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m4 vstart=48 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 69,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e8 m4 vstart=127 (127 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 75,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m2 vstart=16 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 76,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m2 vstart=24 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 77,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m2 vstart=31 (62 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 80,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m4 vstart=16 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 81,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m4 vstart=24 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 83,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e16 m4 vstart=63 (126 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 89,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m2 vstart=8 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 90,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m2 vstart=12 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 91,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m2 vstart=15 (60 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 94,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m4 vstart=8 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 95,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m4 vstart=12 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 97,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e32 m4 vstart=31 (124 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 103,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m2 vstart=4 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 104,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m2 vstart=6 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 105,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m2 vstart=7 (56 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 108,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m4 vstart=4 (32 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 109,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m4 vstart=6 (48 B)",
+     "error": "no forward progress within the watchdog window"
+    },
+    {
+     "id": 111,
+     "tier": "diag",
+     "mode": "hang",
+     "desc": "vse_m e64 m4 vstart=15 (120 B)",
+     "error": "no forward progress within the watchdog window"
+    }
+   ],
+   "vlse_directed": [
+    {
+     "id": 17,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-64 base line+52 vl=32 (target)",
+     "error": "32 element(s) wrong [0..31]: 32 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 25,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-32 base line+52 vl=32 (target)",
+     "error": "32 element(s) wrong [0..31]: 32 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 27,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-63 base line+52 vl=32 (target)",
+     "error": "32 element(s) wrong [0..31]: 32 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 29,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-65 base line+52 vl=32 (target)",
+     "error": "32 element(s) wrong [0..31]: 32 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 31,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse8.v m1 stride=-128 base line+52 vl=32 (target)",
+     "error": "32 element(s) wrong [0..31]: 32 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 33,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse16.v m1 stride=-64 base line+0 vl=16 (target)",
+     "error": "16 element(s) wrong [0..15]: 16 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 35,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse32.v m1 stride=-64 base line+0 vl=8 (target)",
+     "error": "8 element(s) wrong [0..7]: 8 zero, 0 stale, 0 other"
+    },
+    {
+     "id": 37,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vlse64.v m1 stride=-64 base line+0 vl=4 (target)",
+     "error": "4 element(s) wrong [0..3]: 4 zero, 0 stale, 0 other"
+    }
+   ],
+   "arith_div": [
+    {
+     "id": 340,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vdiv.vv e8 m1 vl=32 tu/mu",
+     "error": "elem 2: got 0x1 allowed ['0x0']"
+    },
+    {
+     "id": 341,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vdiv.vv e8 m2 vl=64 tu/mu",
+     "error": "elem 1: got 0x2 allowed ['0x0']"
+    },
+    {
+     "id": 348,
+     "tier": "ext",
+     "mode": "hang",
+     "desc": "vdivu.vv e8 m4 vl=14 masked tu/ma",
+     "error": "HANG: pipeline wedged during this case (re-launched past it)"
+    },
+    {
+     "id": 352,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vrem.vv e8 m1 vl=32 tu/mu",
+     "error": "elem 1: got 0x3c allowed ['0xb5']"
+    },
+    {
+     "id": 353,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vrem.vv e8 m2 vl=64 tu/mu",
+     "error": "elem 0: got 0x3b allowed ['0xdb']"
+    },
+    {
+     "id": 354,
+     "tier": "ext",
+     "mode": "wrong_result",
+     "desc": "vrem.vv e8 m2 vl=57 masked ta/mu",
+     "error": "elem 5: got 0x83 allowed ['0xe7']"
+    }
+   ]
+  },
+  "known_bl_gaps": [
+   {
+    "id": "BL-GAP-ZVFH-DTS",
+    "tier": "known_bl_gap",
+    "gap": "the supplied SZ330 Ocelot BL advertises no Zvfh/Zfh/Zfhmin (DTS riscv,isa = rv64imafdcvZicsr_Zifencei_Zihpm) although the Ocelot VPU executes vector FP16; BOOM's scalar FPU lacks Zfhmin (flh and fcvt.s.h raise illegal instruction, mcause 2)",
+    "policy": "per MICROARCH_HW_SPEC.md section 1 and OS_LINUX_SPEC.md section 3 (LNX-005..011) ISA strings, DTBs and -march must not advertise/target zvfh/zfhmin/zfh until Zfhmin is qualified: tests are built with -march=rv64imafdv and vector FP16 is issued as scoped SEW=16 V encodings",
+    "evidence": [
+     "logs/dts.txt",
+     "verdicts/scalar.json (Zfhmin probe)"
+    ]
+   },
+   {
+    "id": "BL-GAP-FP-SEW8",
+    "tier": "ext",
+    "gap": "vfadd.vv at SEW=8 (a reserved FP element width without Zvfbf*/Zvfofp8) executes without raising an illegal-instruction exception",
+    "policy": "documented supplied-BL RTL gap (owner ruling: ext known-BL-gap tier)",
+    "evidence": [
+     "verdicts/traps.json case 6"
+    ]
+   }
+  ],
+  "sibling_receipt": "core_subset.json"
+ },
+ "sys22": {
+  "order": [
+   128,
+   256,
+   512,
+   1024,
+   2048
+  ],
+  "rule": "SYS-22 per stage: build N+1 after N's build passed; run N+1's functional suite only after N's run completed (owner ruling)",
+  "diagnostic_exception": "Advancing to width N+1 after capturing width N's full failure receipt and root-cause diagnosis is a Phase-1 supplied-BL diagnostic characterization exception while width N's full-RVV G1/TT-03/TT-04 qualification gates remain open (FAIL).",
+  "this_width": {
+   "vlen": 256,
+   "build_started_utc": "2026-12-19T02:20:32Z",
+   "build_compiled_utc": "2026-12-19T02:30:12Z",
+   "build_last_change_utc": "2026-12-19T02:30:12Z",
+   "run_started_utc": "2026-12-19T06:54:59.356753Z",
+   "run_finished_utc": "2026-12-19T07:02:50.736763Z"
+  },
+  "previous_width": {
+   "vlen": 128,
+   "build_started_utc": "2026-12-19T01:47:42Z",
+   "build_compiled_utc": "2026-12-19T01:53:37Z",
+   "build_last_change_utc": "2026-12-19T02:24:15Z",
+   "run_started_utc": "2026-12-19T06:47:21.955269Z",
+   "run_finished_utc": "2026-12-19T06:54:16.196283Z"
+  },
+  "checks": {
+   "build_after_previous_build": true,
+   "run_after_previous_run": true
+  },
+  "note": "build_started_utc is the first recorded stage start; harness relinks after the initial ascending builds are listed in build_receipt.json stage_history"
+ },
+ "workload": {
+  "shape": {
+   "op": "data_movement",
+   "dims": {
+    "tests": 11
+   }
+  },
+  "layout": "bare-metal suite",
+  "precision": "int8..int64, fp16, fp32, fp64",
+  "seed": "0xCAFEF1E5",
+  "input_sha256": "5af4f6688e3ee6577ef2be40025744610bf0a166bfb0d7c610fb1f65741e9fe3",
+  "output_sha256": null,
+  "binary_sha256": "e6de7626f63805cb9f4885774624306f4aaabe6d9533463d19fc88c29d42405e",
+  "binaries": {
+   "scalar": {
+    "elf_sha256": "0b5bc28c1d73df6b68dc88480fdeba88021c743b0ed3dd3feb6e2c911f69b5ff",
+    "loaded_image_sha256": "598acca0cb49fa7ac28e82c8c69c1461f5388bb3452acf2433e9d952b447b26f",
+    "flat_bin_sha256": "02bd26da7936b544be8abf3d3d3abef1f120f0d5cc9fe631d3ca8502bff3bf7c"
+   },
+   "vcfg": {
+    "elf_sha256": "a15e70e3c937e43da36a33ad562e3f59d58a64c75dfff8209131c303ca33eb3a",
+    "loaded_image_sha256": "8117a35cce3d8477439b288171ac91e6b06941f3d206cc53b241a244c88344ef",
+    "flat_bin_sha256": "e44c916e6667986d89bf0b412a9b1f654427cada0a622873bdc923220dac20b5"
+   },
+   "traps": {
+    "elf_sha256": "30fd003e54fef1df8813fc48399808272deb61cc663c92db08eb0e3ddd5192e3",
+    "loaded_image_sha256": "289c003b70fc957a687533cad363bbd28ed9dc42c78dfca0464573da483475cf",
+    "flat_bin_sha256": "499d12317fda697c6d3db15abe566a043599da1a3cafc365a8d76f50add34d46"
+   },
+   "arith_int": {
+    "elf_sha256": "f6f537b7fa93e041f4cf6a866b08f1913e4653351d769392d29e90e5138e3112",
+    "loaded_image_sha256": "82e73d20650dce9c472b53e86c5124b829dbf51652812d173516a6ba1e5097c8",
+    "flat_bin_sha256": "5739eb1d4bb02f19ea00b34bb8f9c4a12732cc736e037abc5c2a063c214eb8c7"
+   },
+   "arith_fp": {
+    "elf_sha256": "cbaf1b039c8fba3e93fbcdd3226ef9100621c1337e3af18cc20d1739ac5da0ea",
+    "loaded_image_sha256": "46ea5647b85d8d46695675f4976d7576a3702f37148efcced9e43631b8566bcc",
+    "flat_bin_sha256": "3a1d9255120e62a24e276d4fed71aace31af78a55543ee15bb7e1c4cae43a65a"
+   },
+   "strip": {
+    "elf_sha256": "318685d52e24508075a1a9e0a08bbe4b37ab0dd123a26dfbc407f71e69bc23c7",
+    "loaded_image_sha256": "f055e7a01fe7fd77251300407127e327f48503f3ebff5f599eda22fc5eb62df4",
+    "flat_bin_sha256": "91c54ddbdd6cbaecd8e0be3582ab2e7ff1c48cc6ba20d05f118ea5ad26ed71ee"
+   },
+   "vmem": {
+    "elf_sha256": "0c94d8fbdcc174cd26840d98fcbec0e0d6513bc1998f916c6fc63e7b232295fc",
+    "loaded_image_sha256": "ee2c8cf18a7fb1818a9691b835186ab93d83c9a7f68a5603d831040207008a20",
+    "flat_bin_sha256": "5d53ee6e88fac17c93ed454dd6f05e414ea7ec634d90ca7f4d72c2428a03c2a7"
+   },
+   "vstart": {
+    "elf_sha256": "ba4ff518298a9eb541b1f7661cd81a8461bde90a5daa7cf5e3ab0a2cb1a6a53e",
+    "loaded_image_sha256": "91affa01e916a2fbc809967c71e2ce43fc22e23851d3bf1bacd07ea2f8d8be4b",
+    "flat_bin_sha256": "f01f56050c895e93859369779eea7d6cce0b227ff62bca50ed30625968cb4364"
+   },
+   "vload_lmul8": {
+    "elf_sha256": "3229b88771960c742dbd975548963fabb11e9fe601000d5e5702885249984ec4",
+    "loaded_image_sha256": "1ba2ce4091f1bd384d95e9ce5494079501133ece9d7c6a32f5e5b945c159ec8e",
+    "flat_bin_sha256": "efe6039bcb202decd081463082286da38167e3715d1bffa223eccc7bd6a0509f"
+   },
+   "vlse_directed": {
+    "elf_sha256": "17caf96c4038e51ad731ad4863994c67d7d6ee923741bdd7b215369eab8b3823",
+    "loaded_image_sha256": "d7e14aee6db70e6ab688d6f9e7ada484f932e192874273ac4c5e9cd860d797d7",
+    "flat_bin_sha256": "f4fa98450ac32f9f97a311f9254b783817cccf0c7c5a2f16c4d158c88b42d49d"
+   },
+   "arith_div": {
+    "elf_sha256": "8b834d1fe0a3ad94ddd5c11089545add0b353bae0a78922d19d428a9be0d80b0",
+    "loaded_image_sha256": "5247ba51fdb0c5e8459136f352a37560ad1c306458664128fb3cbf12b11dac53",
+    "flat_bin_sha256": "144b34638c2e5012c1e91f3fa7dc6b32ace3f9546cf482a198fd561e392f77f9"
+   }
+  },
+  "binary_sha256_note": "sha256 over the concatenated per-test ELF SHA-256 hex strings in suite order (input_sha256: same over the loaded images)",
+  "image_provenance": "source ELF (riscv64-unknown-elf-gcc 13.2.0, two-step compile with fixed object paths: byte-reproducible) -> flat image of its PT_LOAD contents at 0x80000000 (objcopy -O binary) -> 64-bit hex words (scripts/elf2hex.py) -> +loadmem=<hex> +loadmem_addr=80000000 preloads the testchipip SimDRAM backing store before reset; the program is started by a TSI (SerialAdapter) write of the hart's CLINT MSIP and tohost/fromhost are polled over TSI (experiments/phase1_bl_qual/harness/p1_tsi.cc). workload.binary_sha256 = source ELF, workload.loaded_image_sha256 = the +loadmem hex actually loaded.",
+  "simulator_sha256": "70e4f711de9de84e2c386fbe611056c5740cb60242e715ac688a98907bafe5cc"
+ },
+ "execution": {
+  "argv": [
+   "/usr/bin/python3",
+   "experiments/phase1_bl_qual/scripts/run_suite.py",
+   "--vlen",
+   "256"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3",
+  "timeout_s": null,
+  "exit_code": 1,
+  "start_utc": "2026-12-19T06:54:59.368439Z",
+  "end_utc": "2026-12-19T07:02:50.692264Z",
+  "invocations": [
+   {
+    "tests": [
+     "scalar",
+     "vcfg",
+     "traps",
+     "arith_int",
+     "arith_fp",
+     "strip",
+     "vmem",
+     "vstart",
+     "vload_lmul8",
+     "vlse_directed",
+     "arith_div"
+    ],
+    "started_utc": "2026-12-19T06:54:59.356753Z",
+    "finished_utc": "2026-12-19T07:02:50.736763Z",
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3/experiments/phase1_bl_qual/scripts/run_suite.py",
+     "--vlen",
+     "256",
+     "--jobs",
+     "7"
+    ],
+    "jobs": 7,
+    "git": {
+     "parent": "cf5cd45bc537eaa47488754a65ae4b4b91be7ad1",
+     "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+     "phase1_scripts_dirty": true
+    }
+   }
+  ],
+  "timeout_policy": "deterministic cycle watchdogs, a timeout after launch is FAIL: +max-cycles per launch, +stall cycles without a progress-word change (HANG), BOOM's 8192-idle-cycle 'Pipeline has hung' assertion (core.scala:1479), plus a wall-clock guard per launch; a hung or asserting case is recorded FAIL and the image is relaunched past it (+poke gen_first / traps_skip)",
+  "entry_point": "bash experiments/phase1_bl_qual/scripts/qualify_width.sh 256"
+ },
+ "correctness": {
+  "oracle": "independent oracles: p1lib exact-rational RVV/IEEE-754 model (generated tests), architectural rules (scalar/vcfg/traps), byte-exact directed checks",
+  "tolerances": "exact_bitwise",
+  "atol": 0.0,
+  "rtol": 0.0,
+  "norm_error": 0.0,
+  "checksums": {
+   "scalar": "598acca0cb49fa7ac28e82c8c69c1461f5388bb3452acf2433e9d952b447b26f",
+   "vcfg": "8117a35cce3d8477439b288171ac91e6b06941f3d206cc53b241a244c88344ef",
+   "traps": "289c003b70fc957a687533cad363bbd28ed9dc42c78dfca0464573da483475cf",
+   "arith_int": "82e73d20650dce9c472b53e86c5124b829dbf51652812d173516a6ba1e5097c8",
+   "arith_fp": "46ea5647b85d8d46695675f4976d7576a3702f37148efcced9e43631b8566bcc",
+   "strip": "f055e7a01fe7fd77251300407127e327f48503f3ebff5f599eda22fc5eb62df4",
+   "vmem": "ee2c8cf18a7fb1818a9691b835186ab93d83c9a7f68a5603d831040207008a20",
+   "vstart": "91affa01e916a2fbc809967c71e2ce43fc22e23851d3bf1bacd07ea2f8d8be4b",
+   "vload_lmul8": "1ba2ce4091f1bd384d95e9ce5494079501133ece9d7c6a32f5e5b945c159ec8e",
+   "vlse_directed": "d7e14aee6db70e6ab688d6f9e7ada484f932e192874273ac4c5e9cd860d797d7",
+   "arith_div": "5247ba51fdb0c5e8459136f352a37560ad1c306458664128fb3cbf12b11dac53"
+  },
+  "verdict": "FAIL",
+  "nan_inf_count": null,
+  "failing_elements": null,
+  "vlenb_check": {
+   "expected": 32
+  }
+ },
+ "measurements": {
+  "cycles": 3445235,
+  "duration_s": 1326.9,
+  "clock_hz": null,
+  "gflops": null,
+  "bandwidth_gbps": null,
+  "counters": {
+   "spm_reads": 0,
+   "spm_writes": 0,
+   "spm_bridge_ops": 0,
+   "spm_lsq_ops": 0
+  },
+  "spm_counters_instrumented": false,
+  "spm_counters_applicable": false,
+  "repetition_index": 0,
+  "roi": "all tests"
+ },
+ "lowering": {
+  "path": [
+   "Chisel 3.5.6 generator (sbt; unmodified Chipyard Makefile `firrtl` target) -> CHIRRTL chipyard.TestHarness.SmallBobcatConfig.fir (FIRRTL 1.1.0)",
+   "Scala FIRRTL compiler -X low (official ENABLE_CUSTOM_FIRRTL_PASS=1 switch) -> Low FIRRTL .sfc.fir",
+   "firtool shim scripts/bin/firtool: relabel 'FIRRTL version 1.1.0' -> 2.0.0 in a sibling copy (.sfc.fir2.fir), drop --dedup/--emit-metadata/--repl-seq-mem-circuit (defaults / removed in firtool 1.99.1), remap DontTouch targets of flattened aggregates to Low-FIRRTL leaves (scripts/bin/p1_fix_annos.py)",
+   "CIRCT firtool-1.99.1 --split-verilog -> SystemVerilog in gen-collateral/ (lowering options from Chipyard common.mk: noAlwaysComb, disallowLocalVariables, verifLabels, ...)",
+   "Chipyard uniquify-module-names.py + MacroCompiler (unmodified) -> final file lists",
+   "Verilator 5.026 --cc (-Wno-ENUMVALUE, --no-timing for the SimJTAG #0.1 delays) -> C++ -> g++ 14"
+  ],
+  "shim": {
+   "path": "experiments/phase1_bl_qual/scripts/bin/firtool",
+   "sha256": "347d20ea991ac8a7796d1c8236caa9e411cdcf2e6a1a22811734dfe0ed5bc7ea"
+  },
+  "anno_fix": {
+   "path": "experiments/phase1_bl_qual/scripts/bin/p1_fix_annos.py",
+   "sha256": "139df08ecf57f04247eb0ad1ef1802c915322b27350ffb8b214b332f74a77fc7"
+  },
+  "firtool": {
+   "path": "/workspace/local_tools/firtool-1.99.1/bin/firtool",
+   "sha256": "80a6502fb999dd597a02b6ae5f9c5d3c97d757796f56f843a59408e4b98c62dc",
+   "version": "CIRCT firtool-1.99.1"
+  },
+  "determinism": {
+   "vlen": 256,
+   "config": "SmallBobcatConfig",
+   "cpu_affinity": "127",
+   "firtool": "/workspace/local_tools/firtool-1.99.1/bin/firtool",
+   "firtool_sha256": "80a6502fb999dd597a02b6ae5f9c5d3c97d757796f56f843a59408e4b98c62dc",
+   "shim": "experiments/phase1_bl_qual/scripts/bin/firtool",
+   "shim_sha256": "347d20ea991ac8a7796d1c8236caa9e411cdcf2e6a1a22811734dfe0ed5bc7ea",
+   "fix_annos_sha256": "139df08ecf57f04247eb0ad1ef1802c915322b27350ffb8b214b332f74a77fc7",
+   "inputs": {
+    "sfc_fir_sha256": "4a728b188ead527effbcd54539b6007c0265f74baa664766b82966d6467b1381",
+    "sfc_anno_sha256": "f7b949c5f5ad4d7d4624283d4cac45dc84e285be484619eb972a7744ac6f2e0a"
+   },
+   "runs": [
+    {
+     "run": 1,
+     "seconds": 23.6,
+     "rc": 0,
+     "tree_sha256": "45ac92e70733ce5d0bf351d337f89c426dc7d5748d10e8bf36b9541bbcc891b6",
+     "files": 665,
+     "shim_log": [
+      "real: /workspace/local_tools/firtool-1.99.1/bin/firtool",
+      "dropped: --dedup --emit-metadata --repl-seq-mem-circuit=TestHarness",
+      "relabelled: /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/in/chipyard.TestHarness.SmallBobcatConfig.sfc.fir -> /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/in/chipyard.TestHarness.SmallBobcatConfig.sfc.fir2.fir",
+      "annotations: /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/run1/chipyard.TestHarness.SmallBobcatConfig.sfc.anno.json -> /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/run1/chipyard.TestHarness.SmallBobcatConfig.sfc.anno.fir2.json ({\"kept\": 126, \"remapped\": 99, \"expanded_leaves\": 2409, \"dropped\": 1})",
+      "argv: --format=fir --export-module-hierarchy --verify-each=true --warn-on-unprocessed-annotations --disable-annotation-classless --disable-annotation-unknown --mlir-timing --lowering-options=emittedLineLength=2048,noAlwaysComb,disallowLocalVariables,verifLabels,locationInfoStyle=wrapInAtSquareBracket --repl-seq-mem --repl-seq-mem-file=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/run1/out/chipyard.TestHarness.SmallBobcatConfig.mems.conf --annotation-file=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/run1/chipyard.TestHarness.SmallBobcatConfig.sfc.anno.fir2.json --split-verilog -o /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/run1/out/gen-collateral /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/in/chipyard.TestHarness.SmallBobcatConfig.sfc.fir2.fir"
+     ],
+     "hierarchy_outputs_redirected": [
+      "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/generated-src/chipyard.TestHarness.SmallBobcatConfig/model_module_hierarchy.json",
+      "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/generated-src/chipyard.TestHarness.SmallBobcatConfig/top_module_hierarchy.json"
+     ]
+    },
+    {
+     "run": 2,
+     "seconds": 24.7,
+     "rc": 0,
+     "tree_sha256": "45ac92e70733ce5d0bf351d337f89c426dc7d5748d10e8bf36b9541bbcc891b6",
+     "files": 665,
+     "shim_log": [
+      "real: /workspace/local_tools/firtool-1.99.1/bin/firtool",
+      "dropped: --dedup --emit-metadata --repl-seq-mem-circuit=TestHarness",
+      "relabelled: /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/in/chipyard.TestHarness.SmallBobcatConfig.sfc.fir -> /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/in/chipyard.TestHarness.SmallBobcatConfig.sfc.fir2.fir",
+      "annotations: /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/run2/chipyard.TestHarness.SmallBobcatConfig.sfc.anno.json -> /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/run2/chipyard.TestHarness.SmallBobcatConfig.sfc.anno.fir2.json ({\"kept\": 126, \"remapped\": 99, \"expanded_leaves\": 2409, \"dropped\": 1})",
+      "argv: --format=fir --export-module-hierarchy --verify-each=true --warn-on-unprocessed-annotations --disable-annotation-classless --disable-annotation-unknown --mlir-timing --lowering-options=emittedLineLength=2048,noAlwaysComb,disallowLocalVariables,verifLabels,locationInfoStyle=wrapInAtSquareBracket --repl-seq-mem --repl-seq-mem-file=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/run2/out/chipyard.TestHarness.SmallBobcatConfig.mems.conf --annotation-file=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/run2/chipyard.TestHarness.SmallBobcatConfig.sfc.anno.fir2.json --split-verilog -o /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/run2/out/gen-collateral /workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/firtool_recheck/in/chipyard.TestHarness.SmallBobcatConfig.sfc.fir2.fir"
+     ],
+     "hierarchy_outputs_redirected": [
+      "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/generated-src/chipyard.TestHarness.SmallBobcatConfig/model_module_hierarchy.json",
+      "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/generated-src/chipyard.TestHarness.SmallBobcatConfig/top_module_hierarchy.json"
+     ]
+    }
+   ],
+   "deterministic": true,
+   "run1_vs_run2_differing_files": [],
+   "vs_build": {
+    "compared": 662,
+    "identical": 643,
+    "differing": [
+     "gen-collateral/AsyncQueueSink_3.sv",
+     "gen-collateral/AsyncQueueSource_3.sv",
+     "gen-collateral/AsyncResetSynchronizerShiftReg_w4_d3_i0.sv",
+     "gen-collateral/Queue_78.sv",
+     "gen-collateral/Queue_79.sv",
+     "gen-collateral/SimDRAM.cc",
+     "gen-collateral/SimJTAG.cc",
+     "gen-collateral/SimSerial.cc",
+     "gen-collateral/TLBuffer_24.sv",
+     "gen-collateral/TLSerdesser_1.sv",
+     "gen-collateral/UARTAdapter.sv",
+     "gen-collateral/mm.cc",
+     "gen-collateral/mm.h",
+     "gen-collateral/mm_dramsim2.cc",
+     "gen-collateral/mm_dramsim2.h",
+     "gen-collateral/remote_bitbang.cc",
+     "gen-collateral/remote_bitbang.h",
+     "gen-collateral/testchip_tsi.cc",
+     "gen-collateral/testchip_tsi.h"
+    ],
+    "n_differing": 19,
+    "not_in_build": [],
+    "note": "the build's gen-collateral is post-processed in place by Chipyard (uniquify-module-names.py, MacroCompiler); files it rewrites differ"
+   },
+   "utc": "2026-12-19T06:53:58Z"
+  },
+  "synthesizability": {
+   "evidence": [
+    "firtool lowering options target synthesizable SV (noAlwaysComb, disallowLocalVariables); simulation-only constructs are guarded by `ifndef SYNTHESIS` in the emitted code",
+    "Verilator 5.026 elaborates and compiles the complete design (lint waivers only: ENUMVALUE in Ocelot tt_id.sv; --no-timing for the TestHarness-only SimJTAG delays)"
+   ],
+   "limits": "no FPGA/ASIC synthesis run in Phase 1: Vivado synthesis of the same SV is u50-synth-<w> (U50-CPU-05)"
+  }
+ },
+ "build": {
+  "simulator_sha256": "70e4f711de9de84e2c386fbe611056c5740cb60242e715ac688a98907bafe5cc",
+  "stages": {
+   "compile": {
+    "start_utc": "2026-12-19T02:26:31Z",
+    "end_utc": "2026-12-19T02:30:12Z",
+    "seconds": 220.8,
+    "rc": 0
+   },
+   "elab": {
+    "start_utc": "2026-12-19T02:20:32Z",
+    "end_utc": "2026-12-19T02:21:24Z",
+    "seconds": 52.4,
+    "rc": 0
+   },
+   "verilate": {
+    "start_utc": "2026-12-19T02:25:13Z",
+    "end_utc": "2026-12-19T02:26:31Z",
+    "seconds": 78.4,
+    "rc": 0
+   },
+   "verilog": {
+    "start_utc": "2026-12-19T02:21:24Z",
+    "end_utc": "2026-12-19T02:25:08Z",
+    "seconds": 223.7,
+    "rc": 0
+   }
+  }
+ },
+ "artifacts": [
+  {
+   "path": "build_receipt.json",
+   "sha256": "3139f34df13e07fff47cb9f4a1a78f02e4e15489e9ae3051ec4ef8a17a9d90bd",
+   "kind": "receipt",
+   "description": "build_only receipt"
+  },
+  {
+   "path": "run_results.json",
+   "sha256": "bb5a4c25b63fb869968fb54f8659c5ab62a503eae32e190ca15411891287c796",
+   "kind": "run_results",
+   "description": "per-launch run records"
+  },
+  {
+   "path": "logs/assertions.log",
+   "sha256": "c5a3508075dae0b56b02ce0d99df9624300848a099c35a7564593355ad901fe3",
+   "kind": "assertion_log",
+   "description": "RTL assertion summary, all tests"
+  },
+  {
+   "path": "coverage/summary.txt",
+   "sha256": "9e754fa5959ae8c374c340582b91d0330ea152b096711af3b7a3ca7b7d6418ee",
+   "kind": "coverage_log",
+   "description": "functional coverage summary (no RTL code coverage)"
+  },
+  {
+   "path": "receipts/scalar.json",
+   "sha256": "e6c70ff477acdf7a1fa0aa7c28704b47f995c4ea912a6497d5113513dbd6b521",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for scalar"
+  },
+  {
+   "path": "receipts/vcfg.json",
+   "sha256": "835ce49c9eac55937fd80e3bf760706f02888561c9ade37e895df7897b809bd9",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for vcfg"
+  },
+  {
+   "path": "receipts/traps.json",
+   "sha256": "a180cd7e958b1344922c99f26b84b65697dcf0cb37a086bfefe47357edfefeeb",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for traps"
+  },
+  {
+   "path": "receipts/arith_int.json",
+   "sha256": "e9a5967cc64f5c3e0213d5a84bd9b6f3213d845d6c734db1c227997e4c8305c0",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for arith_int"
+  },
+  {
+   "path": "receipts/arith_fp.json",
+   "sha256": "9a7c4cbb54bf628c3bfdb9bafb0aa5b959cc693374428c7909ae15985844afc0",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for arith_fp"
+  },
+  {
+   "path": "receipts/strip.json",
+   "sha256": "0d66d49bd72f7f0283884c6fad68d74b3fec0ab3fe4ab53063fb38fe682b0e4b",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for strip"
+  },
+  {
+   "path": "receipts/vmem.json",
+   "sha256": "bf83b0b5ef7dd7af5762154cb0393c9701ebb90b660a0ee82e68b4409f469ad1",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for vmem"
+  },
+  {
+   "path": "receipts/vstart.json",
+   "sha256": "a69f6c1fdd8044e6b604255c5e078591e714ded699bfb771646e27b58426869a",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for vstart"
+  },
+  {
+   "path": "receipts/vload_lmul8.json",
+   "sha256": "aa7a0f759752efb317d1ab5f66e006719dfe43ebf70a07f620895ab9d0cc275a",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for vload_lmul8"
+  },
+  {
+   "path": "receipts/vlse_directed.json",
+   "sha256": "747842cc9c67457dcdbe3e9fd61e7bbcbc5ddc233d33bb822fc32f3f2005e64f",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for vlse_directed"
+  },
+  {
+   "path": "receipts/arith_div.json",
+   "sha256": "0026dab44234fd2c967310ea4c29cbc303524329d802d01a2abef1b1b3038e62",
+   "kind": "receipt",
+   "description": "rtl_sim receipt for arith_div"
+  }
+ ],
+ "blockers": [
+  {
+   "reason": "traps: 1 ext:rtl_assertion, 1 ext:wrong_result",
+   "prerequisite": "supplied-BL RTL fix (Phase 2)",
+   "evidence": "receipts/traps.json",
+   "next_action": "see the test receipt's qualification.failures; rerun the test after the fix"
+  },
+  {
+   "reason": "vstart: 48 diag:hang",
+   "prerequisite": "supplied-BL RTL fix (Phase 2)",
+   "evidence": "receipts/vstart.json",
+   "next_action": "see the test receipt's qualification.failures; rerun the test after the fix"
+  },
+  {
+   "reason": "vlse_directed: 8 ext:wrong_result",
+   "prerequisite": "supplied-BL RTL fix (Phase 2)",
+   "evidence": "receipts/vlse_directed.json",
+   "next_action": "see the test receipt's qualification.failures; rerun the test after the fix"
+  },
+  {
+   "reason": "arith_div: 1 ext:hang, 5 ext:wrong_result",
+   "prerequisite": "supplied-BL RTL fix (Phase 2)",
+   "evidence": "receipts/arith_div.json",
+   "next_action": "see the test receipt's qualification.failures; rerun the test after the fix"
+  }
+ ]
+}

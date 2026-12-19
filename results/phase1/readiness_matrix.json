@@ -1,0 +1,320 @@
+{
+ "matrix_version": 1,
+ "phase": "Phase 1 (supplied BL RTL simulation, Verilator 5.026)",
+ "spec": "MICROARCH_HW_SPEC.md section 5 rows CPU-01..04, CPU-14; SPEC.md G1",
+ "answers": [
+  "YES",
+  "NO",
+  "UNKNOWN"
+ ],
+ "rule": "answer = full RVV at every width; core_subset_answer = 100% core at every width; level RTL_SIM_READY only when the core subset passes at all five widths",
+ "items": [
+  {
+   "id": "CPU-01",
+   "title": "RV64 base (scalar smoke, CSRs, precise scalar traps)",
+   "answer": "YES",
+   "core_subset_answer": "YES",
+   "level": "RTL_SIM_READY",
+   "tests": [
+    "scalar"
+   ],
+   "per_width": {
+    "128": {
+     "core": "PASS",
+     "full_rvv": "PASS",
+     "gaps": []
+    },
+    "256": {
+     "core": "PASS",
+     "full_rvv": "PASS",
+     "gaps": []
+    },
+    "512": {
+     "core": "PASS",
+     "full_rvv": "PASS",
+     "gaps": []
+    },
+    "1024": {
+     "core": "PASS",
+     "full_rvv": "PASS",
+     "gaps": []
+    },
+    "2048": {
+     "core": "PASS",
+     "full_rvv": "PASS",
+     "gaps": []
+    }
+   },
+   "evidence": [
+    "results/phase1/vlen_128/manifest.json",
+    "results/phase1/vlen_256/manifest.json",
+    "results/phase1/vlen_512/manifest.json",
+    "results/phase1/vlen_1024/manifest.json",
+    "results/phase1/vlen_2048/manifest.json"
+   ],
+   "notes": "S-mode/Sv39 not exercised in Phase 1 (bare-metal M-mode)"
+  },
+  {
+   "id": "CPU-02",
+   "title": "Full RVV + FP16 arithmetic verified against oracle",
+   "answer": "NO",
+   "core_subset_answer": "NO",
+   "level": "NOT_EVALUATED",
+   "tests": [
+    "vcfg",
+    "traps",
+    "arith_int",
+    "arith_div",
+    "arith_fp",
+    "vmem",
+    "vload_lmul8",
+    "vlse_directed"
+   ],
+   "per_width": {
+    "128": {
+     "core": "FAIL",
+     "full_rvv": "FAIL",
+     "gaps": [
+      "traps: 1 ext:rtl_assertion, 1 ext:wrong_result",
+      "arith_div: 6 ext:wrong_result",
+      "vlse_directed: 8 ext:wrong_result",
+      "vstart: 21 diag:corrupt, 24 diag:hang"
+     ]
+    },
+    "256": {
+     "core": "FAIL",
+     "full_rvv": "FAIL",
+     "gaps": [
+      "traps: 1 ext:rtl_assertion, 1 ext:wrong_result",
+      "arith_div: 1 ext:hang, 5 ext:wrong_result",
+      "vlse_directed: 8 ext:wrong_result",
+      "vstart: 48 diag:hang"
+     ]
+    },
+    "512": {
+     "core": "FAIL",
+     "full_rvv": "FAIL",
+     "gaps": [
+      "traps: 1 ext:rtl_assertion, 1 ext:wrong_result",
+      "arith_div: 6 ext:hang, 2 ext:wrong_result",
+      "vload_lmul8: 4 ext:wrong_result",
+      "vlse_directed: 8 ext:wrong_result",
+      "vstart: 88 diag:hang"
+     ]
+    },
+    "1024": {
+     "core": "FAIL",
+     "full_rvv": "FAIL",
+     "gaps": [
+      "traps: 1 ext:rtl_assertion, 1 ext:wrong_result",
+      "arith_div: 12 ext:hang",
+      "vmem: 1 ext:wrong_result",
+      "vload_lmul8: 10 ext:wrong_result",
+      "vlse_directed: 9 ext:wrong_result",
+      "vstart: 96 diag:hang"
+     ]
+    },
+    "2048": {
+     "core": "FAIL",
+     "full_rvv": "FAIL",
+     "gaps": [
+      "traps: 1 ext:rtl_assertion, 1 ext:wrong_result",
+      "arith_int: 4 ext:wrong_result",
+      "arith_div: 18 ext:hang",
+      "vmem: 1 ext:wrong_result",
+      "vlse_directed: 15 ext:wrong_result",
+      "vstart: 96 diag:hang"
+     ]
+    }
+   },
+   "evidence": [
+    "results/phase1/vlen_128/manifest.json",
+    "results/phase1/vlen_256/manifest.json",
+    "results/phase1/vlen_512/manifest.json",
+    "results/phase1/vlen_1024/manifest.json",
+    "results/phase1/vlen_2048/manifest.json"
+   ],
+   "notes": "answer = full RVV (G1); core_subset_answer = kernel-required subset (FUNCTIONAL_SUBSET); vstart != 0 store restart is a full-RVV gap (diagnostic probe)"
+  },
+  {
+   "id": "CPU-03",
+   "title": "Elaboration & datapath scaling across VLEN 128 -> 2048",
+   "answer": "YES",
+   "core_subset_answer": "YES",
+   "level": "RTL_SIM_READY",
+   "tests": [
+    "vcfg"
+   ],
+   "per_width": {
+    "128": {
+     "core": "PASS",
+     "full_rvv": "PASS",
+     "gaps": []
+    },
+    "256": {
+     "core": "PASS",
+     "full_rvv": "PASS",
+     "gaps": []
+    },
+    "512": {
+     "core": "PASS",
+     "full_rvv": "PASS",
+     "gaps": []
+    },
+    "1024": {
+     "core": "PASS",
+     "full_rvv": "PASS",
+     "gaps": []
+    },
+    "2048": {
+     "core": "PASS",
+     "full_rvv": "PASS",
+     "gaps": []
+    }
+   },
+   "evidence": [
+    "results/phase1/vlen_128/manifest.json",
+    "results/phase1/vlen_256/manifest.json",
+    "results/phase1/vlen_512/manifest.json",
+    "results/phase1/vlen_1024/manifest.json",
+    "results/phase1/vlen_2048/manifest.json"
+   ],
+   "notes": "all five supplied configs elaborate, build and report vlenb == VLEN/8"
+  },
+  {
+   "id": "CPU-04",
+   "title": "Tails/masks/stripmining at all widths",
+   "answer": "NO",
+   "core_subset_answer": "YES",
+   "level": "RTL_SIM_READY",
+   "tests": [
+    "arith_int",
+    "arith_fp",
+    "strip"
+   ],
+   "per_width": {
+    "128": {
+     "core": "PASS",
+     "full_rvv": "PASS",
+     "gaps": []
+    },
+    "256": {
+     "core": "PASS",
+     "full_rvv": "PASS",
+     "gaps": []
+    },
+    "512": {
+     "core": "PASS",
+     "full_rvv": "PASS",
+     "gaps": []
+    },
+    "1024": {
+     "core": "PASS",
+     "full_rvv": "PASS",
+     "gaps": []
+    },
+    "2048": {
+     "core": "PASS",
+     "full_rvv": "FAIL",
+     "gaps": [
+      "arith_int: 4 ext:wrong_result"
+     ]
+    }
+   },
+   "evidence": [
+    "results/phase1/vlen_128/manifest.json",
+    "results/phase1/vlen_256/manifest.json",
+    "results/phase1/vlen_512/manifest.json",
+    "results/phase1/vlen_1024/manifest.json",
+    "results/phase1/vlen_2048/manifest.json"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "CPU-14",
+   "title": "Revalidated 128 -> 2048 end-to-end RVV/FP16/multi-beat execution",
+   "answer": "NO",
+   "core_subset_answer": "YES",
+   "level": "RTL_SIM_READY",
+   "tests": [
+    "arith_fp",
+    "strip",
+    "vmem",
+    "vload_lmul8",
+    "vlse_directed"
+   ],
+   "per_width": {
+    "128": {
+     "core": "PASS",
+     "full_rvv": "FAIL",
+     "gaps": [
+      "vlse_directed: 8 ext:wrong_result"
+     ]
+    },
+    "256": {
+     "core": "PASS",
+     "full_rvv": "FAIL",
+     "gaps": [
+      "vlse_directed: 8 ext:wrong_result"
+     ]
+    },
+    "512": {
+     "core": "PASS",
+     "full_rvv": "FAIL",
+     "gaps": [
+      "vload_lmul8: 4 ext:wrong_result",
+      "vlse_directed: 8 ext:wrong_result"
+     ]
+    },
+    "1024": {
+     "core": "PASS",
+     "full_rvv": "FAIL",
+     "gaps": [
+      "vmem: 1 ext:wrong_result",
+      "vload_lmul8: 10 ext:wrong_result",
+      "vlse_directed: 9 ext:wrong_result"
+     ]
+    },
+    "2048": {
+     "core": "PASS",
+     "full_rvv": "FAIL",
+     "gaps": [
+      "vmem: 1 ext:wrong_result",
+      "vlse_directed: 15 ext:wrong_result"
+     ]
+    }
+   },
+   "evidence": [
+    "results/phase1/vlen_128/manifest.json",
+    "results/phase1/vlen_256/manifest.json",
+    "results/phase1/vlen_512/manifest.json",
+    "results/phase1/vlen_1024/manifest.json",
+    "results/phase1/vlen_2048/manifest.json"
+   ],
+   "notes": ""
+  }
+ ],
+ "known_bl_gaps": [
+  {
+   "id": "BL-GAP-ZVFH-DTS",
+   "tier": "known_bl_gap",
+   "gap": "the supplied SZ330 Ocelot BL advertises no Zvfh/Zfh/Zfhmin (DTS riscv,isa = rv64imafdcvZicsr_Zifencei_Zihpm) although the Ocelot VPU executes vector FP16; BOOM's scalar FPU lacks Zfhmin (flh and fcvt.s.h raise illegal instruction, mcause 2)",
+   "policy": "per MICROARCH_HW_SPEC.md section 1 and OS_LINUX_SPEC.md section 3 (LNX-005..011) ISA strings, DTBs and -march must not advertise/target zvfh/zfhmin/zfh until Zfhmin is qualified: tests are built with -march=rv64imafdv and vector FP16 is issued as scoped SEW=16 V encodings",
+   "evidence": [
+    "logs/dts.txt",
+    "verdicts/scalar.json (Zfhmin probe)"
+   ]
+  },
+  {
+   "id": "BL-GAP-FP-SEW8",
+   "tier": "ext",
+   "gap": "vfadd.vv at SEW=8 (a reserved FP element width without Zvfbf*/Zvfofp8) executes without raising an illegal-instruction exception",
+   "policy": "documented supplied-BL RTL gap (owner ruling: ext known-BL-gap tier)",
+   "evidence": [
+    "verdicts/traps.json case 6"
+   ]
+  }
+ ],
+ "tier_rule": "core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32; vstart != 0 probes are diagnostic; everything else is core",
+ "sys22_diagnostic_exception": "Advancing to width N+1 after capturing width N's full failure receipt and root-cause diagnosis is a Phase-1 supplied-BL diagnostic characterization exception while width N's full-RVV G1/TT-03/TT-04 qualification gates remain open (FAIL)."
+}
