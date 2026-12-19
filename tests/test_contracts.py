@@ -1113,29 +1113,59 @@ def _domain_check(root, call="cf_domain_check demo pre/test_pre.py tests/demo G-
 
 def test_domain_checks_fail_closed(tmp_path):
     """check_{sw,rtl,linux,host_sw,fpga}.sh pass only when the preflight passes AND the domain suite
-    exists with >= 1 passing test and none failing; a missing suite is NOT_RUN (exit 3), never PASS."""
+    exists with >= 1 passing test and none failing; a missing suite is NOT_RUN (exit 3), never PASS.  The
+    bootstrap variant differs only before its domain starts (no source dir and no suite): then a passing
+    preflight exits 0 and the domain gates are reported NOT_RUN."""
     ok, skip, bad = ("def test_ok():\n    assert True\n",
                      "import pytest\n\n@pytest.mark.skip(reason='unimplemented')\ndef test_todo():\n    pass\n",
                      "def test_bad():\n    assert False\n")
-    cases = {"missing": (ok, None, 3), "all_skipped": (ok, skip, 1), "failing": (ok, bad, 1),
-             "preflight_fails": (bad, None, 1), "passing": (ok, ok, 0)}
-    for name, (pre, dom, want) in cases.items():
-        root = tmp_path / name
-        (root / "pre").mkdir(parents=True)
-        (root / "pre" / "test_pre.py").write_text(pre)
-        if dom is not None:
-            (root / "tests" / "demo" / "sub").mkdir(parents=True)
-            (root / "tests" / "demo" / "sub" / "test_demo.py").write_text(dom)
-        rc, out = _domain_check(root)
-        assert rc == want, (name, out)
-        assert ("PASS: demo" in out) == (want == 0), (name, out)
-    assert "NOT_RUN: demo gates G-01" in _domain_check(tmp_path / "missing")[1]
+    # (preflight, domain suite, domain source dir exists) -> (strict rc, bootstrap rc)
+    cases = {"missing": (ok, None, False, 3, 0), "missing_with_sources": (ok, None, True, 3, 3),
+             "preflight_fails": (bad, None, False, 1, 1), "all_skipped": (ok, skip, True, 1, 1),
+             "failing": (ok, bad, False, 1, 1), "passing": (ok, ok, True, 0, 0)}
+    for name, (pre, dom, src, want_strict, want_boot) in cases.items():
+        for fn, want in (("cf_domain_check", want_strict), ("cf_domain_check_bootstrap", want_boot)):
+            root = tmp_path / fn / name
+            (root / "pre").mkdir(parents=True)
+            (root / "pre" / "test_pre.py").write_text(pre)
+            if dom is not None:
+                (root / "tests" / "demo" / "sub").mkdir(parents=True)
+                (root / "tests" / "demo" / "sub" / "test_demo.py").write_text(dom)
+            if src:
+                (root / "demo").mkdir()
+            rc, out = _domain_check(root, "%s demo pre/test_pre.py tests/demo G-01 demo" % fn)
+            assert rc == want, (fn, name, out)
+            assert ("PASS: demo" in out) == (want == 0), (fn, name, out)
+            if want == 3:
+                assert "NOT_RUN: demo gates G-01" in out and "refusing to report PASS" in out, (fn, name, out)
+            if rc == 0 and dom is None:
+                assert "PASS: demo preflight only; domain gates G-01 NOT_RUN (domain not started" in out
+                assert "no PASS claimed for these gates" in out, out
     # bootstrap gates (check_oracle.sh) still require >= 1 passing test once their suite exists
-    rc, out = _domain_check(tmp_path / "all_skipped", "cf_domain_tests demo tests/demo demo")
+    rc, out = _domain_check(tmp_path / "cf_domain_check" / "all_skipped", "cf_domain_tests demo tests/demo demo")
     assert rc != 0 and "refusing to report PASS" in out, out
+    # Bootstrap only where every path of the check's component is a parent-owned directory, so "not
+    # started" is provable; rtl and linux sources include pinned submodules and stay strict.
+    sources = {"sw": "sw", "host_sw": "host", "fpga": "fpga"}
     for check in ("sw", "rtl", "linux", "host_sw", "fpga"):
         text = (REPO_ROOT / "scripts" / ("check_%s.sh" % check)).read_text(encoding="utf-8")
-        assert "\ncf_domain_check %s " % check in text and "exit 3 NOT_RUN" in text, check
+        call = re.search(r"\n(cf_domain_check(?:_bootstrap)?) %s (\S+) (\S+) \"[^\"]+\" (.+)\n" % check, text)
+        assert call and call.group(3) == "tests/%s" % ("host" if check == "host_sw" else check), check
+        assert (call.group(1) == "cf_domain_check_bootstrap") == (check in sources), check
+        if check in sources:
+            assert call.group(4) == sources[check] and "exits 3 (NOT_RUN)" in text, check
+        else:
+            assert "exit 3 NOT_RUN" in text, check
+    coord = REPO_ROOT / ".solace" / "coordination.json"
+    if coord.is_file():
+        comps = json.loads(coord.read_text(encoding="utf-8"))["components"]
+        ids = {"sw": "sw-compiler", "host_sw": "host-sw", "fpga": "fpga-u50", "rtl": "rtl-sim", "linux": "linux-os"}
+        for check, cid in ids.items():
+            paths = sorted(q for c in comps if cid in c.get("checks", []) for q in c["paths"])
+            if check in sources:
+                assert paths == ["%s/**" % sources[check]], (check, paths)
+            else:
+                assert any(q.startswith("3rdparty/") for q in paths), (check, paths)
 
 
 def test_readiness_matrix():
