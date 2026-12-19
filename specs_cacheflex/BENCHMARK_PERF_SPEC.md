@@ -40,7 +40,7 @@ Cartesian product over `VLEN ∈ {512, 1024, 2048}` × `environment ∈ {rtl_sim
 
 ---
 
-## 2. Canonical FP16 GEMM Workloads (`W1` – `W7`) & Co-Design Rules (`CD-001` – `CD-011`)
+## 2. Canonical FP16 GEMM Workloads (`W1` – `W7`) & Co-Design Rules (`CD-001` – `CD-012`)
 
 BLIS convention `C[M,N] = A[M,K] × B[K,N]` in FP16 storage (`FLOPs = 2*M*N*K`), deterministic finite seeded inputs, independent optimal `Mc/Nc/Kc` tiling per mode (with full tuning sweep logs):
 

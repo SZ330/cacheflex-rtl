@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# V1 host-sw check: host register header with gcc-toolset-14 C++, register map parity and
+# fail-closed u50-run targets without a card; then the tests/host domain suite, which must pass once
+# it exists.  host/ without tests/host exits 3 (NOT_RUN); before the host domain starts (neither
+# exists) its gates are reported NOT_RUN and the check exits 0.
+set -uo pipefail
+CF_CHECK_NAME=check_host_sw
+# shellcheck source=lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+# shellcheck source=lib/domain_check.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/domain_check.sh"
+cf_domain_check host_sw tests/preflight/test_host_sw_preflight.py tests/host "U50 host XRT/PCIe library + CLI" host
