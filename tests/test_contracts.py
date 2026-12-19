@@ -133,20 +133,26 @@ def test_alignment_rules(reg):
 
 def test_context_switch_restore_order(reg):
     """OSK-012 / SPE-66 as confirmed by the owner: retained contexts skip spm_allocate and the refill; spilled
-    contexts run base/bound/ptr -> spm_allocate (same ways) -> spm_ctl(OWNER_ID, ENABLE = 1) -> spm_cp refill ->
-    PENDING_BRIDGES == 0 -> saved ENABLE -> verify."""
+    contexts run base/bound/ptr -> spm_allocate(ctx.way_mask) -> spm_ctl(OWNER_ID, ENABLE = 1) -> in-window spm_cp
+    refill -> PENDING_BRIDGES == 0 -> saved ENABLE -> verify.  Multi-task rules (Manager, SPE-76 review): the
+    per-thread ctx.way_mask, never the global ACTIVE_WAYS, is saved, checked and spilled."""
     cs = csr(reg, "spm_ctl")["context_switch"]
     assert any("csrrc spm_ctl, mask 0xFF << 32" in s for s in cs["save"])
-    assert any("not from the global spm_ctl.ACTIVE_WAYS" in s for s in cs["save"])
-    assert {"allocated_ways", "spilled", "latched_faults", "OWNER_ID"} <= set(cs["per_thread_state"])
+    assert any("never from the global spm_ctl.ACTIVE_WAYS" in s and "(ctx.way_mask & ~ACTIVE_WAYS) == 0" in s
+               for s in cs["save"])
+    assert any("spill exactly ctx.way_mask" in s and "spm_deallocate(rs1 = ctx.way_mask | PRESERVE (rs1[8]) = 1)" in s
+               for s in cs["save"])
+    assert {"way_mask", "spilled", "latched_faults", "OWNER_ID"} <= set(cs["per_thread_state"])
     r = cs["restore"]
     assert r["rule_id"] == "OSK-012" and list(r) == ["rule_id", "order_rule", "retained", "spilled"]
+    assert "only the spilled slots inside the saved [spm_base, spm_bound) window" in r["order_rule"]
     tags = [("regs", lambda s: s.startswith("write spm_base, spm_bound and spm_backing_ptr")),
-            ("alloc", lambda s: s.startswith("spm_allocate the same absolute ways")),
+            ("alloc", lambda s: s.startswith("spm_allocate the same absolute ways with rs1 = ctx.way_mask")),
             ("ctl_en1", lambda s: s.startswith("csrrw spm_ctl with the incoming OWNER_ID") and "ENABLE = 1" in s
              and "before any spm_cp" in s),
             ("ctl_saved", lambda s: s.startswith("csrrw spm_ctl with the incoming saved ENABLE")),
-            ("refill", lambda s: s.startswith("refill every line with spm_cp")),
+            ("refill", lambda s: s.startswith("refill with spm_cp only the spilled slots inside the saved window")
+             and "spm_base <= spm_off and spm_off + 64 <= spm_bound" in s),
             ("drain", lambda s: s.startswith("wait until spm_status.PENDING_BRIDGES == 0")),
             ("enable", lambda s: s.startswith("restore the saved ENABLE")),
             ("skip", lambda s: s.startswith("no spm_allocate and no refill")),
@@ -163,6 +169,18 @@ def test_context_switch_restore_order(reg):
     assert kinds(r["spilled"]) == ["regs", "alloc", "ctl_en1", "refill", "drain", "enable", "verify"]
     assert kinds(r["retained"]) == ["regs", "ctl_saved", "skip", "verify"]
     assert "spm_backing_ptr + k * way_bytes + set * 64" in r["spilled"][3]  # compacted layout
+    for steps in (r["retained"], r["spilled"]):
+        assert "(ctx.way_mask & ~spm_ctl.ACTIVE_WAYS) == 0" in steps[-1]
+    # Refill model: a 4 KiB window inside the second of two spilled ways refills only its 64 in-window slots, each
+    # from the compacted backing line, and none of them can raise BOUNDS.
+    way_bytes = reg["spm"]["geometry"]["way_bytes"]
+    way_mask, base = 0b0011_0000, 5 * way_bytes + 0x2000
+    bound = base + 0x1000
+    ways = [w for w in range(8) if way_mask >> w & 1]
+    refill = [(w * way_bytes + s * 64, k * way_bytes + s * 64) for k, w in enumerate(ways)
+              for s in range(way_bytes // 64) if base <= w * way_bytes + s * 64 and w * way_bytes + s * 64 + 64 <= bound]
+    assert len(refill) == 64 and refill[0] == (base, way_bytes + 0x2000)
+    assert all(base <= off and off + 64 <= bound for off, _ in refill)
     # spm_allocate precedes the spm_ctl write, so it must not depend on the outgoing context's ENABLE.
     assert not any("ENABLE" in s for s in reg["isa"]["fault_priority"]["spm_allocate"])
     assert next(i for i in instructions(reg) if i["mnemonic"] == "spm_allocate")["semantics"].startswith(

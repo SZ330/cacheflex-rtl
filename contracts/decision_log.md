@@ -16,6 +16,7 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 | R6 | Owner answers, Phase-0 spec edits SPE-63..SPE-72 approved | `spm_ld`/`spm_st` need `spm_off % vlenb == 0` (LMUL <= 1); `spm_cp`/`spm_wb` fixed 64 B with `spm_off` and `reg_va` 64 B aligned; `spm_base`/`spm_bound` 64 B aligned; `spm_backing_ptr` 4 KiB aligned; mtval subcodes 0x01-0x08 and `OP_ID[55:52]`, `[51:48]` = 0, `OPERAND[47:0]` confirmed; 32-byte 8-field `cf_caps_t` confirmed; OSK-012 restore split into retained and spilled paths, installing the incoming `OWNER_ID` before any `spm_cp` refill (`spm_ctl.context_switch`); pytest discovery `CF_PYTEST_PYTHON`, then `python3 -m pytest`, then `pytest` on PATH |
 | R7 | Owner confirmation (SPE-66) | `spm_base`/`spm_bound` bits [5:0] WARL 0 on CSR and `spm_config` writes, kernel `EINVAL` for unaligned windows; `spm_backing_ptr` 4 KiB alignment checked atomically before any spill write (`BACKING_PMP_WRAP`, 0x05); OSK-012 restore: retained = regs, `spm_ctl` (saved ENABLE/PRESERVE_DEFAULT/OWNER_ID, FAULTS = 0), verify; spilled = regs, `spm_allocate` (same absolute ways), `spm_ctl` (incoming OWNER_ID, ENABLE = 1, FAULTS = 0), `spm_cp` refill, `PENDING_BRIDGES == 0`, saved ENABLE, verify |
 | R8 | Owner confirmation (CHG-8 receipt conventions) | `workload.shape` = `{op, dims}` (`gemm` M, N, K; `attention` tokens, head_dim; `elementwise`; `data_movement`) is authoritative; SW-009 K for end-to-end attention = `max(head_dim, tokens)`, per contraction `head_dim` (QK^T) or `tokens` (PV); grid receipts use the BENCHMARK_PERF_SPEC §1 mode names, functional/directed receipts may use `BL`/`BL-*` (0 SPM ways) and `CF`/`CF-*` (1..`max_spm_ways`) |
+| R9 | Manager, OSK-012 multi-task alignment (SPE-76 spec review) | Save, check and spill the per-thread `ctx.way_mask`, never the global `ACTIVE_WAYS[8:1]` (which may hold other tasks' retained ways): verify `(ctx.way_mask & ~ACTIVE_WAYS) == 0` and spill with `spm_deallocate(ctx.way_mask, PRESERVE = 1)`; the spilled restore refills with `spm_cp` only the spilled slots inside the saved `[spm_base, spm_bound)` window (windows smaller than a 64 KiB way never trap `BOUNDS`), then waits for `PENDING_BRIDGES == 0` before restoring the saved ENABLE |
 
 ## Worker-level choices (needing confirmation where noted)
 
@@ -64,15 +65,19 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
   failures. A missing suite exits 3 (NOT_RUN), a preflight or domain failure exits 1, and a suite that only
   skips counts as failing. `check_contracts.sh` and `check_oracle.sh` pass on real tests now; until the oracle
   worker lands `tests/oracle`, `check_oracle.sh` reports the oracle domain as NOT_RUN without failing.
-* **Restore details (OSK-012):** `ctx.allocated_ways` comes from the per-thread descriptor, not the global
-  `ACTIVE_WAYS` mirror, which also covers other contexts' retained ways.
+* **Restore details (OSK-012, R9):** `ctx.way_mask` comes from the per-thread descriptor, not the global
+  `ACTIVE_WAYS` mirror, which may also cover other contexts' retained ways. Only the slots of `ctx.way_mask` inside
+  the saved window are refilled, so a window smaller than a way restores without a `BOUNDS` fault.
 
 ## Resolved discrepancies
 
-* AUD-02 (`results/phase0/cross_spec_audit.md` on `solace/task/TASK-2`) proposed a different subcode table and
+* AUD-02 (`results/phase0/cross_spec_audit.md`, TASK-2 audit commit `fa74af3`) proposed a different subcode table and
   `spm_off % vlenb` alignment. The owner's answers (R6) keep the registry's subcode table 0x01-0x08 and adopt
   `spm_off % vlenb` for `spm_ld`/`spm_st`, replacing the earlier `spm_off % min(vlenb, 64)`. Bridge translation
   and backing faults stay on cause 24 (`BRIDGE_XLATE`, `BACKING_PMP_WRAP`).
-* `COMPILER_SW_SPEC` §3 still shows a 3-field `cf_caps_t`. The owner confirmed the 32-byte 8-field struct (SPE-69);
-  the registry already follows it; the spec text changes through that approved edit, which is not yet in this
-  tree.
+* `COMPILER_SW_SPEC` §3 still shows a 3-field `cf_caps_t` (`abi_version`, `flags`, `vlen_bits`). The owner confirmed
+  the 32-byte 8-field struct (SPE-69) and the registry follows it; the spec text changes through that approved edit,
+  which is not yet in this tree.
+* `MICROARCH_HW_SPEC` §4 proposes MMIO `0x0200_0000`-`0x1FFF_FFFF`, which leaves out the Chipyard UART at
+  `0x5400_0000`. The registry ratifies the DTB-verified window `0x0200_0000`-`0x5FFF_FFFF` and records the change in
+  `memory_map.spec_proposal_delta` (§4 asks for ratification against the generated DTB).
