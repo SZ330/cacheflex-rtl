@@ -343,12 +343,20 @@ void p1_host_on_timeout() {
 // Attribute an RTL assertion failure to the program's current progress word
 // (read coherently right after the failing cycle; probes set it on entry).
 void p1_host_note_assert(int count) {
-  if (!progress_addr || !configured) return;
+  if (!progress_addr || !configured || count > 4) return;
   uint64_t at = p1_cycle;
   read(progress_addr, 2, [count, at](const std::vector<uint32_t> &w) {
     uint64_t v = (uint64_t)w[0] | ((uint64_t)w[1] << 32);
     fprintf(stderr, "[p1] RTL_ASSERT_PROGRESS count=%d cycle=%lu progress=0x%016lx\n", count, at, v);
   });
+}
+
+// The core is wedged (assertion storm): same best-effort dump as a watchdog HANG.
+void p1_host_hang_dump() {
+  if (p1_hang || dumping) return;
+  p1_hang = true;
+  hang_at = p1_cycle;
+  start_dumps();
 }
 
 void p1_host_report(FILE *f) {

@@ -30,5 +30,6 @@ extern bool p1_hang;           // progress-word stall watchdog fired
 void p1_host_on_timeout();
 void p1_host_report(FILE *f);
 void p1_host_note_assert(int count);
+void p1_host_hang_dump();
 
 #endif

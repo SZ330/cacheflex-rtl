@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Aggregate per-width Phase-1 results into
+results/phase1/bl_qualification_summary.json and bl_qualification_report.md.
+
+  make_report.py
+"""
+import datetime
+import json
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+RES = os.path.join(ROOT, "results", "phase1")
+WIDTHS = [128, 256, 512, 1024, 2048]
+TESTS = ["scalar", "vcfg", "traps", "arith_int", "arith_fp", "strip", "vmem", "vstart"]
+
+
+def load(p):
+    return json.load(open(p)) if os.path.exists(p) else None
+
+
+def ext_failures(vlen):
+    out = []
+    for t in TESTS:
+        v = load(os.path.join(RES, f"vlen_{vlen}", "verdicts", f"{t}.json"))
+        if not v:
+            continue
+        for c in v.get("cases", []) or []:
+            if c.get("tier") == "ext" and c.get("status") != "PASS":
+                out.append(dict(test=t, id=c["id"], desc=c.get("desc"), errors=c.get("errors", [])[:2],
+                                observed=c.get("observed")))
+    return out
+
+
+def vstart_matrix(vlen):
+    v = load(os.path.join(RES, f"vlen_{vlen}", "verdicts", "vstart.json"))
+    if not v:
+        return None
+    return v.get("probes", [])
+
+
+def main():
+    widths = {}
+    order_ok = True
+    stop_reason = None
+    for vl in WIDTHS:
+        q = load(os.path.join(RES, f"vlen_{vl}", "qualification.json"))
+        if q is None:
+            widths[vl] = dict(qualification="NOT_RUN")
+            if stop_reason is None:
+                stop_reason = f"VLEN={vl} not run"
+            continue
+        if stop_reason is not None:
+            order_ok = False
+        widths[vl] = q
+        widths[vl]["ext_failures"] = ext_failures(vl)
+        if q["qualification"] != "PASS" and stop_reason is None:
+            stop_reason = f"VLEN={vl} qualification {q['qualification']}"
+    trap_scalar = {}
+    for vl in WIDTHS:
+        s = load(os.path.join(RES, f"vlen_{vl}", "verdicts", "scalar.json"))
+        if s:
+            trap_scalar[vl] = dict(zfhmin_absent=s.get("zfhmin_absent"), zfhmin_probes=s.get("zfhmin_probes"))
+    summary = dict(
+        task="Phase 1: independent BL (SZ330 Ocelot/Chipyard) RVV qualification in Verilator",
+        generated_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        order=WIDTHS, ascending_order_respected=order_ok,
+        widths={str(k): {kk: vv for kk, vv in v.items() if kk not in ("source_revisions",)}
+                for k, v in widths.items()},
+        source_revisions=next((v.get("source_revisions") for v in widths.values() if v.get("source_revisions")),
+                              None),
+        zfhmin=trap_scalar,
+        vstart_probes={str(vl): vstart_matrix(vl) for vl in WIDTHS if vstart_matrix(vl) is not None},
+    )
+    json.dump(summary, open(os.path.join(RES, "bl_qualification_summary.json"), "w"), indent=1)
+    open(os.path.join(RES, "bl_qualification_report.md"), "w").write(render(summary, widths))
+    print(json.dumps({vl: widths[vl].get("qualification") for vl in WIDTHS}))
+
+
+def render(summary, widths):
+    L = []
+    a = L.append
+    a("# Phase 1 — BL (SZ330 Ocelot) RVV qualification in Verilator\n")
+    a(f"Generated {summary['generated_utc']} by `experiments/phase1_bl_qual/scripts/make_report.py`.\n")
+    src = summary.get("source_revisions") or {}
+    a("Sources: parent `{}`, Chipyard `{}`, Ocelot (nested `generators/boom`) `{}` — no Chipyard/Ocelot "
+      "source modified.\n".format(src.get("parent"), src.get("chipyard"), src.get("ocelot_nested_generators_boom")))
+    a("## Per-width verdicts (ascending order, SYS-22)\n")
+    a("| VLEN | vlenb | config | build | " + " | ".join(TESTS) + " | qualification |")
+    a("|---:|---:|---|---|" + "---|" * len(TESTS) + "---|")
+    for vl in WIDTHS:
+        q = widths[vl]
+        if q.get("qualification") == "NOT_RUN" and "tests" not in q:
+            a(f"| {vl} | {vl // 8} | — | NOT_RUN |" + " NOT_RUN |" * len(TESTS) + " NOT_RUN |")
+            continue
+        cells = []
+        for t in TESTS:
+            tt = q["tests"].get(t, {})
+            st = tt.get("status", "NOT_RUN")
+            if t == "vstart":
+                oc = tt.get("outcome_counts") or {}
+                cells.append("diag: " + ", ".join(f"{k} {v}" for k, v in sorted(oc.items())))
+            else:
+                cells.append(f"{st} (gate {tt.get('gate')}, ext {tt.get('ext')})")
+        a(f"| {vl} | {q['vlenb']} | `{q['config']}` | {q['build_status']} | " + " | ".join(cells)
+          + f" | **{q['qualification']}** |")
+    a("")
+    a("Gating tests: scalar, vcfg, traps, arith_int, arith_fp, strip, vmem (gate tier). `ext` cases "
+      "(integer divide/permute, FP divide/sqrt, optional-trap conformance) and the vstart probe are "
+      "reported but do not gate the width.\n")
+    a("## Build (elaboration → Verilog → Verilator → C++)\n")
+    a("| VLEN | elab s | verilog s | verilate s | compile s | simulator SHA-256 | Verilog tree SHA-256 |")
+    a("|---:|---:|---:|---:|---:|---|---|")
+    for vl in WIDTHS:
+        q = widths[vl]
+        if "build" not in q:
+            continue
+        b = q["build"]
+        s = b["stage_seconds"]
+        a(f"| {vl} | {s.get('elab')} | {s.get('verilog')} | {s.get('verilate')} | {s.get('compile')} | "
+          f"`{b['simulator_sha256'][:16]}…` | `{b['generated_verilog_tree_sha256'][:16]}…` |")
+    a("")
+    a("## Findings (non-gating `ext` failures, RTL assertions)\n")
+    for vl in WIDTHS:
+        q = widths[vl]
+        if "tests" not in q:
+            continue
+        ef = q.get("ext_failures", [])
+        asserts = sorted({x for t in q["tests"].values() for x in (t.get("rtl_asserts") or [])})
+        if not ef and not asserts:
+            continue
+        a(f"### VLEN={vl}\n")
+        for e in ef:
+            a(f"- `{e['test']}` #{e['id']} {e['desc']}: {'; '.join(map(str, e['errors']))}")
+        for x in asserts:
+            a(f"- RTL assertion: `{x}`")
+        a("")
+    a("## vstart ≠ 0 diagnostic probe (Phase-2 evidence)\n")
+    for vl, probes in summary["vstart_probes"].items():
+        a(f"### VLEN={vl}\n")
+        a("| kind | SEW | LMUL | vstart | byte offset | ≥32 B | outcome | detail |")
+        a("|---|---:|---|---:|---:|---|---|---|")
+        for p in probes:
+            a(f"| {p['kind']} | {p['sew']} | {p['lmul']} | {p['vstart']} | {p['byte_off']} | "
+              f"{'yes' if p['ge32B'] else 'no'} | {p['outcome']} | {p['detail']} |")
+        a("")
+    z = summary.get("zfhmin") or {}
+    if z:
+        a("## Scalar FP16 (Zfhmin) absence\n")
+        a("BOOM's scalar FPU decode has no half-precision ops and the DTS ISA string is "
+          "`rv64imafdcvZicsr_Zifencei_Zihpm` (no Zfh/Zfhmin/Zvfh). All images are built with "
+          "`-march=rv64gcv`; FP16 vector arithmetic is emitted as plain V mnemonics on uint16_t data with "
+          "NaN-boxed `.vf` scalars (`fmv.d.x`), and `build_tests.sh` rejects any image containing scalar FP16 "
+          "instructions. Raw-encoded probes in `scalar.c`:\n")
+        for vl, v in z.items():
+            a(f"- VLEN={vl}: zfhmin_absent={v.get('zfhmin_absent')} {json.dumps(v.get('zfhmin_probes'))}")
+        a("")
+    a(METHOD)
+    return "\n".join(L) + "\n"
+
+
+METHOD = """## Method
+
+**Build** (`scripts/build_sim.sh <vlen>`): unmodified Chipyard `sims/verilator` make targets (`-j1`:
+host GNU make 4.2.1 lacks grouped targets) with `ENABLE_CUSTOM_FIRRTL_PASS=1` (SFC lowers to Low FIRRTL),
+then the host firtool-1.99.1 through `scripts/bin/firtool` (drops `--dedup/--emit-metadata/
+--repl-seq-mem-circuit`, relabels FIRRTL 1.1.0 → 2.0.0, remaps DontTouch annotations onto Low-FIRRTL
+leaves; every rewrite logged in `logs/firtool_argv.log.gz` and `firtool_dontouch_remap_report.txt`).
+Verilator 5.026 adds `--no-timing` (SimJTAG `#0.1` delays) and `-Wno-ENUMVALUE` (Ocelot `tt_id.sv:367`).
+Caps: `make -j8`, `SBT_OPTS=-Xmx8g -Xss8m`, ≤ 8 concurrent simulations, TMPDIR on /data2.
+
+**Harness** (`harness/`): fesvr is absent on this host, so the Chipyard TSI host/DRAM/DTM C++ is replaced by
+a minimal TSI host (`p1_tsi.cc`, testchipip SerialAdapter protocol) that wakes hart 0 via CLINT MSIP,
+serves a tohost/fromhost mailbox (putchar/puts/exit), watches a progress word (stall watchdog), and dumps the
+program's result buffer coherently over TSI after exit (or after a hang/assertion storm). DRAM is preloaded
+via `+loadmem` into the testchipip `mm_magic_t` model. RTL assertions run enabled (`--assert`); failures
+are counted, attributed to the current probe via the progress word, and reported; a per-cycle storm (e.g.
+BOOM's "Pipeline has hung" idle watchdog, `core.scala:1479`) turns assertions off and triggers the dump.
+
+**Tests** (`tests/`, `scripts/gen_tests.py`, seed 0xCAFEF1E5 ^ VLEN): GCC 13.2.0 `-march=rv64gcv
+-mabi=lp64d`, bare-metal M-mode. scalar (TT-02), vcfg (vlenb, vsetvl rules), traps (precise vector traps),
+arith_int / arith_fp (full-register `.vv/.vx/.vf` at SEW 8..64, LMUL mf2..m4, masks, vta/vma, FP16/32/64
+including vfmacc/vfadd/vfmul), strip (odd-length stripmining, vl = 0), vmem (unit/strided/indexed/segment/
+whole-register/mask loads & stores + streaming backpressure kernels), vstart (vstart ≠ 0 probe matrix with
+re-launch past each hang).
+
+**Oracle** (`scripts/oracle.py`, `scripts/oracle_hand.py`, `scripts/p1lib.py`): independent Python model;
+FP via exact rational arithmetic with a single IEEE-754 RNE rounding (subnormals, overflow, canonical NaN);
+elementwise FP is compared bit-exactly (0 ULP; atol = rtol = 0); tail/mask-agnostic elements accept
+"undisturbed or all-ones" per RVV 1.0.
+
+**Receipts**: `results/phase1/vlen_N/receipts/<test>.json` (RESULT_SCHEMA, `rtl_sim`/`bare_metal`),
+`build_receipt.json` (`build_only`), `qualification.json`, simulation logs and oracle verdicts.
+`128/256` are `DIAGNOSTIC_BRINGUP`; `512/1024/2048` functional qualification is `FUNCTIONAL_SUBSET`.
+
+Reproduce one width: `bash experiments/phase1_bl_qual/scripts/build_sim.sh N && bash
+experiments/phase1_bl_qual/scripts/build_tests.sh N && (source experiments/phase1_bl_qual/env.sh &&
+python3 experiments/phase1_bl_qual/scripts/run_suite.py --vlen N && python3
+experiments/phase1_bl_qual/scripts/make_receipts.py --vlen N)`.
+"""
+
+
+if __name__ == "__main__":
+    main()

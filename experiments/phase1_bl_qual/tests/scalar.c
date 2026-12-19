@@ -141,7 +141,7 @@ static void traps_csrs(void) {
   r->meta[6] = p1_csrr(mimpid);
   TRAP_PROBE(11, ".option push\n\t.option norvc\n\tecall\n\t.option pop", "r"(0));
   TRAP_PROBE(12, ".option push\n\t.option norvc\n\tebreak\n\t.option pop", "r"(0));
-  TRAP_PROBE(13, ".word 0x00000000", "r"(0));                     // all-zero: illegal
+  TRAP_PROBE(13, ".word 0xc0001073", "r"(0));                     // unimp: csrrw x0,cycle,x0
   TRAP_PROBE(14, "csrr t2, 0x600", "r"(0));                     // hstatus: no H extension
   TRAP_PROBE(15, "ld t2, 0(%1)", "r"(0x90000000ul));            // load access fault
   TRAP_PROBE(16, "sd zero, 0(%1)", "r"(0x90000000ul));          // store access fault

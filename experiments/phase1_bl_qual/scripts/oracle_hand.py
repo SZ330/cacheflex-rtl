@@ -148,7 +148,7 @@ FPU = [
 SCALAR_TRAPS = {  # id: (desc, tier, expected mcause, expected mtval or None)
     11: ("ecall from M-mode", "gate", 11, None),
     12: ("ebreak", "gate", 3, None),
-    13: ("all-zero instruction (illegal)", "gate", 2, None),
+    13: ("unimp = csrrw x0,cycle,x0 (write to read-only CSR)", "gate", 2, None),
     14: ("csrr hstatus (no H extension)", "gate", 2, None),
     15: ("ld from unmapped 0x90000000", "gate", 5, 0x90000000),
     16: ("sd to unmapped 0x90000000", "gate", 7, 0x90000000),

@@ -25,11 +25,14 @@ CONFIGS = {128: "SmallBobcatV128Config", 256: "SmallBobcatConfig", 512: "SmallBo
            1024: "SmallBobcatV1024Config", 2048: "SmallBobcatV2048Config"}
 ALL_TESTS = ["scalar", "vcfg", "traps", "arith_int", "arith_fp", "strip", "vmem", "vstart"]
 # cycle budgets / progress-stall windows (cycles)
-BUDGET = dict(scalar=20_000_000, vcfg=20_000_000, traps=20_000_000, arith_int=200_000_000,
-              arith_fp=200_000_000, strip=100_000_000, vmem=200_000_000, vstart=50_000_000)
+BUDGET = dict(scalar=10_000_000, vcfg=10_000_000, traps=10_000_000, arith_int=30_000_000,
+              arith_fp=30_000_000, strip=30_000_000, vmem=40_000_000, vstart=30_000_000)
 STALL = dict(vstart=400_000, traps=400_000)
-STALL_DEFAULT = 4_000_000
+STALL_DEFAULT = 2_000_000   # generated tests bump the progress word per case
 MAX_ATTEMPTS = 256
+# BOOM idle-cycle watchdog: assert(!idle_cycles(13), "Pipeline has hung.") -- no
+# commit for 8192 cycles. Treated as a HANG (it fires every cycle once wedged).
+PIPELINE_HANG_SITES = ("core.scala:1479",)
 
 RESULT_RE = re.compile(r"\[p1\] RESULT verdict=(\S+) exit_code=(-?\d+) cycles=(\d+) wall_s=([\d.]+) "
                        r"khz=([\d.]+)(?: rtl_errors=(\d+))?")
@@ -46,7 +49,22 @@ def sha256(path):
     return h.hexdigest()
 
 
-def run_once(sim, test, t, syms, dump, log, pokes):
+def assert_site(gendir, f, ln, inst):
+    """`File.sv:line inst @[chisel source]` from the generated SV comment."""
+    src = ""
+    try:
+        with open(os.path.join(gendir, "gen-collateral", f), errors="replace") as fh:
+            for i, line in enumerate(fh, 1):
+                if i == ln:
+                    m = re.search(r"//\s*(@\[.*\])", line)
+                    src = " " + m.group(1) if m else ""
+                    break
+    except OSError:
+        pass
+    return f"{f}:{ln} {inst.split('.')[-1]}{src}"
+
+
+def run_once(sim, test, t, syms, dump, log, pokes, gendir):
     args = [sim, f"+loadmem={t['hex']}", "+loadmem_addr=80000000",
             f"+tohost={syms['tohost']:x}", f"+fromhost={syms['fromhost']:x}",
             f"+progress={syms['p1_progress']:x}", f"+stall={STALL.get(test, STALL_DEFAULT)}",
@@ -70,7 +88,8 @@ def run_once(sim, test, t, syms, dump, log, pokes):
                cycles=int(m.group(3)) if m else None,
                khz=float(m.group(5)) if m else None,
                rtl_errors=int(m.group(6)) if m and m.group(6) else len(asserts),
-               rtl_asserts=sorted({f"{a['file']}:{a['line']} {a['inst']}" for a in asserts}),
+               rtl_asserts=sorted({assert_site(gendir, a["file"], a["line"], a["inst"]) for a in asserts}),
+               rtl_assert_insts=sorted({a["inst"] for a in asserts}),
                rtl_assert_progress=assert_prog,
                progress=int(pm[-1], 16) if pm else None,
                dump=dump if os.path.exists(dump) and os.path.getsize(dump) >= 64 else None)
@@ -79,7 +98,7 @@ def run_once(sim, test, t, syms, dump, log, pokes):
     return res
 
 
-def run_test(a, test, man, sim, logdir, rundir, verdir):
+def run_test(a, test, man, sim, logdir, rundir, verdir, gendir):
     t = man["tests"][test]
     syms = t["syms"]
     attempts, hang_ids, assert_ids, pokes = [], [], [], []
@@ -90,7 +109,7 @@ def run_test(a, test, man, sim, logdir, rundir, verdir):
     for n in range(MAX_ATTEMPTS):
         sfx = "" if n == 0 else f".r{n}"
         r = run_once(sim, test, t, syms, os.path.join(rundir, f"{test}{sfx}.dump"),
-                     os.path.join(logdir, f"{test}{sfx}.log"), pokes)
+                     os.path.join(logdir, f"{test}{sfx}.log"), pokes, gendir)
         attempts.append(r)
         print(f"[run_suite] VLEN={a.vlen} {test}{sfx}: {r['verdict']} cycles={r['cycles']} "
               f"progress={r['progress']} rtl_errors={r['rtl_errors']} wall={r['wall_s']}s", flush=True)
@@ -99,7 +118,9 @@ def run_test(a, test, man, sim, logdir, rundir, verdir):
         bad = None
         if r["rtl_assert_progress"]:
             bad = min(r["rtl_assert_progress"])
-            assert_ids.append(to_id(bad))
+            watchdog_only = r["rtl_asserts"] and all(any(h in x for h in PIPELINE_HANG_SITES)
+                                                     for x in r["rtl_asserts"])
+            (hang_ids if watchdog_only else assert_ids).append(to_id(bad))
         elif r["verdict"] == "HANG" and r["progress"] is not None:
             bad = r["progress"]
             hang_ids.append(to_id(bad))
@@ -168,18 +189,21 @@ def main():
                               os.path.join(w, "runs"))
     for d in (logdir, verdir, rundir):
         os.makedirs(d, exist_ok=True)
+    sim_sha = sha256(sim)
     tests = [x for x in a.tests.split(",") if x]
     # longest first so the pool drains evenly
     order = sorted(tests, key=lambda x: -BUDGET[x])
     results = {}
     with cf.ThreadPoolExecutor(max_workers=min(a.jobs, len(order))) as ex:
-        futs = {ex.submit(run_test, a, x, man, sim, logdir, rundir, verdir): x for x in order}
+        gendir = os.path.join(w, "generated-src", f"chipyard.TestHarness.{CONFIGS[a.vlen]}")
+        futs = {ex.submit(run_test, a, x, man, sim, logdir, rundir, verdir, gendir): x for x in order}
         for f in cf.as_completed(futs):
             x = futs[f]
             try:
                 results[x] = f.result()
             except Exception as e:  # noqa: BLE001
                 results[x] = dict(test=x, status="FAIL", error=repr(e))
+            results[x]["simulator_sha256"] = sim_sha
             print(f"[run_suite] VLEN={a.vlen} {x}: {results[x]['status']} "
                   f"{json.dumps(results[x].get('summary', {}))}", flush=True)
     path = os.path.join(res_dir, "run_results.json")

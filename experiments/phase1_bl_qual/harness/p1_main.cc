@@ -90,12 +90,16 @@ int main(int argc, char **argv) {
     int ec = Verilated::threadContextp()->errorCount();
     if (ec != rtl_errors) {
       rtl_errors = ec;
-      fprintf(stderr, "[p1] RTL_ASSERT count=%d cycle=%lu\n", ec, p1_cycle);
+      if (ec <= 8) fprintf(stderr, "[p1] RTL_ASSERT count=%d cycle=%lu\n", ec, p1_cycle);
       p1_host_note_assert(ec);
-      if (ec >= 1000) {
-        fprintf(stderr, "[p1] RTL assertion storm; stopping\n");
+      // A per-cycle assertion (e.g. BOOM's "Pipeline has hung" idle-cycle
+      // watchdog, core.scala:1479) means the core is wedged: silence the
+      // assertions and salvage the completed records with a coherent dump.
+      if (ec >= 200 && !assert_storm) {
+        fprintf(stderr, "[p1] RTL assertion storm at cycle %lu; assertions off, dumping\n", p1_cycle);
         assert_storm = true;
-        break;
+        Verilated::threadContextp()->assertOn(false);
+        p1_host_hang_dump();
       }
     }
     if (top->io_success) {
