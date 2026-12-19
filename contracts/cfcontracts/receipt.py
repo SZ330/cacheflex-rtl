@@ -3,8 +3,9 @@
 All enumerations, required keys and conditional PASS rules come from
 registry["result_schema"]; this module only interprets them. The generated
 JSON Schema (contracts/generated/result_receipt.schema.json) encodes the same
-rules; artifact-on-disk hash checks, expected_environment, the K-scaled SW-009
-atol bound and finiteness of numbers are validator-only.
+rules; artifact-on-disk hash checks, expected_environment, correctness.k ==
+the workload.shape reduction length, the K-scaled SW-009 atol bound and
+finiteness of numbers are validator-only.
 """
 
 import hashlib
@@ -205,9 +206,36 @@ def _check_per_slr(r: Dict[str, Any], env: str, rule: Dict[str, Any], errors: Li
                 errors.append("%s PASS requires %s.%s.%s as a number >= 0 (got %r)" % (env, rule["path"], slr, res, v))
 
 
+def _is_positive_int(v: Any) -> bool:
+    return _is_finite_number(v) and float(v).is_integer() and v >= 1
+
+
+def reduction_length(r: Dict[str, Any], rule: Dict[str, Any]) -> Tuple[Optional[int], Optional[str]]:
+    """Reduction length (SW-009 K) of workload.shape per the registry shape_ops, or (None, error)."""
+    shape = get_path(r, rule["shape_path"])
+    ops = rule["shape_ops"]
+    if not isinstance(shape, dict) or shape.get("op") not in ops or not isinstance(shape.get("dims"), dict):
+        return None, "%s must be {op, dims} with op in %s (got %r)" % (
+            rule["shape_path"], sorted(ops), None if shape is _MISSING else shape)
+    op, dims = ops[shape["op"]], shape["dims"]
+    bad = sorted(d for d, v in dims.items() if not _is_positive_int(v))
+    missing = [d for d in op["dims"] if d not in dims]
+    if bad or missing:
+        return None, "%s.dims for op %s needs positive integers %s (missing %s, not positive integers %s)" % (
+            rule["shape_path"], shape["op"], op["dims"], missing, bad)
+    return max([int(dims[d]) for d in op["reduction_dims"]] or [1]), None
+
+
 def _check_numeric(r: Dict[str, Any], reg: Dict[str, Any], rule: Dict[str, Any], errors: List[str]) -> None:
-    """SW-009: the receipt's own numbers must satisfy the tolerance policy it names."""
+    """SW-009: the receipt's own numbers must satisfy the tolerance policy it names, with K taken from the
+    workload shape."""
     env = r.get("environment")
+    red, shape_err = reduction_length(r, rule)
+    if shape_err:
+        errors.append("%s PASS: %s" % (env, shape_err))
+    k = get_path(r, rule["k_path"])
+    if red is not None and k is not _MISSING and k is not None and not (_is_finite_number(k) and k == red):
+        errors.append("%s PASS requires %s == workload reduction length %d (got %r)" % (env, rule["k_path"], red, k))
     name = get_path(r, rule["policy_path"])
     try:
         pol = tolerance_policy(reg, name) if isinstance(name, str) else None
@@ -229,17 +257,42 @@ def _check_numeric(r: Dict[str, Any], reg: Dict[str, Any], rule: Dict[str, Any],
     if isinstance(pol["atol"], (int, float)):
         bounded(rule["atol_path"], float(pol["atol"]))
     else:
-        k = get_path(r, rule["k_path"])
         k_ref = pol["atol_k_ref"]
+        if red is not None and red <= k_ref:
+            errors.append("%s PASS: policy %s needs a reduction length > %s but workload.shape gives %d; "
+                          "use a fixed-atol policy" % (env, name, k_ref, red))
         if not (_is_finite_number(k) and float(k).is_integer() and k > k_ref):
             errors.append("%s PASS under policy %s requires integer %s > %s (got %r)"
                           % (env, name, rule["k_path"], k_ref, None if k is _MISSING else k))
-        else:
+        elif red is not None and k == red:
             bounded(rule["atol_path"], float(pol["atol_coefficient"]) * math.sqrt(k / float(k_ref)))
     for path in rule["zero_count_paths"]:
         v = get_path(r, path)
         if not (_is_finite_number(v) and v == 0):
             errors.append("%s PASS requires %s == 0 (got %r)" % (env, path, None if v is _MISSING else v))
+
+
+def expected_spm_ways(variant: Any, rule: Dict[str, Any]) -> Optional[Tuple[int, int]]:
+    """Allowed config.spm_ways range for a BL*/CF* variant (BENCHMARK_PERF_SPEC.md section 1), else None."""
+    if not isinstance(variant, str):
+        return None
+    if variant in rule["exact"]:
+        return rule["exact"][variant], rule["exact"][variant]
+    if any(variant.startswith(p) for p in rule["zero_prefixes"]):
+        return 0, 0
+    if variant.startswith("CF"):
+        return rule["cf_range"][0], rule["cf_range"][1]
+    return None
+
+
+def _check_spm_ways(r: Dict[str, Any], rule: Dict[str, Any], errors: List[str]) -> None:
+    want = expected_spm_ways(r.get("variant"), rule)
+    if want is None:
+        return
+    v = get_path(r, rule["path"])
+    if not (_is_finite_number(v) and float(v).is_integer() and want[0] <= v <= want[1]):
+        errors.append("%s PASS requires integer %s in [%d, %d] (got %r)"
+                      % (r.get("variant"), rule["path"], want[0], want[1], None if v is _MISSING else v))
 
 
 def _check_pass(r: Dict[str, Any], rs: Dict[str, Any], reg: Dict[str, Any], base_dir: Optional[str],
@@ -323,6 +376,7 @@ def _check_pass(r: Dict[str, Any], rs: Dict[str, Any], reg: Dict[str, Any], base
         for kind in need:
             if kind not in kinds:
                 errors.append("%s PASS requires an artifact of kind %s" % (r.get("runtime_mode"), kind))
+    _check_spm_ways(r, rules["spm_ways_rule"], errors)
     if env in HW_ENVIRONMENTS_WITH_COUNTERS and (is_cf_variant(r.get("variant"))
                                                  or is_zero_spm_variant(r.get("variant"))):
         vals = [get_path(r, "measurements.counters." + c) for c in ("spm_reads", "spm_writes", "spm_bridge_ops")]

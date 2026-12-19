@@ -11,7 +11,7 @@ from typing import Any, Dict, List
 ANNOTATIONS = {"$schema", "$id", "$comment", "title", "description"}
 SUPPORTED = ANNOTATIONS | {
     "type", "const", "enum", "not", "allOf", "anyOf", "if", "then",
-    "required", "properties", "items", "contains", "minItems", "maxItems",
+    "required", "properties", "additionalProperties", "items", "contains", "minItems", "maxItems",
     "pattern", "minLength", "minimum", "maximum",
 }
 
@@ -83,6 +83,12 @@ def errors(schema: Dict[str, Any], inst: Any, path: str = "$") -> List[str]:
         for k, sub in schema.get("properties", {}).items():
             if k in inst:
                 out += errors(sub, inst[k], "%s.%s" % (path, k))
+        if "additionalProperties" in schema:
+            if not isinstance(schema["additionalProperties"], dict):
+                raise SchemaError("boolean additionalProperties unsupported at %s" % path)
+            for k in inst:
+                if k not in schema.get("properties", {}):
+                    out += errors(schema["additionalProperties"], inst[k], "%s.%s" % (path, k))
     if isinstance(inst, list):
         if "items" in schema:
             for i, v in enumerate(inst):
@@ -116,7 +122,7 @@ def check_schema_keywords(schema: Any, path: str = "$") -> None:
     unknown = set(schema) - SUPPORTED
     if unknown:
         raise SchemaError("unsupported keyword(s) %s at %s" % (sorted(unknown), path))
-    for key in ("not", "if", "then", "items", "contains"):
+    for key in ("not", "if", "then", "items", "contains", "additionalProperties"):
         if key in schema:
             check_schema_keywords(schema[key], "%s/%s" % (path, key))
     for key in ("allOf", "anyOf"):

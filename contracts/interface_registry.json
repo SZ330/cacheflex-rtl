@@ -3070,9 +3070,62 @@
           "correctness.nan_inf_count",
           "correctness.failing_elements"
         ],
-        "rule": "PASS receipts in these environments name a numerical_tolerances policy in correctness.tolerances and report: 0 <= norm_error (Frobenius relative error) <= policy frobenius_rel_max; 0 <= rtol <= policy rtol; 0 <= atol <= policy atol, or for K-scaled policies an integer correctness.k > atol_k_ref and atol <= atol_coefficient * sqrt(k / atol_k_ref); nan_inf_count == 0 and failing_elements == 0 (combined allclose). Non-finite numbers are rejected.",
+        "rule": "PASS receipts in these environments name a numerical_tolerances policy in correctness.tolerances, describe the operator in workload.shape (shape_format) and report: 0 <= norm_error (Frobenius relative error) <= policy frobenius_rel_max; 0 <= rtol <= policy rtol; 0 <= atol <= policy atol. The reduction length is the largest of the op's reduction_dims in workload.shape.dims (1 if the op has none). correctness.k, when reported, must equal that reduction length. K-scaled policies apply only when the reduction length is > atol_k_ref; they then require correctness.k (== reduction length) and atol <= atol_coefficient * sqrt(k / atol_k_ref). A reduction length <= atol_k_ref must use a policy with fixed atol (fp32_widening_or_small_k or exact_bitwise). nan_inf_count == 0 and failing_elements == 0 (combined allclose). Non-finite numbers are rejected.",
         "excluded": "arm_reference_gem5 PASS is judged by its pinned 5% comparator (checksum_logical / comparator_log artifacts), never by SW-009; build_only and fpga_* carry correctness.verdict NOT_APPLICABLE.",
-        "validator_only": "The K-scaled atol bound and finiteness are checked by contracts/cfcontracts/receipt.py; the generated JSON Schema enforces k > atol_k_ref and every other bound."
+        "validator_only": "correctness.k == reduction length, the K-scaled atol bound and finiteness are checked by contracts/cfcontracts/receipt.py; the generated JSON Schema enforces the shape format, integer k > atol_k_ref and a reduction dim > atol_k_ref for K-scaled policies, and every other bound.",
+        "shape_path": "workload.shape",
+        "shape_format": "object {op, dims}: op is a shape_ops key; dims is an object of positive integers that contains every name listed in the op's dims (extra named dims such as batch are allowed)",
+        "shape_ops": {
+          "gemm": {
+            "dims": [
+              "M",
+              "N",
+              "K"
+            ],
+            "reduction_dims": [
+              "K"
+            ],
+            "note": "BLIS C[M,N] = A[M,K] x B[K,N] (BENCHMARK_PERF_SPEC.md section 2); W1-W7 list M, K, N; reduction length = K"
+          },
+          "attention": {
+            "dims": [
+              "tokens",
+              "head_dim"
+            ],
+            "reduction_dims": [
+              "head_dim",
+              "tokens"
+            ],
+            "note": "end-to-end attention outputs: reduction length = max(head_dim, tokens) (numerical_tolerances fp16_accum_large_k); check a single contraction as gemm"
+          },
+          "elementwise": {
+            "dims": [],
+            "reduction_dims": [],
+            "note": "no reduction: reduction length = 1"
+          },
+          "data_movement": {
+            "dims": [],
+            "reduction_dims": [],
+            "note": "copy, integer and fault/trap checks: reduction length = 1"
+          }
+        }
+      },
+      "spm_ways_rule": {
+        "path": "config.spm_ways",
+        "exact": {
+          "CF-OFF": 0,
+          "CF-SPM1": 1,
+          "CF-SPM2": 2,
+          "CF-SPM4": 4
+        },
+        "zero_prefixes": [
+          "BL"
+        ],
+        "cf_range": [
+          1,
+          7
+        ],
+        "rule": "PASS receipts whose variant starts with BL or CF report config.spm_ways as an integer: BL* (BL-FULL, BL-REDUCED) and CF-OFF have 0 SPM ways, CF-SPM1/2/4 exactly 1/2/4 (BENCHMARK_PERF_SPEC.md section 1), and any other CF variant 1..max_spm_ways. Applies in every environment."
       }
     },
     "consistency_rules": [

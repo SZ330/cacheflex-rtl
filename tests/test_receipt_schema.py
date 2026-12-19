@@ -31,6 +31,11 @@ AE_PIN = source_lock_pins()["3rdparty/cacheflex-ae"]  # VERIFICATION_SPEC sectio
 SLR_COUNTS = {"LUT": 120000, "FF": 150000, "DSP": 64, "BRAM": 96.5, "URAM": 16}
 
 
+def gemm(m, n, k):
+    """BLIS C[M,N] = A[M,K] x B[K,N] (BENCHMARK_PERF_SPEC section 2); SW-009 K = reduction length."""
+    return {"op": "gemm", "dims": {"M": m, "N": n, "K": k}}
+
+
 def _art(kind, path=None):
     return {"path": path or ("logs/%s.txt" % kind), "sha256": SHA64, "kind": kind, "description": kind}
 
@@ -51,7 +56,7 @@ def make(env="rtl_sim", variant="CF-ON", profile="U50CacheFlexVLEN512", mode=Non
         "vector": {"VLEN_bits": vlen, "vlenb": vlen // 8, "SEW": 16, "LMUL": 1, "vl": 32, "fp16": True,
                    "isa_flags": "rv64imafdv", "physical_lanes": 4, "bus_width_bits": 512},
         "config": {"l2_ways": 8, "spm_ways": 2, "clock_hz": 50000000, "memory_map": "v1", "tiling": "64x64"},
-        "workload": {"shape": [64, 64, 64], "layout": "row", "precision": "fp16", "seed": 1,
+        "workload": {"shape": gemm(64, 64, 64), "layout": "row", "precision": "fp16", "seed": 1,
                      "input_sha256": SHA64, "output_sha256": SHA64, "binary_sha256": SHA64},
         "execution": {"argv": ["sim"], "cwd": "/w", "timeout_s": 60, "exit_code": 0,
                       "start_utc": "2026-12-18T00:00:00Z", "end_utc": "2026-12-18T00:01:00Z"},
@@ -65,7 +70,10 @@ def make(env="rtl_sim", variant="CF-ON", profile="U50CacheFlexVLEN512", mode=Non
         "blockers": [],
     }
     if variant.startswith("BL") or variant == "CF-OFF":  # zero-SPM modes (BENCHMARK_PERF_SPEC section 1)
+        r["config"]["spm_ways"] = 0
         r["measurements"]["counters"].update(spm_reads=0, spm_writes=0, spm_bridge_ops=0, spm_lsq_ops=0)
+    elif variant.startswith("CF-SPM"):
+        r["config"]["spm_ways"] = int(variant[len("CF-SPM"):])
     if vlen in (128, 256):
         r["classification"] = "DIAGNOSTIC_BRINGUP"
     if mode == "linux_guest":
@@ -129,8 +137,26 @@ VALID = {
     "unsupported_u50": lambda: make(env="u50_board", status="UNSUPPORTED"),
     "not_run": lambda: dict(make(status="NOT_RUN"), artifacts=[]),
     "fail_numeric_status_fail": lambda: dict(make(status="FAIL"), correctness=dict(make()["correctness"], verdict="FAIL")),
-    "rtl_cf_large_k": lambda: dict(make(), correctness=dict(make()["correctness"], tolerances="fp16_accum_large_k",
-                                                            k=256, atol=0.02, rtol=0.01, norm_error=0.005)),
+    "rtl_cf_large_k": lambda: dict(make(), workload=dict(make()["workload"], shape=gemm(64, 64, 256)),
+                                   correctness=dict(make()["correctness"], tolerances="fp16_accum_large_k",
+                                                    k=256, atol=0.02, rtol=0.01, norm_error=0.005)),
+    "rtl_cf_small_k_reported": lambda: dict(make(), correctness=dict(make()["correctness"], k=64)),
+    "rtl_cf_fp32_widening_large_k": lambda: dict(make(), workload=dict(make()["workload"], shape=gemm(128, 11008, 4096)),
+                                                 correctness=dict(make()["correctness"], k=4096)),
+    "rtl_attention_large_k": lambda: dict(
+        make(), workload=dict(make()["workload"], shape={"op": "attention", "dims": {"tokens": 256, "head_dim": 64}}),
+        correctness=dict(make()["correctness"], tolerances="fp16_accum_large_k", k=256, atol=0.02, rtol=0.01,
+                         norm_error=0.005)),
+    "rtl_elementwise": lambda: dict(make(), workload=dict(make()["workload"],
+                                                          shape={"op": "elementwise", "dims": {"n": 4096}})),
+    "rtl_cf_spm1": lambda: make(variant="CF-SPM1"),
+    "rtl_cf_spm4": lambda: make(variant="CF-SPM4"),
+    "rtl_cf_on_max_ways": lambda: _mut(lambda: make(), ("config.spm_ways", 7))(),
+    "rtl_bl_full": lambda: make(variant="BL-FULL", profile="U50CacheBaselineVLEN512"),
+    "rtl_bl_reduced": lambda: _mut(lambda: make(variant="BL-REDUCED", profile="U50CacheBaselineVLEN512"),
+                                   ("config.l2_ways", 6))(),
+    "u50_cf_off": lambda: make(env="u50_board", variant="CF-OFF"),
+    "fpga_synth_bl": lambda: make(env="fpga_synthesis", variant="BL", profile="U50CacheBaselineVLEN512"),
     "rtl_exact_bitwise": lambda: dict(make(), correctness=dict(make()["correctness"], tolerances="exact_bitwise",
                                                                atol=0, rtol=0, norm_error=0.0)),
     "rtl_null_io_hashes": lambda: dict(make(), workload=dict(make()["workload"], input_sha256=None,
@@ -256,6 +282,30 @@ INVALID = {
     "large_k_with_small_k": _mut(VALID["rtl_cf_large_k"], ("correctness.k", 64)),
     "large_k_norm_over_limit": _mut(VALID["rtl_cf_large_k"], ("correctness.norm_error", 0.011)),
     "exact_bitwise_nonzero_norm": _mut(VALID["rtl_exact_bitwise"], ("correctness.norm_error", 1e-9)),
+    # CHG-8 review: K comes from workload.shape (SW-009), and zero-SPM variants have 0 SPM ways
+    "large_k_policy_on_64_cube": _mut(VALID["rtl_cf_large_k"], ("workload.shape", gemm(64, 64, 64))),
+    "large_k_policy_on_k64_attention": _mut(VALID["rtl_attention_large_k"], ("workload.shape.dims.tokens", 64)),
+    "large_k_policy_legacy_shape_list": _mut(VALID["rtl_cf_large_k"], ("workload.shape", [64, 64, 256])),
+    "large_k_policy_m_n_large_k_small": _mut(VALID["rtl_cf_large_k"], ("workload.shape", gemm(256, 256, 64))),
+    "shape_legacy_list": _mut(VALID["rtl_cf_bare"], ("workload.shape", [64, 64, 64])),
+    "shape_missing": _mut(VALID["rtl_cf_bare"], ("workload.shape", None)),
+    "shape_unknown_op": _mut(VALID["rtl_cf_bare"], ("workload.shape.op", "conv")),
+    "shape_gemm_missing_k": _mut(VALID["rtl_cf_bare"], ("workload.shape.dims.K", _DEL)),
+    "shape_zero_dim": _mut(VALID["rtl_cf_bare"], ("workload.shape.dims.M", 0)),
+    "shape_fractional_dim": _mut(VALID["rtl_cf_bare"], ("workload.shape.dims.K", 64.5)),
+    "shape_string_dim": _mut(VALID["rtl_elementwise"], ("workload.shape.dims.n", "4096")),
+    "u50_shape_missing": _mut(VALID["u50_cf"], ("workload.shape", _DEL)),
+    "cf_off_with_spm_ways": _mut(VALID["rtl_cf_off"], ("config.spm_ways", 2)),
+    "cf_off_null_spm_ways": _mut(VALID["rtl_cf_off"], ("config.spm_ways", None)),
+    "u50_cf_off_with_spm_ways": _mut(VALID["u50_cf_off"], ("config.spm_ways", 1)),
+    "bl_with_spm_ways": _mut(VALID["rtl_bl_bare"], ("config.spm_ways", 1)),
+    "bl_reduced_with_spm_ways": _mut(VALID["rtl_bl_reduced"], ("config.spm_ways", 2)),
+    "fpga_bl_with_spm_ways": _mut(VALID["fpga_synth_bl"], ("config.spm_ways", 2)),
+    "cf_spm2_wrong_ways": _mut(lambda: make(variant="CF-SPM2"), ("config.spm_ways", 4)),
+    "cf_spm4_wrong_ways": _mut(VALID["rtl_cf_spm4"], ("config.spm_ways", 2)),
+    "cf_on_zero_ways": _mut(VALID["rtl_cf_bare"], ("config.spm_ways", 0)),
+    "cf_on_all_ways": _mut(VALID["rtl_cf_bare"], ("config.spm_ways", 8)),
+    "cf_on_string_ways": _mut(VALID["rtl_cf_bare"], ("config.spm_ways", "2")),
 }
 
 
@@ -276,7 +326,12 @@ def test_schema_keywords_supported(receipt_schema):
 
 def test_minischema_fails_closed_on_unknown_keyword():
     with pytest.raises(minischema.SchemaError):
+        minischema.errors({"type": "object", "patternProperties": {}}, {})
+    with pytest.raises(minischema.SchemaError):  # boolean schemas are unsupported
         minischema.errors({"type": "object", "additionalProperties": False}, {})
+    assert minischema.errors({"additionalProperties": {"type": "integer"}, "properties": {"a": {}}},
+                             {"a": "x", "b": 1}) == []
+    assert minischema.errors({"additionalProperties": {"type": "integer"}}, {"b": "1"})
     assert not minischema.json_equal(True, 1) and minischema.json_equal(1, 1.0)
 
 
@@ -312,12 +367,25 @@ def test_value_formats_cover_every_hash_path(reg):
         assert slr["slrs"] == ["SLR0", "SLR1"] and slr["resources"] == ["LUT", "FF", "DSP", "BRAM", "URAM"]
 
 
-def test_validator_only_numeric_checks(reg):
-    """K-scaled atol bound and finiteness are validator-only (the JSON Schema cannot express them)."""
+def test_validator_only_numeric_checks(reg, receipt_schema):
+    """correctness.k == shape reduction length, the K-scaled atol bound and finiteness are validator-only
+    (the JSON Schema cannot compare two fields or take a square root)."""
     r = VALID["rtl_cf_large_k"]()
     assert validate_receipt(r, reg) == []  # atol 0.02 == 0.01 * sqrt(256 / 64)
     r["correctness"]["atol"] = 0.021
     assert any("correctness.atol" in e for e in validate_receipt(r, reg))
+    # k must be the shape's K: a K=128 GEMM cannot claim k=256 to loosen atol to 0.02 (limit 0.01*sqrt(2))
+    r = _mut(VALID["rtl_cf_large_k"], ("workload.shape", gemm(64, 64, 128)))()
+    assert _schema_errors(receipt_schema, r) == []
+    assert any("correctness.k == workload reduction length 128" in e for e in validate_receipt(r, reg))
+    r["correctness"]["k"] = 128
+    assert any("correctness.atol" in e for e in validate_receipt(r, reg))  # 0.02 > 0.01 * sqrt(2)
+    r["correctness"]["atol"] = 0.014
+    assert validate_receipt(r, reg) == []
+    # a reported k must match under fixed-atol policies too
+    r = _mut(VALID["rtl_cf_small_k_reported"], ("correctness.k", 256))()
+    assert _schema_errors(receipt_schema, r) == []
+    assert any("correctness.k" in e for e in validate_receipt(r, reg))
     for bad in (float("nan"), float("inf")):
         r = make()
         r["correctness"]["norm_error"] = bad
@@ -333,6 +401,33 @@ def test_reviewed_defects_rejected(reg, receipt_schema):
     for r, needle in zip(cases, needles):
         assert any(needle in e for e in validate_receipt(r, reg)), needle
         assert any(needle.split(".")[-1] in e for e in _schema_errors(receipt_schema, r)), needle
+
+
+def test_chg8_reviewed_defects_rejected(reg, receipt_schema):
+    """CHG-8 review: CF-OFF with spm_ways=2, and a 64x64x64 GEMM claiming k=256 / atol=0.02, were accepted."""
+    cf_off = _mut(VALID["rtl_cf_off"], ("config.spm_ways", 2))()
+    assert any("config.spm_ways" in e for e in validate_receipt(cf_off, reg))
+    assert any("spm_ways" in e for e in _schema_errors(receipt_schema, cf_off))
+    cube = _mut(VALID["rtl_cf_large_k"], ("workload.shape", gemm(64, 64, 64)))()
+    assert cube["correctness"]["k"] == 256 and cube["correctness"]["atol"] == 0.02
+    errs = validate_receipt(cube, reg)
+    assert any("reduction length > 64" in e for e in errs) and any("correctness.k" in e for e in errs), errs
+    assert _schema_errors(receipt_schema, cube)  # differs from the accepted rtl_cf_large_k only in dims.K
+    # the same 64^3 GEMM passes only within the SW-009 K <= 64 limits
+    small = _mut(VALID["rtl_cf_bare"], ("correctness.k", 64))()
+    assert validate_receipt(small, reg) == [] and _schema_errors(receipt_schema, small) == []
+    assert validate_receipt(_mut(lambda: small, ("correctness.atol", 0.0011))(), reg)
+
+
+def test_spm_ways_rule_matches_benchmark_modes(reg):
+    """BENCHMARK_PERF_SPEC section 1: BL-FULL/CF-OFF 0 SPM, CF-SPM1/2/4 1/2/4 ways, BL-REDUCED cache-only."""
+    from cfcontracts.receipt import expected_spm_ways
+    rule = reg["result_schema"]["pass_rules"]["spm_ways_rule"]
+    expect = {"BL-FULL": (0, 0), "BL-REDUCED": (0, 0), "BL": (0, 0), "CF-OFF": (0, 0), "CF-SPM1": (1, 1),
+              "CF-SPM2": (2, 2), "CF-SPM4": (4, 4), "CF-ON": (1, reg["spm"]["geometry"]["max_spm_ways"]),
+              "ARM-REF": None}
+    assert {v: expected_spm_ways(v, rule) for v in expect} == expect
+    assert rule["cf_range"] == [1, reg["spm"]["geometry"]["max_spm_ways"]]
 
 
 def _write_artifacts(tmp_path, r):

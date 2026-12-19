@@ -49,6 +49,15 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
   `gen_contracts.py --check` drifts when the pin moves. U50 PASS receipts require `workload.binary_sha256`
   (HREG-08..13). `check-sources`/TT-01 count untracked, non-ignored files as dirty in the parent and in every
   pinned checkout.
+* **CHG-8 review fixes:** `result_schema.pass_rules.spm_ways_rule` ties `config.spm_ways` to the variant
+  (BENCHMARK_PERF_SPEC §1). `BL*` and `CF-OFF` have 0 ways, `CF-SPM1/2/4` have exactly 1/2/4, and any other CF variant
+  has 1..`max_spm_ways` (7), in every environment. SW-009 K now comes from `workload.shape`, frozen as
+  `{op, dims}` (`numeric.shape_format`/`shape_ops`; the specs only say "shape"). The `gemm` op has dims `M, N, K`
+  (BLIS, reduction length `K`); `attention` uses `max(head_dim, tokens)`; `elementwise` and `data_movement` use 1.
+  `fp16_accum_large_k` is valid only when that reduction length is > 64. A reported `correctness.k` must equal it, so
+  a 64x64x64 GEMM is held to `atol <= 1e-3`. The JSON Schema enforces the shape format and a reduction dim > 64
+  under the K-scaled policy; the `k ==` reduction-length check is validator-only. `minischema` gained
+  `additionalProperties`, but only in schema form, so every dim must be an integer >= 1.
 * **Restore details (OSK-012):** `ctx.allocated_ways` comes from the per-thread descriptor, not the global
   `ACTIVE_WAYS` mirror, which also covers other contexts' retained ways.
 
