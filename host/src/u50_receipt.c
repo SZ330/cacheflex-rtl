@@ -2,10 +2,14 @@
  * u50_receipt.c - RESULT_SCHEMA receipts (VERIFICATION_SPEC.md section 6; HOST-009, HREG-13).
  *
  * Every required top-level key and object key comes from the registry (u50_registry_gen.h).  The
- * environment is taken from the backend, never from the caller: the mock backend reports
- * fpga_hardware_emulation and can never PASS (its successful runs are BLOCKED on real hardware /
- * emulation evidence); the XRT backend reports u50_board and PASSes only when the host oracle passed
- * and every registry-required evidence path is present.
+ * environment is taken from the backend, never from the caller:
+ *   - mock backend: environment build_only, runtime_mode none (the guest's mode is kept in
+ *     host.runtime_mode_requested), classification DIAGNOSTIC_BRINGUP; it can never PASS, its successful
+ *     runs are BLOCKED with blocker reason "mock_device_only", and its modelled counters / clock /
+ *     telemetry stay under host.* (never measurements);
+ *   - XRT backend: u50_board (or fpga_hardware_emulation under hw_emu); PASS only when the host oracle
+ *     passed, the guest was manifest-validated and every registry-required evidence path is present.
+ *     Without XRT / a card the receipt is BLOCKED with blocker reason "mock_device_only".
  */
 #include <dirent.h>
 #include <errno.h>
@@ -168,10 +172,10 @@ u50_json_t *u50_receipt_new(const u50_receipt_in_t *in) {
     u50_jset(r, "run_id", u50_jstr(run_id));
     u50_jset(r, "test_id", u50_jstr(in->test_id));
     u50_jset(r, "timestamp_utc", u50_jstr(ts));
+    int mock_sel = in->selector && strncmp(in->selector, "mock", 4) == 0;
     u50_jset(r, "runtime_mode", u50_jstr(in->runtime_mode ? in->runtime_mode : "none"));
     u50_jset(r, "status", u50_jstr("NOT_RUN"));
-    u50_jset(r, "environment", u50_jstr(in->selector && strncmp(in->selector, "mock", 4) == 0
-                                            ? "fpga_hardware_emulation" : "u50_board"));
+    u50_jset(r, "environment", u50_jstr(mock_sel ? "build_only" : "u50_board"));
     u50_jset(r, "classification", u50_jstr("DIAGNOSTIC_BRINGUP"));
     u50_jset(r, "architecture", u50_jstr("x86_64"));
     u50_jset(r, "backend_id", u50_jstr("none"));
@@ -229,7 +233,7 @@ u50_json_t *u50_receipt_new(const u50_receipt_in_t *in) {
     u50_jsetpath(r, "host.tool", u50_jstr(in->tool));
     u50_jsetpath(r, "host.library_version", u50_jstr(U50_HOST_LIB_VERSION));
     u50_jsetpath(r, "host.selector", strornull(in->selector));
-    u50_jsetpath(r, "host.backend", u50_jstr(in->selector && strncmp(in->selector, "mock", 4) == 0 ? "mock" : "xrt"));
+    u50_jsetpath(r, "host.backend", u50_jstr(mock_sel ? "mock" : "xrt"));
     u50_jsetpath(r, "host.hreg_map", u50_jstr(U50_GEN_HREG_MAP_ID));
     return r;
 }
@@ -292,6 +296,25 @@ void u50_receipt_set_device(u50_json_t *r, u50_device_t *d, const char *selector
         u50_jsetpath(r, "config.board.guest_image_sha256", strornull(g->loaded ? g->binary_sha256 : NULL));
     }
     if (g->loaded) {
+        /* SHA-256 of every staged input (VERIFICATION_SPEC section 6 linux_guest / HREG-13) */
+        int lnx = g->boot_mode != (int)CF_BOOT_MODE_BARE_METAL;
+        static const struct {
+            size_t off;
+            const char *kind, *desc;
+        } ins[] = {
+            {offsetof(u50_guest_info_t, manifest_path), NULL, "FW-MANIFEST-1 image / boot manifest"},
+            {offsetof(u50_guest_info_t, elf_path), "guest_elf", "guest ELF (bare metal) or staged user ELF (Linux)"},
+            {offsetof(u50_guest_info_t, opensbi_path), "opensbi", "OpenSBI firmware staged at LINUX_OPENSBI"},
+            {offsetof(u50_guest_info_t, kernel_path), "linux_image", "Linux kernel Image staged at LINUX_KERNEL"},
+            {offsetof(u50_guest_info_t, dtb_path), "dtb", "device tree blob staged at LINUX_DTB"},
+            {offsetof(u50_guest_info_t, initramfs_path), "initramfs", "initramfs staged at LINUX_INITRAMFS"},
+        };
+        for (size_t i = 0; i < sizeof(ins) / sizeof(ins[0]); i++) {
+            const char *path = (const char *)g + ins[i].off;
+            if (*path)
+                u50_receipt_add_artifact(r, path, ins[i].kind ? ins[i].kind : lnx ? "boot_manifest" : "image_manifest",
+                                         ins[i].desc);
+        }
         u50_jsetpath(r, "workload.binary_sha256", strornull(g->binary_sha256));
         u50_json_t *gi = u50_jobj();
         u50_jset(gi, "boot_mode", u50_jstr(g->boot_mode_name));
@@ -360,6 +383,18 @@ static const char *hreg_err_name(uint32_t e) {
     }
 }
 
+static const char *finer_source(const u50_device_t *d, const u50_run_info_t *ri) {
+    if (ri->guest_telemetry) return "guest_mailbox_telemetry";
+    if (d && !(d->caps.capabilities & CF_HREG_CAP_CACHEFLEX_SPM)) return "no_cacheflex_spm_capability";
+    return NULL;
+}
+
+static u50_json_t *finer_counter(const u50_device_t *d, const u50_run_info_t *ri, uint64_t v) {
+    const char *src = finer_source(d, ri);
+    if (!src) return u50_jnull();
+    return u50_jint(ri->guest_telemetry ? (int64_t)v : 0);
+}
+
 void u50_receipt_set_run(u50_json_t *r, u50_device_t *d, const u50_run_info_t *ri) {
     char ts[32];
     if (!ri) return;
@@ -403,6 +438,8 @@ void u50_receipt_set_run(u50_json_t *r, u50_device_t *d, const u50_run_info_t *r
     u50_jset(con, "panic_seen", u50_jbool(ri->panic_seen));
     u50_jset(con, "spm_enabled_seen", u50_jbool(ri->spm_enabled_seen));
     u50_jset(o, "console", con);
+    u50_jset(o, "guest_telemetry", u50_jbool(ri->guest_telemetry));
+    u50_jset(o, "linux_handoff_published", u50_jbool(ri->linux_handoff));
     u50_jsetpath(r, "host.run", o);
     if (ri->launched) {
         const cf_counter_snapshot_t *c = &ri->counters;
@@ -412,6 +449,9 @@ void u50_receipt_set_run(u50_json_t *r, u50_device_t *d, const u50_run_info_t *r
         u50_jset(k, "spm_writes", u50_jint((int64_t)c->spm_writes));
         u50_jset(k, "hbm_bytes", u50_jint((int64_t)c->hbm_bytes));
         u50_jset(k, "heartbeat", u50_jint(c->heartbeat));
+        u50_jset(k, "spm_bridge_ops", finer_counter(d, ri, ri->spm_bridge_ops));
+        u50_jset(k, "spm_lsq_ops", finer_counter(d, ri, ri->spm_lsq_ops));
+        u50_jset(k, "finer_counter_source", strornull(finer_source(d, ri)));
         u50_jset(k, "consistent", u50_jbool(c->consistent));
         u50_jset(k, "duration_s", u50_jnum(ri->duration_s));
         u50_jset(o, "counters", k);
@@ -431,9 +471,10 @@ void u50_receipt_set_run(u50_json_t *r, u50_device_t *d, const u50_run_info_t *r
         u50_jsetpath(r, "measurements.counters.spm_writes", u50_jint((int64_t)c->spm_writes));
         u50_jsetpath(r, "measurements.counters.hbm_bytes", u50_jint((int64_t)c->hbm_bytes));
         u50_jsetpath(r, "measurements.counters.heartbeat", u50_jint(c->heartbeat));
-        /* HREG-MAP-1 exposes no SPM bridge / LSQ counters: reported as null, never invented. */
-        u50_jsetpath(r, "measurements.counters.spm_bridge_ops", u50_jnull());
-        u50_jsetpath(r, "measurements.counters.spm_lsq_ops", u50_jnull());
+        /* HREG-MAP-1 has no bridge / LSQ counters: they come from the guest telemetry block, are 0 on a
+         * card without the CacheFlex SPM capability, and are null (never invented) otherwise. */
+        u50_jsetpath(r, "measurements.counters.spm_bridge_ops", finer_counter(d, ri, ri->spm_bridge_ops));
+        u50_jsetpath(r, "measurements.counters.spm_lsq_ops", finer_counter(d, ri, ri->spm_lsq_ops));
         u50_jsetpath(r, "measurements.counters.snapshot_consistent", u50_jbool(c->consistent));
         u50_jsetpath(r, "measurements.hbm_telemetry.hbm_bytes", u50_jint((int64_t)c->hbm_bytes));
         u50_jsetpath(r, "measurements.hbm_telemetry.hbm_ready",
@@ -451,6 +492,7 @@ void u50_receipt_set_telemetry(u50_json_t *r, const u50_telemetry_t *t, int rc) 
     u50_jset(o, "valid", u50_jbool(t && t->valid));
     if (t && t->valid) {
         u50_jset(o, "fpga_temp_c", u50_jnum(t->fpga_temp_c));
+        u50_jset(o, "hbm_temp_c", u50_jnum(t->hbm_temp_c));
         u50_jset(o, "board_power_w", u50_jnum(t->board_power_w));
         u50_jset(o, "throttling", u50_jbool(t->throttling));
         u50_jset(o, "airflow_ok", u50_jbool(t->airflow_ok));
@@ -482,8 +524,17 @@ void u50_receipt_add_blocker(u50_json_t *r, const char *reason, const char *prer
 int u50_receipt_add_artifact(u50_json_t *r, const char *path, const char *kind, const char *description) {
     char sha[65], abs[4096];
     if (u50_sha256_file(path, sha) != U50_OK) return U50_E_IO;
+    const char *p = realpath(path, abs) ? abs : path;
+    u50_json_t *arts = u50_jget(r, "artifacts");
+    for (size_t i = 0; arts && i < arts->n; i++) { /* same file and kind: refresh the hash only */
+        const char *ap = u50_jgetstr(arts->items[i], "path"), *ak = u50_jgetstr(arts->items[i], "kind");
+        if (ap && ak && !strcmp(ap, p) && !strcmp(ak, kind)) {
+            u50_jset(arts->items[i], "sha256", u50_jstr(sha));
+            return U50_OK;
+        }
+    }
     u50_json_t *a = u50_jobj();
-    u50_jset(a, "path", u50_jstr(realpath(path, abs) ? abs : path));
+    u50_jset(a, "path", u50_jstr(p));
     u50_jset(a, "sha256", u50_jstr(sha));
     u50_jset(a, "kind", u50_jstr(kind));
     u50_jset(a, "description", u50_jstr(description));
@@ -578,16 +629,24 @@ int u50_receipt_finalize(u50_json_t *r, const u50_outcome_t *o) {
     char ev[512], missing[2048];
     snprintf(ev, sizeof(ev), "selector %s; host.backend=%s; %s", sel ? sel : "?", backend ? backend : "?",
              o->error && *o->error ? o->error : "no error");
+    if (mock) {
+        /* Mock runs are bring-up diagnostics, never hardware evidence: build_only / runtime_mode none /
+         * DIAGNOSTIC_BRINGUP whatever the guest asked for (its mode is kept under host.*). */
+        const char *mode = u50_jgetstr(r, "runtime_mode");
+        u50_jsetpath(r, "host.runtime_mode_requested", u50_jstr(mode ? mode : "none"));
+        u50_jset(r, "runtime_mode", u50_jstr("none"));
+        u50_jset(r, "environment", u50_jstr("build_only"));
+        u50_jset(r, "classification", u50_jstr("DIAGNOSTIC_BRINGUP"));
+    }
     if (o->rc == U50_OK) {
         if (strcmp(verdict, "FAIL") == 0) {
             status = "FAIL";
         } else if (mock) {
             status = "BLOCKED";
-            u50_receipt_add_blocker(r,
-                                    "mock backend: HREG-MAP-1 register / DMA protocol model only; no Ocelot/CacheFlex "
-                                    "RTL, XRT hw_emu or U50 hardware executed, so no hardware cell can PASS",
+            u50_receipt_add_blocker(r, "mock_device_only",
                                     "XRT hw_emu xclbin (fpga_hardware_emulation) or a physical Alveo U50 with XRT and "
-                                    "a routed bitstream (u50_board)",
+                                    "a routed bitstream (u50_board); the mock is an HREG-MAP-1 register / DMA protocol "
+                                    "model that executes no Ocelot/CacheFlex RTL",
                                     ev, "rerun with --device xrt:<BDF> on the U50 host once u50-route-* produces a "
                                         "bitstream");
         } else if (!o->is_test) {
@@ -615,8 +674,9 @@ int u50_receipt_finalize(u50_json_t *r, const u50_outcome_t *o) {
                                 "backend / register-map support for the operation", ev,
                                 "use a backend or flow that implements the operation");
     } else if (is_blocked_rc(o->rc, o->launched)) {
+        int no_hw = !mock && (o->rc == U50_E_BLOCKED || o->rc == U50_E_NODEV);
         status = "BLOCKED";
-        u50_receipt_add_blocker(r, o->error && *o->error ? o->error : u50_strerror(o->rc),
+        u50_receipt_add_blocker(r, no_hw ? "mock_device_only" : o->error && *o->error ? o->error : u50_strerror(o->rc),
                                 o->rc == U50_E_THERMAL || o->rc == U50_E_TELEMETRY
                                     ? "readable power / thermal telemetry below the 75 W card limit with adequate airflow"
                                     : "XRT runtime (XILINX_XRT) and a physical Alveo U50 (contracts/host_tools.json "

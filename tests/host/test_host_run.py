@@ -91,8 +91,8 @@ def test_t03_u50_board_dram_spans_hbm_pseudo_channels(tmp_path):
     sel = "mock:dram=u50"
     r = h.run("info", "--device", sel, tmp_path=tmp_path, expect=2).r
     assert int(r["host"]["device"]["dram_size"], 16) == h.MM["DRAM_SIZE_U50_BOARD"]
-    gpa = h.MM["DRAM_BASE"] + h.MM["DRAM_SIZE_U50_BOARD"] // 8 - 2048
-    r = h.run("dump", "--device", sel, "--gpa", h.hx(gpa), "--size", "4096", tmp_path=tmp_path, expect=2).r
+    gpa = h.MM["DRAM_BASE"] + h.MM["DRAM_SIZE_U50_BOARD"] // 8 - 4096  # guest buffers are 4 KiB pages
+    r = h.run("dump", "--device", sel, "--gpa", h.hx(gpa), "--size", "8192", tmp_path=tmp_path, expect=2).r
     pcs = {e["hbm_pc"] for e in r["host"]["dma_log"]}
     assert pcs == {0, 1}  # one transfer split at the PC0 / PC1 boundary
 
@@ -105,7 +105,8 @@ def test_t04_boot_run_readback(tmp_path, vlen, cf):
     out = tmp_path / "out"
     res, g = run_xor(tmp_path, sel=sel, data=data, vlen=vlen, cf=cf, extra=["--out-root", out])
     r = res.r
-    assert r["test_id"] == "HOST-T04" and r["runtime_mode"] == "bare_metal"
+    assert r["test_id"] == "HOST-T04" and r["host"]["runtime_mode_requested"] == "bare_metal"
+    assert r["environment"] == "build_only" and r["runtime_mode"] == "none"  # mock: bring-up diagnostic only
     assert r["correctness"]["verdict"] == "PASS"  # independent host oracle agreed ...
     assert r["status"] == "BLOCKED"  # ... but the mock is no hardware: never a PASS
     assert r["build_profile"] == h.profile(vlen, cf)["id"]
@@ -118,6 +119,11 @@ def test_t04_boot_run_readback(tmp_path, vlen, cf):
     assert run["device_error_name"] == "OK" and run["timed_out"] == "no"
     assert r["host"]["guest"]["manifest_validated"] is True
     assert (run["counters"]["spm_reads"] > 0) == cf and run["counters"]["hbm_bytes"] >= 2 * N
+    # finer SPM bridge / LSQ counters: from the guest mailbox telemetry block (CF), 0 on a BL card
+    assert run["guest_telemetry"] is cf and (run["counters"]["spm_bridge_ops"] > 0) == cf
+    assert run["counters"]["spm_lsq_ops"] == 2 * run["counters"]["spm_bridge_ops"]
+    assert run["counters"]["finer_counter_source"] == ("guest_mailbox_telemetry" if cf else
+                                                       "no_cacheflex_spm_capability")
     assert r["measurements"].get("cycles") is None  # modelled counters are not measurements
     assert int(run["result_crc32_device"], 16) != 0
     kinds = {a["kind"] for a in r["artifacts"]}
@@ -209,6 +215,22 @@ def test_t06_warm_dma_handoff(tmp_path):
         shas.add(r["workload"]["output_sha256"])
         assert r["host"]["run"]["counters"]["spm_reads"] > 0
     assert len(shas) == 3
+
+
+def test_t06_guest_telemetry_block_in_mailbox(tmp_path):
+    # finer SPM counters come from the guest's reserved-tail telemetry block, never from new HREG registers
+    sel = "mock:state=%s" % (tmp_path / "card.state")
+    run = run_xor(tmp_path, sel=sel)[0].r["host"]["run"]
+    d = h.run("dump", "--device", sel, "--mailbox", tmp_path=tmp_path, expect=2).r["host"]["dump"]
+    assert d["mailbox_magic_ok"] and d["size"] == 4096 and d["linux_handoff"] is None
+    assert d["guest_telemetry"]["spm_bridge_ops"] == run["counters"]["spm_bridge_ops"] > 0
+    assert d["guest_telemetry"]["spm_lsq_ops"] == run["counters"]["spm_lsq_ops"]
+    # the host clears the block before every START: a later run that never touches the SPM reports none
+    run = run_xor(tmp_path, sel=sel, flags=0)[0].r["host"]["run"]
+    assert run["guest_telemetry"] is False and run["counters"]["spm_bridge_ops"] is None
+    assert run["counters"]["finer_counter_source"] is None  # CF card, no block: unknown, never invented
+    d = h.run("dump", "--device", sel, "--mailbox", tmp_path=tmp_path, expect=2).r["host"]["dump"]
+    assert d["guest_telemetry"] is None
 
 
 # ---------------------------------------------------------------- HOST-T07
@@ -387,14 +409,25 @@ def test_t10_bad_descriptors_rejected_before_start(tmp_path, extra, outcome):
     assert r["host"].get("run") is None or r["host"]["run"]["launched"] is False
 
 
-def test_t10_in_place_overlap(tmp_path):
+@pytest.mark.parametrize("res_off", [0, 0x1000])  # same page / one page into a 6000-byte input
+def test_t10_result_overlap_rejected(tmp_path, res_off):
+    # HREG v1 (ABI 0x00010000) has no in-place declaration: any input / image overlap with the result fails
     g = xor_guest(tmp_path)
     h.write(tmp_path / "in.bin", payload())
     base = ["--device", "mock"] + g.args() + ["--input", tmp_path / "in.bin", "--input-gpa", h.hx(h.IN_GPA),
-                                             "--result-gpa", h.hx(h.IN_GPA), "--result-size", str(N)]
-    assert h.run("run", *base, tmp_path=tmp_path, expect=1).r["host"]["outcome"] == "OVERLAP"
-    r = h.run("run", *base, "--in-place", tmp_path=tmp_path, expect=2).r
-    assert r["status"] == "UNSUPPORTED" and r["host"]["run"]["launched"] is False
+                                             "--result-gpa", h.hx(h.IN_GPA + res_off), "--result-size", str(N)]
+    r = h.run("run", *base, tmp_path=tmp_path, expect=1).r
+    assert r["host"]["outcome"] == "OVERLAP" and "in-place" in r["host"]["error"]
+    assert r["host"]["run"]["launched"] is False
+    assert h.run("run", *base, "--in-place", tmp_path=tmp_path).code == 64  # no such option
+
+
+def test_t10_result_buffer_must_be_page_aligned(tmp_path):
+    g = xor_guest(tmp_path)
+    h.write(tmp_path / "in.bin", payload())
+    r = h.run("run", "--device", "mock", *g.args(), "--input", tmp_path / "in.bin", "--input-gpa", h.hx(h.IN_GPA),
+              "--result-gpa", h.hx(h.RES_GPA + 0x40), "--result-size", str(N), tmp_path=tmp_path, expect=1).r
+    assert r["host"]["outcome"] == "ALIGN" and r["host"].get("run") is None
 
 
 def test_t10_pcie_removal(tmp_path):

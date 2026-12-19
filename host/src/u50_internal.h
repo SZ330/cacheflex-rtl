@@ -13,6 +13,7 @@
 #include "cacheflex_profiles.h"
 #include "cacheflex_runtime.h"
 #include "u50_host.h"
+#include "u50_mailbox_ext.h"
 #include "u50_registry_gen.h"
 
 #ifdef __cplusplus
@@ -23,7 +24,8 @@ typedef struct u50_json u50_json_t;
 
 /* Board limits that come from U50_FPGA_HOST_SPEC.md section 1 rather than the registry. */
 #define U50_CARD_POWER_LIMIT_W 75.0
-#define U50_DEFAULT_TEMP_LIMIT_C 85.0
+#define U50_DEFAULT_TEMP_LIMIT_C 85.0 /* FPGA and HBM sensors */
+#define U50_MAX_TEMP_LIMIT_C 90.0     /* U50_TEMP_LIMIT_C overrides are clamped to this */
 #define U50_PART_U50 "xcu50-fsvh2104-2-e"
 #define U50_PART_U50LV "xcu50-fsvh2104-2lv-e"
 /* memory_map.u50_hbm_mapping: guest DRAM maps onto HBM pseudo-channels PC0..PC7 (8 x 256 MiB). */
@@ -33,9 +35,16 @@ typedef struct u50_json u50_json_t;
 #define U50_MAILBOX_HDR_BYTES 0x1000u
 #define U50_LOG_RING_GPA (CF_MM_MAILBOX_BASE + U50_MAILBOX_HDR_BYTES)
 #define U50_LOG_RING_BYTES (CF_MM_MAILBOX_SIZE - U50_MAILBOX_HDR_BYTES)
-#define U50_PAGE_BYTES 4096u
+#define U50_PAGE_BYTES 4096u /* guest buffer / segment GPA alignment */
+#define U50_KERNEL_ALIGN (2u << 20) /* Linux Image GPA alignment (FW-012) */
 #define U50_BO_CHUNK_BYTES (2u << 20) /* host BO shadow granule */
 #define U50_ALL_ONES 0xFFFFFFFFu
+
+/* The mailbox extension blocks must sit in the header page, after the frozen layout. */
+CF_STATIC_ASSERT(U50_MB_HEADER_PAGE_BYTES == U50_MAILBOX_HDR_BYTES, "mailbox header page");
+CF_STATIC_ASSERT(CF_MB_LOG_TAIL_OFFSET + 8u <= U50_MB_EXT_BASE, "mailbox extension overlaps the frozen layout");
+CF_STATIC_ASSERT(U50_MB_LNX_OFFSET + U50_MB_EXT_BLOCK_BYTES <= U50_MB_HEADER_PAGE_BYTES, "Linux handoff block");
+CF_STATIC_ASSERT(U50_MB_TELEM_OFFSET + U50_MB_EXT_BLOCK_BYTES <= U50_MB_LNX_OFFSET, "telemetry block");
 
 /* ---------------- backend vtable ---------------- */
 typedef struct u50_board_info {
@@ -125,6 +134,8 @@ void u50_set_err(u50_device_t *d, const char *fmt, ...) __attribute__((format(pr
 int u50_reg_rd(u50_device_t *d, uint32_t off, uint32_t *v);
 int u50_reg_wr(u50_device_t *d, uint32_t off, uint32_t v);
 int u50_check_dram_range(u50_device_t *d, uint64_t gpa, uint64_t size, int for_dma);
+/* Public guest buffer rule: u50_check_dram_range(for_dma) plus a 4 KiB aligned guest_pa. */
+int u50_check_buffer(u50_device_t *d, uint64_t gpa, uint64_t size);
 int u50_dma_write_direct(u50_device_t *d, uint64_t gpa, const void *src, size_t n, const char *reason);
 int u50_dma_read_direct(u50_device_t *d, uint64_t gpa, void *dst, size_t n, const char *reason);
 int u50_verify_readback(u50_device_t *d, uint64_t gpa, uint64_t size, const char *sha256_hex);

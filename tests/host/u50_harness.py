@@ -112,9 +112,17 @@ def check_receipt(r, environment=None):
     host = r["host"]
     assert host["tool"].startswith("u50-") and host["selector"]
     if host["backend"] == "mock":
-        # the mock is a register/DMA protocol model: never a hardware PASS
-        assert r["environment"] == "fpga_hardware_emulation"
+        # the mock is a register/DMA protocol model: a build_only bring-up diagnostic, never hardware evidence
+        assert r["environment"] == "build_only" and r["runtime_mode"] == "none"
+        assert r["classification"] == "DIAGNOSTIC_BRINGUP"
+        assert host["runtime_mode_requested"] in ("none", "bare_metal", "linux_guest")
         assert r["status"] != "PASS"
+        assert all(v is None for k, v in r["measurements"].items() if k != "repetition_index")
+        if r["status"] == "BLOCKED" and host["outcome"] == "OK":
+            assert [b["reason"] for b in r["blockers"]] == ["mock_device_only"]
+    if host["backend"] == "xrt" and host["outcome"] in ("BLOCKED", "NODEV"):
+        # a physical board command without hardware
+        assert r["status"] == "BLOCKED" and r["blockers"][0]["reason"] == "mock_device_only"
     if r["status"] == "PASS":
         assert r["correctness"]["verdict"] == "PASS"
     if r["status"] in ("BLOCKED", "UNSUPPORTED"):

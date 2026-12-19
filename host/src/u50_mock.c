@@ -3,16 +3,20 @@
  *
  * Models every register at HOST_REG_BASE + 0x0000..0x007C with 32-bit little-endian word access:
  * RO identification, W1P CONTROL with illegal-combination rejection (ERROR_CODE 0x01, no state
- * change), START validation (idle, HBM_READY, no sticky DONE/FAULT, 4-byte aligned in-window
- * non-overlapping ranges -> 0x02), RW1C IRQ_STATUS, sticky DONE/FAULT with latched ERROR_CODE and
- * FAULT_PC, HALT/SOFT_RESET quiesce with no stale DONE, 64-bit counters whose _LO read latches _HI,
+ * change), START validation (idle, HBM_READY, no sticky DONE/FAULT -> 0x01; 4-byte aligned entry,
+ * 4 KiB aligned IMAGE_ADDR / RESULT_ADDR, non-empty in-window ranges, no image/result overlap ->
+ * 0x02), RW1C IRQ_STATUS, sticky DONE/FAULT with latched ERROR_CODE and FAULT_PC (while FAULT is set
+ * a rejected command never overwrites the root-cause ERROR_CODE / FAULT_PC), HALT/SOFT_RESET quiesce
+ * with no stale DONE, 64-bit counters whose _LO read latches _HI,
  * HEARTBEAT, the TIMEOUT_CYCLES watchdog and the guest outgoing-request range guard.  Time advances
  * only through wait_us() (cycles = us * clock_mhz), so runs are deterministic.  The guest is the
- * scripted CFMG program of u50_mock_guest.h; the mailbox and console ring follow MEM-MAP-1.
+ * scripted CFMG program of u50_mock_guest.h; the mailbox and console ring follow MEM-MAP-1.  Linux
+ * boot modes need the host's Linux handoff block (u50_mailbox_ext.h), as the real OpenSBI / kernel
+ * would need the DTB address; SPM-using guests publish the guest telemetry block before DONE.
  *
  * Selector keys (mock:key=value,...): vlen, mode=bl|cf, sku, serial, bdf, shell, device_id, abi,
  * caps, unprogrammed, hbm_cal (cycles), hbm_fail, dram=emu|u50|<bytes>, flow=none|hs|chain|b,
- * temp, power, throttle, airflow, telemetry=none, thermal_trip (busy cycles), ignore_watchdog,
+ * temp, hbm_temp=<C>|none, power, throttle, airflow, telemetry=none, thermal_trip (busy cycles), ignore_watchdog,
  * remove_after (register accesses), clock_mhz, state (persist the device across processes).
  */
 #include <stdlib.h>
@@ -22,7 +26,7 @@
 #include "u50_mock_guest.h"
 
 #define MOCK_STATE_MAGIC 0x4B434F4Du /* "MOCK" */
-#define MOCK_STATE_VERSION 3u
+#define MOCK_STATE_VERSION 4u
 #define MOCK_N_COUNTERS 4
 
 enum { C_CYCLE = 0, C_SPM_READS = 1, C_SPM_WRITES = 2, C_HBM_BYTES = 3 };
@@ -34,6 +38,8 @@ typedef struct mock_guest {
     uint64_t elapsed;   /* cycles since START */
     uint64_t progress;  /* forward-progress cycles (drives HEARTBEAT) */
     uint64_t text_done; /* console bytes emitted */
+    uint64_t spm;       /* guest uses SPM (publishes the telemetry block) */
+    uint64_t bridge_ops, lsq_ops;
 } mock_guest_t;
 
 typedef struct mock_regs {
@@ -42,8 +48,8 @@ typedef struct mock_regs {
     uint32_t device_id, abi_version, caps, vlen_bits, programmed, hbm_fail, clock_mhz;
     uint32_t host_reg_base;
     uint64_t dram_size, hbm_cal_cycles, hbm_cal_left;
-    double temp_c, power_w;
-    uint32_t throttle, airflow_ok, telemetry_ok, ignore_watchdog, removed, pad0;
+    double temp_c, hbm_temp_c, power_w;
+    uint32_t throttle, airflow_ok, telemetry_ok, ignore_watchdog, removed, hbm_temp_ok;
     uint64_t thermal_trip_cycles;
     int64_t remove_after, accesses;
     /* registers */
@@ -131,6 +137,11 @@ static void guest_stop(mock_dev_t *m) {
     m->r.status |= CF_HREG_STATUS_HALTED;
 }
 
+/* Command rejection: ERROR_CODE reports it unless a sticky FAULT holds the root cause. */
+static void reject(mock_dev_t *m, uint32_t code) {
+    if (!(m->r.status & CF_HREG_STATUS_FAULT)) m->r.error_code = code;
+}
+
 static void guest_fault(mock_dev_t *m, uint32_t code, uint64_t pc, uint32_t mb_state, uint64_t mcause) {
     m->r.fault_pc = pc;
     m->r.error_code = code;
@@ -146,6 +157,16 @@ static void guest_fault(mock_dev_t *m, uint32_t code, uint64_t pc, uint32_t mb_s
 }
 
 static void guest_done(mock_dev_t *m, uint32_t exit_code) {
+    const mock_guest_t g = m->r.g;
+    if (g.spm) { /* guest telemetry block (u50_mailbox_ext.h), published before DONE */
+        uint8_t t[U50_MB_EXT_BLOCK_BYTES];
+        memset(t, 0, sizeof(t));
+        u50_wr32le(t + U50_MB_TELEM_MAGIC_OFF, U50_MB_TELEM_MAGIC);
+        u50_wr32le(t + U50_MB_TELEM_VERSION_OFF, U50_MB_TELEM_VERSION);
+        u50_wr64le(t + U50_MB_TELEM_SPM_BRIDGE_OPS, g.bridge_ops);
+        u50_wr64le(t + U50_MB_TELEM_SPM_LSQ_OPS, g.lsq_ops);
+        mem_write(m, CF_MM_MAILBOX_BASE + U50_MB_TELEM_OFFSET, t, sizeof(t));
+    }
     guest_stop(m);
     m->r.status |= CF_HREG_STATUS_DONE;
     m->r.irq_status |= CF_HREG_IRQ_DONE_IRQ;
@@ -172,14 +193,14 @@ static void do_start(mock_dev_t *m) {
     mock_regs_t *r = &m->r;
     if ((r->status & (CF_HREG_STATUS_BUSY | CF_HREG_STATUS_DONE | CF_HREG_STATUS_FAULT)) ||
         !(r->status & CF_HREG_STATUS_HBM_READY)) {
-        r->error_code = CF_HREG_ERR_ILLEGAL_CMD_STATE;
+        reject(m, CF_HREG_ERR_ILLEGAL_CMD_STATE);
         return;
     }
-    if ((r->entry_pc | r->image_addr | r->result_addr) & 3u || r->image_size == 0 || r->result_size == 0 ||
+    if ((r->entry_pc & 3u) || (r->image_addr | r->result_addr) % U50_PAGE_BYTES || r->image_size == 0 || r->result_size == 0 ||
         !in_dram(m, r->image_addr, r->image_size) || !in_dram(m, r->result_addr, r->result_size) ||
         r->entry_pc < r->image_addr || r->entry_pc - r->image_addr >= r->image_size ||
         ranges_overlap(r->image_addr, r->image_size, r->result_addr, r->result_size)) {
-        r->error_code = CF_HREG_ERR_BAD_IMAGE_BOUNDS;
+        reject(m, CF_HREG_ERR_BAD_IMAGE_BOUNDS);
         return;
     }
     r->error_code = CF_HREG_ERR_OK;
@@ -229,6 +250,19 @@ static void do_start(mock_dev_t *m) {
             guest_fault(m, CF_HREG_ERR_GUEST_TRAP, r->latched_entry + U50_MG_HEADER_BYTES, CF_MB_STATE_TRAPPED, 2);
         return;
     }
+    if (boot_mode != CF_BOOT_MODE_BARE_METAL) { /* firmware / kernel locate the DTB, Image, initramfs */
+        uint8_t l[U50_MB_EXT_BLOCK_BYTES];
+        mem_read(m, CF_MM_MAILBOX_BASE + U50_MB_LNX_OFFSET, l, sizeof(l));
+        uint64_t isz = u50_rd64le(l + U50_MB_LNX_INITRAMFS_SIZE);
+        if (u50_rd32le(l + U50_MB_LNX_MAGIC_OFF) != U50_MB_LNX_MAGIC ||
+            u50_rd32le(l + U50_MB_LNX_VERSION_OFF) != U50_MB_LNX_VERSION ||
+            !in_dram(m, u50_rd64le(l + U50_MB_LNX_KERNEL_GPA), 4) || !in_dram(m, u50_rd64le(l + U50_MB_LNX_DTB_GPA), 4) ||
+            !isz || !in_dram(m, u50_rd64le(l + U50_MB_LNX_INITRAMFS_GPA), isz)) {
+            guest_fault(m, CF_HREG_ERR_GUEST_TRAP, r->latched_entry, CF_MB_STATE_TRAPPED, 5 /* load access fault */);
+            return;
+        }
+    }
+    g->spm = spm;
     if (spm) r->status |= CF_HREG_STATUS_SPM_ENABLED;
     if (g->op == U50_MG_OP_XOR_COPY && g->work == 0) {
         uint64_t n = g->in_size < r->result_size ? g->in_size : r->result_size;
@@ -279,9 +313,11 @@ static void guest_finish(mock_dev_t *m) {
         r->result_checksum = u50_crc32(0, buf, (size_t)n);
         free(buf);
         r->cnt[C_HBM_BYTES] += 2 * n;
-        if (g->flags & U50_MG_F_USE_SPM) {
+        if (g->flags & U50_MG_F_USE_SPM) { /* one bridge transfer and two LSQ ops per staged line */
             r->cnt[C_SPM_WRITES] += (n + 63) / 64;
             r->cnt[C_SPM_READS] += (n + 63) / 64;
+            g->bridge_ops += (n + 63) / 64;
+            g->lsq_ops += 2 * ((n + 63) / 64);
         }
         guest_done(m, 0);
         break;
@@ -317,7 +353,7 @@ static void advance(mock_dev_t *m, uint64_t n) {
     r->cnt[C_CYCLE] += n;
     r->busy_cycles_total += n;
     if (r->thermal_trip_cycles && r->busy_cycles_total >= r->thermal_trip_cycles) {
-        r->temp_c = 105.0;
+        r->temp_c = r->hbm_temp_c = 105.0;
         r->throttle = 1;
     }
     uint64_t before = g->elapsed;
@@ -354,7 +390,7 @@ static void advance(mock_dev_t *m, uint64_t n) {
 static void do_control(mock_dev_t *m, uint32_t v) {
     if (v == 0) return;
     if ((v & ~0xFu) || (v & (v - 1))) { /* bits [31:4] or more than one command */
-        m->r.error_code = CF_HREG_ERR_ILLEGAL_CMD_STATE;
+        reject(m, CF_HREG_ERR_ILLEGAL_CMD_STATE);
         return;
     }
     switch (v) {
@@ -501,8 +537,9 @@ static int mock_telemetry(void *ctx, u50_telemetry_t *t) {
     mock_dev_t *m = (mock_dev_t *)ctx;
     if (m->r.removed) return U50_E_DEVICE_LOST;
     if (!m->r.telemetry_ok) return U50_E_TELEMETRY;
-    t->valid = 1;
+    t->valid = (int)m->r.hbm_temp_ok; /* all of power, FPGA and HBM temperature */
     t->fpga_temp_c = m->r.temp_c;
+    t->hbm_temp_c = m->r.hbm_temp_ok ? m->r.hbm_temp_c : 0;
     t->board_power_w = m->r.power_w;
     t->throttling = (int)m->r.throttle;
     t->airflow_ok = (int)m->r.airflow_ok;
@@ -517,7 +554,7 @@ static int mock_board_info(void *ctx, u50_board_info_t *bi) {
     u50_strlcpy(bi->pcie_bdf, m->r.bdf, sizeof(bi->pcie_bdf));
     u50_strlcpy(bi->shell, m->r.shell, sizeof(bi->shell));
     bi->xrt_version[0] = 0;
-    u50_strlcpy(bi->environment, "fpga_hardware_emulation", sizeof(bi->environment));
+    u50_strlcpy(bi->environment, "build_only", sizeof(bi->environment));
     return U50_OK;
 }
 
@@ -664,10 +701,14 @@ int u50_mock_open(const char *args, void **ctx, const u50_backend_ops_t **ops, u
     r->clock_mhz = 100;
     if (kv_u64(args, "clock_mhz", &x) == 1 && x > 0 && x < 100000) r->clock_mhz = (uint32_t)x;
     r->temp_c = 45.0;
+    r->hbm_temp_c = 40.0;
+    r->hbm_temp_ok = 1;
     r->power_w = 18.0;
     r->airflow_ok = 1;
     r->telemetry_ok = 1;
     if (kv_double(args, "temp", &d) == 1) r->temp_c = d;
+    if (u50_kv_get(args, "hbm_temp", v, sizeof(v)) && strcmp(v, "none") == 0) r->hbm_temp_ok = 0;
+    else if (kv_double(args, "hbm_temp", &d) == 1) r->hbm_temp_c = d;
     if (kv_double(args, "power", &d) == 1) r->power_w = d;
     if (kv_u64(args, "throttle", &x) == 1) r->throttle = x != 0;
     if (kv_u64(args, "airflow", &x) == 1) r->airflow_ok = x != 0;

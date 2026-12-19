@@ -143,17 +143,21 @@ int x_telemetry(void *ctx, u50_telemetry_t *t) {
         char err[128];
         u50_json_t *jt = u50_json_parse(th.data(), th.size(), err, sizeof(err));
         u50_json_t *je = u50_json_parse(el.data(), el.size(), err, sizeof(err));
-        double temp = -1, power = json_num(u50_jget(je, "power_consuming_watts"));
+        double temp = -1, hbm = -1, power = json_num(u50_jget(je, "power_consuming_watts"));
         u50_json_t *arr = u50_jget(jt, "thermals");
         for (size_t i = 0; arr && arr->type == U50_J_ARR && i < arr->n; i++) {
             const char *loc = u50_jgetstr(arr->items[i], "location_id");
-            if (loc && strstr(loc, "fpga")) temp = json_num(u50_jget(arr->items[i], "temp_C"));
+            double v = json_num(u50_jget(arr->items[i], "temp_C"));
+            if (loc && strstr(loc, "fpga") && v > temp) temp = v;
+            if (loc && strstr(loc, "hbm") && v > hbm) hbm = v; /* hottest HBM stack sensor */
         }
         u50_json_free(jt);
         u50_json_free(je);
-        if (temp < 0 || power < 0) return U50_E_TELEMETRY;
+        /* the 85 C abort limit covers the FPGA and HBM sensors: both must be readable */
+        if (temp < 0 || hbm < 0 || power < 0) return U50_E_TELEMETRY;
         t->valid = 1;
         t->fpga_temp_c = temp;
+        t->hbm_temp_c = hbm;
         t->board_power_w = power;
         t->throttling = 0; /* reported through the power / temperature limits on this API */
         t->airflow_ok = 1;

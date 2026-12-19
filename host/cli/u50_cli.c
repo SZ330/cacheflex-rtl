@@ -24,7 +24,7 @@ typedef struct cli {
     uint64_t image_gpa, entry, input_gpa, result_gpa, result_size, output_size, timeout_ms, stall_ms;
     uint64_t dump_gpa, dump_size, bench_size;
     int has_image_gpa, has_input_gpa, has_result, quiet, require_telemetry, halt_after_pid1, debug_no_watchdog;
-    int in_place, repeat, reps, dump_mailbox, dump_registers, dump_console, linux_hint;
+    int repeat, reps, dump_mailbox, dump_registers, dump_console, linux_hint;
     int argc;
     char **argv;
     FILE *log;
@@ -44,7 +44,7 @@ static void usage(const char *tool) {
             "                      | --image RAW --image-gpa HEX [--entry HEX]\n"
             "  u50-run: --input FILE --input-gpa HEX --result-gpa HEX --result-size N --expect-sha256 HEX\n"
             "           --expect-file FILE --output FILE --output-size N --timeout-ms N --stall-ms N\n"
-            "           --console-out FILE --halt-after-pid1 --repeat N --in-place --debug-no-watchdog\n"
+            "           --console-out FILE --halt-after-pid1 --repeat N --debug-no-watchdog\n"
             "           --oracle-json FILE\n"
             "  u50-dump: --gpa HEX --size N [--out FILE] | --mailbox | --registers | --console\n"
             "  u50-reset: --mode halt|soft|clear|full\n"
@@ -252,7 +252,6 @@ static int run_once(cli_t *c, u50_device_t *d, int rep, u50_json_t *collect, con
             if (c->timeout_ms) o.timeout_ms = c->timeout_ms;
             o.stall_ms = c->stall_ms;
             o.debug_no_watchdog = c->debug_no_watchdog;
-            o.in_place = c->in_place;
             o.input_gpa = c->input_gpa;
             o.input_size = in ? inlen : 0;
             o.require_telemetry = c->require_telemetry;
@@ -381,10 +380,10 @@ static int cmd_dump(cli_t *c) {
         }
         if (!rc && (c->dump_mailbox || c->dump_console || c->dump_size)) {
             uint64_t gpa = c->dump_mailbox ? CF_MM_MAILBOX_BASE : c->dump_console ? U50_LOG_RING_GPA : c->dump_gpa;
-            uint64_t size = c->dump_mailbox ? 0x80 : c->dump_console ? 0 : c->dump_size;
-            uint8_t hb[8];
-            if (c->dump_console && !(rc = u50_download(d, hb, CF_MM_MAILBOX_BASE + CF_MB_LOG_HEAD_OFFSET, 8))) {
-                uint64_t head = u50_rd64le(hb);
+            uint64_t size = c->dump_mailbox ? U50_MB_HEADER_PAGE_BYTES : c->dump_console ? 0 : c->dump_size;
+            static uint8_t hb[U50_MB_HEADER_PAGE_BYTES]; /* guest buffers are whole 4 KiB pages */
+            if (c->dump_console && !(rc = u50_download(d, hb, CF_MM_MAILBOX_BASE, sizeof(hb)))) {
+                uint64_t head = u50_rd64le(hb + CF_MB_LOG_HEAD_OFFSET);
                 size = head > U50_LOG_RING_BYTES ? U50_LOG_RING_BYTES : head;
                 if (!size) size = 4;
             }
@@ -405,6 +404,28 @@ static int cmd_dump(cli_t *c) {
                     u50_jset(dump, "vlen_bits", u50_jint(u50_rd32le(buf + CF_MB_VLEN_BITS_OFFSET)));
                     u50_jset(dump, "vlenb", u50_jint(u50_rd32le(buf + CF_MB_VLENB_OFFSET)));
                     u50_jset(dump, "log_head", u50_jint((int64_t)u50_rd64le(buf + CF_MB_LOG_HEAD_OFFSET)));
+                    const uint8_t *t = buf + U50_MB_TELEM_OFFSET, *l = buf + U50_MB_LNX_OFFSET;
+                    u50_json_t *tel = u50_jnull(), *lnx = u50_jnull();
+                    if (u50_rd32le(t + U50_MB_TELEM_MAGIC_OFF) == U50_MB_TELEM_MAGIC &&
+                        u50_rd32le(t + U50_MB_TELEM_VERSION_OFF) == U50_MB_TELEM_VERSION) {
+                        tel = u50_jobj();
+                        u50_jset(tel, "spm_bridge_ops", u50_jint((int64_t)u50_rd64le(t + U50_MB_TELEM_SPM_BRIDGE_OPS)));
+                        u50_jset(tel, "spm_lsq_ops", u50_jint((int64_t)u50_rd64le(t + U50_MB_TELEM_SPM_LSQ_OPS)));
+                    }
+                    if (u50_rd32le(l + U50_MB_LNX_MAGIC_OFF) == U50_MB_LNX_MAGIC &&
+                        u50_rd32le(l + U50_MB_LNX_VERSION_OFF) == U50_MB_LNX_VERSION) {
+                        static const struct { const char *k; unsigned off; } f[] = {
+                            {"kernel_gpa", U50_MB_LNX_KERNEL_GPA}, {"dtb_gpa", U50_MB_LNX_DTB_GPA},
+                            {"initramfs_gpa", U50_MB_LNX_INITRAMFS_GPA}};
+                        lnx = u50_jobj();
+                        for (size_t i = 0; i < sizeof(f) / sizeof(f[0]); i++) {
+                            snprintf(hx, sizeof(hx), "0x%llx", (unsigned long long)u50_rd64le(l + f[i].off));
+                            u50_jset(lnx, f[i].k, u50_jstr(hx));
+                        }
+                        u50_jset(lnx, "initramfs_size", u50_jint((int64_t)u50_rd64le(l + U50_MB_LNX_INITRAMFS_SIZE)));
+                    }
+                    u50_jset(dump, "guest_telemetry", tel);
+                    u50_jset(dump, "linux_handoff", lnx);
                 }
                 if (c->dump_out && u50_write_file(c->dump_out, buf, (size_t)size) == U50_OK)
                     u50_receipt_add_artifact(r, c->dump_out, c->dump_console ? "boot_log" : "hbm_dump",
@@ -653,7 +674,7 @@ int main(int argc, char **argv) {
     enum {
         O_DEVICE = 256, O_RECEIPT, O_OUTROOT, O_TESTID, O_LOG, O_QUIET, O_PROGRAM, O_TEL, O_ELF, O_MANIFEST, O_LMANIFEST,
         O_IMAGE, O_IMAGE_GPA, O_ENTRY, O_INPUT, O_INPUT_GPA, O_RESULT_GPA, O_RESULT_SIZE, O_EXPECT_SHA, O_EXPECT_FILE,
-        O_OUTPUT, O_OUTPUT_SIZE, O_TIMEOUT, O_STALL, O_CONSOLE, O_HALT_PID1, O_REPEAT, O_INPLACE, O_NOWD, O_ORACLE,
+        O_OUTPUT, O_OUTPUT_SIZE, O_TIMEOUT, O_STALL, O_CONSOLE, O_HALT_PID1, O_REPEAT, O_NOWD, O_ORACLE,
         O_GPA, O_SIZE, O_OUT, O_MAILBOX, O_REGS, O_CONSOLE_DUMP, O_MODE, O_WIDTHS, O_VARIANTS, O_REPS, O_HELP
     };
     static const struct option opts[] = {
@@ -665,7 +686,7 @@ int main(int argc, char **argv) {
         {"result-gpa", 1, 0, O_RESULT_GPA}, {"result-size", 1, 0, O_RESULT_SIZE}, {"expect-sha256", 1, 0, O_EXPECT_SHA},
         {"expect-file", 1, 0, O_EXPECT_FILE}, {"output", 1, 0, O_OUTPUT}, {"output-size", 1, 0, O_OUTPUT_SIZE},
         {"timeout-ms", 1, 0, O_TIMEOUT}, {"stall-ms", 1, 0, O_STALL}, {"console-out", 1, 0, O_CONSOLE},
-        {"halt-after-pid1", 0, 0, O_HALT_PID1}, {"repeat", 1, 0, O_REPEAT}, {"in-place", 0, 0, O_INPLACE},
+        {"halt-after-pid1", 0, 0, O_HALT_PID1}, {"repeat", 1, 0, O_REPEAT},
         {"debug-no-watchdog", 0, 0, O_NOWD}, {"oracle-json", 1, 0, O_ORACLE}, {"gpa", 1, 0, O_GPA},
         {"size", 1, 0, O_SIZE}, {"out", 1, 0, O_OUT}, {"mailbox", 0, 0, O_MAILBOX}, {"registers", 0, 0, O_REGS},
         {"console", 0, 0, O_CONSOLE_DUMP}, {"mode", 1, 0, O_MODE}, {"widths", 1, 0, O_WIDTHS},
@@ -702,7 +723,6 @@ int main(int argc, char **argv) {
         case O_CONSOLE: c.console_out = optarg; break;
         case O_HALT_PID1: c.halt_after_pid1 = 1; break;
         case O_REPEAT: if (parse_num(optarg, &v, "--repeat") || v < 1 || v > 1000) return EXIT_USAGE; c.repeat = (int)v; break;
-        case O_INPLACE: c.in_place = 1; break;
         case O_NOWD: c.debug_no_watchdog = 1; break;
         case O_ORACLE: c.oracle_json = optarg; break;
         case O_GPA: if (parse_num(optarg, &c.dump_gpa, "--gpa")) return EXIT_USAGE; break;

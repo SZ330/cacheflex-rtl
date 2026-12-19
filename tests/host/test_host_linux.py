@@ -26,7 +26,7 @@ def test_lnx_boot_to_pid1(tmp_path, mode, sel, variant, spm):
     b = h.make_linux_bundle(tmp_path, boot_mode=mode)
     r, con = run_linux(tmp_path, b, sel, expect=2)
     run = r["host"]["run"]
-    assert r["runtime_mode"] == "linux_guest" and r["test_id"] == "HOST-LNX-01"
+    assert r["host"]["runtime_mode_requested"] == "linux_guest" and r["test_id"] == "HOST-LNX-01"
     assert r["variant"] == variant and r["status"] == "BLOCKED" and r["host"]["outcome"] == "OK"
     assert run["console"]["kernel_banner_seen"] and run["console"]["pid1_seen"]
     assert not run["console"]["panic_seen"] and run["console"]["dropped"] == 0
@@ -148,5 +148,53 @@ def test_lnx_layout_violations(tmp_path):
 def test_lnx_load_only_publishes_addresses(tmp_path):
     b = h.make_linux_bundle(tmp_path)
     r = h.run("load", "--device", "mock", *b.args(), tmp_path=tmp_path, expect=2).r
-    assert r["runtime_mode"] == "linux_guest" and r["host"]["guest"]["manifest_validated"]
+    assert r["host"]["runtime_mode_requested"] == "linux_guest" and r["host"]["guest"]["manifest_validated"]
     assert int(r["config"]["linux"]["dtb_gpa"], 16) == h.MM["LINUX_DTB_BASE"]
+
+
+def test_lnx_artifacts_record_every_boot_file(tmp_path):
+    # image_sha256 covers the kernel Image; artifacts[] hashes OpenSBI, Image, DTB, initramfs and the manifest
+    b = h.make_linux_bundle(tmp_path)
+    r, _ = run_linux(tmp_path, b, "mock", expect=2)
+    arts = {a["kind"]: a for a in r["artifacts"]}
+    for kind, seg in (("opensbi", "opensbi"), ("linux_image", "kernel"), ("dtb", "dtb"), ("initramfs", "initramfs")):
+        fn, data = b.files[seg]
+        assert arts[kind]["sha256"] == h.sha256(data) and arts[kind]["path"].endswith("/" + fn)
+    assert arts["boot_manifest"]["sha256"] == h.sha256(b.manifest_path.read_bytes())
+    assert r["config"]["linux"]["image_sha256"] == arts["linux_image"]["sha256"]
+
+
+def test_lnx_handoff_block_published_in_mailbox(tmp_path):
+    # Linux addresses travel in the reserved-tail handoff block; frozen mailbox offsets are unchanged
+    state = tmp_path / "card.state"
+    sel = "mock:vlen=512,mode=cf,state=%s" % state
+    b = h.make_linux_bundle(tmp_path)
+    r, _ = run_linux(tmp_path, b, sel, expect=2)
+    assert r["host"]["run"]["linux_handoff_published"] is True
+    d = h.run("dump", "--device", sel, "--mailbox", tmp_path=tmp_path, expect=2).r["host"]["dump"]
+    assert d["mailbox_magic_ok"] and d["size"] == 4096 and d["log_head"] > 0
+    lh = d["linux_handoff"]
+    assert int(lh["kernel_gpa"], 16) == h.MM["LINUX_KERNEL_BASE"] and int(lh["dtb_gpa"], 16) == h.MM["LINUX_DTB_BASE"]
+    assert int(lh["initramfs_gpa"], 16) == h.MM["LINUX_INITRAMFS_BASE"]
+    assert lh["initramfs_size"] == len(b.files["initramfs"][1])
+    con = h.run("dump", "--device", sel, "--console", "--out", tmp_path / "con.log", tmp_path=tmp_path, expect=2).r
+    assert con["host"]["dump"]["size"] == d["log_head"]
+
+
+@pytest.mark.parametrize("how", ["dotdot", "absolute", "symlink"])
+def test_lnx_segment_file_must_stay_in_manifest_dir(tmp_path, how):
+    b = h.make_linux_bundle(tmp_path)
+    m = json.loads(b.manifest_path.read_text())
+    seg = next(s for s in m["segments"] if s["name"] == "dtb")
+    outside = tmp_path / "outside.dtb"
+    outside.write_bytes(b.files["dtb"][1])  # same bytes, so only the path rule can reject it
+    if how == "dotdot":
+        seg["file"] = "../outside.dtb"
+    elif how == "absolute":
+        seg["file"] = str(outside)
+    else:
+        (b.dir / "link.dtb").symlink_to(outside)
+        seg["file"] = "link.dtb"
+    b.manifest_path.write_text(json.dumps(m))
+    r, _ = run_linux(tmp_path, b, "mock", expect=1)
+    assert r["host"]["outcome"] == "MANIFEST" and r["host"].get("run") is None

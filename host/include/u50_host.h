@@ -9,10 +9,19 @@
  *
  * Backends (selected by the u50_open() selector):
  *   "mock[:key=value,...]"  register-accurate software model of HREG-MAP-1 plus guest DRAM
- *                           (receipts: fpga_hardware_emulation, never PASS);
- *   "xrt[:<index>|<BDF>]"   XRT/PCIe backend (receipts: u50_board).  Built only with
- *                           U50_WITH_XRT=1; otherwise, or without a card, it fails closed with
- *                           U50_E_BLOCKED.
+ *                           (receipts: environment build_only, runtime_mode none, classification
+ *                           DIAGNOSTIC_BRINGUP; never PASS: blocker "mock_device_only");
+ *   "xrt[:<index>|<BDF>]"   XRT/PCIe backend (receipts: u50_board, or fpga_hardware_emulation under
+ *                           XCL_EMULATION_MODE=hw_emu).  Built only with U50_WITH_XRT=1; otherwise,
+ *                           or without a card, it fails closed with U50_E_BLOCKED.
+ *
+ * cf_device_caps_t and cf_counter_snapshot_t are host API types defined here, kept separate from the
+ * guest runtime header cacheflex_runtime.h.
+ *
+ * Guest physical buffer addresses (u50_upload / u50_download / u50_bo_write / u50_sync /
+ * u50_set_result_buffer guest_pa, IMAGE_ADDR, RESULT_ADDR, manifest segment GPAs) must be 4 KiB
+ * aligned (2 MiB for the Linux kernel Image); sizes are exact positive byte lengths inside the guest
+ * DRAM window without 64-bit wraparound.
  */
 #ifndef U50_HOST_H
 #define U50_HOST_H
@@ -115,11 +124,12 @@ typedef struct cf_counter_snapshot {
 
 /* Power / thermal / airflow telemetry (BOARD-007..010, HOST-008, HOST-T11). */
 typedef struct u50_telemetry {
-    int valid;
+    int valid;            /* power, FPGA and HBM temperature all read */
     double fpga_temp_c;
+    double hbm_temp_c;
     double board_power_w;
     double power_limit_w; /* 75 W card limit (U50_FPGA_HOST_SPEC.md section 1) */
-    double temp_limit_c;  /* host gate (U50_TEMP_LIMIT_C, default 85 C) */
+    double temp_limit_c;  /* FPGA + HBM abort limit: 85 C, U50_TEMP_LIMIT_C override clamped to <= 90 C */
     int throttling;
     int airflow_ok;
     char source[48];
@@ -131,8 +141,8 @@ typedef struct u50_run_opts {
     uint64_t timeout_ms;     /* host wall-clock timeout; also programs TIMEOUT_CYCLES */
     uint64_t stall_ms;       /* HEARTBEAT-stall hang detection (0 = off) */
     int debug_no_watchdog;   /* TIMEOUT_CYCLES = 0 (debug only) */
-    int in_place;            /* declared in-place in/out (HREG-09) */
-    uint64_t input_gpa;      /* optional declared input buffer (overlap checks) */
+    uint64_t input_gpa;      /* optional declared input buffer; HREG v1 forbids any overlap with the
+                                result buffer (no in-place declaration exists in HREG-MAP-1) */
     uint64_t input_size;
     int require_telemetry;   /* gate on power / thermal before START and poll during the run */
     int halt_after_pid1;     /* Linux: HALT once the PID-1 readiness marker is seen (success) */
@@ -163,6 +173,10 @@ typedef struct u50_run_info {
     /* mailbox (MEM-MAP-1 MAILBOX) */
     uint32_t mb_state, mb_exit_code, mb_vlen_bits, mb_vlenb, mb_profile_code, mb_boot_mode;
     uint64_t mb_mcause, mb_mepc, mb_mtval;
+    /* guest telemetry block of the mailbox extension (u50_mailbox_ext.h), read after the run */
+    int guest_telemetry;          /* 1 when the guest published the block */
+    uint64_t spm_bridge_ops, spm_lsq_ops;
+    int linux_handoff;            /* 1 when the Linux handoff block was published and read back */
     /* console (HBM log ring behind the mailbox; no UART assumed) */
     uint64_t console_bytes, console_dropped;
     int kernel_banner_seen, pid1_seen, panic_seen;
@@ -203,6 +217,9 @@ typedef struct u50_guest_info {
     uint64_t opensbi_gpa, opensbi_size, kernel_gpa, kernel_size;
     uint64_t initramfs_gpa, initramfs_size, dtb_gpa, dtb_size;
     char pid1_marker[64];
+    /* input files, recorded as SHA-256 artifacts in receipts */
+    char manifest_path[1100], elf_path[1100];
+    char opensbi_path[1100], kernel_path[1100], initramfs_path[1100], dtb_path[1100];
 } u50_guest_info_t;
 
 typedef struct u50_device u50_device_t;
@@ -236,7 +253,7 @@ int u50_load_raw(u50_device_t *, uint64_t guest_pa, const void *image, size_t si
 int u50_set_result_buffer(u50_device_t *, uint64_t guest_pa, uint64_t size);
 
 /* Explicit non-coherent DMA (HOST-006): host-side BO writes need u50_sync(TO_DEVICE) before START;
- * u50_upload() is u50_bo_write() + u50_sync(TO_DEVICE). */
+ * u50_upload() is u50_bo_write() + u50_sync(TO_DEVICE).  guest_pa must be 4 KiB aligned. */
 int u50_bo_write(u50_device_t *, uint64_t guest_pa, const void *, size_t);
 int u50_sync(u50_device_t *, uint64_t guest_pa, size_t, unsigned direction);
 

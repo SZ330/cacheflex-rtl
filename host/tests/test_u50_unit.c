@@ -203,9 +203,13 @@ static void t_start_bounds(void) {
     uint64_t B = CF_MM_DRAM_BASE, R = CF_MM_HOST_SHARED_BASE;
     start_expect(d, B + 2, B, 0x1000, R, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS);           /* misaligned entry */
     start_expect(d, B, B, 0x1000, R + 1, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS);           /* misaligned result */
+    start_expect(d, B, B, 0x1000, R + 0x800, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS);       /* result not 4 KiB aligned */
+    start_expect(d, B + 0x800, B + 0x800, 0x1000, R, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS); /* image not 4 KiB aligned */
     start_expect(d, 0x02000000, 0x02000000, 0x1000, R, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS); /* MMIO window */
     start_expect(d, B, B, 0x20000000, R, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS);           /* past the emu DRAM */
     start_expect(d, B, B, 0x2000, B + 0x1000, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS);      /* overlap */
+    start_expect(d, B, B, 0x1001, B + 0x1000, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS);      /* one-byte overlap (HREG v1) */
+    start_expect(d, B, B, 0x1000, B + 0x1000, 0xFFFFF000u, CF_HREG_ERR_BAD_IMAGE_BOUNDS); /* result past DRAM */
     start_expect(d, B + 0x2000, B, 0x1000, R, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS);      /* entry outside image */
     start_expect(d, B, B, 0, R, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS);                    /* empty image */
     start_expect(d, B, B, 0x1000, R, 0, CF_HREG_ERR_BAD_IMAGE_BOUNDS);                    /* empty result */
@@ -296,8 +300,13 @@ static void t_fault_latching(void) {
     CHECK(ri->irq_status & CF_HREG_IRQ_FAULT_IRQ);
     CHECK(rreg(d, CF_HREG_STATUS) & CF_HREG_STATUS_FAULT); /* sticky, preserved for the receipt */
     CHECK(rreg(d, CF_HREG_FAULT_PC_LO) == (uint32_t)(IMG_GPA + 0x40));
-    wreg(d, CF_HREG_CONTROL, CF_HREG_CONTROL_START); /* FAULT blocks START */
-    CHECK(rreg(d, CF_HREG_ERROR_CODE) == CF_HREG_ERR_ILLEGAL_CMD_STATE && (rreg(d, CF_HREG_STATUS) & CF_HREG_STATUS_FAULT));
+    /* FAULT blocks START; while FAULT=1 the first latched ERROR_CODE / FAULT_PC survive later rejected commands */
+    wreg(d, CF_HREG_CONTROL, CF_HREG_CONTROL_START);
+    CHECK(rreg(d, CF_HREG_ERROR_CODE) == CF_HREG_ERR_GUEST_TRAP && (rreg(d, CF_HREG_STATUS) & CF_HREG_STATUS_FAULT));
+    wreg(d, CF_HREG_CONTROL, 0x3); /* illegal CONTROL value */
+    wreg(d, CF_HREG_IMAGE_ADDR_LO, 0x2), wreg(d, CF_HREG_CONTROL, CF_HREG_CONTROL_START); /* bad-bounds START */
+    CHECK(rreg(d, CF_HREG_ERROR_CODE) == CF_HREG_ERR_GUEST_TRAP && rreg(d, CF_HREG_FAULT_PC_LO) == (uint32_t)(IMG_GPA + 0x40));
+    CHECK(!(rreg(d, CF_HREG_STATUS) & CF_HREG_STATUS_BUSY));
     CHECK_RC(u50_reset(d, U50_RESET_CLEAR), U50_OK);
     CHECK(!(rreg(d, CF_HREG_STATUS) & CF_HREG_STATUS_FAULT) && rreg(d, CF_HREG_ERROR_CODE) == 0);
     CHECK_RC(load_mg(d, U50_MG_OP_SPM_FAULT, 0, 0, 0, 100, 0, 0), U50_OK);
@@ -340,6 +349,13 @@ static void t_dma_ranges(void) {
     uint8_t b[64] = {0};
     if (!d) return;
     CHECK_RC(u50_upload(d, IN_GPA + 2, b, 8), U50_E_ALIGN);
+    CHECK_RC(u50_upload(d, IN_GPA + 4, b, 8), U50_E_ALIGN); /* guest buffers start on a 4 KiB page */
+    CHECK_RC(u50_upload(d, IN_GPA + 0x800, b, 8), U50_E_ALIGN);
+    CHECK_RC(u50_bo_write(d, IN_GPA + 0x40, b, 8), U50_E_ALIGN);
+    CHECK_RC(u50_sync(d, IN_GPA + 0x40, 8, U50_SYNC_TO_DEVICE), U50_E_ALIGN);
+    CHECK_RC(u50_download(d, b, CF_MM_MAILBOX_BASE + CF_MB_LOG_HEAD_OFFSET, 8), U50_E_ALIGN);
+    CHECK_RC(u50_set_result_buffer(d, CF_MM_HOST_SHARED_BASE + 0x10, 0x1000), U50_E_ALIGN);
+    CHECK_RC(u50_upload(d, IN_GPA, b, 3), U50_OK); /* any positive byte length */
     CHECK_RC(u50_upload(d, CF_MM_DRAM_BASE - 0x1000, b, 64), U50_E_RANGE);
     CHECK_RC(u50_upload(d, CF_MM_CLINT_BASE, b, 64), U50_E_RANGE);
     CHECK_RC(u50_upload(d, CF_MM_DRAM_BASE + CF_MM_DRAM_SIZE_FPGA_HARDWARE_EMULATION - 32, b, 64), U50_E_RANGE);
@@ -407,7 +423,7 @@ static void t_ownership_busy(void) {
     u50_close(d);
 }
 
-static void t_overlap_inplace(void) {
+static void t_overlap(void) {
     u50_device_t *d = open_dev("mock");
     if (!d) return;
     CHECK_RC(load_mg(d, U50_MG_OP_NOP, 0, 0, 0, 100, 0, 0), U50_OK);
@@ -419,10 +435,15 @@ static void t_overlap_inplace(void) {
     u50_run_opts_t o;
     u50_run_opts_init(&o);
     o.input_gpa = IN_GPA, o.input_size = 0x1000;
+    CHECK_RC(u50_run_ex(d, &o), U50_E_OVERLAP); /* HREG v1 has no in-place declaration: any overlap is rejected */
+    CHECK(!u50_last_run(d)->launched && strstr(u50_last_error(d), "in-place") != NULL);
+    CHECK_RC(u50_set_result_buffer(d, IN_GPA + 0x1000, 0x1000), U50_OK);
+    o.input_size = 0x1001; /* one byte into the result page */
     CHECK_RC(u50_run_ex(d, &o), U50_E_OVERLAP);
-    o.in_place = 1; /* HREG-MAP-1 has no in-place declaration: unsupported, never silently allowed */
-    CHECK_RC(u50_run_ex(d, &o), U50_E_UNSUPPORTED);
-    CHECK(!u50_last_run(d)->launched);
+    o.input_gpa = IN_GPA + 4, o.input_size = 0x100;
+    CHECK_RC(u50_run_ex(d, &o), U50_E_ALIGN);
+    o.input_gpa = IN_GPA, o.input_size = 0x1000; /* adjacent pages */
+    CHECK_RC(u50_run_ex(d, &o), U50_OK);
     u50_close(d);
 }
 
@@ -463,6 +484,51 @@ static void t_xor_warm_handoff(void) {
     CHECK(u50_last_run(d)->counters.spm_reads == 0 && u50_last_run(d)->counters.spm_writes == 0);
     CHECK_RC(xor_run(d, in, out, N, 7, U50_MG_F_USE_SPM), U50_E_GUEST_TRAP); /* SPM op on a BL core */
     CHECK(u50_last_run(d)->mb_mcause == 2);
+    u50_close(d);
+}
+
+/* Reserved-tail mailbox blocks (SPE-131): guest telemetry is cleared before every START and only a
+ * run that publishes it reports finer counters; the Linux handoff block is absent for bare-metal runs. */
+static void t_mailbox_ext(void) {
+    u50_device_t *d = open_dev("mock");
+    enum { N = 8192 };
+    static uint8_t in[N], out[N], page[U50_MB_HEADER_PAGE_BYTES];
+    if (!d) return;
+    CHECK_RC(xor_run(d, in, out, N, 5, U50_MG_F_USE_SPM), U50_OK);
+    const u50_run_info_t *ri = u50_last_run(d);
+    CHECK(ri->guest_telemetry && ri->spm_bridge_ops == N / 64 && ri->spm_lsq_ops == 2 * ri->spm_bridge_ops);
+    CHECK(!ri->linux_handoff);
+    CHECK_RC(u50_download(d, page, CF_MM_MAILBOX_BASE, sizeof(page)), U50_OK);
+    CHECK(u50_rd32le(page + U50_MB_TELEM_OFFSET) == U50_MB_TELEM_MAGIC &&
+          u50_rd64le(page + U50_MB_TELEM_OFFSET + U50_MB_TELEM_SPM_BRIDGE_OPS) == ri->spm_bridge_ops);
+    CHECK(u50_rd32le(page + U50_MB_LNX_OFFSET) == 0);
+    CHECK_RC(xor_run(d, in, out, N, 5, 0), U50_OK); /* no SPM: the stale block from the last run is gone */
+    CHECK(!u50_last_run(d)->guest_telemetry && u50_last_run(d)->spm_bridge_ops == 0);
+    CHECK_RC(u50_download(d, page, CF_MM_MAILBOX_BASE, sizeof(page)), U50_OK);
+    CHECK(u50_rd32le(page + U50_MB_TELEM_OFFSET) == 0);
+    /* a Linux boot locates Image / DTB / initramfs only through the handoff block: without it the
+     * firmware traps (load access fault) before running anything */
+    CHECK_RC(u50_reset(d, U50_RESET_CLEAR), U50_OK);
+    CHECK_RC(load_mg(d, U50_MG_OP_NOP, 0, 0, 0, 100, 0, 0), U50_OK);
+    memset(page, 0, sizeof(page));
+    u50_wr32le(page + CF_MB_MAGIC_OFFSET, CF_MB_MAGIC_VALUE);
+    u50_wr32le(page + CF_MB_BOOT_MODE_OFFSET, CF_BOOT_MODE_LINUX_CF_DISABLED);
+    CHECK_RC(u50_upload(d, CF_MM_MAILBOX_BASE, page, sizeof(page)), U50_OK);
+    raw_start(d, 0);
+    advance(d, 1000);
+    CHECK((rreg(d, CF_HREG_STATUS) & CF_HREG_STATUS_FAULT) && rreg(d, CF_HREG_ERROR_CODE) == CF_HREG_ERR_GUEST_TRAP);
+    CHECK_RC(u50_reset(d, U50_RESET_CLEAR), U50_OK);
+    uint8_t *l = page + U50_MB_LNX_OFFSET;
+    u50_wr32le(l + U50_MB_LNX_MAGIC_OFF, U50_MB_LNX_MAGIC);
+    u50_wr32le(l + U50_MB_LNX_VERSION_OFF, U50_MB_LNX_VERSION);
+    u50_wr64le(l + U50_MB_LNX_KERNEL_GPA, CF_MM_LINUX_KERNEL_BASE);
+    u50_wr64le(l + U50_MB_LNX_DTB_GPA, CF_MM_LINUX_DTB_BASE);
+    u50_wr64le(l + U50_MB_LNX_INITRAMFS_GPA, CF_MM_LINUX_INITRAMFS_BASE);
+    u50_wr64le(l + U50_MB_LNX_INITRAMFS_SIZE, 0x1000);
+    CHECK_RC(u50_upload(d, CF_MM_MAILBOX_BASE, page, sizeof(page)), U50_OK);
+    raw_start(d, 0);
+    for (int i = 0; i < 10 && (rreg(d, CF_HREG_STATUS) & CF_HREG_STATUS_BUSY); i++) advance(d, 1000);
+    CHECK((rreg(d, CF_HREG_STATUS) & CF_HREG_STATUS_DONE) && rreg(d, CF_HREG_ERROR_CODE) == CF_HREG_ERR_OK);
     u50_close(d);
 }
 
@@ -521,8 +587,9 @@ static void t_telemetry(void) {
     CHECK_RC(u50_check_telemetry(d, &t), U50_OK);
     CHECK(t.valid && t.power_limit_w == 75.0 && t.board_power_w < 75.0);
     u50_close(d);
-    static const char *const sels[] = {"mock:power=80", "mock:throttle=1", "mock:airflow=0", "mock:temp=99"};
-    for (size_t i = 0; i < 4; i++) {
+    static const char *const sels[] = {"mock:power=80", "mock:throttle=1", "mock:airflow=0", "mock:temp=99",
+                                       "mock:temp=85", "mock:hbm_temp=99", "mock:hbm_temp=85"};
+    for (size_t i = 0; i < sizeof(sels) / sizeof(sels[0]); i++) {
         if (!(d = open_dev(sels[i]))) continue;
         CHECK_RC(u50_check_telemetry(d, &t), U50_E_THERMAL);
         CHECK_RC(load_mg(d, U50_MG_OP_NOP, 0, 0, 0, 100, 0, 0), U50_OK);
@@ -533,9 +600,30 @@ static void t_telemetry(void) {
         CHECK(!u50_last_run(d)->launched);
         u50_close(d);
     }
-    if ((d = open_dev("mock:telemetry=none"))) {
+    static const char *const absent[] = {"mock:telemetry=none", "mock:hbm_temp=none"};
+    for (size_t i = 0; i < 2; i++) {
+        if (!(d = open_dev(absent[i]))) continue;
         CHECK_RC(u50_check_telemetry(d, &t), U50_E_TELEMETRY);
         CHECK(!t.valid);
+        u50_close(d);
+    }
+    /* U50_TEMP_LIMIT_C may lower the 85 C limit; raising it is clamped to 90 C */
+    if ((d = open_dev("mock:temp=89,hbm_temp=60"))) {
+        setenv("U50_TEMP_LIMIT_C", "120", 1);
+        CHECK_RC(u50_check_telemetry(d, &t), U50_OK);
+        CHECK(t.temp_limit_c == 90.0 && t.hbm_temp_c == 60.0);
+        setenv("U50_TEMP_LIMIT_C", "50", 1);
+        CHECK_RC(u50_check_telemetry(d, &t), U50_E_THERMAL);
+        CHECK(t.temp_limit_c == 50.0);
+        unsetenv("U50_TEMP_LIMIT_C");
+        CHECK_RC(u50_check_telemetry(d, &t), U50_E_THERMAL);
+        CHECK(t.temp_limit_c == 85.0);
+        u50_close(d);
+    }
+    if ((d = open_dev("mock:temp=91,hbm_temp=60"))) {
+        setenv("U50_TEMP_LIMIT_C", "1000", 1);
+        CHECK_RC(u50_check_telemetry(d, &t), U50_E_THERMAL);
+        unsetenv("U50_TEMP_LIMIT_C");
         u50_close(d);
     }
     if ((d = open_dev("mock:thermal_trip=2000000"))) { /* trip during the run: halt cleanly */
@@ -786,7 +874,12 @@ static void t_receipt_policy(void) {
     u50_outcome_t ok = {U50_OK, 1, 1, "PASS", NULL};
     u50_json_t *r = receipt_for("mock");
     CHECK(u50_receipt_finalize(r, &ok) == 2 && !strcmp(u50_jgetstr(r, "status"), "BLOCKED"));
-    CHECK(!strcmp(u50_jgetstr(r, "environment"), "fpga_hardware_emulation") && u50_jget(r, "blockers")->n == 1);
+    /* mock receipts are build_only bring-up diagnostics, never hardware evidence */
+    CHECK(!strcmp(u50_jgetstr(r, "environment"), "build_only") && !strcmp(u50_jgetstr(r, "runtime_mode"), "none"));
+    CHECK(!strcmp(u50_jgetstr(r, "classification"), "DIAGNOSTIC_BRINGUP"));
+    CHECK(!strcmp(u50_jpath(r, "host.runtime_mode_requested")->s, "bare_metal"));
+    CHECK(u50_jget(r, "blockers")->n == 1 &&
+          !strcmp(u50_jgetstr(u50_jget(r, "blockers")->items[0], "reason"), "mock_device_only"));
     u50_json_free(r);
     /* hardware environment with an oracle PASS but missing evidence: BLOCKED, never PASS */
     r = receipt_for("xrt:0000:3b:00.0");
@@ -847,6 +940,10 @@ static void t_receipt_policy(void) {
         int code = u50_receipt_finalize(r, cases[i].o);
         CHECK(code == cases[i].code && !strcmp(u50_jgetstr(r, "status"), cases[i].status));
         CHECK(!strcmp(u50_jpath(r, "correctness.verdict")->s, cases[i].verdict));
+        CHECK(strcmp(u50_jgetstr(r, "environment"), "u50_board") || strcmp(cases[i].sel, "mock"));
+        if (cases[i].o == &blk) /* physical board requested without hardware */
+            CHECK(!strcmp(u50_jgetstr(u50_jget(r, "blockers")->items[0], "reason"), "mock_device_only") &&
+                  !strcmp(u50_jgetstr(r, "environment"), "u50_board"));
         u50_json_free(r);
     }
 }
@@ -870,8 +967,9 @@ static const test_t g_tests[] = {
     {"dma_ranges", t_dma_ranges},
     {"dma_sync_and_bo", t_dma_sync_and_bo},
     {"ownership_busy", t_ownership_busy},
-    {"overlap_inplace", t_overlap_inplace},
+    {"overlap", t_overlap},
     {"xor_warm_handoff", t_xor_warm_handoff},
+    {"mailbox_ext", t_mailbox_ext},
     {"device_abi_and_axi_guard", t_device_abi_and_axi_guard},
     {"cancel", t_cancel},
     {"telemetry", t_telemetry},

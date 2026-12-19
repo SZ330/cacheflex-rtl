@@ -17,7 +17,7 @@ SKUS = h.REG["result_schema"]["pass_rules"]["by_environment"]["u50_board"]["allo
 def test_t01_enumerate_every_profile(tmp_path, pid):
     p = h.PROFILES[pid]
     sel = "mock:vlen=%d,mode=%s" % (p["vlen_bits"], "cf" if p["mode"] == "CF" else "bl")
-    res = h.run("info", "--device", sel, tmp_path=tmp_path, expect=2, environment="fpga_hardware_emulation")
+    res = h.run("info", "--device", sel, tmp_path=tmp_path, expect=2, environment="build_only")
     r = res.r
     dev = r["host"]["device"]
     assert r["test_id"] == "HOST-T01" and r["status"] == "BLOCKED"
@@ -31,7 +31,8 @@ def test_t01_enumerate_every_profile(tmp_path, pid):
     assert bool(caps & h.C["CF_HREG_CAP_CACHEFLEX_SPM"]) == (p["mode"] == "CF")
     assert dev["sku"] in SKUS and dev["shell"] and dev["serial"] and dev["pcie_bdf"]
     assert dev["hbm_ready"] is True and r["host"]["counters"]["consistent"] is True
-    assert "mock backend" in h.blockers_text(r)
+    assert [b["reason"] for b in r["blockers"]] == ["mock_device_only"]
+    assert r["classification"] == "DIAGNOSTIC_BRINGUP" and r["runtime_mode"] == "none"
     # modelled telemetry stays out of measurements
     assert r["host"]["telemetry"]["source"] == "mock" and r["measurements"].get("power_w") is None
 
@@ -41,6 +42,7 @@ def test_t01_xrt_without_card_is_blocked(tmp_path):
     r = res.r
     assert r["status"] == "BLOCKED" and r["environment"] == "u50_board"
     assert r["host"]["backend"] == "xrt" and r["host"]["outcome"] in ("BLOCKED", "NODEV")
+    assert r["blockers"][0]["reason"] == "mock_device_only"  # physical board requested, no hardware here
     assert "XRT" in h.blockers_text(r) or "U50" in h.blockers_text(r)
     assert r["correctness"]["verdict"] == "NOT_RUN"
 
@@ -169,15 +171,17 @@ def test_t02_usage_errors(tmp_path):
 
 # ---------------------------------------------------------------- HOST-T11
 def test_t11_telemetry_reported(tmp_path):
-    r = h.run("info", "--device", "mock:temp=61,power=33", tmp_path=tmp_path, expect=2).r
+    r = h.run("info", "--device", "mock:temp=61,hbm_temp=52,power=33", tmp_path=tmp_path, expect=2).r
     t = r["host"]["telemetry"]
-    assert t["valid"] and t["fpga_temp_c"] == 61 and t["board_power_w"] == 33
-    assert t["power_limit_w"] == 75 and t["temp_limit_c"] > 0 and t["rc"] == "OK"
+    assert t["valid"] and t["fpga_temp_c"] == 61 and t["hbm_temp_c"] == 52 and t["board_power_w"] == 33
+    assert t["power_limit_w"] == 75 and t["temp_limit_c"] == 85 and t["rc"] == "OK"
 
 
-@pytest.mark.parametrize("sel,outcome", [("mock:power=80", "THERMAL"), ("mock:temp=97", "THERMAL"),
-                                         ("mock:throttle=1", "THERMAL"), ("mock:airflow=0", "THERMAL"),
-                                         ("mock:telemetry=none", "TELEMETRY")])
+@pytest.mark.parametrize("sel,outcome", [("mock:power=80", "THERMAL"), ("mock:power=75", "THERMAL"),
+                                         ("mock:temp=97", "THERMAL"), ("mock:temp=85", "THERMAL"),
+                                         ("mock:hbm_temp=86", "THERMAL"), ("mock:throttle=1", "THERMAL"),
+                                         ("mock:airflow=0", "THERMAL"), ("mock:telemetry=none", "TELEMETRY"),
+                                         ("mock:hbm_temp=none", "TELEMETRY")])
 def test_t11_perf_runs_gated_on_telemetry(tmp_path, sel, outcome):
     g = h.make_guest(tmp_path)
     r = h.run("run", "--device", sel, *g.args(), "--require-telemetry", tmp_path=tmp_path, expect=2).r
@@ -194,6 +198,11 @@ def test_t11_temperature_limit_override(tmp_path):
     env = {"U50_TEMP_LIMIT_C": "40"}
     r = h.run("run", "--device", "mock", *g.args(), "--require-telemetry", tmp_path=tmp_path, env=env, expect=2).r
     assert r["host"]["outcome"] == "THERMAL" and r["host"]["telemetry"]["temp_limit_c"] == 40
+    # raising the limit is clamped to 90 C: an 89 C card is allowed, a 91 C card never is
+    for temp, code, outcome in ((89, 2, "OK"), (91, 2, "THERMAL")):
+        r = h.run("run", "--device", "mock:temp=%d" % temp, *g.args(), "--require-telemetry", tmp_path=tmp_path,
+                  env={"U50_TEMP_LIMIT_C": "150"}, expect=code).r
+        assert r["host"]["outcome"] == outcome and r["host"]["telemetry"]["temp_limit_c"] == 90
 
 
 def test_t11_thermal_trip_during_run_halts_cleanly(tmp_path):

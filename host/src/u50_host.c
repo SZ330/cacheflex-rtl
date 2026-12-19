@@ -371,6 +371,16 @@ int u50_check_dram_range(u50_device_t *d, uint64_t gpa, uint64_t size, int for_d
     return U50_OK;
 }
 
+int u50_check_buffer(u50_device_t *d, uint64_t gpa, uint64_t size) {
+    int rc = u50_check_dram_range(d, gpa, size, 1);
+    if (rc) return rc;
+    if (gpa % U50_PAGE_BYTES) {
+        u50_set_err(d, "guest PA 0x%llx is not 4 KiB aligned (guest buffer rule)", (unsigned long long)gpa);
+        return U50_E_ALIGN;
+    }
+    return U50_OK;
+}
+
 static int in_mailbox(uint64_t gpa, uint64_t size) {
     return gpa >= CF_MM_MAILBOX_BASE && size <= CF_MM_MAILBOX_SIZE && gpa - CF_MM_MAILBOX_BASE <= CF_MM_MAILBOX_SIZE - size;
 }
@@ -454,7 +464,7 @@ static int any_dirty(u50_device_t *d) {
 
 int u50_bo_write(u50_device_t *d, uint64_t gpa, const void *src, size_t n) {
     if (!d || (!src && n)) return U50_E_INVAL;
-    int rc = u50_check_dram_range(d, gpa, n, 1);
+    int rc = u50_check_buffer(d, gpa, n);
     if (rc) return rc;
     const uint8_t *s = (const uint8_t *)src;
     while (n) {
@@ -477,7 +487,7 @@ int u50_bo_write(u50_device_t *d, uint64_t gpa, const void *src, size_t n) {
 
 int u50_sync(u50_device_t *d, uint64_t gpa, size_t n, unsigned direction) {
     if (!d || (direction != U50_SYNC_TO_DEVICE && direction != U50_SYNC_FROM_DEVICE)) return U50_E_INVAL;
-    int rc = u50_check_dram_range(d, gpa, n, 1);
+    int rc = u50_check_buffer(d, gpa, n);
     if (rc) return rc;
     if (!d->caps.programmed) return U50_E_STATE;
     if ((rc = ownership_check(d, gpa, n))) return rc;
@@ -510,7 +520,7 @@ int u50_sync(u50_device_t *d, uint64_t gpa, size_t n, unsigned direction) {
 int u50_upload(u50_device_t *d, uint64_t gpa, const void *src, size_t n) {
     if (!d || (!src && n)) return U50_E_INVAL;
     /* refuse before touching the BO shadow so a rejected upload leaves nothing unsynced behind */
-    int rc = u50_check_dram_range(d, gpa, n, 1);
+    int rc = u50_check_buffer(d, gpa, n);
     if (rc) return rc;
     if (!d->caps.programmed) return U50_E_STATE;
     if ((rc = ownership_check(d, gpa, n))) return rc;
@@ -520,7 +530,7 @@ int u50_upload(u50_device_t *d, uint64_t gpa, const void *src, size_t n) {
 
 int u50_download(u50_device_t *d, void *dst, uint64_t gpa, size_t n) {
     if (!d || (!dst && n)) return U50_E_INVAL;
-    int rc = u50_check_dram_range(d, gpa, n, 1);
+    int rc = u50_check_buffer(d, gpa, n);
     if (rc) return rc;
     if (!d->caps.programmed) return U50_E_STATE;
     if ((rc = ownership_check(d, gpa, n))) return rc;
@@ -568,8 +578,13 @@ int u50_read_telemetry(u50_device_t *d, u50_telemetry_t *t) {
     if (!d || !t) return U50_E_INVAL;
     memset(t, 0, sizeof(*t));
     t->power_limit_w = U50_CARD_POWER_LIMIT_W;
+    t->temp_limit_c = U50_DEFAULT_TEMP_LIMIT_C;
     const char *lim = getenv("U50_TEMP_LIMIT_C");
-    t->temp_limit_c = lim && *lim ? strtod(lim, NULL) : U50_DEFAULT_TEMP_LIMIT_C;
+    if (lim && *lim) { /* operator override, never above the 90 C ceiling */
+        char *end;
+        double v = strtod(lim, &end);
+        if (end != lim && !*end && v > 0) t->temp_limit_c = v < U50_MAX_TEMP_LIMIT_C ? v : U50_MAX_TEMP_LIMIT_C;
+    }
     if (d->lost) return U50_E_DEVICE_LOST;
     int rc = d->ops->telemetry(d->ctx, t);
     if (rc == U50_E_DEVICE_LOST) return lost(d);
@@ -586,11 +601,15 @@ int u50_check_telemetry(u50_device_t *d, u50_telemetry_t *out) {
     int rc = u50_read_telemetry(d, &t);
     if (out) *out = t;
     if (rc) return rc;
-    if (!t.valid) return U50_E_TELEMETRY;
-    if (t.throttling || !t.airflow_ok || t.board_power_w >= t.power_limit_w || t.fpga_temp_c >= t.temp_limit_c) {
-        u50_set_err(d, "telemetry gate: power %.1f W (limit %.0f W), FPGA %.1f C (limit %.0f C), throttling %d, "
-                       "airflow %s", t.board_power_w, t.power_limit_w, t.fpga_temp_c, t.temp_limit_c, t.throttling,
-                    t.airflow_ok ? "ok" : "insufficient");
+    if (!t.valid) {
+        u50_set_err(d, "power / FPGA / HBM temperature telemetry incomplete (%s)", t.source[0] ? t.source : "no source");
+        return U50_E_TELEMETRY;
+    }
+    if (t.throttling || !t.airflow_ok || t.board_power_w >= t.power_limit_w || t.fpga_temp_c >= t.temp_limit_c ||
+        t.hbm_temp_c >= t.temp_limit_c) {
+        u50_set_err(d, "telemetry gate: power %.1f W (limit %.0f W), FPGA %.1f C / HBM %.1f C (limit %.0f C), "
+                       "throttling %d, airflow %s", t.board_power_w, t.power_limit_w, t.fpga_temp_c, t.hbm_temp_c,
+                    t.temp_limit_c, t.throttling, t.airflow_ok ? "ok" : "insufficient");
         return U50_E_THERMAL;
     }
     return U50_OK;
@@ -916,12 +935,43 @@ static int mailbox_init(u50_device_t *d) {
     u50_wr32le(mb + CF_MB_SPM_ISA_VERSION_OFFSET, p && p->cf ? CF_SPM_ISA_VERSION : 0);
     u50_wr32le(mb + CF_MB_PROJECT_ABI_VERSION_OFFSET, CF_PROJECT_ABI_VERSION);
     u50_wr32le(mb + CF_MB_BOOT_MODE_OFFSET, (uint32_t)d->guest.boot_mode);
-    return u50_dma_write_direct(d, CF_MM_MAILBOX_BASE, mb, sizeof(mb), "mailbox_init");
+    int rc = u50_dma_write_direct(d, CF_MM_MAILBOX_BASE, mb, sizeof(mb), "mailbox_init");
+    if (rc) return rc;
+    /* Extension blocks: clear both (no stale telemetry / handoff), then publish the verified Linux
+     * boot addresses for linux_* guests and read them back before START (CARD-LNX-01). */
+    uint8_t ext[U50_MB_HEADER_PAGE_BYTES - U50_MB_EXT_BASE], back[sizeof(ext)];
+    memset(ext, 0, sizeof(ext));
+    if (d->guest.boot_mode != (int)CF_BOOT_MODE_BARE_METAL) {
+        uint8_t *l = ext + (U50_MB_LNX_OFFSET - U50_MB_EXT_BASE);
+        u50_wr32le(l + U50_MB_LNX_MAGIC_OFF, U50_MB_LNX_MAGIC);
+        u50_wr32le(l + U50_MB_LNX_VERSION_OFF, U50_MB_LNX_VERSION);
+        u50_wr64le(l + U50_MB_LNX_KERNEL_GPA, d->guest.kernel_gpa);
+        u50_wr64le(l + U50_MB_LNX_DTB_GPA, d->guest.dtb_gpa);
+        u50_wr64le(l + U50_MB_LNX_INITRAMFS_GPA, d->guest.initramfs_gpa);
+        u50_wr64le(l + U50_MB_LNX_INITRAMFS_SIZE, d->guest.initramfs_size);
+    }
+    if ((rc = u50_dma_write_direct(d, CF_MM_MAILBOX_BASE + U50_MB_EXT_BASE, ext, sizeof(ext), "mailbox_ext")) ||
+        (rc = u50_dma_read_direct(d, CF_MM_MAILBOX_BASE + U50_MB_EXT_BASE, back, sizeof(back), "mailbox_ext")))
+        return rc;
+    if (memcmp(ext, back, sizeof(ext)) != 0) {
+        u50_set_err(d, "mailbox extension readback mismatch before START");
+        return U50_E_AXI;
+    }
+    return U50_OK;
 }
 
 static void mailbox_read(u50_device_t *d, u50_run_info_t *ri) {
-    uint8_t mb[0x80];
+    uint8_t mb[U50_MB_HEADER_PAGE_BYTES];
     if (dma_xfer(d, CF_MM_MAILBOX_BASE, mb, sizeof(mb), 0, "mailbox_read", 1)) return;
+    const uint8_t *t = mb + U50_MB_TELEM_OFFSET, *l = mb + U50_MB_LNX_OFFSET;
+    if (u50_rd32le(t + U50_MB_TELEM_MAGIC_OFF) == U50_MB_TELEM_MAGIC &&
+        u50_rd32le(t + U50_MB_TELEM_VERSION_OFF) == U50_MB_TELEM_VERSION) {
+        ri->guest_telemetry = 1;
+        ri->spm_bridge_ops = u50_rd64le(t + U50_MB_TELEM_SPM_BRIDGE_OPS);
+        ri->spm_lsq_ops = u50_rd64le(t + U50_MB_TELEM_SPM_LSQ_OPS);
+    }
+    ri->linux_handoff = u50_rd32le(l + U50_MB_LNX_MAGIC_OFF) == U50_MB_LNX_MAGIC &&
+                        u50_rd64le(l + U50_MB_LNX_DTB_GPA) == d->guest.dtb_gpa && d->guest.dtb_gpa;
     if (u50_rd32le(mb + CF_MB_MAGIC_OFFSET) != CF_MB_MAGIC_VALUE) return;
     ri->mb_state = u50_rd32le(mb + CF_MB_STATE_OFFSET);
     ri->mb_exit_code = u50_rd32le(mb + CF_MB_EXIT_CODE_OFFSET);
@@ -952,6 +1002,11 @@ static int validate_descriptors(u50_device_t *d, const u50_run_opts_t *o, uint64
     int rc;
     if ((rc = u50_check_dram_range(d, g->image_gpa, g->image_size, 0))) return rc;
     if ((rc = u50_check_dram_range(d, d->result_gpa, d->result_size, 0))) return rc;
+    if ((g->image_gpa | d->result_gpa) % U50_PAGE_BYTES) {
+        u50_set_err(d, "IMAGE_ADDR 0x%llx / RESULT_ADDR 0x%llx must be 4 KiB aligned", (unsigned long long)g->image_gpa,
+                    (unsigned long long)d->result_gpa);
+        return U50_E_ALIGN;
+    }
     if (entry & 3u) {
         u50_set_err(d, "entry PC 0x%llx is not 4-byte aligned", (unsigned long long)entry);
         return U50_E_ALIGN;
@@ -972,14 +1027,10 @@ static int validate_descriptors(u50_device_t *d, const u50_run_opts_t *o, uint64
     }
     int ov_img = ranges_overlap(g->image_gpa, g->image_size, d->result_gpa, d->result_size);
     int ov_in = o->input_size && ranges_overlap(o->input_gpa, o->input_size, d->result_gpa, d->result_size);
-    if (o->input_size && (rc = u50_check_dram_range(d, o->input_gpa, o->input_size, 1))) return rc;
-    if (ov_img || ov_in) {
-        if (o->in_place) {
-            u50_set_err(d, "in-place in/out buffers declared, but HREG-MAP-1 has no in-place declaration field");
-            return U50_E_UNSUPPORTED;
-        }
-        u50_set_err(d, "%s buffer overlaps the result buffer [0x%llx, +0x%llx)", ov_img ? "image" : "input",
-                    (unsigned long long)d->result_gpa, (unsigned long long)d->result_size);
+    if (o->input_size && (rc = u50_check_buffer(d, o->input_gpa, o->input_size))) return rc;
+    if (ov_img || ov_in) { /* HREG v1 (ABI 0x00010000) has no in-place declaration: any overlap is rejected */
+        u50_set_err(d, "%s buffer overlaps the result buffer [0x%llx, +0x%llx); HREG v1 forbids in-place buffers",
+                    ov_img ? "image" : "input", (unsigned long long)d->result_gpa, (unsigned long long)d->result_size);
         return U50_E_OVERLAP;
     }
     return U50_OK;
@@ -1245,7 +1296,7 @@ int u50_run(u50_device_t *d, uint64_t entry, uint64_t timeout_ms) {
 
 int u50_set_result_buffer(u50_device_t *d, uint64_t gpa, uint64_t size) {
     if (!d) return U50_E_INVAL;
-    int rc = u50_check_dram_range(d, gpa, size, 1);
+    int rc = u50_check_buffer(d, gpa, size);
     if (rc) return rc;
     if (size > 0xFFFFFFFFull) {
         u50_set_err(d, "result buffer larger than 4 GiB");

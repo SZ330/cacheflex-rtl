@@ -8,6 +8,7 @@
  * through host BOs, synced to the device and read back for SHA-256 verification.  Linux boot bundles
  * (OpenSBI + Image + DTB + initramfs) are staged at the MEM-MAP-1 LINUX_* regions.
  */
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -56,6 +57,18 @@ static int parse_perms(const char *p, unsigned *out) {
     if (*s) return 0;
     *out = v;
     return 1;
+}
+
+/* Segment "file" values are paths relative to the manifest directory: never absolute, never "..". */
+static int unsafe_rel_path(const char *f) {
+    if (!*f || f[0] == '/') return 1;
+    for (const char *p = f;;) {
+        const char *e = strchr(p, '/');
+        size_t n = e ? (size_t)(e - p) : strlen(p);
+        if (n == 2 && p[0] == '.' && p[1] == '.') return 1;
+        if (!e) return 0;
+        p = e + 1;
+    }
 }
 
 int u50_manifest_validate(const u50_json_t *j, u50_manifest_t *m, char *err, size_t errlen) {
@@ -149,6 +162,10 @@ int u50_manifest_validate(const u50_json_t *j, u50_manifest_t *m, char *err, siz
         }
         u50_strlcpy(g->name, nm, sizeof(g->name));
         u50_strlcpy(g->sha256, sha, sizeof(g->sha256));
+        if (file && (unsafe_rel_path(file) || strlen(file) >= sizeof(g->file))) {
+            MERR("segment %s: file '%s' must be a relative path inside the manifest directory (no '..')", nm, file);
+            return U50_E_MANIFEST;
+        }
         if (file) u50_strlcpy(g->file, file, sizeof(g->file));
         if (g->size == 0 || g->gpa + g->size < g->gpa) {
             MERR("segment %s: empty or overflowing range", nm);
@@ -469,6 +486,8 @@ int u50_load_guest(u50_device_t *d, const char *elf_path, const char *manifest_p
     }
     if (!rc) {
         fill_guest(d, &m);
+        u50_strlcpy(d->guest.manifest_path, manifest_path, sizeof(d->guest.manifest_path));
+        u50_strlcpy(d->guest.elf_path, elf_path, sizeof(d->guest.elf_path));
         u50_sha256_hex(elf, len, d->guest.binary_sha256);
         d->guest.manifest_validated = 1;
         d->guest.loaded = 1;
@@ -479,8 +498,20 @@ int u50_load_guest(u50_device_t *d, const char *elf_path, const char *manifest_p
 
 static void join_path(const char *manifest, const char *file, char *out, size_t len) {
     const char *slash = strrchr(manifest, '/');
-    if (file[0] == '/' || !slash) u50_strlcpy(out, file, len);
+    if (!slash) u50_strlcpy(out, file, len);
     else snprintf(out, len, "%.*s/%s", (int)(slash - manifest), manifest, file);
+}
+
+/* 1 if path (an existing file) resolves inside the manifest's directory, so symlinks cannot escape it. */
+static int inside_manifest_dir(const char *manifest, const char *path) {
+    char dir[4096], rd[PATH_MAX], rp[PATH_MAX];
+    const char *slash = strrchr(manifest, '/');
+    if (slash) snprintf(dir, sizeof(dir), "%.*s", (int)(slash - manifest), manifest);
+    else u50_strlcpy(dir, ".", sizeof(dir));
+    if (!dir[0]) u50_strlcpy(dir, "/", sizeof(dir));
+    if (!realpath(dir, rd) || !realpath(path, rp)) return 1; /* missing file: the read reports it */
+    size_t n = strlen(rd);
+    return strncmp(rp, rd, n) == 0 && (rp[n] == '/' || (n == 1 && rd[0] == '/'));
 }
 
 typedef struct {
@@ -544,12 +575,18 @@ int u50_load_linux(u50_device_t *d, const char *manifest_path, const char *elf_p
         return U50_E_HASH;
     }
     if ((rc = device_abi_check(d, &m))) return rc;
-    char files_sha[4][65];
+    char files_sha[4][65], paths[4][1100];
     uint8_t *data[4] = {0};
     size_t len[4] = {0};
     for (size_t r = 0; r < 4 && !rc; r++) {
         char path[1100];
         join_path(manifest_path, seg[r]->file, path, sizeof(path));
+        if (!inside_manifest_dir(manifest_path, path)) {
+            u50_set_err(d, "Linux bundle file %s resolves outside the manifest directory", path);
+            rc = U50_E_MANIFEST;
+            break;
+        }
+        u50_strlcpy(paths[r], path, sizeof(paths[r]));
         if ((rc = u50_read_file(path, &data[r], &len[r]))) {
             u50_set_err(d, "cannot read Linux bundle file %s", path);
             break;
@@ -567,6 +604,12 @@ int u50_load_linux(u50_device_t *d, const char *manifest_path, const char *elf_p
     if (rc) return rc;
     fill_guest(d, &m);
     u50_guest_info_t *g = &d->guest;
+    u50_strlcpy(g->manifest_path, manifest_path, sizeof(g->manifest_path));
+    u50_strlcpy(g->opensbi_path, paths[0], sizeof(g->opensbi_path));
+    u50_strlcpy(g->kernel_path, paths[1], sizeof(g->kernel_path));
+    u50_strlcpy(g->initramfs_path, paths[2], sizeof(g->initramfs_path));
+    u50_strlcpy(g->dtb_path, paths[3], sizeof(g->dtb_path));
+    if (elf_path) u50_strlcpy(g->elf_path, elf_path, sizeof(g->elf_path));
     u50_strlcpy(g->opensbi_sha256, m.opensbi_sha256, sizeof(g->opensbi_sha256));
     u50_strlcpy(g->kernel_sha256, m.kernel_sha256, sizeof(g->kernel_sha256));
     u50_strlcpy(g->dtb_sha256, m.dtb_sha256, sizeof(g->dtb_sha256));

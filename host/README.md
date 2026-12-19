@@ -17,7 +17,8 @@ bash scripts/check_host_sw.sh       # preflight + tests/host (builds host/ into 
 
 | Path | Contents |
 |------|----------|
-| `include/u50_host.h` | Public C API (usable from C++): the spec's `u50_open` … `u50_close`, plus `u50_run_ex`, `u50_bo_write` / `u50_sync`, `u50_load_linux`, telemetry and cancel helpers. |
+| `include/u50_host.h` | Public C API (usable from C++): the spec's `u50_open` … `u50_close`, plus `u50_run_ex`, `u50_bo_write` / `u50_sync`, `u50_load_linux`, telemetry and cancel helpers. Defines the host-only `cf_device_caps_t` / `cf_counter_snapshot_t`. |
+| `include/u50_mailbox_ext.h` | Guest telemetry and Linux handoff blocks in the reserved tail of the mailbox header page. |
 | `src/u50_host.c` | Device open / identify / lock; DMA (BO shadow, sync, ownership, range checks, DMA log); START / poll / DONE / FAULT protocol; console ring capture; reset modes; counter snapshots; programming guard. |
 | `src/u50_load.c` | FW-MANIFEST-1 validation, ELF64 + IC-001 `.cacheflex.abi` stamp checks, segment staging with readback verification, Linux boot bundles. |
 | `src/u50_mock.c` | Register-accurate HREG-MAP-1 model with guest DRAM. It executes CFMG scripted guests (`include/u50_mock_guest.h`). |
@@ -38,9 +39,49 @@ Select a device with `--device`. If you don't, the CLI uses `$U50_DEVICE`, and t
   - Without XRT support built in, or without a card, every tool returns a `BLOCKED` receipt.
 - `mock[:k=v,...]` — register/DMA protocol model, for example `mock:vlen=1024,mode=bl,state=/path/card.state`.
   - `state=` persists the modelled card between processes and serialises access with a `flock`.
-  - Other keys inject faults and environments: `vlen`, `mode`, `sku`, `shell`, `flow`, `dram`, `hbm_cal`, `hbm_fail`, `temp`, `power`, `throttle`, `airflow`, `telemetry=none`, `thermal_trip`, `remove_after`, `ignore_watchdog`, `unprogrammed`, `clock_mhz`.
-  - Mock receipts are labelled `fpga_hardware_emulation` with `host.backend = "mock"`.
-  - Mock receipts are never `PASS`: a successful mock run is `BLOCKED`, with a blocker naming the missing hw_emu/board evidence. The mock's modelled counters, clock and telemetry are reported under `host.*`, never under `measurements`.
+  - Other keys inject faults and environments: `vlen`, `mode`, `sku`, `shell`, `flow`, `dram`, `hbm_cal`, `hbm_fail`, `temp`, `hbm_temp=<C>|none`, `power`, `throttle`, `airflow`, `telemetry=none`, `thermal_trip`, `remove_after`, `ignore_watchdog`, `unprogrammed`, `clock_mhz`.
+  - Mock receipts are bring-up diagnostics, never hardware evidence:
+    - they carry `environment = "build_only"`, `runtime_mode = "none"`, `classification = "DIAGNOSTIC_BRINGUP"` and `host.backend = "mock"`;
+    - the guest's mode (`bare_metal` / `linux_guest`) is kept in `host.runtime_mode_requested`;
+    - they are never `PASS`: a successful mock run is `BLOCKED` with blocker reason `mock_device_only`;
+    - the mock's modelled counters, clock and telemetry are reported under `host.*`, never under `measurements`.
+  - A physical-board command (`xrt`) on a host without XRT or a card is `BLOCKED` with blocker reason `mock_device_only`.
+
+## Guest buffers and the HREG v1 protocol
+
+- Every guest physical address the host hands over must be 4 KiB aligned: `IMAGE_ADDR`, `RESULT_ADDR`, input buffers, every `u50_bo_write` / `u50_sync` / `u50_upload` / `u50_download` range, and each manifest segment. The Linux Image must be 2 MiB aligned.
+- Sizes are any positive byte length inside the DRAM window, with no 64-bit wraparound.
+- HREG v1 (`ABI_VERSION 0x00010000`) has no in-place mode. If the image or input overlaps the result buffer, the run is rejected with `OVERLAP`; the device itself rejects it with `ERROR_CODE 0x02`.
+- While `STATUS.FAULT` is set, the first latched `ERROR_CODE` and `FAULT_PC` are kept until `CONTROL.CLEAR_DONE_ERROR`. Later rejected commands do not overwrite them.
+- Telemetry gate:
+  - Runs abort at 85 C on either the FPGA or the HBM sensor, and at or above the 75 W card power limit.
+  - `U50_TEMP_LIMIT_C` can lower the temperature limit. A higher value is clamped to 90 C.
+  - Missing power, FPGA or HBM telemetry blocks the run (`TELEMETRY`).
+
+## Manifests and Linux bundles
+
+- An optional per-segment `file` is resolved relative to the manifest's directory.
+  - Empty paths, absolute paths, `..` components and symlinks that leave the directory are rejected (`MANIFEST`).
+  - Each segment's SHA-256 is verified before upload.
+- In Linux modes `config.linux.image_sha256` covers the kernel Image.
+- `artifacts[]` records a SHA-256 for each of: `opensbi`, `linux_image`, `dtb`, `initramfs`, `boot_manifest`, and any staged `guest_elf`.
+- The PID-1 readiness marker defaults to `CACHEFLEX_PID1_READY`. A manifest can override it with `pid1_ready_marker`.
+
+## Mailbox extension
+
+The frozen mailbox fields (`0x00..0x77`) never move. The host-owned blocks live in the reserved tail of the 4 KiB header page (`include/u50_mailbox_ext.h`). Both are cleared before every `START`.
+
+| Offset | Block | Direction | Contents |
+|--------|-------|-----------|----------|
+| `0xF80` | guest telemetry (`CFGT`, v1) | guest → host | `spm_bridge_ops`, `spm_lsq_ops` |
+| `0xFC0` | Linux handoff (`CFLH`, v1) | host → guest | `kernel_gpa`, `dtb_gpa`, `initramfs_gpa`, `initramfs_size` |
+
+HREG-MAP-1 only has the CYCLE, SPM_READS, SPM_WRITES and HBM_BYTES counters, and `u50_get_counters` reads them atomically. The finer SPM bridge and LSQ counters come from the guest telemetry block:
+
+- they are `0` on a card without the CacheFlex SPM capability;
+- they are `null` when a CacheFlex guest published no block.
+
+`u50-dump --mailbox` decodes both blocks.
 
 ## Exit codes and receipts
 
