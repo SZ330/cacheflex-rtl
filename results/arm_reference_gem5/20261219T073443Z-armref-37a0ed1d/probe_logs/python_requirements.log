@@ -1,0 +1,16 @@
+venv: /workspace/armref/venv (exists=False)
+interpreter: /usr/bin/python3.11
+pinned: [('scons', '4.10.1'), ('numpy', '2.4.4'), ('matplotlib', '3.11.0'), ('contourpy', '1.3.3'), ('cycler', '0.12.1'), ('fonttools', '4.63.0'), ('kiwisolver', '1.5.0'), ('packaging', '26.0'), ('pillow', '12.3.0'), ('pyparsing', '3.3.2'), ('python-dateutil', '2.9.0'), ('six', '1.17.0')]
+$ /usr/bin/python3.11 -I -c import json,sys,sysconfig;print(json.dumps({'version':list(sys.version_info[:3]),'executable':sys.executable,'include':sysconfig.get_paths().get('include'),'libdir':sysconfig.get_config_var('LIBDIR'),'ldlibrary':sysconfig.get_config_var('LDLIBRARY'),'shared':sysconfig.get_config_var('Py_ENABLE_SHARED')}))
+[exit 0]
+[stdout]
+{"version": [3, 11, 11], "executable": "/usr/bin/python3.11", "include": "/usr/include/python3.11", "libdir": "/usr/lib64", "ldlibrary": "libpython3.11.so", "shared": 1}
+$ /usr/bin/python3.11 -I -c import json,sys,importlib.metadata as m
+out={}
+for n in sys.argv[1:]:
+ try: out[n]=m.version(n)
+ except Exception: out[n]=None
+print(json.dumps(out)) scons numpy matplotlib contourpy cycler fonttools kiwisolver packaging pillow pyparsing python-dateutil six
+[exit 0]
+[stdout]
+{"scons": null, "numpy": null, "matplotlib": null, "contourpy": null, "cycler": null, "fonttools": null, "kiwisolver": null, "packaging": null, "pillow": null, "pyparsing": null, "python-dateutil": null, "six": null}

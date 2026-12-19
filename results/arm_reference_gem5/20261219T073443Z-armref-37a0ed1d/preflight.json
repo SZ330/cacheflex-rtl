@@ -1,0 +1,195 @@
+{
+ "schema": "armref-preflight/1",
+ "timestamp_utc": "2026-12-19T07:34:43Z",
+ "host": "Linux build-host.local 4.18.0-553.50.1.el8_10.x86_64 #1 SMP Tue Apr 15 08:09:22 EDT 2025 x86_64 x86_64",
+ "jobs": 8,
+ "locations": {
+  "home": "/workspace/armref",
+  "tools_dir": "/workspace/armref/tools",
+  "venv": "/workspace/armref/venv",
+  "work_root": "/workspace/armref/work"
+ },
+ "ae_sha": "96084d8f693a87e13efaa1bcd9fec24f52c57643",
+ "ok": false,
+ "probes": [
+  {
+   "id": "host_platform",
+   "requirement": "x86-64 Linux host",
+   "ok": true,
+   "found": "Linux x86_64",
+   "detail": "Linux/x86_64",
+   "log": "probe_logs/host_platform.log",
+   "blocker": null
+  },
+  {
+   "id": "ae_pin",
+   "requirement": "3rdparty/cacheflex-ae checked out, clean and at the pinned SHA 96084d8f693a87e13efaa1bcd9fec24f52c57643",
+   "ok": true,
+   "found": "96084d8f693a87e13efaa1bcd9fec24f52c57643",
+   "detail": "pinned and clean",
+   "log": "probe_logs/ae_pin.log",
+   "blocker": null
+  },
+  {
+   "id": "python",
+   "requirement": "Python 3.11 or 3.12",
+   "ok": true,
+   "found": [
+    "/usr/bin/python3.11=3.11.11",
+    "/usr/bin/python3=3.10.13"
+   ],
+   "detail": "selected /usr/bin/python3.11 (3.11.11)",
+   "log": "probe_logs/python.log",
+   "blocker": null
+  },
+  {
+   "id": "python_dev",
+   "requirement": "Python 3.11/3.12 development headers, libpython and venv (gem5 embeds Python)",
+   "ok": false,
+   "found": "/usr/bin/python3.11",
+   "detail": "Python.h missing (/usr/include/python3.11/Python.h); shared libpython development link missing (/usr/lib64/libpython3.11.so); python3.11-config missing",
+   "log": "probe_logs/python_dev.log",
+   "blocker": {
+    "reason": "python_dev: Python.h missing (/usr/include/python3.11/Python.h); shared libpython development link missing (/usr/lib64/libpython3.11.so); python3.11-config missing",
+    "prerequisite": "Python 3.11/3.12 development headers, libpython and venv (gem5 embeds Python)",
+    "evidence": "probe_logs/python_dev.log; preflight.json",
+    "next_action": "Install the development package of the selected interpreter (RHEL 8: sudo dnf install -y python3.11-devel) or point ARMREF_PYTHON at a 3.11/3.12 build with Python.h and libpython."
+   }
+  },
+  {
+   "id": "python_requirements",
+   "requirement": "pinned 3rdparty/cacheflex-ae requirements.txt (scons 4.10.1, numpy, matplotlib, ...) in a Python 3.11/3.12 environment",
+   "ok": false,
+   "found": {
+    "scons": null,
+    "numpy": null,
+    "matplotlib": null,
+    "contourpy": null,
+    "cycler": null,
+    "fonttools": null,
+    "kiwisolver": null,
+    "packaging": null,
+    "pillow": null,
+    "pyparsing": null,
+    "python-dateutil": null,
+    "six": null
+   },
+   "detail": "pinned requirements not satisfied: scons==4.10.1 (found None), numpy==2.4.4 (found None), matplotlib==3.11.0 (found None), contourpy==1.3.3 (found None), cycler==0.12.1 (found None), fonttools==4.63.0 (found None), kiwisolver==1.5.0 (found None), packaging==26.0 (found None), pillow==12.3.0 (found None), pyparsing==3.3.2 (found None), python-dateutil==2.9.0 (found None), six==1.17.0 (found None)",
+   "log": "probe_logs/python_requirements.log",
+   "blocker": {
+    "reason": "python_requirements: pinned requirements not satisfied: scons==4.10.1 (found None), numpy==2.4.4 (found None), matplotlib==3.11.0 (found None), contourpy==1.3.3 (found None), cycler==0.12.1 (found None), fonttools==4.63.0 (found None), kiwisolver==1.5.0 (found None), packaging==26.0 (found None), pillow==12.3.0 (found None), pyparsing==3.3.2 (found None), python-dateutil==2.9.0 (found None), six==1.17.0 (found None)",
+    "prerequisite": "pinned 3rdparty/cacheflex-ae requirements.txt (scons 4.10.1, numpy, matplotlib, ...) in a Python 3.11/3.12 environment",
+    "evidence": "probe_logs/python_requirements.log; preflight.json",
+    "next_action": "/usr/bin/python3.11 -m venv /workspace/armref/venv && /workspace/armref/venv/bin/python -m pip install -r 3rdparty/cacheflex-ae/requirements.txt (needs PyPI or a wheelhouse), then rerun with ARMREF_VENV=/workspace/armref/venv"
+   }
+  },
+  {
+   "id": "host_gcc",
+   "requirement": "host GCC/G++ 10-14 (gem5 build)",
+   "ok": true,
+   "found": [
+    "/opt/rh/gcc-toolset-14/root/usr/bin=14.2.1"
+   ],
+   "detail": "gcc/g++ 14.2.1 in /opt/rh/gcc-toolset-14/root/usr/bin",
+   "log": "probe_logs/host_gcc.log",
+   "blocker": null
+  },
+  {
+   "id": "aarch64_gcc",
+   "requirement": "AArch64 GCC 15.2 (arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-linux-gnu, aarch64-none-linux-gnu-g++) with -O3 -march=armv8.2-a+sve+fp16",
+   "ok": false,
+   "found": [
+    "/usr/lib64/ccache/aarch64-linux-gnu-g++=12.1.1 (rejected: not the aarch64-none-linux-gnu 15.2 toolchain)",
+    "/usr/lib64/ccache/aarch64-linux-gnu-gcc=12.1.1 (rejected: not the aarch64-none-linux-gnu 15.2 toolchain)"
+   ],
+   "detail": "Arm GNU Toolchain 15.2.rel1 (aarch64-none-linux-gnu-g++ 15.2) not found; seen: /usr/lib64/ccache/aarch64-linux-gnu-g++=12.1.1 (rejected: not the aarch64-none-linux-gnu 15.2 toolchain); /usr/lib64/ccache/aarch64-linux-gnu-gcc=12.1.1 (rejected: not the aarch64-none-linux-gnu 15.2 toolchain)",
+   "log": "probe_logs/aarch64_gcc.log",
+   "blocker": {
+    "reason": "aarch64_gcc: Arm GNU Toolchain 15.2.rel1 (aarch64-none-linux-gnu-g++ 15.2) not found; seen: /usr/lib64/ccache/aarch64-linux-gnu-g++=12.1.1 (rejected: not the aarch64-none-linux-gnu 15.2 toolchain); /usr/lib64/ccache/aarch64-linux-gnu-gcc=12.1.1 (rejected: not the aarch64-none-linux-gnu 15.2 toolchain)",
+    "prerequisite": "AArch64 GCC 15.2 (arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-linux-gnu, aarch64-none-linux-gnu-g++) with -O3 -march=armv8.2-a+sve+fp16",
+    "evidence": "probe_logs/aarch64_gcc.log; preflight.json",
+    "next_action": "mkdir -p /workspace/armref && PATH=/workspace/armref/venv/bin:$PATH CACHEFLEX_ROOT=/workspace/armref bash 3rdparty/cacheflex-ae/scripts/setup_tools.sh (hash-verified Arm GNU Toolchain 15.2.rel1 + QEMU 7.2.0 into /workspace/armref/tools; needs internet; the read-only submodule is not written), then rerun with ARMREF_TOOLS_DIR=/workspace/armref/tools"
+   }
+  },
+  {
+   "id": "qemu",
+   "requirement": "QEMU 7.2.0 user-mode qemu-aarch64-static",
+   "ok": false,
+   "found": [],
+   "detail": "qemu-aarch64(-static) 7.2.0 not found; seen: none",
+   "log": "probe_logs/qemu.log",
+   "blocker": {
+    "reason": "qemu: qemu-aarch64(-static) 7.2.0 not found; seen: none",
+    "prerequisite": "QEMU 7.2.0 user-mode qemu-aarch64-static",
+    "evidence": "probe_logs/qemu.log; preflight.json",
+    "next_action": "mkdir -p /workspace/armref && PATH=/workspace/armref/venv/bin:$PATH CACHEFLEX_ROOT=/workspace/armref bash 3rdparty/cacheflex-ae/scripts/setup_tools.sh (installs the pinned qemu-aarch64-static v7.2.0-1, sha256 dce64b2dc6b005485c7aa735a7ea39cb0006bf7e5badc28b324b2cd0c73d883f, into /workspace/armref/tools/usr/bin), then rerun with ARMREF_TOOLS_DIR=/workspace/armref/tools"
+   }
+  },
+  {
+   "id": "gem5_build_deps",
+   "requirement": "gem5 build/host deps per SETUP.md: make, m4, pkg-config, wget, tar, xz, sha256sum, git, zlib headers (scons comes from the pinned requirements)",
+   "ok": true,
+   "found": [],
+   "detail": "all present",
+   "log": "probe_logs/gem5_build_deps.log",
+   "blocker": null
+  },
+  {
+   "id": "disk",
+   "requirement": ">= 20 GiB free for the out-of-tree work root on /data2; TMPDIR on /data2",
+   "ok": true,
+   "found": 760.2,
+   "detail": "760.2 GiB free at /workspace",
+   "log": "probe_logs/disk.log",
+   "blocker": null
+  },
+  {
+   "id": "parallelism",
+   "requirement": "build and run_all.sh parallelism capped at -j8",
+   "ok": true,
+   "found": 8,
+   "detail": "jobs=8",
+   "log": "probe_logs/parallelism.log",
+   "blocker": null
+  }
+ ],
+ "blockers": [
+  {
+   "reason": "python_dev: Python.h missing (/usr/include/python3.11/Python.h); shared libpython development link missing (/usr/lib64/libpython3.11.so); python3.11-config missing",
+   "prerequisite": "Python 3.11/3.12 development headers, libpython and venv (gem5 embeds Python)",
+   "evidence": "probe_logs/python_dev.log; preflight.json",
+   "next_action": "Install the development package of the selected interpreter (RHEL 8: sudo dnf install -y python3.11-devel) or point ARMREF_PYTHON at a 3.11/3.12 build with Python.h and libpython."
+  },
+  {
+   "reason": "python_requirements: pinned requirements not satisfied: scons==4.10.1 (found None), numpy==2.4.4 (found None), matplotlib==3.11.0 (found None), contourpy==1.3.3 (found None), cycler==0.12.1 (found None), fonttools==4.63.0 (found None), kiwisolver==1.5.0 (found None), packaging==26.0 (found None), pillow==12.3.0 (found None), pyparsing==3.3.2 (found None), python-dateutil==2.9.0 (found None), six==1.17.0 (found None)",
+   "prerequisite": "pinned 3rdparty/cacheflex-ae requirements.txt (scons 4.10.1, numpy, matplotlib, ...) in a Python 3.11/3.12 environment",
+   "evidence": "probe_logs/python_requirements.log; preflight.json",
+   "next_action": "/usr/bin/python3.11 -m venv /workspace/armref/venv && /workspace/armref/venv/bin/python -m pip install -r 3rdparty/cacheflex-ae/requirements.txt (needs PyPI or a wheelhouse), then rerun with ARMREF_VENV=/workspace/armref/venv"
+  },
+  {
+   "reason": "aarch64_gcc: Arm GNU Toolchain 15.2.rel1 (aarch64-none-linux-gnu-g++ 15.2) not found; seen: /usr/lib64/ccache/aarch64-linux-gnu-g++=12.1.1 (rejected: not the aarch64-none-linux-gnu 15.2 toolchain); /usr/lib64/ccache/aarch64-linux-gnu-gcc=12.1.1 (rejected: not the aarch64-none-linux-gnu 15.2 toolchain)",
+   "prerequisite": "AArch64 GCC 15.2 (arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-linux-gnu, aarch64-none-linux-gnu-g++) with -O3 -march=armv8.2-a+sve+fp16",
+   "evidence": "probe_logs/aarch64_gcc.log; preflight.json",
+   "next_action": "mkdir -p /workspace/armref && PATH=/workspace/armref/venv/bin:$PATH CACHEFLEX_ROOT=/workspace/armref bash 3rdparty/cacheflex-ae/scripts/setup_tools.sh (hash-verified Arm GNU Toolchain 15.2.rel1 + QEMU 7.2.0 into /workspace/armref/tools; needs internet; the read-only submodule is not written), then rerun with ARMREF_TOOLS_DIR=/workspace/armref/tools"
+  },
+  {
+   "reason": "qemu: qemu-aarch64(-static) 7.2.0 not found; seen: none",
+   "prerequisite": "QEMU 7.2.0 user-mode qemu-aarch64-static",
+   "evidence": "probe_logs/qemu.log; preflight.json",
+   "next_action": "mkdir -p /workspace/armref && PATH=/workspace/armref/venv/bin:$PATH CACHEFLEX_ROOT=/workspace/armref bash 3rdparty/cacheflex-ae/scripts/setup_tools.sh (installs the pinned qemu-aarch64-static v7.2.0-1, sha256 dce64b2dc6b005485c7aa735a7ea39cb0006bf7e5badc28b324b2cd0c73d883f, into /workspace/armref/tools/usr/bin), then rerun with ARMREF_TOOLS_DIR=/workspace/armref/tools"
+  }
+ ],
+ "selected": {
+  "python": "/usr/bin/python3.11",
+  "python_config": null,
+  "venv_python": null,
+  "host_gcc": {
+   "dir": "/opt/rh/gcc-toolset-14/root/usr/bin",
+   "gcc": "/opt/rh/gcc-toolset-14/root/usr/bin/gcc",
+   "gxx": "/opt/rh/gcc-toolset-14/root/usr/bin/g++",
+   "version": "14.2.1"
+  },
+  "cross_tc": null,
+  "qemu": null
+ }
+}
