@@ -15,6 +15,7 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 | R5 | Manager, AUD-02 bitfield reconciliation | `spm_ctl`: `ENABLE[0] ACTIVE_WAYS[8:1] PRESERVE_DEFAULT[9] RES[15:10] OWNER_ID[31:16] FAULTS[39:32] RES[63:40]`; `spm_status`: `VLENB[15:0] MAX_WAYS[23:16] ACTIVE_WAYS[31:24] PENDING_BRIDGES[39:32] SPM_ISA_VERSION[55:40] NUM_SETS_LOG2[63:56]` |
 | R6 | Owner answers, Phase-0 spec edits SPE-63..SPE-72 approved | `spm_ld`/`spm_st` need `spm_off % vlenb == 0` (LMUL <= 1); `spm_cp`/`spm_wb` fixed 64 B with `spm_off` and `reg_va` 64 B aligned; `spm_base`/`spm_bound` 64 B aligned; `spm_backing_ptr` 4 KiB aligned; mtval subcodes 0x01-0x08 and `OP_ID[55:52]`, `[51:48]` = 0, `OPERAND[47:0]` confirmed; 32-byte 8-field `cf_caps_t` confirmed; OSK-012 restore split into retained and spilled paths, installing the incoming `OWNER_ID` before any `spm_cp` refill (`spm_ctl.context_switch`); pytest discovery `CF_PYTEST_PYTHON`, then `python3 -m pytest`, then `pytest` on PATH |
 | R7 | Owner confirmation (SPE-66) | `spm_base`/`spm_bound` bits [5:0] WARL 0 on CSR and `spm_config` writes, kernel `EINVAL` for unaligned windows; `spm_backing_ptr` 4 KiB alignment checked atomically before any spill write (`BACKING_PMP_WRAP`, 0x05); OSK-012 restore: retained = regs, `spm_ctl` (saved ENABLE/PRESERVE_DEFAULT/OWNER_ID, FAULTS = 0), verify; spilled = regs, `spm_allocate` (same absolute ways), `spm_ctl` (incoming OWNER_ID, ENABLE = 1, FAULTS = 0), `spm_cp` refill, `PENDING_BRIDGES == 0`, saved ENABLE, verify |
+| R8 | Owner confirmation (CHG-8 receipt conventions) | `workload.shape` = `{op, dims}` (`gemm` M, N, K; `attention` tokens, head_dim; `elementwise`; `data_movement`) is authoritative; SW-009 K for end-to-end attention = `max(head_dim, tokens)`, per contraction `head_dim` (QK^T) or `tokens` (PV); grid receipts use the BENCHMARK_PERF_SPEC §1 mode names, functional/directed receipts may use `BL`/`BL-*` (0 SPM ways) and `CF`/`CF-*` (1..`max_spm_ways`) |
 
 ## Worker-level choices (needing confirmation where noted)
 
@@ -24,8 +25,8 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 * **RoCC exclusivity:** 12 overlaps with rocket `CUSTOM0*`/`CUSTOM1*` and the Rocket-only SCIE opcode
   pattern are gated (`usingRoCC` / `useSCIE`). CacheFlex configs must elaborate with `BuildRoCC == Nil`
   (`contracts/conflict_audit.json`).
-* **Tolerance K for attention:** `K` = the reduction length of each contraction, and `max(head_dim, tokens)`
-  for end-to-end outputs. This is a clarification and still needs confirmation.
+* **Tolerance K for attention:** `K` = the reduction length of each contraction (`head_dim` for QK^T, `tokens`
+  for PV), and `max(head_dim, tokens)` for end-to-end outputs. Confirmed by the owner (R8).
 * **PLAT-01..06 split:** one check per requirement in BUILD_REPRO_SPEC §1, because the spec groups them
   without numbering. Needs confirmation.
 * **pytest provisioning:** nothing may be installed. `scripts/lib/common.sh` `cf_find_pytest` uses, in order,
@@ -52,7 +53,7 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 * **CHG-8 review fixes:** `result_schema.pass_rules.spm_ways_rule` ties `config.spm_ways` to the variant
   (BENCHMARK_PERF_SPEC §1). `BL*` and `CF-OFF` have 0 ways, `CF-SPM1/2/4` have exactly 1/2/4, and any other CF variant
   has 1..`max_spm_ways` (7), in every environment. SW-009 K now comes from `workload.shape`, frozen as
-  `{op, dims}` (`numeric.shape_format`/`shape_ops`; the specs only say "shape"). The `gemm` op has dims `M, N, K`
+  `{op, dims}` (`numeric.shape_format`/`shape_ops`; the specs only say "shape"; owner-confirmed, R8). The `gemm` op has dims `M, N, K`
   (BLIS, reduction length `K`); `attention` uses `max(head_dim, tokens)`; `elementwise` and `data_movement` use 1.
   `fp16_accum_large_k` is valid only when that reduction length is > 64. A reported `correctness.k` must equal it, so
   a 64x64x64 GEMM is held to `atol <= 1e-3`. The JSON Schema enforces the shape format and a reduction dim > 64

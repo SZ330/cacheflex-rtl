@@ -3096,7 +3096,7 @@
               "head_dim",
               "tokens"
             ],
-            "note": "end-to-end attention outputs: reduction length = max(head_dim, tokens) (numerical_tolerances fp16_accum_large_k); check a single contraction as gemm"
+            "note": "end-to-end attention outputs: reduction length = max(head_dim, tokens) (owner-confirmed, R8); a single contraction is checked as gemm with K = head_dim for QK^T and K = tokens for PV"
           },
           "elementwise": {
             "dims": [],
@@ -3125,7 +3125,7 @@
           1,
           7
         ],
-        "rule": "PASS receipts whose variant starts with BL or CF report config.spm_ways as an integer: BL* (BL-FULL, BL-REDUCED) and CF-OFF have 0 SPM ways, CF-SPM1/2/4 exactly 1/2/4 (BENCHMARK_PERF_SPEC.md section 1), and any other CF variant 1..max_spm_ways. Applies in every environment."
+        "rule": "PASS receipts whose variant starts with BL or CF report config.spm_ways as an integer. L2/benchmark grid receipts use the BENCHMARK_PERF_SPEC.md section 1 mode names: BL-FULL, BL-REDUCED and CF-OFF have 0 SPM ways, CF-SPM1/2/4 exactly 1/2/4. Functional/directed receipts may use BL / BL-* (0 SPM ways) and CF / CF-* (1..max_spm_ways SPM ways) (owner-confirmed, R8). Applies in every environment."
       }
     },
     "consistency_rules": [

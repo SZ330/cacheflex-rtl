@@ -771,5 +771,5 @@ def test_adr_and_decision_log():
                    "InclusiveCache.scala:78", "MSHR.scala:84", "ACTIVE_WAYS[8:1]", "NUM_SETS_LOG2[63:56]"):
         assert needle in adr, needle
     log = (CONTRACTS / "decision_log.md").read_text(encoding="utf-8")
-    assert all("| R%d |" % n in log for n in range(1, 8))
+    assert all("| R%d |" % n in log for n in range(1, 9))
     assert "## Open discrepancies" not in log and "min(vlenb, 64)` alignment," not in log
