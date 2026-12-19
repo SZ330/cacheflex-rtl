@@ -88,10 +88,13 @@ TIER_RULE = ("core/ext per owner rulings SPE-113..116 and SPE-134..137: ext = in
              "diagnostic; everything else is core, including indexed, segment and fault-only-first loads")
 
 PHASE1_G1 = ("Phase-1 G1 (SPEC.md section 7, BL readiness): ext-tier failures are baseline supplied-Ocelot RTL "
-             "gaps, recorded FAIL with their causal evidence (directed isolation of the trigger, RTL assertion "
-             "sites where one fires, exact RTL line localization open for Phase 2). They keep the full-RVV "
-             "verdict FAIL but do not block Phase-1 G1, which needs 100% core at every width plus documented ext "
-             "gaps (owner rulings SPE-113..116, SPE-134..137)")
+             "gaps, recorded FAIL with causal evidence per VERIFICATION_SPEC section 4 IT-007: directed trigger "
+             "isolation (failing addresses, strides, vl/element indices, expected-vs-actual zero/stale/other "
+             "classification), raw simulation logs, and the firing RTL assertion/watchdog site where there is one "
+             "(LoadGen.sv:870, core.scala:1479). Exact RTL line localization of the non-asserting gaps "
+             "(negative-stride vlse/vsse, LMUL=8 with vl > 256) is Phase-2 (G3) work. These gaps keep the "
+             "full-RVV verdict FAIL but do not block Phase-1 G1, which needs 100% core at every width plus "
+             "documented ext gaps (owner rulings SPE-113..116, SPE-134..137)")
 
 KNOWN_BL_GAPS = [
     dict(id="BL-GAP-ZVFH-DTS", tier="known_bl_gap",

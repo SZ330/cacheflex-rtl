@@ -12,7 +12,7 @@
   "patch_hash": null,
   "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
   "phase1_scripts_dirty_at_run": true,
-  "receipts_generated_at_parent": "0978c9215e802787508b7872dd6efc131e005225",
+  "receipts_generated_at_parent": "bb27a7b57df00fb6a546c004279a71a0b60788f9",
   "patch_note": "no Chipyard/BOOM/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual (firtool shim, Verilator flags, harness)"
  },
  "spec_revisions": {
@@ -711,7 +711,7 @@
     ]
    }
   ],
-  "phase1_g1": "Phase-1 G1 (SPEC.md section 7, BL readiness): ext-tier failures are baseline supplied-Ocelot RTL gaps, recorded FAIL with their causal evidence (directed isolation of the trigger, RTL assertion sites where one fires, exact RTL line localization open for Phase 2). They keep the full-RVV verdict FAIL but do not block Phase-1 G1, which needs 100% core at every width plus documented ext gaps (owner rulings SPE-113..116, SPE-134..137)",
+  "phase1_g1": "Phase-1 G1 (SPEC.md section 7, BL readiness): ext-tier failures are baseline supplied-Ocelot RTL gaps, recorded FAIL with causal evidence per VERIFICATION_SPEC section 4 IT-007: directed trigger isolation (failing addresses, strides, vl/element indices, expected-vs-actual zero/stale/other classification), raw simulation logs, and the firing RTL assertion/watchdog site where there is one (LoadGen.sv:870, core.scala:1479). Exact RTL line localization of the non-asserting gaps (negative-stride vlse/vsse, LMUL=8 with vl > 256) is Phase-2 (G3) work. These gaps keep the full-RVV verdict FAIL but do not block Phase-1 G1, which needs 100% core at every width plus documented ext gaps (owner rulings SPE-113..116, SPE-134..137)",
   "sibling_receipt": "manifest.json"
  },
  "sys22": {
@@ -1057,7 +1057,7 @@
  "artifacts": [
   {
    "path": "build_receipt.json",
-   "sha256": "f7a145a265e58344783163ee707c42da6b8988ee43e5b8c67cf8aed699e3443d",
+   "sha256": "e9708f840756c611e5f4761456509b6b5bfdd7f24d51c0ba791d0a1316976abc",
    "kind": "receipt",
    "description": "build_only receipt"
   },
@@ -1081,67 +1081,67 @@
   },
   {
    "path": "receipts/scalar.json",
-   "sha256": "9f3253e1f541de0737da0f8455e8e4cdfccad067849ed7ddbd7ea309f732f41e",
+   "sha256": "3cc0491368e2725927b0459a67d23aa7a3f41d8d3e42d7387b379d19dccb4412",
    "kind": "receipt",
    "description": "rtl_sim receipt for scalar"
   },
   {
    "path": "receipts/vcfg.json",
-   "sha256": "847d9c31a3b873836b1e80343949520f625af327e470d4d09928a4c98b45f635",
+   "sha256": "438ba9b52f2d74f66a1fd458815fb406ed2c271224ee6f78b71569a1e477674a",
    "kind": "receipt",
    "description": "rtl_sim receipt for vcfg"
   },
   {
    "path": "receipts/traps.json",
-   "sha256": "b8facce051866deac0deaba36df43483cb9973b792afc5844ebc4504eaf34719",
+   "sha256": "6ec590f316e78012c40b104a6ff6cd1266bfa8ff864cce39e2b7bd0b655d21ce",
    "kind": "receipt",
    "description": "rtl_sim receipt for traps"
   },
   {
    "path": "receipts/arith_int.json",
-   "sha256": "a05855a1971bcc018a1825cdf975320b89688382e4fa2744486337cc25fb3b36",
+   "sha256": "d70638a6957b1486f8f74b0674531dd2d7be541de6bbdeffd99e6a09a9329694",
    "kind": "receipt",
    "description": "rtl_sim receipt for arith_int"
   },
   {
    "path": "receipts/arith_fp.json",
-   "sha256": "8ddc1c7d3747c3b7a8b9bfa91bd3715936a961130c5bb17fafc44559fa994cb5",
+   "sha256": "408aab4ab3b13c81a813512333886fe784cec57ed502b5ff9af2e19ea9bf45e4",
    "kind": "receipt",
    "description": "rtl_sim receipt for arith_fp"
   },
   {
    "path": "receipts/strip.json",
-   "sha256": "066c282a140decae872f201f2cd2f11836f960c300d47b40036efdf51d305a29",
+   "sha256": "296958aa06e8bd70f535c1b513af6c944021acfec66391e9a9651f99c1760f29",
    "kind": "receipt",
    "description": "rtl_sim receipt for strip"
   },
   {
    "path": "receipts/vmem.json",
-   "sha256": "72355fcf378c558a29d95d348039ada48653b63b82800d2f2ddd377e47158151",
+   "sha256": "30717de58887b28f4bb53c1c123c6894e809227d4efc1d6678063069fdfa261d",
    "kind": "receipt",
    "description": "rtl_sim receipt for vmem"
   },
   {
    "path": "receipts/vstart.json",
-   "sha256": "ba4e7a620f86904628b1faaf9f69addc24b294e10e490d54ab5f373e8cce7561",
+   "sha256": "80d31a0a27119148dc94b96091da112b28df2a33da81745fee8bde4219847e9c",
    "kind": "receipt",
    "description": "rtl_sim receipt for vstart"
   },
   {
    "path": "receipts/vload_lmul8.json",
-   "sha256": "df93ae752b13714975832e8e4fd3e517038f6bc37eb04464effbbbdc647fe89e",
+   "sha256": "cf5a5e6c7177ed2a3017418fee87add25b61c66f554bf6809cbbbca97e5cbe49",
    "kind": "receipt",
    "description": "rtl_sim receipt for vload_lmul8"
   },
   {
    "path": "receipts/vlse_directed.json",
-   "sha256": "b7e98b5d7d199b59533295ad08da68964004e380b87bd7579d991600d5685a2e",
+   "sha256": "9868b78b22ad956994f988f88730faacdc47415f955ccbf7cd7e26e1a3a96cdd",
    "kind": "receipt",
    "description": "rtl_sim receipt for vlse_directed"
   },
   {
    "path": "receipts/arith_div.json",
-   "sha256": "f6ac07aaafbd6d357c91ecfba175198f3896b01b87492572c023aa8b22f432fd",
+   "sha256": "7f73d02ea5504ced641871b4dec22aa7ce155248bd763dea0a6675891c1f6001",
    "kind": "receipt",
    "description": "rtl_sim receipt for arith_div"
   }
