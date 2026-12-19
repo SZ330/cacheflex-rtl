@@ -55,6 +55,11 @@ BLIS convention `C[M,N] = A[M,K] × B[K,N]` in FP16 storage (`FLOPs = 2*M*N*K`),
 | `W7` | ResNet-50 1×1 conv | 784 | 256 | 1024 | medium M, small K |
 
 - `CD-001..011` Record coupled HW/SW knobs (VLEN, BL/CF, SEW/LMUL, clock, L1/L2/SPM ways, ports, HBM channels, `Mc/Nc/Kc`, attention K/V tile); reject tiles exceeding SPM ways/RVV registers/HBM bounds; run W1–W7 + fused/unfused attention + non-ML regression; compute same-platform speedup `T_BL / T_CF`; diagnose bottlenecks quantitatively (FU util, SPM ports, HBM stalls, bank conflicts, SLR crossings, clock drop).
+- `CD-012` **Workload Fidelity & Fairness Guardrails:**
+  - Every canonical workload `W1`–`W7` MUST preserve distinct, non-degenerate working-set / panel shapes (never clamp `M` or panels so that distinct workloads such as `W3` and `W5` collapse to identical traces).
+  - `C08` (non-ML cache-only regression under 2-way SPM partition) MUST size its working set strictly between partitioned normal L2 capacity (`(N_ways - 2) * way_bytes`) and full L2 capacity (`N_ways * way_bytes`) so capacity-overflow regression is genuinely exercised and measured.
+  - Attention benchmarks (`T=2048` / `T=4096`) MUST exercise K/V reuse exceeding remaining normal L2 capacity so SPM pinning genuinely prevents K/V thrashing.
+  - GEMM kernels MUST use output-stationary register-blocked vector microkernels (avoiding degenerate unblocked scalar-row reloads) and MUST measure **pure kernel compute cycles** separately from any scalar golden-oracle verification loop. Support identical-binary/shared-kernel execution when attributing hardware-only differences.
 - **Co-Design Tests (`CD-T01..T10`):** `T01` valid partition; `T02` independent tiling logs; `T03` W1–W7 BL/CF numeric equality; `T04` SPM/bridge counters; `T05` actual-clock speedup; `T06` non-ML regression; `T07` HBM/bank bottleneck diagnosis; `T08` attention K/V fusion legality; `T09` hash-identical replay; `T10` reference vs project provenance.
 
 ---

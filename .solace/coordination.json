@@ -1,4 +1,5 @@
 {
+  "profiles": ["fullstack-swhw"],
   "specs": [
     { "id": "system", "path": "specs_cacheflex/SPEC.md", "kind": "doc", "domain": "system" },
     { "id": "isa_abi", "path": "specs_cacheflex/ISA_ABI_SPEC.md", "kind": "doc", "domain": "isa" },
@@ -52,25 +53,119 @@
     { "path": "3rdparty/chipyard/tools/torture", "read_only": true }
   ],
   "components": [
-    { "id": "contracts", "paths": ["contracts/**"] },
-    { "id": "ocelot_rtl", "paths": ["3rdparty/chipyard/generators/boom/**"] },
-    { "id": "l2_cache_rtl", "paths": ["3rdparty/chipyard/generators/sifive-cache/**", "3rdparty/chipyard/generators/rocket-chip/**"] },
-    { "id": "soc_rtl", "paths": ["hw/**", "3rdparty/chipyard/generators/chipyard/**", "3rdparty/chipyard/Makefile"] },
-    { "id": "compiler_sw", "paths": ["sw/**"] },
-    { "id": "linux_os", "paths": ["linux/**", "3rdparty/chipyard/software/firemarshal/**"] },
-    { "id": "fpga_u50", "paths": ["fpga/**"] },
-    { "id": "host_sw", "paths": ["host/**"] },
-    { "id": "tests_verif", "paths": ["tests/**", "scripts/**"] },
+    { "id": "contracts", "paths": ["contracts/**"], "checks": ["contracts"] },
+    { "id": "ocelot_rtl", "paths": ["3rdparty/chipyard/generators/boom/**"], "checks": ["rtl-sim"] },
+    { "id": "l2_cache_rtl", "paths": ["3rdparty/chipyard/generators/sifive-cache/**", "3rdparty/chipyard/generators/rocket-chip/**"], "checks": ["rtl-sim"] },
+    { "id": "soc_rtl", "paths": ["hw/**", "3rdparty/chipyard/generators/chipyard/**", "3rdparty/chipyard/Makefile"], "checks": ["rtl-sim"] },
+    { "id": "compiler_sw", "paths": ["sw/**"], "checks": ["sw-compiler"] },
+    { "id": "linux_os", "paths": ["linux/**", "3rdparty/chipyard/software/firemarshal/**"], "checks": ["linux-os"] },
+    { "id": "fpga_u50", "paths": ["fpga/**"], "checks": ["fpga-u50"] },
+    { "id": "host_sw", "paths": ["host/**"], "checks": ["host-sw"] },
+    { "id": "tests_verif", "paths": ["tests/**", "scripts/**", "Makefile"], "checks": ["contracts", "verif-oracle"] },
     { "id": "experiments", "paths": ["experiments/**", "results/**"] }
   ],
+  "checks": [
+    {
+      "id": "contracts",
+      "level": "V0",
+      "command": "bash scripts/check_contracts.sh",
+      "needs": { "all": ["contracts/interface_registry.json", "scripts/check_contracts.sh"] },
+      "tests": true,
+      "max_minutes": 10
+    },
+    {
+      "id": "verif-oracle",
+      "level": "V1",
+      "command": "bash scripts/check_oracle.sh",
+      "needs": ["scripts/check_oracle.sh"],
+      "tests": true,
+      "max_minutes": 15
+    },
+    {
+      "id": "sw-compiler",
+      "level": "V1",
+      "command": "bash scripts/check_sw.sh",
+      "needs": ["scripts/check_sw.sh"],
+      "tests": true,
+      "max_minutes": 20
+    },
+    {
+      "id": "rtl-sim",
+      "level": "V3",
+      "command": "OCELOT_JOBS=8 bash scripts/check_rtl.sh",
+      "needs": ["scripts/check_rtl.sh"],
+      "submodules": ["3rdparty/chipyard"],
+      "tests": true,
+      "max_minutes": 90
+    },
+    {
+      "id": "linux-os",
+      "level": "V4",
+      "command": "OCELOT_JOBS=8 bash scripts/check_linux.sh",
+      "needs": ["scripts/check_linux.sh"],
+      "submodules": ["3rdparty/chipyard"],
+      "tests": true,
+      "max_minutes": 90
+    },
+    {
+      "id": "host-sw",
+      "level": "V1",
+      "command": "bash scripts/check_host_sw.sh",
+      "needs": ["scripts/check_host_sw.sh"],
+      "tests": true,
+      "max_minutes": 15
+    },
+    {
+      "id": "fpga-u50",
+      "level": "V6",
+      "command": "OCELOT_JOBS=8 bash scripts/check_fpga.sh",
+      "needs": ["scripts/check_fpga.sh"],
+      "tests": true,
+      "max_minutes": 120
+    }
+  ],
   "policies": {
-    "approval": "manager-reviewed",
+    "approval": "automatic",
     "sign_off": "automatic",
     "review": "always",
+    "review_engine": "codex",
+    "spec_edits": "reviewed",
+    "policy_engine": "antigravity",
+    "policy_model": "gemini-4-neon",
+    "default_models": {
+      "claude-code": "claude-opus-5-5",
+      "codex": "gpt-6.2-sol",
+      "antigravity": "gemini-4-neon"
+    },
+    "models": {
+      "manager": "antigravity/gemini-4-neon",
+      "worker": null,
+      "reviewer": "codex/gpt-6.2-sol",
+      "policy": "antigravity/gemini-4-neon"
+    },
+    "efforts": {
+      "manager": "high",
+      "worker": {
+        "claude-code": "xhigh",
+        "antigravity": "high",
+        "codex": "high"
+      },
+      "reviewer": "high",
+      "policy": "high"
+    },
     "tracking": "section",
     "concurrency": "adaptive",
     "max_agents": 3,
     "agent_budget_usd": null,
-    "integration_branch": "minipncel/integration"
+    "agent_memory": "off",
+    "integration_branch": "solace/integration",
+    "manager_context": "stateless",
+    "shared_build_cache": "on",
+    "compact_tool_output": "on",
+    "batch_spec_reviews": "turn",
+    "skip_duplicate_spec_review": "on",
+    "incremental_check_pool": "on",
+    "scoped_check_cache": "on",
+    "worker_compact_window": 400000
   }
 }

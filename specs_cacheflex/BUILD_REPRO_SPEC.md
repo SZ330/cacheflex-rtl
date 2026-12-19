@@ -11,7 +11,7 @@ The parent repository tracks the project-selected `SZ330` forks as pinned Git su
 ```text
 cacheflex-minipncel/
 ├── .gitmodules
-├── .minipncel/coordination.json          # MiniPNCEL project components, specs, checks & read-only submodules
+├── .solace/coordination.json             # SOLACE project components, specs, checks & read-only submodules
 ├── specs_cacheflex/                      # 9 authoritative technical specifications
 ├── contracts/                            # Phase-0 ratified interface_registry.json & generated headers/tables
 ├── 3rdparty/
@@ -35,7 +35,7 @@ cacheflex-minipncel/
 
 - **Single Canonical CPU Source (`PLAT-01..06`):**
   - Chipyard's canonical compiled CPU is **`3rdparty/chipyard/generators/boom`**. All Ocelot implementation changes land there (or via versioned overlays in `hw/`).
-  - `3rdparty/riscv-ocelot` is marked **read-only during active MiniPNCEL task execution** to avoid dual-submodule merge conflicts, and is fast-forward synchronized to `3rdparty/chipyard/generators/boom`'s SHA at release milestones. Never attribute a build to `generators/boom` if another tree was compiled.
+  - `3rdparty/riscv-ocelot` is marked **read-only during active SOLACE task execution** to avoid dual-submodule merge conflicts, and is fast-forward synchronized to `3rdparty/chipyard/generators/boom`'s SHA at release milestones. Never attribute a build to `generators/boom` if another tree was compiled.
   - Pin exact commit SHAs (never moving branch heads), record all required nested Chipyard dependency SHAs (`rocket-chip`, `rocket-chip/hardfloat`, `rocket-chip/cde`, `sifive-cache`, `sifive-blocks`, `testchipip`, `fpga/fpga-shells`, `firemarshal` + its `linux`/`opensbi`/`buildroot`/`busybox` nested submodules, `tools/*`), and preserve upstream licenses and all existing `SZ330` corrective work (`VLEN=128..2048` + Wave 1–2 RVV fixes).
 - **L2 & Integration Provenance (`PLAT-07..10`):**
   - Document the exact `3rdparty/chipyard/generators/sifive-cache` (`InclusiveCache`) topology and the ratified Phase-0 L2 decision; prove line/way capacity, dirty eviction, non-allocating `spm_cp`, normal-way preservation, precise ROB/PNR/LSU ordering, and unchanged BL behavior when CacheFlex is disabled.
@@ -89,3 +89,12 @@ arm-reference-rerun               # Isolated 191-cell Arm SVE gem5 reproduction 
 ```
 
 Store every run under `out/<date>/<run_id>/<profile>/` with `manifest.json` (validating against `VERIFICATION_SPEC.md` §6), exact `argv`, tool/container versions, stdout/stderr, counters, oracle diffs, waveforms/reports, and SHA-256 checksums.
+
+### Verified Host Toolchains & Safe Build Parallelism
+- Native host tools available on this workstation (verify in `check-host`):
+  - RISC-V RVV 1.0 + `zvfh` GCC 13.2.0: `/opt/eda_tools/vortex_tools/riscv64-gnu-toolchain/bin/riscv64-unknown-elf-gcc`
+  - Verilator 5.026: `/opt/eda_tools/vortex_tools/verilator/bin/verilator` (and `module load verilator` / `vcs/X-2025.06`)
+  - Chisel / Scala: `/workspace/local_tools/bin/chisel-env.sh` (`sbt`, `firtool 1.99.1`, `mill`, `java`)
+  - AMD Vivado & Vitis 2025.1: `/opt/eda_tools/AMD/2025.1/{Vivado,Vitis}/bin` (`module load vivado/25.1`)
+  - Host C/C++: `module load gcc/gcc14` (`/opt/rh/gcc-toolset-14/root/usr/bin`)
+- **Server-Safety Cap:** Keep `TMPDIR` and build/sbt/ivy caches on `/data2` (root `/` has limited space) and cap per-job parallelism (`make -j8` to `-j16` max, `SBT_OPTS="-Xmx8g -Xss8m"`, never unbounded `-j` or `-j$(nproc)`).

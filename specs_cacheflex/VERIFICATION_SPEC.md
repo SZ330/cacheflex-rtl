@@ -16,7 +16,7 @@ All width-dependent verification runs in **ascending VLEN order `128 → 256 →
 
 ---
 
-## 2. Directed ISA & Datapath Suite (`V-001` – `V-018`)
+## 2. Directed ISA, Safety & Randomized Fuzzer Suite (`V-001` – `V-025`)
 
 | ID | Stimulus | Required Observable Result |
 |---|---|---|
@@ -38,8 +38,15 @@ All width-dependent verification runs in **ascending VLEN order `128 → 256 →
 | `V-016` | Thread preemption while bridge install pending | Drain/retained-state preserves old data & new isolation |
 | `V-017` | Preserve (spill/fill) vs discard backing policy | Exact preservation or wipe; zero cross-owner leak |
 | `V-018` | Scalar/non-SPM workload with CacheFlex idle | Identical results; zero spurious SPM counters |
+| `V-019` | Sv39 VA remap / permission revoke + `sfence.vma` on bridges | Second `spm_cp`/`spm_wb` observes new PA or faults (zero stale PTE reuse) |
+| `V-020` | Intermediate-page PMP fault, 64-bit wrap, partial dealloc & TL `denied`/`corrupt` | Exact per-4KiB-page check on deallocated ways only; precise fault on PMP/wrap/`denied`/`corrupt` |
+| `V-021` | `spm_cp` non-allocation proof & `spm_deallocate(preserve)` cached-L2 coherence | `spm_cp` miss causes zero normal-L2 evictions; normal L2 read after `preserve` spill sees newest spilled data |
+| `V-022` | `vstart != 0` (`vstart*SEW >= 32 B`, unmasked + masked) & `vl == 0` fault parity | Exact resume with zero VPU hang; consistent bounds/alignment trap at `vl == 0` matching oracle |
+| `V-023` | Strict CSR/decode (`spm_ctl.faults` W1C, unused `rs2`, `csrrs`/`csrrc`, 64b `mtval`/`stval`, `medeleg`) | SW `1` write cannot forge fault; non-zero `rs2`/reserved traps; exact RMW, `mtval`/`stval`, `mepc`, S-mode delegation |
+| `V-024` | Concurrent L2 directory-bypass (`tohost`/normal misses vs SPM) & Sv39 BOOM PTW/vector-LSU stress | Zero MSHR/directory race, zero PTW/LSU deadlock across stress seeds |
+| `V-025` | Seeded randomized differential fuzzer (`cf_fuzz`) + cache-hammer + timer-IRQ preemption | Multi-seed random op streams (`alloc`/`dealloc`/`cp`/`wb`/`ld`/`st`, masks, tails, `vstart`, IRQs) match sequential oracle identically across all widths |
 
-Run both directed and seeded randomized variants; exercise at least `V-002/003/004/008/009/011/012/014/016` across all 5 widths (`128 → 2048`).
+Run both directed and seeded randomized variants; exercise at least `V-002/003/004/008/009/011/012/014/016/019/020/021/022/023/024/025` across all 5 widths (`128 → 2048`).
 
 ---
 
