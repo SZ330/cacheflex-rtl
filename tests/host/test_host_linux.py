@@ -32,6 +32,10 @@ def test_lnx_boot_to_pid1(tmp_path, mode, sel, variant, spm):
     assert not run["console"]["panic_seen"] and run["console"]["dropped"] == 0
     assert run["console"]["spm_enabled_seen"] is spm
     assert run["mailbox"]["boot_mode"] == h.C["CF_BOOT_MODE_%s" % mode.upper()]
+    # a guest on a CacheFlex card publishes CFGT before DONE; a BL card reports the derived zeros
+    assert run["guest_telemetry"] is (variant != "BL") and run["counters"]["spm_bridge_ops"] == 0
+    assert run["counters"]["finer_counter_source"] == ("no_cacheflex_spm_capability" if variant == "BL"
+                                                       else "guest_mailbox_telemetry")
     text = con.read_bytes()
     assert text == h.boot_console()  # complete console, byte for byte
     assert run["console"]["bytes"] == len(text)

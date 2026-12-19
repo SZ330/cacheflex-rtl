@@ -78,8 +78,9 @@ The frozen mailbox fields (`0x00..0x77`) never move. The host-owned blocks live 
 
 HREG-MAP-1 only has the CYCLE, SPM_READS, SPM_WRITES and HBM_BYTES counters, and `u50_get_counters` reads them atomically. The finer SPM bridge and LSQ counters come from the guest telemetry block:
 
+- every guest on a card with `CF_HREG_CAP_CACHEFLEX_SPM` must publish a valid block before signalling DONE (the mock's scripted guest does; `U50_MG_F_NO_TELEMETRY` models one that does not);
 - they are `0` on a card without the CacheFlex SPM capability;
-- they are `null` when a CacheFlex guest published no block.
+- they are `null` when the block is missing or invalid on a CacheFlex card, which blocks `PASS`.
 
 `u50-dump --mailbox` decodes both blocks.
 

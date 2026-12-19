@@ -12,7 +12,8 @@
  * only through wait_us() (cycles = us * clock_mhz), so runs are deterministic.  The guest is the
  * scripted CFMG program of u50_mock_guest.h; the mailbox and console ring follow MEM-MAP-1.  Linux
  * boot modes need the host's Linux handoff block (u50_mailbox_ext.h), as the real OpenSBI / kernel
- * would need the DTB address; SPM-using guests publish the guest telemetry block before DONE.
+ * would need the DTB address.  Like every compliant guest on a CacheFlex-capable card, the scripted
+ * guest publishes the guest telemetry block before DONE (U50_MG_F_NO_TELEMETRY models one that does not).
  *
  * Selector keys (mock:key=value,...): vlen, mode=bl|cf, sku, serial, bdf, shell, device_id, abi,
  * caps, unprogrammed, hbm_cal (cycles), hbm_fail, dram=emu|u50|<bytes>, flow=none|hs|chain|b,
@@ -26,7 +27,7 @@
 #include "u50_mock_guest.h"
 
 #define MOCK_STATE_MAGIC 0x4B434F4Du /* "MOCK" */
-#define MOCK_STATE_VERSION 4u
+#define MOCK_STATE_VERSION 5u
 #define MOCK_N_COUNTERS 4
 
 enum { C_CYCLE = 0, C_SPM_READS = 1, C_SPM_WRITES = 2, C_HBM_BYTES = 3 };
@@ -38,7 +39,6 @@ typedef struct mock_guest {
     uint64_t elapsed;   /* cycles since START */
     uint64_t progress;  /* forward-progress cycles (drives HEARTBEAT) */
     uint64_t text_done; /* console bytes emitted */
-    uint64_t spm;       /* guest uses SPM (publishes the telemetry block) */
     uint64_t bridge_ops, lsq_ops;
 } mock_guest_t;
 
@@ -158,7 +158,8 @@ static void guest_fault(mock_dev_t *m, uint32_t code, uint64_t pc, uint32_t mb_s
 
 static void guest_done(mock_dev_t *m, uint32_t exit_code) {
     const mock_guest_t g = m->r.g;
-    if (g.spm) { /* guest telemetry block (u50_mailbox_ext.h), published before DONE */
+    if ((m->r.caps & CF_HREG_CAP_CACHEFLEX_SPM) && !(g.flags & U50_MG_F_NO_TELEMETRY)) {
+        /* guest telemetry block (u50_mailbox_ext.h), published before DONE */
         uint8_t t[U50_MB_EXT_BLOCK_BYTES];
         memset(t, 0, sizeof(t));
         u50_wr32le(t + U50_MB_TELEM_MAGIC_OFF, U50_MB_TELEM_MAGIC);
@@ -262,7 +263,6 @@ static void do_start(mock_dev_t *m) {
             return;
         }
     }
-    g->spm = spm;
     if (spm) r->status |= CF_HREG_STATUS_SPM_ENABLED;
     if (g->op == U50_MG_OP_XOR_COPY && g->work == 0) {
         uint64_t n = g->in_size < r->result_size ? g->in_size : r->result_size;

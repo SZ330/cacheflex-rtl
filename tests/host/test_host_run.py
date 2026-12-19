@@ -225,8 +225,12 @@ def test_t06_guest_telemetry_block_in_mailbox(tmp_path):
     assert d["mailbox_magic_ok"] and d["size"] == 4096 and d["linux_handoff"] is None
     assert d["guest_telemetry"]["spm_bridge_ops"] == run["counters"]["spm_bridge_ops"] > 0
     assert d["guest_telemetry"]["spm_lsq_ops"] == run["counters"]["spm_lsq_ops"]
-    # the host clears the block before every START: a later run that never touches the SPM reports none
+    # every guest on a CacheFlex card publishes the block before DONE, zeros when it moved no SPM data
     run = run_xor(tmp_path, sel=sel, flags=0)[0].r["host"]["run"]
+    assert run["guest_telemetry"] is True and run["counters"]["spm_bridge_ops"] == 0
+    assert run["counters"]["spm_lsq_ops"] == 0
+    # the host clears the block before every START: a non-compliant guest leaves it missing -> null
+    run = run_xor(tmp_path, sel=sel, flags=h.MG_NO_TELEMETRY)[0].r["host"]["run"]
     assert run["guest_telemetry"] is False and run["counters"]["spm_bridge_ops"] is None
     assert run["counters"]["finer_counter_source"] is None  # CF card, no block: unknown, never invented
     d = h.run("dump", "--device", sel, "--mailbox", tmp_path=tmp_path, expect=2).r["host"]["dump"]

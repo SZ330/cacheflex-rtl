@@ -487,7 +487,7 @@ static void t_xor_warm_handoff(void) {
     u50_close(d);
 }
 
-/* Reserved-tail mailbox blocks (SPE-131): guest telemetry is cleared before every START and only a
+/* Reserved-tail mailbox blocks (SPE-131/132): guest telemetry is cleared before every START and only a
  * run that publishes it reports finer counters; the Linux handoff block is absent for bare-metal runs. */
 static void t_mailbox_ext(void) {
     u50_device_t *d = open_dev("mock");
@@ -502,7 +502,9 @@ static void t_mailbox_ext(void) {
     CHECK(u50_rd32le(page + U50_MB_TELEM_OFFSET) == U50_MB_TELEM_MAGIC &&
           u50_rd64le(page + U50_MB_TELEM_OFFSET + U50_MB_TELEM_SPM_BRIDGE_OPS) == ri->spm_bridge_ops);
     CHECK(u50_rd32le(page + U50_MB_LNX_OFFSET) == 0);
-    CHECK_RC(xor_run(d, in, out, N, 5, 0), U50_OK); /* no SPM: the stale block from the last run is gone */
+    CHECK_RC(xor_run(d, in, out, N, 5, 0), U50_OK); /* compliant CF guest without SPM traffic: zeros */
+    CHECK(u50_last_run(d)->guest_telemetry && u50_last_run(d)->spm_bridge_ops == 0 && u50_last_run(d)->spm_lsq_ops == 0);
+    CHECK_RC(xor_run(d, in, out, N, 5, U50_MG_F_NO_TELEMETRY), U50_OK); /* stale block cleared before START */
     CHECK(!u50_last_run(d)->guest_telemetry && u50_last_run(d)->spm_bridge_ops == 0);
     CHECK_RC(u50_download(d, page, CF_MM_MAILBOX_BASE, sizeof(page)), U50_OK);
     CHECK(u50_rd32le(page + U50_MB_TELEM_OFFSET) == 0);

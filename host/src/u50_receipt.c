@@ -471,8 +471,9 @@ void u50_receipt_set_run(u50_json_t *r, u50_device_t *d, const u50_run_info_t *r
         u50_jsetpath(r, "measurements.counters.spm_writes", u50_jint((int64_t)c->spm_writes));
         u50_jsetpath(r, "measurements.counters.hbm_bytes", u50_jint((int64_t)c->hbm_bytes));
         u50_jsetpath(r, "measurements.counters.heartbeat", u50_jint(c->heartbeat));
-        /* HREG-MAP-1 has no bridge / LSQ counters: they come from the guest telemetry block, are 0 on a
-         * card without the CacheFlex SPM capability, and are null (never invented) otherwise. */
+        /* HREG-MAP-1 has no bridge / LSQ counters: they come from the CFGT guest telemetry block every
+         * guest on a CacheFlex-capable card must publish before DONE, are 0 on a card without the
+         * CacheFlex SPM capability, and are null when the block is missing / invalid (fails closed). */
         u50_jsetpath(r, "measurements.counters.spm_bridge_ops", finer_counter(d, ri, ri->spm_bridge_ops));
         u50_jsetpath(r, "measurements.counters.spm_lsq_ops", finer_counter(d, ri, ri->spm_lsq_ops));
         u50_jsetpath(r, "measurements.counters.snapshot_consistent", u50_jbool(c->consistent));

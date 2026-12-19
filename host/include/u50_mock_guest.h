@@ -41,5 +41,6 @@
 #define U50_MG_F_USE_SPM (1u << 0)      /* route the copy through SPM (CACHEFLEX_SPM capability) */
 #define U50_MG_F_THEN_HANG (1u << 1)    /* CONSOLE: hang after the text instead of finishing */
 #define U50_MG_F_ENABLE_SPM (1u << 2)   /* set STATUS.SPM_ENABLED while running */
+#define U50_MG_F_NO_TELEMETRY (1u << 3) /* non-compliant guest: skip the CFGT block on a CacheFlex card */
 
 #endif /* U50_MOCK_GUEST_H */
