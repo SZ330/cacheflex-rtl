@@ -1,0 +1,182 @@
+{
+ "schema_version": "1.0.0",
+ "run_id": "20261219T074606Z-armref-56c523c4",
+ "test_id": "IT-115",
+ "cell_id": "ARMREF-ALTERNATIVES-2048-g2048_pfoff_kc512_mc16",
+ "timestamp_utc": "2026-12-19T07:46:06Z",
+ "environment": "arm_reference_gem5",
+ "runtime_mode": "arm_reference",
+ "status": "BLOCKED",
+ "classification": "REFERENCE_REPRODUCTION",
+ "architecture": "aarch64",
+ "backend_id": "arm_sve_reference",
+ "build_profile": "arm_reference",
+ "variant": "ARM-BL-NOPF",
+ "source_revisions": {
+  "parent": "8fd8da6ed616d1c86ceb5bc70b364ffa5e67f40a",
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "patch_hash": null,
+  "cacheflex_ae": "96084d8f693a87e13efaa1bcd9fec24f52c57643"
+ },
+ "spec_revisions": {
+  "interface_registry_version": "1.0.0",
+  "interface_registry_sha256": "ced0577937aeb09691b1af465594b4249e15dcd2ccd91c9a3f31ad85d537095c",
+  "specs_sha256": "261258f33d44f495bbc8786fe3f027a231af03a0565d3844512ad56fb1e29caf"
+ },
+ "tools": {
+  "compiler": null,
+  "simulator": null,
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64"
+ },
+ "vector": {
+  "VLEN_bits": 2048,
+  "vlenb": 256,
+  "SEW": 16,
+  "LMUL": null,
+  "vl": null,
+  "fp16": true,
+  "isa_flags": "armv8.2-a+sve+fp16",
+  "physical_lanes": null,
+  "bus_width_bits": null,
+  "sve_vl_quadwords": 16
+ },
+ "config": {
+  "l2_ways": 8,
+  "spm_ways": null,
+  "clock_hz": 2500000000.0,
+  "memory_map": "gem5 SE DDR4_2400_8x8, 2 channels (Arm 12 nm ASIC model)",
+  "tiling": "2048 2048 2048 512 16",
+  "manifest_id": "ARMREF-191",
+  "manifest_sha256": "e092bb61fc4e39a3a6349dc12a304781f4197d93551a1917767603bd239a182d",
+  "jobs": 8,
+  "covers": [
+   "G4",
+   "IT-115",
+   "SIM-004",
+   "SIM-005",
+   "SIM-T13",
+   "BUILD product 5",
+   "SYS-06"
+  ],
+  "suite": "alternatives",
+  "cell_name": "g2048_pfoff_kc512_mc16",
+  "mechanism": "no prefetch",
+  "uses_spm": false,
+  "binary": "kernels/gemm/software_alternatives/bin/v3_l1swpf_none",
+  "env": "",
+  "gem5_extra": null,
+  "runner": "experiments/software_alternatives/twosize_ladder/run_cell_hwpfoff_headh0.sh",
+  "ae_result_dir": "experiments/software_alternatives/results/generated/best/g2048_pfoff_kc512_mc16",
+  "checksum_group": "alternatives/W5"
+ },
+ "workload": {
+  "shape": {
+   "op": "gemm",
+   "dims": {
+    "M": 2048,
+    "N": 2048,
+    "K": 2048
+   }
+  },
+  "layout": "pinned cacheflex-ae kernel layout",
+  "precision": "fp16",
+  "seed": null,
+  "input_sha256": null,
+  "output_sha256": null,
+  "binary_sha256": null,
+  "details": {
+   "workload_id": "W5"
+  }
+ },
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-12/experiments/arm_reference_gem5/armref_cli.py",
+   "run",
+   "--jobs",
+   "8",
+   "--publish"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-12",
+  "timeout_s": null,
+  "exit_code": 2,
+  "start_utc": "2026-12-19T07:46:06Z",
+  "end_utc": "2026-12-19T07:46:06Z",
+  "ae_command": [
+   "bash",
+   "run_all.sh",
+   "-j",
+   "8"
+  ],
+  "ae_exit_code": null
+ },
+ "correctness": {
+  "oracle": "SIM-004: unmodified cacheflex-ae 5% comparator (scripts/compare_results.py) + CHECKSUM_LOGICAL* 1.5% receipts",
+  "tolerances": "comparator 5%; CHECKSUM_LOGICAL* 1.5%",
+  "atol": null,
+  "rtol": null,
+  "norm_error": null,
+  "checksums": null,
+  "verdict": "NOT_RUN",
+  "comparator": null,
+  "comparator_exit_code": null,
+  "problems": []
+ },
+ "measurements": {
+  "cycles": null,
+  "duration_s": null,
+  "clock_hz": 2500000000.0,
+  "gflops": null,
+  "bandwidth_gbps": null,
+  "counters": null,
+  "repetition_index": 0,
+  "roi": null
+ },
+ "artifacts": [
+  {
+   "path": "../../preflight.json",
+   "sha256": "3bac437dfbefa3b610d101804b3e1b875632143769634a1f2176acf36b04db61",
+   "kind": "preflight",
+   "description": "host preflight record (all probes)"
+  },
+  {
+   "path": "../../arm_reference_191.json",
+   "sha256": "e092bb61fc4e39a3a6349dc12a304781f4197d93551a1917767603bd239a182d",
+   "kind": "cell_manifest",
+   "description": "frozen 191-cell manifest"
+  }
+ ],
+ "blockers": [
+  {
+   "reason": "python_dev: Python.h missing (/usr/include/python3.11/Python.h); shared libpython development link missing (/usr/lib64/libpython3.11.so); python3.11-config missing",
+   "prerequisite": "Python 3.11/3.12 development headers, libpython and venv (gem5 embeds Python)",
+   "evidence": "probe_logs/python_dev.log; preflight.json",
+   "next_action": "Install the development package of the selected interpreter (RHEL 8: sudo dnf install -y python3.11-devel) or point ARMREF_PYTHON at a 3.11/3.12 build with Python.h and libpython."
+  },
+  {
+   "reason": "python_requirements: pinned requirements not satisfied: scons==4.10.1 (found None), numpy==2.4.4 (found None), matplotlib==3.11.0 (found None), contourpy==1.3.3 (found None), cycler==0.12.1 (found None), fonttools==4.63.0 (found None), kiwisolver==1.5.0 (found None), packaging==26.0 (found None), pillow==12.3.0 (found None), pyparsing==3.3.2 (found None), python-dateutil==2.9.0 (found None), six==1.17.0 (found None)",
+   "prerequisite": "pinned 3rdparty/cacheflex-ae requirements.txt (scons 4.10.1, numpy, matplotlib, ...) in a Python 3.11/3.12 environment",
+   "evidence": "probe_logs/python_requirements.log; preflight.json",
+   "next_action": "/usr/bin/python3.11 -m venv /workspace/armref/venv && /workspace/armref/venv/bin/python -m pip install -r 3rdparty/cacheflex-ae/requirements.txt (needs PyPI or a wheelhouse), then rerun with ARMREF_VENV=/workspace/armref/venv"
+  },
+  {
+   "reason": "aarch64_gcc: Arm GNU Toolchain 15.2.rel1 (aarch64-none-linux-gnu-g++ 15.2) not found; seen: /usr/lib64/ccache/aarch64-linux-gnu-g++=12.1.1 (rejected: not the aarch64-none-linux-gnu 15.2 toolchain); /usr/lib64/ccache/aarch64-linux-gnu-gcc=12.1.1 (rejected: not the aarch64-none-linux-gnu 15.2 toolchain)",
+   "prerequisite": "AArch64 GCC 15.2 (arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-linux-gnu, aarch64-none-linux-gnu-g++) with -O3 -march=armv8.2-a+sve+fp16",
+   "evidence": "probe_logs/aarch64_gcc.log; preflight.json",
+   "next_action": "mkdir -p /workspace/armref && PATH=/workspace/armref/venv/bin:$PATH CACHEFLEX_ROOT=/workspace/armref bash 3rdparty/cacheflex-ae/scripts/setup_tools.sh (hash-verified Arm GNU Toolchain 15.2.rel1 + QEMU 7.2.0 into /workspace/armref/tools; needs internet; the read-only submodule is not written), then rerun with ARMREF_TOOLS_DIR=/workspace/armref/tools"
+  },
+  {
+   "reason": "qemu: qemu-aarch64(-static) 7.2.0 not found; seen: none",
+   "prerequisite": "QEMU 7.2.0 user-mode qemu-aarch64-static",
+   "evidence": "probe_logs/qemu.log; preflight.json",
+   "next_action": "mkdir -p /workspace/armref && PATH=/workspace/armref/venv/bin:$PATH CACHEFLEX_ROOT=/workspace/armref bash 3rdparty/cacheflex-ae/scripts/setup_tools.sh (installs the pinned qemu-aarch64-static v7.2.0-1, sha256 dce64b2dc6b005485c7aa735a7ea39cb0006bf7e5badc28b324b2cd0c73d883f, into /workspace/armref/tools/usr/bin), then rerun with ARMREF_TOOLS_DIR=/workspace/armref/tools"
+  },
+  {
+   "reason": "gem5 build/ARM/gem5.opt + m5op.o were not built and run_all.sh -j 8 was not launched because mandatory prerequisites are missing (python_dev, python_requirements, aarch64_gcc, qemu)",
+   "prerequisite": "every BENCHMARK_PERF_SPEC.md section 4 prerequisite present, then an out-of-tree gem5 ARM build at -j8 and the unmodified run_all.sh -j 8 + 5% comparator",
+   "evidence": "preflight.json and probe_logs/ in the run directory",
+   "next_action": "after resolving the blockers above: bash experiments/arm_reference_gem5/run_reference.sh --jobs 8 --publish"
+  }
+ ]
+}
