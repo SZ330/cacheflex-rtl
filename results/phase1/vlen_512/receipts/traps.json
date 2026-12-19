@@ -1,0 +1,193 @@
+{
+ "schema_version": "RESULT_SCHEMA/VERIFICATION_SPEC-6 (phase1-bl-qual 1)",
+ "timestamp_utc": "2026-12-19T03:42:56+00:00",
+ "classification": "FUNCTIONAL_SUBSET",
+ "architecture": "riscv64 BOOM (SmallBoom) + Ocelot RVV VPU (OVI)",
+ "backend_id": "chipyard:SmallBobcatV512Config",
+ "build_profile": "BL-VLEN512-rtl_sim-verilator",
+ "variant": "BL",
+ "source_revisions": {
+  "parent": "2c80d742e3df17163501d258091b6966373f2d2c",
+  "parent_dirty": false,
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "chipyard_tracked_diff": false,
+  "ocelot_nested_generators_boom": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "ocelot_direct_gitlink": [
+   "419cb9491079f2362eb6d404791c2f588dc84243"
+  ],
+  "patch_hash": null,
+  "patch_note": "no Chipyard/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual/scripts (firtool shim, Verilator flags)"
+ },
+ "spec_revisions": {
+  "BENCHMARK_PERF_SPEC.md": "32e5c15c1c546583ae18d922c62e6b0006bfd68e8346cb69d0d8b3b437c1928f",
+  "BUILD_REPRO_SPEC.md": "02db27713580fa8ea6aae5bb12013efe37576338cd400484b8c36141efde7f52",
+  "COMPILER_SW_SPEC.md": "6a8ebc7440fc364db5e3957b48ce695e61acbd2afda3b9bb20a1fa9ef1aa9919",
+  "ISA_ABI_SPEC.md": "4a3dcdea81c1ed848cb89333fc390f3aaa73573c3cb4912c4b9c23e9628170d1",
+  "MICROARCH_HW_SPEC.md": "7c503d6aec7cd9b3686b30a6528dfbc0335402a3520e147beb96e8378a1e01d1",
+  "OS_LINUX_SPEC.md": "8c9094e14c5dc8b9b30191bea3294787f97acf2821f521dd3191b8015e38f268",
+  "SPEC.md": "6c4690b35cd6d149c6f520bf2885018930ac2d38a50f82ecc104e1443c9f31d9",
+  "U50_FPGA_HOST_SPEC.md": "556a9faa06337d110cecd5be4bee84156436fe7cfd6c11468dd9f3b5a930692a",
+  "VERIFICATION_SPEC.md": "4c5f53edc866ba6cff9b29d26de8a61aad6258b688ed1101bec21f3eda5b2336"
+ },
+ "tools": {
+  "riscv_gcc": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "march": "rv64imafdv",
+  "mabi": "lp64d",
+  "verilator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)",
+  "firtool": "LLVM (http://llvm.org/):",
+  "java": "Picked up JAVA_TOOL_OPTIONS: -Xmx8g -Xss8m -Dsbt.supershell=false -Djava.io.tmpdir=/workspace/tmp/p1_java_tmp",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64"
+ },
+ "config": {
+  "chipyard_config": "SmallBobcatV512Config",
+  "l2": "InclusiveCache (Chipyard default, BL)",
+  "spm_ways": null,
+  "clock": "sim cycle (mbus 100 MHz nominal in DTS)",
+  "hbm_map": null,
+  "tiling": null,
+  "dram": "0x80000000 + 256 MiB (DTS memory@80000000)"
+ },
+ "run_id": "p1-bl-512-traps-2adde5c3b886",
+ "test_id": "traps",
+ "cell_id": "P1-BL-512-traps",
+ "environment": "rtl_sim",
+ "runtime_mode": "bare_metal",
+ "status": "PASS",
+ "gating": true,
+ "vector": {
+  "VLEN_bits": 512,
+  "vlenb": 64,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf8",
+   "mf4",
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "per case (see verdicts)",
+  "fp16": "vector FP16 arithmetic exercised; Zvfh/Zfh/Zfhmin not advertised",
+  "isa_string_dts": "rv64imafdcvZicsr_Zifencei_Zihpm",
+  "lanes": 8,
+  "ovi_data_width_bits": 512
+ },
+ "workload": {
+  "description": "SIM-T03/TT-08 precise vector illegal-instruction and memory-fault traps",
+  "seed": "0xCAFEF1E5",
+  "cases": null,
+  "binary_sha256": "2adde5c3b8860281e859c16db66fa22aa05bc2d403d5873c0ad8effd8cf72302",
+  "input_sha256": "98147457b34eb46710179416c06fed85de8b260b6f90c9f58207bb588861d780",
+  "output_sha256": [
+   "79ca74faf2cca00fc4da1e62923197f968a5d6ba56eeebe45d66ad9599e3505c",
+   "64e81c9450937a65a2d267c03ad3058080ca12e49558cac8731807dce23b1051"
+  ]
+ },
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/simulator-SmallBobcatV512Config +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/tests/traps.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=10000000 +dump=80001940:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/traps.dump",
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/simulator-SmallBobcatV512Config +loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/tests/traps.hex +loadmem_addr=80000000 +tohost=800001c0 +fromhost=80000240 +progress=80000200 +stall=400000 +max-cycles=10000000 +dump=80001940:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/traps.r1.dump +poke=80000280:10000"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3",
+  "timeout_cycles": null,
+  "exit_code": 0,
+  "sim_verdict": "PASS",
+  "attempts": 2,
+  "hang_probe_ids": [],
+  "rtl_assert_probe_ids": [
+   16
+  ]
+ },
+ "correctness": {
+  "oracle": "p1lib exact-rational RVV/IEEE754 model",
+  "tolerances": "bit-exact (0 ULP): single IEEE op, RNE, canonical NaN",
+  "atol": 0.0,
+  "rtol": 0.0,
+  "fp_metrics": null,
+  "verdict": "PASS",
+  "gate_total": 15,
+  "gate_fail": 0,
+  "ext_total": 2,
+  "ext_fail": 2,
+  "outcome_counts": null,
+  "rtl_assertions": [
+   "LoadGen.sv:870 assert__assert_15 @[loadgen.scala:298:{11,12}]"
+  ],
+  "vlenb_check": {
+   "expected": 64,
+   "observed": 64
+  }
+ },
+ "measurements": {
+  "cycles": 60059,
+  "duration_s": 31.5,
+  "sim_khz": [
+   1.884,
+   1.948
+  ],
+  "clock_hz": null,
+  "gflops": null,
+  "bw": null,
+  "counters": {
+   "spm_lsq": {
+    "applicable": false,
+    "reason": "BL variant has no SPM/LSQ hardware"
+   }
+  },
+  "repetition_index": 0,
+  "roi": "whole program"
+ },
+ "artifacts": [
+  {
+   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/tests/traps.elf",
+   "sha256": "2adde5c3b8860281e859c16db66fa22aa05bc2d403d5873c0ad8effd8cf72302",
+   "kind": "elf",
+   "description": "bare-metal test image"
+  },
+  {
+   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/tests/traps.hex",
+   "sha256": "98147457b34eb46710179416c06fed85de8b260b6f90c9f58207bb588861d780",
+   "kind": "loadmem",
+   "description": "+loadmem image"
+  },
+  {
+   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/traps.dump",
+   "sha256": "79ca74faf2cca00fc4da1e62923197f968a5d6ba56eeebe45d66ad9599e3505c",
+   "kind": "dump",
+   "description": "coherent result-buffer dump"
+  },
+  {
+   "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/traps.r1.dump",
+   "sha256": "64e81c9450937a65a2d267c03ad3058080ca12e49558cac8731807dce23b1051",
+   "kind": "dump",
+   "description": "coherent result-buffer dump"
+  },
+  {
+   "path": "results/phase1/vlen_512/logs/traps.log",
+   "sha256": "726d3fada6818ab8e66bdbdcd6d5ec34481b879adad8560f3393c01fdd6afc2e",
+   "kind": "log",
+   "description": "simulation log (incl. RTL assertion output)"
+  },
+  {
+   "path": "results/phase1/vlen_512/logs/traps.r1.log",
+   "sha256": "d02d081bcf2f8736260c4838436e5ab3cbbbb0b299a3452b7fae2a934f0b9377",
+   "kind": "log",
+   "description": "simulation log (incl. RTL assertion output)"
+  },
+  {
+   "path": "results/phase1/vlen_512/verdicts/traps.json",
+   "sha256": "3e218fa379ba163d3515071e3b446e49e29814f8d4f8cb6e2b910e322b6a82ab",
+   "kind": "oracle_verdict",
+   "description": "oracle verdict JSON"
+  }
+ ],
+ "blockers": []
+}
