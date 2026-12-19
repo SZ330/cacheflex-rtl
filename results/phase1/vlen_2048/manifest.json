@@ -12,7 +12,7 @@
   "patch_hash": null,
   "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
   "phase1_scripts_dirty_at_run": false,
-  "receipts_generated_at_parent": "8df41db688a4ef4d0545abc6a2c9d42662d4566a",
+  "receipts_generated_at_parent": "0978c9215e802787508b7872dd6efc131e005225",
   "patch_note": "no Chipyard/BOOM/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual (firtool shim, Verilator flags, harness)"
  },
  "spec_revisions": {
@@ -94,10 +94,10 @@
  "status": "FAIL",
  "qualification": {
   "scope": "full_rvv",
-  "definition": "full RVV: every core and ext check of every test passes (G1 / CPU-02); FAIL keeps the G1 full-RVV gap open",
+  "definition": "full RVV: every core and ext check of every test passes (CPU-02 / TT-03|TT-04); FAIL records the open ext gaps",
   "full_rvv_status": "FAIL",
   "core_subset_status": "PASS",
-  "tier_rule": "core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32; vstart != 0 probes are diagnostic; everything else is core",
+  "tier_rule": "core/ext per owner rulings SPE-113..116 and SPE-134..137: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core, including indexed, segment and fault-only-first loads",
   "tests": {
    "scalar": {
     "full_status": "PASS",
@@ -1219,6 +1219,7 @@
     ]
    }
   ],
+  "phase1_g1": "Phase-1 G1 (SPEC.md section 7, BL readiness): ext-tier failures are baseline supplied-Ocelot RTL gaps, recorded FAIL with their causal evidence (directed isolation of the trigger, RTL assertion sites where one fires, exact RTL line localization open for Phase 2). They keep the full-RVV verdict FAIL but do not block Phase-1 G1, which needs 100% core at every width plus documented ext gaps (owner rulings SPE-113..116, SPE-134..137)",
   "sibling_receipt": "core_subset.json"
  },
  "sys22": {
@@ -1523,11 +1524,13 @@
    "utc": "2026-12-19T06:56:26Z"
   },
   "synthesizability": {
+   "evidence_level": "lint_elaboration_only",
+   "note": "Phase-1 synthesizability pre-check at lint/elaboration level only; this is not fpga_synthesis evidence (owner ruling SPE-134..137 point 5)",
    "evidence": [
     "firtool lowering options target synthesizable SV (noAlwaysComb, disallowLocalVariables); simulation-only constructs are guarded by `ifndef SYNTHESIS` in the emitted code",
     "Verilator 5.026 elaborates and compiles the complete design (lint waivers only: ENUMVALUE in Ocelot tt_id.sv; --no-timing for the TestHarness-only SimJTAG delays)"
    ],
-   "limits": "no FPGA/ASIC synthesis run in Phase 1: Vivado synthesis of the same SV is u50-synth-<w> (U50-CPU-05)"
+   "limits": "no FPGA/ASIC synthesis run in Phase 1: Vivado synthesis of the same SV is u50-synth-<w> (U50-CPU-05 / U50-V07)"
   }
  },
  "build": {
@@ -1562,7 +1565,7 @@
  "artifacts": [
   {
    "path": "build_receipt.json",
-   "sha256": "b4df5a3db2048c691bc7019cd525342fce2593e8225312f2aecaeffe8aa7a8b2",
+   "sha256": "d603a0467cc568cd348a910d3f1876d13d758544b52b9b56f2f892aa27497792",
    "kind": "receipt",
    "description": "build_only receipt"
   },
@@ -1582,71 +1585,71 @@
    "path": "coverage/summary.txt",
    "sha256": "0c9cdc80c52d16257f91a0b8919123ef9828bc52c0a9b2a7fce6f0acc3d1d850",
    "kind": "coverage_log",
-   "description": "functional coverage summary (no RTL code coverage)"
+   "description": "functional test-case coverage summary (Phase-1 coverage_log; Verilator --coverage deferred to Phase-2 G3)"
   },
   {
    "path": "receipts/scalar.json",
-   "sha256": "3532d6d18a5e2f4d970f2864eca5452f12d322ca3c5212a56ba71fafd202ee97",
+   "sha256": "a471dd8e87347fe7019b6aa497641f4ea86629cbf41c9d96271ac04335759423",
    "kind": "receipt",
    "description": "rtl_sim receipt for scalar"
   },
   {
    "path": "receipts/vcfg.json",
-   "sha256": "feb1d5c9530c53790567b1e66abdf3918e286064c15152116fe3013af26e07a0",
+   "sha256": "8ae5ff2e0661102f5bab7f6fae5aa1c1e7da6da96f8ceb4ae8aa016a529f90e9",
    "kind": "receipt",
    "description": "rtl_sim receipt for vcfg"
   },
   {
    "path": "receipts/traps.json",
-   "sha256": "817f7c469c6ae17642468ea311a60d32c9cd5bc00548c70cfe43475c1151f4fa",
+   "sha256": "eafc69f6891b7200c4df2acb60f1c6c19034b2a204efee46048b1313c0635b54",
    "kind": "receipt",
    "description": "rtl_sim receipt for traps"
   },
   {
    "path": "receipts/arith_int.json",
-   "sha256": "44dda531dfac608bdbee953cf92e0efe3b3f26d02ba7aa024c8331c631e17b30",
+   "sha256": "ca7fa076dfc7ac0e9cca2102d8696535d3f759b40d8696eaf8fca990fffbe8e2",
    "kind": "receipt",
    "description": "rtl_sim receipt for arith_int"
   },
   {
    "path": "receipts/arith_fp.json",
-   "sha256": "c62cc69dbf392b10a0da8ccab6de24b8acf77de0c05df9c82aa2fd54b038feb3",
+   "sha256": "ef473a871982cc496dfccf3e2afe80f0ffd61283a0dc47e6ea7f28af21bbc2cd",
    "kind": "receipt",
    "description": "rtl_sim receipt for arith_fp"
   },
   {
    "path": "receipts/strip.json",
-   "sha256": "f5e86eaaf9dafa5c11311ff1a21e3cf51eef6fe91a09db47b957bd2a4f6eeba0",
+   "sha256": "ca2dac90132ae477b74207d636c1ce73b63893d2b572b17418c44a02e530cda2",
    "kind": "receipt",
    "description": "rtl_sim receipt for strip"
   },
   {
    "path": "receipts/vmem.json",
-   "sha256": "094e022f96ca2b97b9412171ec7354cad160a04e76c27b08b69173382f3c7b34",
+   "sha256": "daa594e1fa33d0d784004e12e7f2ed1ff7d830a2d22b9109e6f51e091a7117b6",
    "kind": "receipt",
    "description": "rtl_sim receipt for vmem"
   },
   {
    "path": "receipts/vstart.json",
-   "sha256": "bc060ee81bd2fd0d7ec9279c2fdaa803da419a646eef93fbbd87b5d72bd6a3e2",
+   "sha256": "35e6865f6e838b06b352490e14fa304ebe22fd06c3de0481b162c6670301aaf1",
    "kind": "receipt",
    "description": "rtl_sim receipt for vstart"
   },
   {
    "path": "receipts/vload_lmul8.json",
-   "sha256": "1b5cbbf5e52344dcb0eb3bda0392f7946f368b552b1a6bd923381552b51d5c58",
+   "sha256": "016a813893cc126c95564dfd0fbbe37936920a062d3a684e263a4c4157b26b86",
    "kind": "receipt",
    "description": "rtl_sim receipt for vload_lmul8"
   },
   {
    "path": "receipts/vlse_directed.json",
-   "sha256": "b2ddf355b16373c383e1c60aec419d526cec91ea65526d1cd9667ef7495b9eb5",
+   "sha256": "094438948dff49d943465acf504457a42ad93468895b3c649cda091f75df8400",
    "kind": "receipt",
    "description": "rtl_sim receipt for vlse_directed"
   },
   {
    "path": "receipts/arith_div.json",
-   "sha256": "3fffff4b4ff218e1fd859ebda2bc86ca785d3eb4579bc56dea433308436c40a2",
+   "sha256": "4b08eac38bba6518350682129cbcaedabc6e36dfee26ed316322934812e60075",
    "kind": "receipt",
    "description": "rtl_sim receipt for arith_div"
   }

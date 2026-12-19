@@ -1,6 +1,6 @@
 # Phase 1: BL (SZ330 Ocelot) RVV qualification in Verilator
 
-Generated 2026-12-19T09:18:22Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
+Generated 2026-12-19T09:31:15Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
 
 Sources: parent `cf5cd45bc537eaa47488754a65ae4b4b91be7ad1` (commit the runs used), Chipyard `0e7b02473accdf99ce06bf4e4b1036bcf86e6f78`, Ocelot (nested `generators/boom`) `419cb9491079f2362eb6d404791c2f588dc84243`. No Chipyard, BOOM or Ocelot source was modified.
 
@@ -8,10 +8,12 @@ Sources: parent `cf5cd45bc537eaa47488754a65ae4b4b91be7ad1` (commit the runs used
 
 Each width has two verdicts:
 
-- **Full RVV (G1 / CPU-02 / TT-03|TT-04)**, in `vlen_N/manifest.json`. It passes only if every core *and* ext check passes. While any ext gap is open it stays **FAIL**, and the G1 full-RVV gate stays open until the supplied-BL RTL is fixed in Phase 2.
-- **Core subset**, in `vlen_N/core_subset.json`. It passes only if 100% of the kernel-required core checks pass; ext failures are documented. It is classified `FUNCTIONAL_SUBSET` at 512–2048. At 128/256 it is classified `DIAGNOSTIC_BRINGUP`, because the registry validator accepts only `DIAGNOSTIC_BRINGUP`/`PROJECT_EXTENSION` at those widths.
+- **Full RVV (CPU-02 / TT-03|TT-04)**, in `vlen_N/manifest.json`. It passes only if every core *and* ext check passes, so it stays **FAIL** while any ext gap is open. Ext gaps are fixed in Phase 2.
+- **Core subset**, in `vlen_N/core_subset.json`. It passes only if 100% of the kernel-required core checks pass; ext failures are documented. It is classified `FUNCTIONAL_SUBSET` at 512–2048 and `DIAGNOSTIC_BRINGUP` at 128/256 (SYS-23).
 
-| VLEN | vlenb | build profile (config) | build | full RVV (G1) | core subset | core checks | ext checks | vstart≠0 probe | suite run (UTC) |
+Phase-1 G1 (SPEC.md section 7, BL readiness): ext-tier failures are baseline supplied-Ocelot RTL gaps, recorded FAIL with their causal evidence (directed isolation of the trigger, RTL assertion sites where one fires, exact RTL line localization open for Phase 2). They keep the full-RVV verdict FAIL but do not block Phase-1 G1, which needs 100% core at every width plus documented ext gaps (owner rulings SPE-113..116, SPE-134..137).
+
+| VLEN | vlenb | build profile (config) | build | full RVV | core subset | core checks | ext checks | vstart≠0 probe | suite run (UTC) |
 |---:|---:|---|---|---|---|---|---|---|---|
 | 128 | 16 | `OcelotReference128` (`SmallBobcatV128Config`) | PASS | **FAIL** | **PASS** (DIAGNOSTIC_BRINGUP) | 772/772 | 31/47 | CORRUPT 21, HANG 24, OK 51 | 2026-12-19T06:47:21 → 06:54:16 |
 | 256 | 32 | `OcelotReference256` (`SmallBobcatConfig`) | PASS | **FAIL** | **PASS** (DIAGNOSTIC_BRINGUP) | 772/772 | 31/47 | HANG 48, OK 88 | 2026-12-19T06:54:59 → 07:02:50 |
@@ -19,7 +21,7 @@ Each width has two verdicts:
 | 1024 | 128 | `U50CacheBaselineVLEN1024` (`SmallBobcatV1024Config`) | PASS | **FAIL** | **PASS** (FUNCTIONAL_SUBSET) | 737/737 | 50/84 | HANG 96, OK 80 | 2026-12-19T07:45:34 → 08:08:38 |
 | 2048 | 256 | `U50CacheBaselineVLEN2048` (`SmallBobcatV2048Config`) | PASS | **FAIL** | **PASS** (FUNCTIONAL_SUBSET) | 724/724 | 67/107 | HANG 96, OK 80 | 2026-12-19T08:08:47 → 09:09:18 |
 
-Tiering: core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32; vstart != 0 probes are diagnostic; everything else is core.
+Tiering: core/ext per owner rulings SPE-113..116 and SPE-134..137: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core, including indexed, segment and fault-only-first loads.
 
 **SYS-22 diagnostic exception.** Advancing to width N+1 after capturing width N's full failure receipt and root-cause diagnosis is a Phase-1 supplied-BL diagnostic characterization exception while width N's full-RVV G1/TT-03/TT-04 qualification gates remain open (FAIL).
 
@@ -284,11 +286,11 @@ Run notes for this rerun:
   started after 512's run had finished.
 - Chipyard pin: every build and run used `3rdparty/chipyard` at `0e7b0247` (`tools/cde` at `384c06b`),
   and the receipts record those revisions. The coordinator later auto-committed the sbt build output under
-  `tools/cde/target/` to the task branch (cde `1e0048c`, chipyard `869c9ba2`). That output was reverted on
-  the branch without rewriting history (cde `4bf5cf6`, chipyard `218c5aef`). `218c5aef` differs from
-  `0e7b0247` only in the `tools/cde` gitlink, and `4bf5cf6` has the same source tree as `384c06b`. The
-  parent's chipyard gitlink stays at the `contracts/source_lock.json` pin `0e7b0247`, which the contracts
-  gate requires and which is the revision that was qualified.
+  the read-only `tools/cde/target/` to the submodule task branches (cde `1e0048c`, chipyard `869c9ba2`).
+  It was then reverted and re-pointed (cde `4bf5cf6`; chipyard `218c5aef`, `53dd163d`), and the end state
+  was tree-identical to the pins. Those task branches were moved back to the pins, like every other
+  submodule's task branch. The parent's chipyard gitlink is the `contracts/source_lock.json` pin
+  `0e7b0247` (BUILD_REPRO_SPEC section 1, TT-01), which is the revision that was qualified.
 
 ## Build, lowering and determinism
 
@@ -310,7 +312,7 @@ Lowering path (also recorded in every `manifest.json` → `lowering`):
 6. Verilator 5.026 --cc (-Wno-ENUMVALUE, --no-timing for the SimJTAG #0.1 delays) -> C++ -> g++ 14
 
 Shim `experiments/phase1_bl_qual/scripts/bin/firtool` sha256 `347d20ea991ac8a7796d1c8236caa9e411cdcf2e6a1a22811734dfe0ed5bc7ea`; annotation fixer sha256 `139df08ecf57f04247eb0ad1ef1802c915322b27350ffb8b214b332f74a77fc7`; `CIRCT firtool-1.99.1` sha256 `80a6502fb999dd597a02b6ae5f9c5d3c97d757796f56f843a59408e4b98c62dc`.
-Synthesizability: firtool lowering options target synthesizable SV (noAlwaysComb, disallowLocalVariables); simulation-only constructs are guarded by `ifndef SYNTHESIS` in the emitted code. Verilator 5.026 elaborates and compiles the complete design (lint waivers only: ENUMVALUE in Ocelot tt_id.sv; --no-timing for the TestHarness-only SimJTAG delays). Limits: no FPGA/ASIC synthesis run in Phase 1: Vivado synthesis of the same SV is u50-synth-<w> (U50-CPU-05).
+Synthesizability (lint_elaboration_only, not fpga_synthesis): firtool lowering options target synthesizable SV (noAlwaysComb, disallowLocalVariables); simulation-only constructs are guarded by `ifndef SYNTHESIS` in the emitted code. Verilator 5.026 elaborates and compiles the complete design (lint waivers only: ENUMVALUE in Ocelot tt_id.sv; --no-timing for the TestHarness-only SimJTAG delays). Limits: no FPGA/ASIC synthesis run in Phase 1: Vivado synthesis of the same SV is u50-synth-<w> (U50-CPU-05 / U50-V07).
 
 Elaboration at 256 and above reuses the Chipyard classes that sbt compiled during the first (VLEN=128) build, so 128's elab time includes that Scala compile. Sources other than the harness were not rebuilt for this rerun; the simulators are the ones the build receipts hash.
 

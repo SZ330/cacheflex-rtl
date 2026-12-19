@@ -13,7 +13,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from make_receipts import KNOWN_BL_GAPS, SYS22_EXCEPTION, TIER_RULE, IMAGE_PROVENANCE, TIMEOUT_POLICY  # noqa: E402
+from make_receipts import (KNOWN_BL_GAPS, PHASE1_G1, SYS22_EXCEPTION, TIER_RULE, IMAGE_PROVENANCE,  # noqa: E402
+                           TIMEOUT_POLICY)
 from run_suite import ALL_TESTS, ROOT, WIDTHS  # noqa: E402
 
 RES = os.path.join(ROOT, "results", "phase1")
@@ -44,7 +45,7 @@ def main():
     summary = dict(
         task="Phase 1: independent qualification of the supplied SZ330 Ocelot BL RTL in Verilator",
         generated_utc=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        order=WIDTHS, tier_rule=TIER_RULE, sys22_diagnostic_exception=SYS22_EXCEPTION,
+        order=WIDTHS, tier_rule=TIER_RULE, phase1_g1=PHASE1_G1, sys22_diagnostic_exception=SYS22_EXCEPTION,
         image_provenance=IMAGE_PROVENANCE, timeout_policy=TIMEOUT_POLICY, known_bl_gaps=KNOWN_BL_GAPS,
         sys22_ordering=order,
         widths={str(vl): (dict(full_rvv=W[vl]["q"]["full_rvv"], core_subset=W[vl]["q"]["core_subset"],
@@ -110,7 +111,7 @@ def readiness(W):
         row("CPU-02", "Full RVV + FP16 arithmetic verified against oracle",
             ["vcfg", "traps", "arith_int", "arith_div", "arith_fp", "vmem", "vload_lmul8", "vlse_directed"],
             gaps(["traps", "arith_int", "arith_div", "arith_fp", "vmem", "vload_lmul8", "vlse_directed", "vstart"]),
-            "answer = full RVV (G1); core_subset_answer = kernel-required subset (FUNCTIONAL_SUBSET); vstart != 0 "
+            "answer = full RVV; core_subset_answer = kernel-required subset (FUNCTIONAL_SUBSET); vstart != 0 "
             "store restart is a full-RVV gap (diagnostic probe)"),
         row("CPU-03", "Elaboration & datapath scaling across VLEN 128 -> 2048", ["vcfg"], gaps(["vcfg"]),
             "all five supplied configs elaborate, build and report vlenb == VLEN/8"),
@@ -128,7 +129,7 @@ def readiness(W):
                 answers=["YES", "NO", "UNKNOWN"],
                 rule="answer = full RVV at every width; core_subset_answer = 100% core at every width; level "
                      "RTL_SIM_READY only when the core subset passes at all five widths",
-                items=rows, known_bl_gaps=KNOWN_BL_GAPS, tier_rule=TIER_RULE,
+                items=rows, known_bl_gaps=KNOWN_BL_GAPS, tier_rule=TIER_RULE, phase1_g1=PHASE1_G1,
                 sys22_diagnostic_exception=SYS22_EXCEPTION)
 
 
@@ -144,14 +145,13 @@ def render(S, W, rm):
       f"(nested `generators/boom`) `{src.get('ocelot')}`. No Chipyard, BOOM or Ocelot source was modified.\n")
     a("## Verdicts\n")
     a("Each width has two verdicts:\n")
-    a("- **Full RVV (G1 / CPU-02 / TT-03|TT-04)**, in `vlen_N/manifest.json`. It passes only if every core "
-      "*and* ext check passes. While any ext gap is open it stays **FAIL**, and the G1 full-RVV gate stays "
-      "open until the supplied-BL RTL is fixed in Phase 2.")
+    a("- **Full RVV (CPU-02 / TT-03|TT-04)**, in `vlen_N/manifest.json`. It passes only if every core "
+      "*and* ext check passes, so it stays **FAIL** while any ext gap is open. Ext gaps are fixed in Phase 2.")
     a("- **Core subset**, in `vlen_N/core_subset.json`. It passes only if 100% of the kernel-required core "
-      "checks pass; ext failures are documented. It is classified `FUNCTIONAL_SUBSET` at 512–2048. At "
-      "128/256 it is classified `DIAGNOSTIC_BRINGUP`, because the registry validator accepts only "
-      "`DIAGNOSTIC_BRINGUP`/`PROJECT_EXTENSION` at those widths.\n")
-    a("| VLEN | vlenb | build profile (config) | build | full RVV (G1) | core subset | core checks | ext checks | "
+      "checks pass; ext failures are documented. It is classified `FUNCTIONAL_SUBSET` at 512–2048 and "
+      "`DIAGNOSTIC_BRINGUP` at 128/256 (SYS-23).\n")
+    a(f"{PHASE1_G1}.\n")
+    a("| VLEN | vlenb | build profile (config) | build | full RVV | core subset | core checks | ext checks | "
       "vstart≠0 probe | suite run (UTC) |")
     a("|---:|---:|---|---|---|---|---|---|---|---|")
     for vl in WIDTHS:
@@ -277,7 +277,8 @@ def render(S, W, rm):
         a("")
         a(f"Shim `{lo['shim']['path']}` sha256 `{lo['shim']['sha256']}`; annotation fixer sha256 "
           f"`{lo['anno_fix']['sha256']}`; `{lo['firtool']['version']}` sha256 `{lo['firtool']['sha256']}`.")
-        a(f"Synthesizability: {'. '.join(lo['synthesizability']['evidence'])}. Limits: "
+        a(f"Synthesizability ({lo['synthesizability'].get('evidence_level', 'lint_elaboration_only')}, not "
+          f"fpga_synthesis): {'. '.join(lo['synthesizability']['evidence'])}. Limits: "
           f"{lo['synthesizability']['limits']}.\n")
         a("Elaboration at 256 and above reuses the Chipyard classes that sbt compiled during the first "
           "(VLEN=128) build, so 128's elab time includes that Scala compile. Sources other than the harness "
@@ -316,11 +317,11 @@ RUN_NOTES = """Run notes for this rerun:
   started after 512's run had finished.
 - Chipyard pin: every build and run used `3rdparty/chipyard` at `0e7b0247` (`tools/cde` at `384c06b`),
   and the receipts record those revisions. The coordinator later auto-committed the sbt build output under
-  `tools/cde/target/` to the task branch (cde `1e0048c`, chipyard `869c9ba2`). That output was reverted on
-  the branch without rewriting history (cde `4bf5cf6`, chipyard `218c5aef`). `218c5aef` differs from
-  `0e7b0247` only in the `tools/cde` gitlink, and `4bf5cf6` has the same source tree as `384c06b`. The
-  parent's chipyard gitlink stays at the `contracts/source_lock.json` pin `0e7b0247`, which the contracts
-  gate requires and which is the revision that was qualified.
+  the read-only `tools/cde/target/` to the submodule task branches (cde `1e0048c`, chipyard `869c9ba2`).
+  It was then reverted and re-pointed (cde `4bf5cf6`; chipyard `218c5aef`, `53dd163d`), and the end state
+  was tree-identical to the pins. Those task branches were moved back to the pins, like every other
+  submodule's task branch. The parent's chipyard gitlink is the `contracts/source_lock.json` pin
+  `0e7b0247` (BUILD_REPRO_SPEC section 1, TT-01), which is the revision that was qualified.
 """
 
 

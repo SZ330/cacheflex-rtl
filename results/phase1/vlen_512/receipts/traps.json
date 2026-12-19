@@ -12,7 +12,7 @@
   "patch_hash": null,
   "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
   "phase1_scripts_dirty_at_run": false,
-  "receipts_generated_at_parent": "8df41db688a4ef4d0545abc6a2c9d42662d4566a",
+  "receipts_generated_at_parent": "0978c9215e802787508b7872dd6efc131e005225",
   "patch_note": "no Chipyard/BOOM/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual (firtool shim, Verilator flags, harness)"
  },
  "spec_revisions": {
@@ -88,7 +88,7 @@
  "qualification": {
   "full_rvv_status": "FAIL",
   "core_status": "PASS",
-  "tier_rule": "core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32; vstart != 0 probes are diagnostic; everything else is core",
+  "tier_rule": "core/ext per owner rulings SPE-113..116 and SPE-134..137: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core, including indexed, segment and fault-only-first loads",
   "core": "15/15",
   "ext": "0/2",
   "diag": "n/a",
@@ -269,9 +269,9 @@
   },
   {
    "path": "../coverage/traps.txt",
-   "sha256": "45208d3cda422c7d3318211e5b5a7547d77f4dca51d0daf34e2b6567f4eedc7e",
+   "sha256": "c2fe22eff9e4c31c689db109292398466a3073882f8df215aff0d93bf7d2dc25",
    "kind": "coverage_log",
-   "description": "functional case coverage (no RTL code coverage)"
+   "description": "functional test-case coverage (Phase-1 coverage_log; Verilator --coverage deferred to Phase-2 G3)"
   },
   {
    "path": "../logs/traps.oracle.log",

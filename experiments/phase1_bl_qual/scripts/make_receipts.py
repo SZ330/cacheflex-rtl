@@ -8,20 +8,21 @@ results/phase1/vlen_N/{run_results.json,verdicts/,logs/}. Outputs under
 results/phase1/vlen_N/ (every receipt validated with contracts/cfcontracts,
 artifact paths relative to the receipt's directory, fail closed):
 
-  manifest.json         width receipt, full-RVV verdict (G1/CPU-02/TT-03|TT-04)
+  manifest.json         width receipt, full-RVV verdict (CPU-02/TT-03|TT-04)
   core_subset.json      width receipt, kernel-required core subset only
   build_receipt.json    build_only receipt (elaboration -> simulator)
   receipts/<test>.json  one rtl_sim receipt per test (status = full-RVV verdict
                         of that test; the core verdict is in `qualification`)
   logs/<test>.assertions.log, coverage/<test>.txt, logs/build_*.log.gz, ...
 
-Verdict levels (owner rulings SPE-113..116, manager directive 1):
-  full RVV  - every core and ext check passes; this is the G1 verdict and stays
-              FAIL while any ext gap is open.
+Verdict levels (owner rulings SPE-113..116 and SPE-134..137, manager directive 1):
+  full RVV  - every core and ext check passes; this full-RVV verdict stays FAIL
+              while any ext gap is open.
   core      - 100% of core checks pass (ext failures documented); reported
               separately with classification FUNCTIONAL_SUBSET (512..2048) or
-              DIAGNOSTIC_BRINGUP (128/256: the registry allows only
-              DIAGNOSTIC_BRINGUP/PROJECT_EXTENSION at those widths).
+              DIAGNOSTIC_BRINGUP (128/256, per SYS-23).
+  Documented ext failures are baseline Ocelot RTL gaps: they keep the full-RVV
+  verdict FAIL but do not block Phase-1 G1 (PHASE1_G1).
 """
 import argparse
 import collections
@@ -81,9 +82,16 @@ TEST_INFO = {
                       "int8..int64"),
 }
 
-TIER_RULE = ("core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 "
-             "slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 "
-             "(known BL gap), misaligned vle32; vstart != 0 probes are diagnostic; everything else is core")
+TIER_RULE = ("core/ext per owner rulings SPE-113..116 and SPE-134..137: ext = integer vdiv*/vrem* (arith_div), "
+             "SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 "
+             "(known BL gap), misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are "
+             "diagnostic; everything else is core, including indexed, segment and fault-only-first loads")
+
+PHASE1_G1 = ("Phase-1 G1 (SPEC.md section 7, BL readiness): ext-tier failures are baseline supplied-Ocelot RTL "
+             "gaps, recorded FAIL with their causal evidence (directed isolation of the trigger, RTL assertion "
+             "sites where one fires, exact RTL line localization open for Phase 2). They keep the full-RVV "
+             "verdict FAIL but do not block Phase-1 G1, which needs 100% core at every width plus documented ext "
+             "gaps (owner rulings SPE-113..116, SPE-134..137)")
 
 KNOWN_BL_GAPS = [
     dict(id="BL-GAP-ZVFH-DTS", tier="known_bl_gap",
@@ -287,7 +295,8 @@ def coverage_log(W, t, ver):
         st = c.get("status") or c.get("outcome")
         cnt[(c.get("tier", "diag"), key, st)] += 1
     lines = [f"# functional coverage: VLEN={W.vlen} test={t}; {len(rows)} oracle-checked items "
-             f"(case/probe rows of verdicts/{t}.json); no RTL code coverage (Verilator built without --coverage)",
+             f"(case/probe rows of verdicts/{t}.json); this functional test-case coverage is the Phase-1 "
+             f"coverage_log; RTL code coverage (Verilator --coverage) is deferred to Phase-2 G3",
              "tier  status      n  form"]
     for (tier, key, st), n in sorted(cnt.items()):
         lines.append(f"{tier:5s} {st:10s} {n:3d}  {key}")
@@ -339,7 +348,8 @@ def test_receipt(W, base, t, r, build_sha, errors):
     alog, cov = assertion_log(W, t, r), coverage_log(W, t, ver)
     arts = [W.art(rdir, r["verdict_file"], "oracle_verdict", "oracle verdict (per case/probe)"),
             W.art(rdir, alog, "assertion_log", "RTL assertion summary over all launches"),
-            W.art(rdir, cov, "coverage_log", "functional case coverage (no RTL code coverage)")]
+            W.art(rdir, cov, "coverage_log", "functional test-case coverage (Phase-1 coverage_log; "
+                  "Verilator --coverage deferred to Phase-2 G3)")]
     ol = os.path.join(W.res, "logs", f"{t}.oracle.log")
     if os.path.exists(ol):
         arts.append(W.art(rdir, ol, "oracle_log", "oracle invocation and summary"))
@@ -486,12 +496,15 @@ def build_receipt(W, base, git0, errors):
         firtool=dict(path=FIRTOOL, sha256=sha256(FIRTOOL), version=first_line([FIRTOOL, "--version"], "firtool")),
         determinism=det,
         synthesizability=dict(
+            evidence_level="lint_elaboration_only",
+            note="Phase-1 synthesizability pre-check at lint/elaboration level only; this is not fpga_synthesis "
+                 "evidence (owner ruling SPE-134..137 point 5)",
             evidence=["firtool lowering options target synthesizable SV (noAlwaysComb, disallowLocalVariables); "
                       "simulation-only constructs are guarded by `ifndef SYNTHESIS` in the emitted code",
                       "Verilator 5.026 elaborates and compiles the complete design (lint waivers only: "
                       "ENUMVALUE in Ocelot tt_id.sv; --no-timing for the TestHarness-only SimJTAG delays)"],
             limits="no FPGA/ASIC synthesis run in Phase 1: Vivado synthesis of the same SV is u50-synth-<w> "
-                   "(U50-CPU-05)"))
+                   "(U50-CPU-05 / U50-V07)"))
     build = dict(config=W.cfg, vlen_bits=W.vlen, stages=st, stage_history=W.timing.get("history", []),
                  chirrtl_fir_sha256=sha256(os.path.join(W.gen, f"{W.long}.fir")),
                  sfc_lowfirrtl_sha256=sha256(os.path.join(W.gen, f"{W.long}.sfc.fir")),
@@ -584,7 +597,8 @@ def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
     arts = [W.art(rdir, os.path.join(rdir, "build_receipt.json"), "receipt", "build_only receipt"),
             W.art(rdir, os.path.join(rdir, "run_results.json"), "run_results", "per-launch run records"),
             W.art(rdir, agg_assert, "assertion_log", "RTL assertion summary, all tests"),
-            W.art(rdir, agg_cov, "coverage_log", "functional coverage summary (no RTL code coverage)")]
+            W.art(rdir, agg_cov, "coverage_log", "functional test-case coverage summary (Phase-1 coverage_log; "
+                  "Verilator --coverage deferred to Phase-2 G3)")]
     for t in ALL_TESTS:
         if tests[t].get("receipt"):
             arts.append(W.art(rdir, tests[t]["receipt"], "receipt", f"rtl_sim receipt for {t}"))
@@ -625,13 +639,14 @@ def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
             timestamp_utc=run["finished_utc"], environment="rtl_sim", runtime_mode="bare_metal", status=st,
             qualification=dict(
                 scope=scope,
-                definition=("full RVV: every core and ext check of every test passes (G1 / CPU-02); FAIL keeps the "
-                            "G1 full-RVV gap open" if scope == "full_rvv" else
+                definition=("full RVV: every core and ext check of every test passes (CPU-02 / TT-03|TT-04); FAIL "
+                            "records the open ext gaps" if scope == "full_rvv" else
                             "kernel-required core subset: 100% of core checks pass in every core-bearing test; ext "
                             "failures (arith_div, ext rows) and the vstart diagnostic are documented, not gating"),
                 full_rvv_status="PASS" if full_ok else "FAIL", core_subset_status="PASS" if core_ok else "FAIL",
                 tier_rule=TIER_RULE, tests=summary, ext_and_diagnostic_failures=ext_fail,
-                known_bl_gaps=KNOWN_BL_GAPS, sibling_receipt="core_subset.json" if scope == "full_rvv" else "manifest.json"),
+                known_bl_gaps=KNOWN_BL_GAPS, phase1_g1=PHASE1_G1,
+                sibling_receipt="core_subset.json" if scope == "full_rvv" else "manifest.json"),
             sys22=s22,
             workload=dict(shape=dict(op="data_movement", dims={"tests": len(ALL_TESTS)}),
                           layout="bare-metal suite", precision="int8..int64, fp16, fp32, fp64",
