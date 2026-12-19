@@ -418,6 +418,17 @@ def gen_header() -> str:
             lines.append("#define CF_INPUT_RANGE_%s_LO %s" % (k.upper(), _c_double(v[0])))
             lines.append("#define CF_INPUT_RANGE_%s_HI %s" % (k.upper(), _c_double(v[1])))
     lines.append("#define CF_RESULT_SCHEMA_VERSION \"%s\"" % reg["versions"]["result_schema_version"])
+    classes = reg["result_schema"]["enumerations"]["classification"]
+    for c in ("FUNCTIONAL_SUBSET", "DIAGNOSTIC_BRINGUP"):
+        if c not in classes:
+            raise SystemExit("gen-header: result_schema classification lacks %s" % c)
+    lines.append("/* hardware_profiles: X(code, id, default_classification) */")
+    lines.append("#define CF_PROFILE_CLASSIFICATIONS(X) \\")
+    for pr in sorted(reg["hardware_profiles"]["profiles"], key=lambda q: q["order"]):
+        if pr["default_classification"] not in classes:
+            raise SystemExit("gen-header: profile %s classification %s" % (pr["id"], pr["default_classification"]))
+        lines.append("  X(0x%04Xu, \"%s\", \"%s\") \\" % (to_int(pr["code"]), pr["id"], pr["default_classification"]))
+    lines.append("")
     lines += ["", "#endif /* CF_REGISTRY_GEN_H */", ""]
     return "\n".join(lines)
 

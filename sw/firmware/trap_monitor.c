@@ -16,6 +16,7 @@
 #include "cf_util.h"
 #include "mailbox.h"
 #include "monitor.h"
+#include "perf_counters.h"
 
 #ifndef CF_CONSOLE_HTIF
 #define CF_CONSOLE_HTIF 1 /* rtl_sim: fesvr proxies HTIF syscalls; u50_board builds set 0 */
@@ -290,6 +291,26 @@ static void probe_hw(void) {
   g_hw.hw_profile_code = ((g_hw.cf_present ? CF_PROFILE_MODE_CF : CF_PROFILE_MODE_BL) << 8) | log2u(g_hw.vlenb * 8u);
 }
 
+/* HW-016 HPM hook (perf_counters.h): program the bound CacheFlex event selectors, open their counters
+ * to U-mode; a no-op until the Phase-2 RTL binds selector IDs. */
+static void hpm_program(void) {
+  uint64_t open = 0;
+#define CF_HPM_PROGRAM_(slot, name, sel)                                               \
+  do {                                                                                 \
+    switch (slot) {                                                                    \
+    case 0: __asm__ volatile("csrw mhpmevent3, %0" ::"r"((uint64_t)(sel))); break;     \
+    case 1: __asm__ volatile("csrw mhpmevent4, %0" ::"r"((uint64_t)(sel))); break;     \
+    case 2: __asm__ volatile("csrw mhpmevent5, %0" ::"r"((uint64_t)(sel))); break;     \
+    case 3: __asm__ volatile("csrw mhpmevent6, %0" ::"r"((uint64_t)(sel))); break;     \
+    default: break;                                                                    \
+    }                                                                                  \
+    open |= 1ull << (CF_HPM_FIRST + (slot));                                           \
+  } while (0);
+  CF_HPM_EVENTS(CF_HPM_PROGRAM_)
+#undef CF_HPM_PROGRAM_
+  if (open) __asm__ volatile("csrs mcounteren, %0" ::"r"(open));
+}
+
 void cf_fw_main(void) {
   const cf_abi_stamp_t *st = &cf_abi_stamp;
   cf_mb_write64(CF_MB_LOG_HEAD_OFFSET, 0);
@@ -315,6 +336,7 @@ void cf_fw_main(void) {
 #if CF_VARIANT_CF
   if (st->hardware_profile_code != g_hw.hw_profile_code) fail_closed("ABI stamp hardware profile != hardware");
 #endif
+  hpm_program();
   cf_mon_reset();
   cf_enter_user((uintptr_t)cf_user_start, (uintptr_t)__user_stack_top, (uintptr_t)(trap_stack + sizeof(trap_stack)));
 }

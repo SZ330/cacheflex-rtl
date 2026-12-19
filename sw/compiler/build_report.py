@@ -66,6 +66,11 @@ def main() -> int:
         "memmap_include_sha256": sha256(b / "gen" / "cf_memmap.ld"),
         "images": images,
         "bl_cf_histogram_summary": summary,
+        # V1 sw-compiler evidence is build + static verification (+ host-model functional copies); guest
+        # on-target execution is owned by rtl-sim (V3) and u50_board and is never claimed here.
+        "verification_level": "V1",
+        "on_target_execution": {"status": "NOT_RUN", "owners": ["rtl-sim (V3)", "u50_board"],
+                                "reason": "no RVV-capable RISC-V simulator in the sw-compiler check"},
         "failures": failures,
         "pass": not failures and bool(images),
     }

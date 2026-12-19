@@ -7,7 +7,9 @@
  * tokens)); RVV_BL vs RVV_CF of the same algorithm must be bit-identical; the K/V bytes per head
  * are reported against the normal L2 left beside the SPM partition (must exceed it at T >= 2048).
  * Parameters: CF_ATTN_CONFIGS_MASK, CF_ATTN_QBLOCKS (query blocks computed per head, spread over
- * T; 0 = all), CF_ATTN_CHECK_ROWS (oracle-checked rows per run), CF_ATTN_SPM_WAYS, CF_INJECT_ERROR.
+ * T, every K/V block still streamed/pinned for each; 0 = all - the u50_board and host-model default),
+ * CF_ATTN_CHECK_ROWS (oracle-checked rows per run), CF_ATTN_SPM_WAYS, CF_INJECT_ERROR.  Result lines
+ * carry "full" and "classification" (a query-block subset is a FUNCTIONAL_SUBSET, cf_app.h).
  */
 #include "cf_app.h"
 #include "cf_fp16.h"
@@ -126,7 +128,8 @@ static int run_cfg(const acfg_t *c) {
       cf_sha256_hex(O[f][m], n * 2u, out_sha);
       pass = rc == CF_OK && ck.pass && r == 0;
       cf_printf("CFRES {\"kind\":\"attention\",\"id\":\"%s\",\"T\":%lu,\"H\":%lu,\"d\":%lu,\"algo\":\"%s\","
-                "\"mode\":\"%s\",\"rc\":%d,\"vlen\":%u,\"env\":\"%s\",\"br\":%lu,\"bc\":%lu,\"qblocks\":%lu,"
+                "\"mode\":\"%s\",\"rc\":%d,\"vlen\":%u,\"env\":\"%s\",\"full\":%d,\"classification\":\"%s\","
+                "\"br\":%lu,\"bc\":%lu,\"qblocks\":%lu,"
                 "\"rows_computed\":%lu,\"kv_blocks\":%lu,\"pinned_blocks\":%lu,\"pinned_block_uses\":%lu,"
                 "\"streamed_block_uses\":%lu,\"bridge_slots\":%lu,\"fences\":%lu,\"spm_ways\":%u,\"spm_bytes\":%lu,"
                 "\"kv_bytes_per_head\":%lu,\"normal_l2_bytes\":%lu,\"roi_cycles\":%lu,\"pack_cycles\":%lu,"
@@ -135,6 +138,7 @@ static int run_cfg(const acfg_t *c) {
                 "\"input_sha256\":\"%s\",\"output_sha256\":\"%s\",\"pass\":%d}\n",
                 c->id, (unsigned long)c->T, (unsigned long)c->H, (unsigned long)c->d,
                 f ? "FUSED_FLASH_ATTN" : "UNFUSED_ATTN", cf_mode_name(modes[m]), rc, cf_app_vlen_bits(), cf_app_env(),
+                a.qb_count == 0, cf_app_classification(a.qb_count == 0),
                 (unsigned long)st.br, (unsigned long)st.bc, (unsigned long)(a.qb_count ? a.qb_count : nqb),
                 (unsigned long)nrows_sel, (unsigned long)st.kv_blocks, (unsigned long)st.pinned_blocks,
                 (unsigned long)st.pinned_block_uses, (unsigned long)st.streamed_block_uses,

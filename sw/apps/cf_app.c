@@ -2,6 +2,7 @@
  * cf_app.c - see cf_app.h.
  */
 #include "cf_app.h"
+#include "cf_registry_gen.h"
 
 #if CF_TARGET_RVV
 uint64_t cf_app_param(const char *name, uint64_t dflt) {
@@ -36,6 +37,21 @@ void cf_app_dump(const char *name, const void *p, size_t bytes) {
 const char *cf_app_env(void) { return CF_ENV_NAME; }
 
 unsigned cf_app_vlen_bits(void) { return (unsigned)cf_read_vlenb() * 8u; }
+
+const char *cf_app_classification(int complete) {
+  const cf_caps_t *c = cf_rt_caps();
+  const char *dflt = "DIAGNOSTIC_BRINGUP"; /* unknown profile: never claim more than bring-up */
+  int diag = 1;
+  /* literal-only strcmp: folded at compile time (no libc in the guest) */
+#define CF_APP_CLASS_ROW(code, id, cls)                                \
+  if (c && c->hardware_profile_id == (code)) {                         \
+    dflt = (cls);                                                      \
+    diag = !__builtin_strcmp((cls), "DIAGNOSTIC_BRINGUP");             \
+  }
+  CF_PROFILE_CLASSIFICATIONS(CF_APP_CLASS_ROW)
+#undef CF_APP_CLASS_ROW
+  return complete || diag ? dflt : "FUNCTIONAL_SUBSET";
+}
 
 void *cf_app_alloc(size_t bytes) {
   void *p = cf_heap_alloc(bytes ? bytes : 1u, 64u);

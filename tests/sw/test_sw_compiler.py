@@ -22,6 +22,7 @@ import re
 import struct
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -113,6 +114,29 @@ def run_host(variant, prog, vlenb=64, timeout=600, **params):
     return r.returncode, r.stdout, parse_results(r.stdout), (lines[-1] if lines else "")
 
 
+def expected_classification(reg, variant, vlen_bits, complete):
+    """result classification for a run on the (variant, VLEN) hardware profile (cf_app_classification)."""
+    p = next(p for p in reg["hardware_profiles"]["profiles"]
+             if p["mode"] == variant.upper() and p["vlen_bits"] == vlen_bits)
+    dflt = p["default_classification"]
+    return dflt if complete or dflt == "DIAGNOSTIC_BRINGUP" else "FUNCTIONAL_SUBSET"
+
+
+HOST_SUITE = [(v, prog, vb) for v in VARIANTS for prog in ("cf_selftest", "gemm_bench", "attn_bench") for vb in VLENBS]
+
+
+@pytest.fixture(scope="session")
+def host_suite(built):
+    """Default host-model runs (full GEMM matrices and all attention query blocks - mandatory for host
+    oracle runs) of every program x variant x VLENB, executed <= CF_JOBS at a time."""
+    def one(key):
+        v, prog, vb = key
+        extra = {"CF_CHECK_MAX": 1024} if prog == "gemm_bench" else {}
+        return key, run_host(v, prog, vb, timeout=1800, **extra)
+    with ThreadPoolExecutor(max_workers=JOBS) as ex:
+        return dict(ex.map(one, HOST_SUITE))
+
+
 def objdump(path):
     return subprocess.run([tool("objdump"), "-d", "-w", str(path)], capture_output=True, text=True, check=True).stdout
 
@@ -181,6 +205,10 @@ def test_toolchain_and_flags(built):
     assert built["opts"] == list(OPTS)
     cap = json.loads((BUILD / "capability_report.json").read_text())
     assert cap, "capability report empty"
+    # V1 evidence only: guest on-target execution is owned by rtl-sim (V3) / u50_board, never claimed here
+    assert built["verification_level"] == "V1"
+    assert built["on_target_execution"]["status"] == "NOT_RUN"
+    assert "rtl-sim (V3)" in built["on_target_execution"]["owners"]
 
 
 def test_all_profiles_opts_programs_built_and_verified(built, reg):
@@ -488,6 +516,25 @@ def test_bl_cf_histograms(built):
         assert ver["vector_instructions"] > 0, im["path"]
 
 
+def test_hpm_hook_programs_only_bound_selectors(built, tmp_path):
+    """HW-016 hook: default images program no mhpmevent; binding selectors makes the monitor program them
+    and open their counters to U-mode."""
+    for im in ("cf-512/O3/gemm_bench", "bl-512/O0/cf_selftest"):
+        assert "mhpmevent" not in (BUILD / "elf" / (im + ".dis")).read_text()
+    flags = json.loads((BUILD / "build_manifest.json").read_text())["cflags"].split()
+    flags = [f for f in flags if not f.startswith("-DCF_ENV_NAME")]
+    obj = tmp_path / "tm.o"
+    r = subprocess.run([tool("gcc")] + flags + ["-O2", "-DCF_VARIANT_CF=1", "-DCF_PRIVILEGED", "-DCF_ENV_NAME=\"rtl_sim\"",
+                        "-DCF_HPM_EVENTS(X)=X(0,spm_ld,0x101)X(2,bridge,0x102)",
+                        "-c", str(SW / "firmware" / "trap_monitor.c"), "-o", str(obj)],
+                       env=_env(), capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-2000:]
+    dump = objdump(obj)
+    assert re.search(r"csrw\s+mhpmevent3,", dump) and re.search(r"csrw\s+mhpmevent5,", dump), dump[-2000:]
+    assert re.search(r"csrs\s+mcounteren,", dump)
+    assert not re.search(r"csrw\s+mhpmevent[46],", dump)
+
+
 # --------------------------------------------------------------------------------------------------
 # CC-016..017 / IC-001 / FW-001..005: manifests and image layout
 # --------------------------------------------------------------------------------------------------
@@ -557,28 +604,56 @@ def test_workloads_match_spec_and_are_distinct():
     assert len(set(hdr.values())) == 7
 
 
+ROI_MACS_DEFAULT = 1 << 24
+
+
+def _roi_expect(M, N, K, budget):
+    d = 1
+    while max(M // d, 1) * max(N // d, 1) * max(K // d, 1) > budget:
+        d *= 2
+    return {"M": max(M // d, 1), "N": max(N // d, 1), "K": max(K // d, 1), "divisor": d}
+
+
+@pytest.mark.parametrize("budget", (None, 1 << 18))
 @pytest.mark.parametrize("vlenb", (16, 64, 256))
-def test_workload_traces_distinct_and_unclamped(built, reg, vlenb):
-    rc, out, res, last = run_host("cf", "gemm_bench", vlenb, CF_GEMM_CASES=0x7F)
+def test_rtl_sampled_roi_cd012(built, reg, vlenb, budget):
+    """CD-012 sampled rtl_sim mode (CF_GEMM_FULL=0): aspect-proportional M/N/K ROI on the true strides,
+    tiled for its own shape; W1..W7 keep distinct shapes and panel/tile traces (W3 never collapses onto
+    W5); every record is tagged FUNCTIONAL_SUBSET / DIAGNOSTIC_BRINGUP with the exact sampled_roi."""
+    params = {"CF_GEMM_FULL": 0, "CF_GEMM_CASES": 0x7F}
+    if budget:
+        params["CF_GEMM_ROI_MACS"] = budget
+    rc, out, res, last = run_host("cf", "gemm_bench", vlenb, **params)
     assert rc == 0 and last == "PASS", out[-3000:]
     spec = spec_workloads()
-    sig = {}
+    want_class = expected_classification(reg, "cf", vlenb * 8, False)
+    sig, shapes = {}, {}
     for r in (x for x in res if x["kind"] == "gemm"):
-        assert (r["M"], r["K"], r["N"]) == spec[r["id"]], r["id"]  # true dims, never clamped
+        M, K, N = spec[r["id"]]
+        assert (r["M"], r["K"], r["N"]) == (M, K, N), r["id"]  # true workload recorded, never clamped
+        assert (r["lda"], r["ldb"], r["ldc"]) == (K, N, N), r["id"]  # true full strides
+        roi = r["sampled_roi"]
+        assert roi == _roi_expect(M, N, K, budget or ROI_MACS_DEFAULT), (r["id"], roi)
+        d = roi["divisor"]
+        assert d > 1 and (roi["M"] * d, roi["N"] * d, roi["K"] * d) == (M, N, K), roi  # aspect-proportional
+        assert r["full"] == 0 and r["classification"] == want_class, r
+        assert r["region"] == [0, roi["M"], 0, roi["N"]]
         t = r["tiles"]
-        assert t["nr"] == vlenb // 2 and t["mr"] == 8 and t["kc"] <= r["K"]
-        r0, r1, c0, c1 = r["region"]  # sampled ROI: one full Mc x Nc block, all of K
-        assert r1 - r0 == min(t["mc"], r["M"]) and c1 - c0 == min(t["nc"], r["N"]), r
-        assert r["ukr_calls"] > 0 and r["roi_cycles"] > 0
+        assert t["nr"] == vlenb // 2 and t["mr"] == 8 and t["kc"] <= roi["K"] and t["mc"] <= -(-roi["M"] // 8) * 8
+        assert r["pass"] and r["stray_writes"] == 0 and r["ukr_calls"] > 0 and r["roi_cycles"] > 0, r
         if r["mode"] == "RVV_CF":
             assert t["kc"] * t["nc"] * 2 <= t["spm_ways"] * reg["spm"]["geometry"]["way_bytes"], r
             assert r["b_bridge_slots"] + r["b_stage_rows_vec"] > 0 and r["fences"] > 0, r
-        sig.setdefault(r["mode"], {})[r["id"]] = (r["M"], r["K"], r["N"], t["mc"], t["nc"], t["kc"], r["blocks"],
-                                                   r["ukr_calls"])
-    for mode, s in sig.items():
-        assert sorted(s) == sorted(spec), mode
-        assert len(set(s.values())) == 7, (mode, s)
-        assert s["W3"] != s["W5"]
+        shapes[r["id"]] = (roi["M"], roi["N"], roi["K"])
+        sig.setdefault(r["mode"], {})[r["id"]] = (roi["M"], roi["N"], roi["K"], t["mc"], t["nc"], t["kc"],
+                                                   r["blocks"], r["ukr_calls"])
+    assert sorted(shapes) == sorted(spec) and len(set(shapes.values())) == 7, shapes
+    assert set(sig) == {"RVV_BL", "RVV_CF"}
+    for mode, s_ in sig.items():
+        assert len(set(s_.values())) == 7, (mode, s_)
+        assert s_["W3"] != s_["W5"], (mode, s_["W3"], s_["W5"])
+    ex = [r for r in res if r["kind"] == "gemm_blcf" and r["id"].startswith("W")]
+    assert len(ex) == 7 and all(r["pass"] and r["mismatches"] == 0 for r in ex)
 
 
 def test_l2_plan_156_cells_and_c08_sizing(built, reg):
@@ -622,9 +697,12 @@ def test_l2_microbench_host(built, reg, variant):
     else:
         assert scen == ["C0%d" % i for i in range(1, 9)] + ["P01"] + ["S0%d" % i for i in range(1, 7)]
         assert sorted(c["ways"] for c in cells if c["scenario"] == "P01") == [0, 1, 2, 4]
-        by = {c["scenario"]: c for c in cells if c["scenario"].startswith("S")}
+        by = {c["scenario"]: c["sw_issued"] for c in cells if c["scenario"].startswith("S")}
         assert by["S01"]["spm_ld"] > 0 and by["S02"]["spm_st"] > 0
         assert by["S03"]["spm_cp"] > 0 and by["S04"]["spm_wb"] > 0
+    # software issued-op counts are never reported as hardware HPM counters (selectors not bound yet)
+    assert all(c["hpm"] == "NOT_BOUND" and set(c["sw_issued"]) == set(USER_OPS) for c in cells)
+    assert not any(k in c for c in cells for k in USER_OPS)
     geo = reg["spm"]["geometry"]
     c08 = next(c for c in cells if c["scenario"] == "C08")
     assert (geo["l2_ways"] - 2) * geo["way_bytes"] < c08["ws_bytes"] < geo["l2_ways"] * geo["way_bytes"]
@@ -635,8 +713,8 @@ def test_l2_microbench_host(built, reg, variant):
 # --------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("vlenb", VLENBS)
 @pytest.mark.parametrize("variant", VARIANTS)
-def test_selftest_host(built, reg, variant, vlenb):
-    rc, out, res, last = run_host(variant, "cf_selftest", vlenb)
+def test_selftest_host(host_suite, reg, variant, vlenb):
+    rc, out, res, last = host_suite[(variant, "cf_selftest", vlenb)]
     assert rc == 0 and last == "PASS", out[-3000:]
     secs = {r["section"]: r["pass"] for r in res if r["kind"] == "selftest"}
     assert secs and all(secs.values()), secs
@@ -665,15 +743,20 @@ def test_selftest_host(built, reg, variant, vlenb):
 # --------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("vlenb", VLENBS)
 @pytest.mark.parametrize("variant", VARIANTS)
-def test_gemm_host(built, variant, vlenb):
-    rc, out, res, last = run_host(variant, "gemm_bench", vlenb)
+def test_gemm_host(host_suite, reg, variant, vlenb):
+    """Host oracle runs on full matrices: W1..W7 and every edge shape, whole C computed."""
+    rc, out, res, last = host_suite[(variant, "gemm_bench", vlenb)]
     assert rc == 0 and last == "PASS", out[-3000:]
     g = [r for r in res if r["kind"] == "gemm"]
     ids = {r["id"] for r in g}
     assert {"W%d" % i for i in range(1, 8)} <= ids and len(ids) == 16
+    want_class = expected_classification(reg, variant, vlenb * 8, True)
     for r in g:
         assert r["pass"] and r["rc"] == 0 and r["failing"] == 0 and r["nan_inf"] == 0 and r["stray_writes"] == 0, r
-        assert r["policy"] == TOL_SMALL_K and r["checked"] > 0
+        assert r["policy"] == TOL_SMALL_K and r["checked"] == min(1024, r["M"] * r["N"]), r
+        assert r["full"] == 1 and r["classification"] == want_class, r
+        assert r["sampled_roi"] == {"M": r["M"], "N": r["N"], "K": r["K"], "divisor": 1}
+        assert r["region"] == [0, r["M"], 0, r["N"]]
     modes = {r["mode"] for r in g}
     assert modes == ({"RVV_BL", "RVV_CF"} if variant == "cf" else {"RVV_BL"})
     ora = [r for r in res if r["kind"] == "gemm_oracle"]
@@ -689,8 +772,9 @@ def test_gemm_host(built, variant, vlenb):
 def test_gemm_determinism_and_bl_cf_binary_agreement(built):
     """SW-T07: repeat runs are hash-identical; RVV_BL run from the CF image and from the BL image (shared
     kernel sources, CD-012 identical-binary attribution) produce identical inputs and outputs."""
-    runs = [run_host("cf", "gemm_bench", 32)[2] for _ in range(2)]
-    runs += [run_host("cf", "gemm_bench", 32, CF_GEMM_MODES=1)[2], run_host("bl", "gemm_bench", 32)[2]]
+    p = {"CF_GEMM_FULL": 0}  # sampled ROIs keep this repeat-run check quick
+    runs = [run_host("cf", "gemm_bench", 32, **p)[2] for _ in range(2)]
+    runs += [run_host("cf", "gemm_bench", 32, CF_GEMM_MODES=1, **p)[2], run_host("bl", "gemm_bench", 32, **p)[2]]
     key = lambda res: {(r["id"], r["mode"]): (r["input_sha256"], r["output_sha256"])  # noqa: E731
                        for r in res if r["kind"] == "gemm"}
     a, b, c, d = (key(x) for x in runs)
@@ -707,13 +791,17 @@ def _gemm_case_dims():
     return {r[0]: tuple(int(x) for x in r[1:]) for r in rows}  # M, K, N, lda_pad, ldb_pad, ldc_pad, misalign
 
 
-def _python_gemm_check(reg, dump, M, K, N, lda_pad, ldb_pad, ldc_pad, rows=None, cols=None):
+def _python_gemm_check(reg, dump, M, K, N, lda_pad, ldb_pad, ldc_pad, rows=None, cols=None, roi=None):
+    """FP64 reference of C[i][j] = sum_{k < K_roi} A[i][k] B[k][j] on the whole workload's generator
+    indices (row * K + k, k * N + j); roi = (M_roi, N_roi, K_roi) or None for the whole matrix.  Returns
+    the SW-009 verdict and the number of sentinel violations in the band right of the computed columns."""
     gen = Gen(reg, "gemm")
     ldc = N + ldc_pad
-    rows = list(range(M)) if rows is None else rows
-    cols = list(range(N)) if cols is None else cols
-    A = {i: gen.row("A", i, K) for i in rows}
-    Bc = {j: [gen.val("B", k * N + j) for k in range(K)] for j in cols}
+    mr, nr, kr = roi or (M, N, K)
+    rows = list(range(mr)) if rows is None else rows
+    cols = list(range(nr)) if cols is None else cols
+    A = {i: [gen.val("A", i * K + k) for k in range(kr)] for i in rows}
+    Bc = {j: [gen.val("B", k * N + j) for k in range(kr)] for j in cols}
     out, ref = [], []
     for i in rows:
         a = A[i]
@@ -721,7 +809,8 @@ def _python_gemm_check(reg, dump, M, K, N, lda_pad, ldb_pad, ldc_pad, rows=None,
             b = Bc[j]
             ref.append(math.fsum(x * y for x, y in zip(a, b)))
             out.append(f16(dump, i * ldc + j))
-    pad_bad = sum(1 for i in rows for j in range(N, ldc) if struct.unpack_from("<H", dump, 2 * (i * ldc + j))[0] != 0x7C01)
+    band = range(nr, ldc if roi is None else min(ldc, nr + 64))
+    pad_bad = sum(1 for i in rows for j in band if struct.unpack_from("<H", dump, 2 * (i * ldc + j))[0] != 0x7C01)
     return tolerance.evaluate(reg, out, ref, TOL_SMALL_K), pad_bad
 
 
@@ -751,6 +840,20 @@ def test_gemm_independent_python_oracle(built, reg, variant, tmp_path):
     for m in modes:
         ev, _ = _python_gemm_check(reg, (tmp_path / ("gemm_W4_%s_C.bin" % m)).read_bytes(), M, K, N, 0, 0, 0, rows, cols)
         assert ev["verdict"] == "PASS" and ev["failing_elements"] == 0, (m, ev)
+    # sampled rtl_sim ROI of W3 (aspect-proportional, true strides): reference over K_roi, guard band intact
+    rc, out, res, last = run_host(variant, "gemm_bench", 64, CF_GEMM_CASES=1 << 2, CF_GEMM_FULL=0, CF_DUMP_DIR=tmp_path)
+    assert rc == 0 and last == "PASS", out[-2000:]
+    M, K, N = header_workloads()["W3"]
+    roi = next(r["sampled_roi"] for r in res if r["kind"] == "gemm")
+    assert roi["divisor"] > 1
+    rows = sorted(set(list(range(0, roi["M"], 5)) + [roi["M"] - 1]))
+    cols = sorted(set(list(range(0, roi["N"], 23)) + [roi["N"] - 1]))
+    for m in modes:
+        dump = (tmp_path / ("gemm_W3_%s_C.bin" % m)).read_bytes()
+        ev, band_bad = _python_gemm_check(reg, dump, M, K, N, 0, 0, 0, rows, cols, (roi["M"], roi["N"], roi["K"]))
+        assert ev["verdict"] == "PASS" and ev["failing_elements"] == 0 and band_bad == 0, (m, ev, band_bad)
+        guard = [struct.unpack_from("<H", dump, 2 * (roi["M"] * N + j))[0] for j in range(roi["N"] + 64)]
+        assert set(guard) == {0x7C01}, "guard row below the ROI was written"
 
 
 def test_injected_error_fails(built, reg, tmp_path):
@@ -764,10 +867,10 @@ def test_injected_error_fails(built, reg, tmp_path):
     assert ev["verdict"] == "FAIL" and ev["failing_elements"] == 1, ev
     ev, _ = _python_gemm_check(reg, (tmp_path / "gemm_E-odd_RVV_BL_C.bin").read_bytes(), M, K, N, lp, bp, cp)
     assert ev["verdict"] == "PASS", ev
-    # whole default suite and attention also fail closed
+    # whole suites (sampled, for speed) also fail closed
     for prog in ("gemm_bench", "attn_bench"):
         for variant in VARIANTS:
-            rc, out, res, last = run_host(variant, prog, 64, CF_INJECT_ERROR=1)
+            rc, out, res, last = run_host(variant, prog, 64, CF_INJECT_ERROR=1, CF_GEMM_FULL=0, CF_ATTN_QBLOCKS=4)
             assert rc == 1 and last == "FAIL", (prog, variant, out[-1500:])
             assert any(r.get("kind") == "summary" and r["pass"] == 0 for r in res)
 
@@ -777,10 +880,12 @@ def test_injected_error_fails(built, reg, tmp_path):
 # --------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("vlenb", VLENBS)
 @pytest.mark.parametrize("variant", VARIANTS)
-def test_attention_host(built, variant, vlenb):
-    rc, out, res, last = run_host(variant, "attn_bench", vlenb)
+def test_attention_host(host_suite, reg, variant, vlenb):
+    rc, out, res, last = host_suite[(variant, "attn_bench", vlenb)]
     assert rc == 0 and last == "PASS", out[-3000:]
     a = [r for r in res if r["kind"] == "attention"]
+    want_class = expected_classification(reg, variant, vlenb * 8, True)
+    assert all(r["full"] == 1 and r["rows_computed"] == r["T"] and r["classification"] == want_class for r in a)
     combos = {(r["id"], r["algo"], r["mode"]) for r in a}
     modes = ("RVV_BL", "RVV_CF") if variant == "cf" else ("RVV_BL",)
     assert combos == {(i, al, m) for i in ("A2048", "A4096", "A256H2")
@@ -795,6 +900,23 @@ def test_attention_host(built, variant, vlenb):
     if variant == "cf":
         ex = [r for r in res if r["kind"] == "attention_blcf"]
         assert len(ex) == 6 and all(r["pass"] and r["mismatches"] == 0 and r["compared"] > 0 for r in ex)
+
+
+@pytest.mark.parametrize("vlenb", (16, 64))
+def test_attention_sampled_query_blocks_tagged(built, reg, vlenb):
+    """rtl_sim-style query-block subset: still every K/V block, BL == CF, tagged as a subset."""
+    rc, out, res, last = run_host("cf", "attn_bench", vlenb, CF_ATTN_QBLOCKS=4)
+    assert rc == 0 and last == "PASS", out[-2000:]
+    a = [r for r in res if r["kind"] == "attention"]
+    want_class = expected_classification(reg, "cf", vlenb * 8, False)
+    assert len(a) == 12
+    for r in a:
+        sampled = r["T"] // r["br"] > 4  # A256H2 has only 4 query blocks: complete even when "sampled"
+        assert r["full"] == (0 if sampled else 1) and r["qblocks"] == 4 and r["pass"], r
+        assert r["classification"] == (want_class if sampled else expected_classification(reg, "cf", vlenb * 8, True))
+        assert r["rows_computed"] == (4 * r["br"] if sampled else r["T"]), r
+    assert sum(1 for r in a if r["full"] == 0) == 8
+    assert all(r["pass"] and r["mismatches"] == 0 for r in res if r["kind"] == "attention_blcf")
 
 
 @pytest.mark.parametrize("variant", VARIANTS)

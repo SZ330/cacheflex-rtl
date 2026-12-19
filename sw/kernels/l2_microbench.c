@@ -384,13 +384,15 @@ static void print_cell(const cell_t *c) {
   const cf_spm_sw_counters_t *k = &cf_spm_sw_counters;
   cf_printf("CFRES {\"kind\":\"l2cell\",\"cell\":\"L2-%s-%s-%u-%u-%s\",\"scenario\":\"%s\",\"mode\":\"%s\",\"ways\":%u,"
             "\"vlen\":%u,\"env\":\"%s\",\"ws_bytes\":%lu,\"iters\":%lu,\"bytes\":%lu,\"cycles\":%lu,\"instret\":%lu,"
-            "\"metric\":\"%s\",\"value\":%.4f,\"metric2\":\"%s\",\"value2\":%.4f,\"spm_ld\":%lu,\"spm_st\":%lu,"
-            "\"spm_cp\":%lu,\"spm_wb\":%lu,\"checks\":\"%s\",\"status\":\"%s\",\"note\":\"%s\",\"pass\":%d}\n",
+            "\"metric\":\"%s\",\"value\":%.4f,\"metric2\":\"%s\",\"value2\":%.4f,"
+            "\"sw_issued\":{\"spm_ld\":%lu,\"spm_st\":%lu,\"spm_cp\":%lu,\"spm_wb\":%lu},\"hpm\":\"%s\","
+            "\"checks\":\"%s\",\"status\":\"%s\",\"note\":\"%s\",\"pass\":%d}\n",
             c->sc->id, c->cf ? "CF" : "BL", cf_app_vlen_bits(), c->ways, cf_app_env(), c->sc->id,
             mode_name(c->cf, c->ways, mb), c->ways, cf_app_vlen_bits(), cf_app_env(), (unsigned long)c->sc->ws,
             (unsigned long)c->iters, (unsigned long)c->bytes, (unsigned long)c->cycles, (unsigned long)c->instret,
             c->metric ? c->metric : "", c->value, c->metric2 ? c->metric2 : "", c->value2, (unsigned long)k->spm_ld,
-            (unsigned long)k->spm_st, (unsigned long)k->spm_cp, (unsigned long)k->spm_wb, c->sc->checks,
+            (unsigned long)k->spm_st, (unsigned long)k->spm_cp, (unsigned long)k->spm_wb,
+            cf_hpm_bound() ? "BOUND" : "NOT_BOUND", c->sc->checks,
             c->pass ? "MEASURED" : "FAILED", c->note, c->pass);
 }
 

@@ -56,7 +56,8 @@ WARN := -Wall -Wextra -Werror -Wno-unused-parameter
 GUEST_CFLAGS = -march=$(MARCH) -mabi=$(MABI) -mcmodel=medany -std=gnu11 -ffreestanding -fno-common \
                -fno-math-errno -ffp-contract=off -fno-pic -g $(WARN) $(INCS) -DCF_ENV_NAME='"$(ENV)"' $(ENV_DEFS)
 HOST_CFLAGS  = -O2 -g -std=gnu11 -fno-common -ffp-contract=off -fno-math-errno $(WARN) $(INCS) \
-               -I$(SW)/hostemu -DCF_HOST_EMU=1 -DCF_ENV_NAME='"host_model"' -DCF_CONSOLE_HTIF=0
+               -I$(SW)/hostemu -DCF_HOST_EMU=1 -DCF_ENV_NAME='"host_model"' -DCF_CONSOLE_HTIF=0 \
+               -DCF_GEMM_FULL=1 -DCF_ATTN_QBLOCKS=0
 LDFLAGS_G    = -march=$(MARCH) -mabi=$(MABI) -mcmodel=medany -nostdlib -nostartfiles -static \
                -T $(SW)/compiler/baremetal.ld -L$(GEN)
 
