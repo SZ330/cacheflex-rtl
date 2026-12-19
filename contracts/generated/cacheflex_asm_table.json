@@ -1,0 +1,1147 @@
+{
+  "generated_by": "contracts/gen_contracts.py",
+  "registry_version": "1.0.0",
+  "registry_sha256": "caaf7972117e982331e18c8b3bcc7313f46ca155688e3412036c497b015df23b",
+  "xreg_abi_names": [
+    "zero",
+    "ra",
+    "sp",
+    "gp",
+    "tp",
+    "t0",
+    "t1",
+    "t2",
+    "s0",
+    "s1",
+    "a0",
+    "a1",
+    "a2",
+    "a3",
+    "a4",
+    "a5",
+    "a6",
+    "a7",
+    "s2",
+    "s3",
+    "s4",
+    "s5",
+    "s6",
+    "s7",
+    "s8",
+    "s9",
+    "s10",
+    "s11",
+    "t3",
+    "t4",
+    "t5",
+    "t6"
+  ],
+  "opcode_spaces": {
+    "custom-0": {
+      "opcode": "0x0B",
+      "reserved_funct3": [
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "custom-1": {
+      "opcode": "0x2B",
+      "reserved_funct3": [
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    }
+  },
+  "instructions": [
+    {
+      "mnemonic": "spm_config",
+      "opcode_space": "custom-1",
+      "privilege": "S",
+      "asm": "spm_config rs1, rs2",
+      "match": "0x0000002B",
+      "mask": "0xFE007FFF",
+      "bitpat": "b0000000??????????000000000101011",
+      "fields": [
+        {
+          "name": "funct7",
+          "msb": 31,
+          "lsb": 25,
+          "kind": "fixed",
+          "value": "0x00"
+        },
+        {
+          "name": "rs2",
+          "msb": 24,
+          "lsb": 20,
+          "kind": "xreg",
+          "role": "data"
+        },
+        {
+          "name": "rs1",
+          "msb": 19,
+          "lsb": 15,
+          "kind": "xreg",
+          "role": "config_selector"
+        },
+        {
+          "name": "funct3",
+          "msb": 14,
+          "lsb": 12,
+          "kind": "fixed",
+          "value": "0x0"
+        },
+        {
+          "name": "rd",
+          "msb": 11,
+          "lsb": 7,
+          "kind": "reserved_zero",
+          "role": "unused"
+        },
+        {
+          "name": "opcode",
+          "msb": 6,
+          "lsb": 0,
+          "kind": "fixed",
+          "value": "0x2B"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "mnemonic": "spm_allocate",
+      "opcode_space": "custom-1",
+      "privilege": "S",
+      "asm": "spm_allocate rd, rs1",
+      "match": "0x0000102B",
+      "mask": "0xFFF0707F",
+      "bitpat": "b000000000000?????001?????0101011",
+      "fields": [
+        {
+          "name": "funct7",
+          "msb": 31,
+          "lsb": 25,
+          "kind": "fixed",
+          "value": "0x00"
+        },
+        {
+          "name": "rs2",
+          "msb": 24,
+          "lsb": 20,
+          "kind": "reserved_zero",
+          "role": "unused"
+        },
+        {
+          "name": "rs1",
+          "msb": 19,
+          "lsb": 15,
+          "kind": "xreg",
+          "role": "way_operand"
+        },
+        {
+          "name": "funct3",
+          "msb": 14,
+          "lsb": 12,
+          "kind": "fixed",
+          "value": "0x1"
+        },
+        {
+          "name": "rd",
+          "msb": 11,
+          "lsb": 7,
+          "kind": "xreg",
+          "role": "status_out"
+        },
+        {
+          "name": "opcode",
+          "msb": 6,
+          "lsb": 0,
+          "kind": "fixed",
+          "value": "0x2B"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "mnemonic": "spm_deallocate",
+      "opcode_space": "custom-1",
+      "privilege": "S",
+      "asm": "spm_deallocate rd, rs1",
+      "match": "0x0000202B",
+      "mask": "0xFFF0707F",
+      "bitpat": "b000000000000?????010?????0101011",
+      "fields": [
+        {
+          "name": "funct7",
+          "msb": 31,
+          "lsb": 25,
+          "kind": "fixed",
+          "value": "0x00"
+        },
+        {
+          "name": "rs2",
+          "msb": 24,
+          "lsb": 20,
+          "kind": "reserved_zero",
+          "role": "unused"
+        },
+        {
+          "name": "rs1",
+          "msb": 19,
+          "lsb": 15,
+          "kind": "xreg",
+          "role": "way_operand"
+        },
+        {
+          "name": "funct3",
+          "msb": 14,
+          "lsb": 12,
+          "kind": "fixed",
+          "value": "0x2"
+        },
+        {
+          "name": "rd",
+          "msb": 11,
+          "lsb": 7,
+          "kind": "xreg",
+          "role": "status_out"
+        },
+        {
+          "name": "opcode",
+          "msb": 6,
+          "lsb": 0,
+          "kind": "fixed",
+          "value": "0x2B"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "mnemonic": "spm_ld",
+      "opcode_space": "custom-0",
+      "privilege": "U",
+      "asm": "spm_ld vd, (rs1)[, v0.t]",
+      "match": "0x0000000B",
+      "mask": "0xFDF0707F",
+      "bitpat": "b000000?00000?????000?????0001011",
+      "fields": [
+        {
+          "name": "funct6",
+          "msb": 31,
+          "lsb": 26,
+          "kind": "reserved_zero",
+          "role": "reserved"
+        },
+        {
+          "name": "vm",
+          "msb": 25,
+          "lsb": 25,
+          "kind": "flag",
+          "role": "vector_mask_enable (1 = unmasked, 0 = masked by v0.t)"
+        },
+        {
+          "name": "rs2",
+          "msb": 24,
+          "lsb": 20,
+          "kind": "reserved_zero",
+          "role": "unused"
+        },
+        {
+          "name": "rs1",
+          "msb": 19,
+          "lsb": 15,
+          "kind": "xreg",
+          "role": "spm_off"
+        },
+        {
+          "name": "funct3",
+          "msb": 14,
+          "lsb": 12,
+          "kind": "fixed",
+          "value": "0x0"
+        },
+        {
+          "name": "vd",
+          "msb": 11,
+          "lsb": 7,
+          "kind": "vreg",
+          "role": "destination"
+        },
+        {
+          "name": "opcode",
+          "msb": 6,
+          "lsb": 0,
+          "kind": "fixed",
+          "value": "0x0B"
+        }
+      ],
+      "constraints": [
+        "vm == 0 && vd == 0 -> illegal_instruction (RVV 1.0 mask-overlap rule)"
+      ]
+    },
+    {
+      "mnemonic": "spm_st",
+      "opcode_space": "custom-0",
+      "privilege": "U",
+      "asm": "spm_st vs3, (rs1)[, v0.t]",
+      "match": "0x0000100B",
+      "mask": "0xFDF0707F",
+      "bitpat": "b000000?00000?????001?????0001011",
+      "fields": [
+        {
+          "name": "funct6",
+          "msb": 31,
+          "lsb": 26,
+          "kind": "reserved_zero",
+          "role": "reserved"
+        },
+        {
+          "name": "vm",
+          "msb": 25,
+          "lsb": 25,
+          "kind": "flag",
+          "role": "vector_mask_enable (1 = unmasked, 0 = masked by v0.t)"
+        },
+        {
+          "name": "rs2",
+          "msb": 24,
+          "lsb": 20,
+          "kind": "reserved_zero",
+          "role": "unused"
+        },
+        {
+          "name": "rs1",
+          "msb": 19,
+          "lsb": 15,
+          "kind": "xreg",
+          "role": "spm_off"
+        },
+        {
+          "name": "funct3",
+          "msb": 14,
+          "lsb": 12,
+          "kind": "fixed",
+          "value": "0x1"
+        },
+        {
+          "name": "vs3",
+          "msb": 11,
+          "lsb": 7,
+          "kind": "vreg",
+          "role": "source"
+        },
+        {
+          "name": "opcode",
+          "msb": 6,
+          "lsb": 0,
+          "kind": "fixed",
+          "value": "0x0B"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "mnemonic": "spm_cp",
+      "opcode_space": "custom-0",
+      "privilege": "U",
+      "asm": "spm_cp rs1, rs2",
+      "match": "0x0000200B",
+      "mask": "0xFE007FFF",
+      "bitpat": "b0000000??????????010000000001011",
+      "fields": [
+        {
+          "name": "funct7",
+          "msb": 31,
+          "lsb": 25,
+          "kind": "fixed",
+          "value": "0x00"
+        },
+        {
+          "name": "rs2",
+          "msb": 24,
+          "lsb": 20,
+          "kind": "xreg",
+          "role": "spm_off (destination)"
+        },
+        {
+          "name": "rs1",
+          "msb": 19,
+          "lsb": 15,
+          "kind": "xreg",
+          "role": "reg_va (source)"
+        },
+        {
+          "name": "funct3",
+          "msb": 14,
+          "lsb": 12,
+          "kind": "fixed",
+          "value": "0x2"
+        },
+        {
+          "name": "rd",
+          "msb": 11,
+          "lsb": 7,
+          "kind": "reserved_zero",
+          "role": "unused"
+        },
+        {
+          "name": "opcode",
+          "msb": 6,
+          "lsb": 0,
+          "kind": "fixed",
+          "value": "0x0B"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "mnemonic": "spm_wb",
+      "opcode_space": "custom-0",
+      "privilege": "U",
+      "asm": "spm_wb rs1, rs2",
+      "match": "0x0000300B",
+      "mask": "0xFE007FFF",
+      "bitpat": "b0000000??????????011000000001011",
+      "fields": [
+        {
+          "name": "funct7",
+          "msb": 31,
+          "lsb": 25,
+          "kind": "fixed",
+          "value": "0x00"
+        },
+        {
+          "name": "rs2",
+          "msb": 24,
+          "lsb": 20,
+          "kind": "xreg",
+          "role": "reg_va (destination)"
+        },
+        {
+          "name": "rs1",
+          "msb": 19,
+          "lsb": 15,
+          "kind": "xreg",
+          "role": "spm_off (source)"
+        },
+        {
+          "name": "funct3",
+          "msb": 14,
+          "lsb": 12,
+          "kind": "fixed",
+          "value": "0x3"
+        },
+        {
+          "name": "rd",
+          "msb": 11,
+          "lsb": 7,
+          "kind": "reserved_zero",
+          "role": "unused"
+        },
+        {
+          "name": "opcode",
+          "msb": 6,
+          "lsb": 0,
+          "kind": "fixed",
+          "value": "0x0B"
+        }
+      ],
+      "constraints": []
+    }
+  ],
+  "golden_vectors": [
+    {
+      "mnemonic": "spm_config",
+      "operands": {
+        "rs1": 0,
+        "rs2": 0
+      },
+      "word": "0x0000002B",
+      "asm": "spm_config zero, zero",
+      "insn": ".insn r 0x2B, 0, 0x00, x0, x0, x0"
+    },
+    {
+      "mnemonic": "spm_config",
+      "operands": {
+        "rs1": 10,
+        "rs2": 11
+      },
+      "word": "0x00B5002B",
+      "asm": "spm_config a0, a1",
+      "insn": ".insn r 0x2B, 0, 0x00, x0, x10, x11"
+    },
+    {
+      "mnemonic": "spm_config",
+      "operands": {
+        "rs1": 31,
+        "rs2": 1
+      },
+      "word": "0x001F802B",
+      "asm": "spm_config t6, ra",
+      "insn": ".insn r 0x2B, 0, 0x00, x0, x31, x1"
+    },
+    {
+      "mnemonic": "spm_allocate",
+      "operands": {
+        "rd": 10,
+        "rs1": 11
+      },
+      "word": "0x0005952B",
+      "asm": "spm_allocate a0, a1",
+      "insn": ".insn r 0x2B, 1, 0x00, x10, x11, x0"
+    },
+    {
+      "mnemonic": "spm_allocate",
+      "operands": {
+        "rd": 0,
+        "rs1": 5
+      },
+      "word": "0x0002902B",
+      "asm": "spm_allocate zero, t0",
+      "insn": ".insn r 0x2B, 1, 0x00, x0, x5, x0"
+    },
+    {
+      "mnemonic": "spm_allocate",
+      "operands": {
+        "rd": 31,
+        "rs1": 31
+      },
+      "word": "0x000F9FAB",
+      "asm": "spm_allocate t6, t6",
+      "insn": ".insn r 0x2B, 1, 0x00, x31, x31, x0"
+    },
+    {
+      "mnemonic": "spm_deallocate",
+      "operands": {
+        "rd": 10,
+        "rs1": 11
+      },
+      "word": "0x0005A52B",
+      "asm": "spm_deallocate a0, a1",
+      "insn": ".insn r 0x2B, 2, 0x00, x10, x11, x0"
+    },
+    {
+      "mnemonic": "spm_deallocate",
+      "operands": {
+        "rd": 0,
+        "rs1": 5
+      },
+      "word": "0x0002A02B",
+      "asm": "spm_deallocate zero, t0",
+      "insn": ".insn r 0x2B, 2, 0x00, x0, x5, x0"
+    },
+    {
+      "mnemonic": "spm_deallocate",
+      "operands": {
+        "rd": 31,
+        "rs1": 31
+      },
+      "word": "0x000FAFAB",
+      "asm": "spm_deallocate t6, t6",
+      "insn": ".insn r 0x2B, 2, 0x00, x31, x31, x0"
+    },
+    {
+      "mnemonic": "spm_ld",
+      "operands": {
+        "rs1": 10,
+        "vd": 8,
+        "vm": 1
+      },
+      "word": "0x0205040B",
+      "asm": "spm_ld v8, (a0)",
+      "insn": ".insn r 0x0B, 0, 0x01, x8, x10, x0"
+    },
+    {
+      "mnemonic": "spm_ld",
+      "operands": {
+        "rs1": 10,
+        "vd": 8,
+        "vm": 0
+      },
+      "word": "0x0005040B",
+      "asm": "spm_ld v8, (a0), v0.t",
+      "insn": ".insn r 0x0B, 0, 0x00, x8, x10, x0"
+    },
+    {
+      "mnemonic": "spm_ld",
+      "operands": {
+        "rs1": 0,
+        "vd": 0,
+        "vm": 1
+      },
+      "word": "0x0200000B",
+      "asm": "spm_ld v0, (zero)",
+      "insn": ".insn r 0x0B, 0, 0x01, x0, x0, x0"
+    },
+    {
+      "mnemonic": "spm_ld",
+      "operands": {
+        "rs1": 31,
+        "vd": 31,
+        "vm": 0
+      },
+      "word": "0x000F8F8B",
+      "asm": "spm_ld v31, (t6), v0.t",
+      "insn": ".insn r 0x0B, 0, 0x00, x31, x31, x0"
+    },
+    {
+      "mnemonic": "spm_st",
+      "operands": {
+        "rs1": 10,
+        "vm": 1,
+        "vs3": 8
+      },
+      "word": "0x0205140B",
+      "asm": "spm_st v8, (a0)",
+      "insn": ".insn r 0x0B, 1, 0x01, x8, x10, x0"
+    },
+    {
+      "mnemonic": "spm_st",
+      "operands": {
+        "rs1": 10,
+        "vm": 0,
+        "vs3": 0
+      },
+      "word": "0x0005100B",
+      "asm": "spm_st v0, (a0), v0.t",
+      "insn": ".insn r 0x0B, 1, 0x00, x0, x10, x0"
+    },
+    {
+      "mnemonic": "spm_st",
+      "operands": {
+        "rs1": 31,
+        "vm": 1,
+        "vs3": 31
+      },
+      "word": "0x020F9F8B",
+      "asm": "spm_st v31, (t6)",
+      "insn": ".insn r 0x0B, 1, 0x01, x31, x31, x0"
+    },
+    {
+      "mnemonic": "spm_cp",
+      "operands": {
+        "rs1": 10,
+        "rs2": 11
+      },
+      "word": "0x00B5200B",
+      "asm": "spm_cp a0, a1",
+      "insn": ".insn r 0x0B, 2, 0x00, x0, x10, x11"
+    },
+    {
+      "mnemonic": "spm_cp",
+      "operands": {
+        "rs1": 0,
+        "rs2": 0
+      },
+      "word": "0x0000200B",
+      "asm": "spm_cp zero, zero",
+      "insn": ".insn r 0x0B, 2, 0x00, x0, x0, x0"
+    },
+    {
+      "mnemonic": "spm_cp",
+      "operands": {
+        "rs1": 31,
+        "rs2": 30
+      },
+      "word": "0x01EFA00B",
+      "asm": "spm_cp t6, t5",
+      "insn": ".insn r 0x0B, 2, 0x00, x0, x31, x30"
+    },
+    {
+      "mnemonic": "spm_wb",
+      "operands": {
+        "rs1": 11,
+        "rs2": 10
+      },
+      "word": "0x00A5B00B",
+      "asm": "spm_wb a1, a0",
+      "insn": ".insn r 0x0B, 3, 0x00, x0, x11, x10"
+    },
+    {
+      "mnemonic": "spm_wb",
+      "operands": {
+        "rs1": 0,
+        "rs2": 0
+      },
+      "word": "0x0000300B",
+      "asm": "spm_wb zero, zero",
+      "insn": ".insn r 0x0B, 3, 0x00, x0, x0, x0"
+    },
+    {
+      "mnemonic": "spm_wb",
+      "operands": {
+        "rs1": 30,
+        "rs2": 31
+      },
+      "word": "0x01FF300B",
+      "asm": "spm_wb t5, t6",
+      "insn": ".insn r 0x0B, 3, 0x00, x0, x30, x31"
+    }
+  ],
+  "illegal_vectors": [
+    {
+      "word": "0x0200002B",
+      "base": "spm_config",
+      "reason": "ISA-DEC-01: funct7 bit 25 set"
+    },
+    {
+      "word": "0x0400002B",
+      "base": "spm_config",
+      "reason": "ISA-DEC-01: funct7 bit 26 set"
+    },
+    {
+      "word": "0x0800002B",
+      "base": "spm_config",
+      "reason": "ISA-DEC-01: funct7 bit 27 set"
+    },
+    {
+      "word": "0x1000002B",
+      "base": "spm_config",
+      "reason": "ISA-DEC-01: funct7 bit 28 set"
+    },
+    {
+      "word": "0x2000002B",
+      "base": "spm_config",
+      "reason": "ISA-DEC-01: funct7 bit 29 set"
+    },
+    {
+      "word": "0x4000002B",
+      "base": "spm_config",
+      "reason": "ISA-DEC-01: funct7 bit 30 set"
+    },
+    {
+      "word": "0x8000002B",
+      "base": "spm_config",
+      "reason": "ISA-DEC-01: funct7 bit 31 set"
+    },
+    {
+      "word": "0x000000AB",
+      "base": "spm_config",
+      "reason": "ISA-DEC-01: rd bit 7 set"
+    },
+    {
+      "word": "0x0000012B",
+      "base": "spm_config",
+      "reason": "ISA-DEC-01: rd bit 8 set"
+    },
+    {
+      "word": "0x0000022B",
+      "base": "spm_config",
+      "reason": "ISA-DEC-01: rd bit 9 set"
+    },
+    {
+      "word": "0x0000042B",
+      "base": "spm_config",
+      "reason": "ISA-DEC-01: rd bit 10 set"
+    },
+    {
+      "word": "0x0000082B",
+      "base": "spm_config",
+      "reason": "ISA-DEC-01: rd bit 11 set"
+    },
+    {
+      "word": "0x0205952B",
+      "base": "spm_allocate",
+      "reason": "ISA-DEC-01: funct7 bit 25 set"
+    },
+    {
+      "word": "0x0405952B",
+      "base": "spm_allocate",
+      "reason": "ISA-DEC-01: funct7 bit 26 set"
+    },
+    {
+      "word": "0x0805952B",
+      "base": "spm_allocate",
+      "reason": "ISA-DEC-01: funct7 bit 27 set"
+    },
+    {
+      "word": "0x1005952B",
+      "base": "spm_allocate",
+      "reason": "ISA-DEC-01: funct7 bit 28 set"
+    },
+    {
+      "word": "0x2005952B",
+      "base": "spm_allocate",
+      "reason": "ISA-DEC-01: funct7 bit 29 set"
+    },
+    {
+      "word": "0x4005952B",
+      "base": "spm_allocate",
+      "reason": "ISA-DEC-01: funct7 bit 30 set"
+    },
+    {
+      "word": "0x8005952B",
+      "base": "spm_allocate",
+      "reason": "ISA-DEC-01: funct7 bit 31 set"
+    },
+    {
+      "word": "0x0015952B",
+      "base": "spm_allocate",
+      "reason": "ISA-DEC-01: rs2 bit 20 set"
+    },
+    {
+      "word": "0x0025952B",
+      "base": "spm_allocate",
+      "reason": "ISA-DEC-01: rs2 bit 21 set"
+    },
+    {
+      "word": "0x0045952B",
+      "base": "spm_allocate",
+      "reason": "ISA-DEC-01: rs2 bit 22 set"
+    },
+    {
+      "word": "0x0085952B",
+      "base": "spm_allocate",
+      "reason": "ISA-DEC-01: rs2 bit 23 set"
+    },
+    {
+      "word": "0x0105952B",
+      "base": "spm_allocate",
+      "reason": "ISA-DEC-01: rs2 bit 24 set"
+    },
+    {
+      "word": "0x0205A52B",
+      "base": "spm_deallocate",
+      "reason": "ISA-DEC-01: funct7 bit 25 set"
+    },
+    {
+      "word": "0x0405A52B",
+      "base": "spm_deallocate",
+      "reason": "ISA-DEC-01: funct7 bit 26 set"
+    },
+    {
+      "word": "0x0805A52B",
+      "base": "spm_deallocate",
+      "reason": "ISA-DEC-01: funct7 bit 27 set"
+    },
+    {
+      "word": "0x1005A52B",
+      "base": "spm_deallocate",
+      "reason": "ISA-DEC-01: funct7 bit 28 set"
+    },
+    {
+      "word": "0x2005A52B",
+      "base": "spm_deallocate",
+      "reason": "ISA-DEC-01: funct7 bit 29 set"
+    },
+    {
+      "word": "0x4005A52B",
+      "base": "spm_deallocate",
+      "reason": "ISA-DEC-01: funct7 bit 30 set"
+    },
+    {
+      "word": "0x8005A52B",
+      "base": "spm_deallocate",
+      "reason": "ISA-DEC-01: funct7 bit 31 set"
+    },
+    {
+      "word": "0x0015A52B",
+      "base": "spm_deallocate",
+      "reason": "ISA-DEC-01: rs2 bit 20 set"
+    },
+    {
+      "word": "0x0025A52B",
+      "base": "spm_deallocate",
+      "reason": "ISA-DEC-01: rs2 bit 21 set"
+    },
+    {
+      "word": "0x0045A52B",
+      "base": "spm_deallocate",
+      "reason": "ISA-DEC-01: rs2 bit 22 set"
+    },
+    {
+      "word": "0x0085A52B",
+      "base": "spm_deallocate",
+      "reason": "ISA-DEC-01: rs2 bit 23 set"
+    },
+    {
+      "word": "0x0105A52B",
+      "base": "spm_deallocate",
+      "reason": "ISA-DEC-01: rs2 bit 24 set"
+    },
+    {
+      "word": "0x0605040B",
+      "base": "spm_ld",
+      "reason": "ISA-DEC-01: funct6 bit 26 set"
+    },
+    {
+      "word": "0x0A05040B",
+      "base": "spm_ld",
+      "reason": "ISA-DEC-01: funct6 bit 27 set"
+    },
+    {
+      "word": "0x1205040B",
+      "base": "spm_ld",
+      "reason": "ISA-DEC-01: funct6 bit 28 set"
+    },
+    {
+      "word": "0x2205040B",
+      "base": "spm_ld",
+      "reason": "ISA-DEC-01: funct6 bit 29 set"
+    },
+    {
+      "word": "0x4205040B",
+      "base": "spm_ld",
+      "reason": "ISA-DEC-01: funct6 bit 30 set"
+    },
+    {
+      "word": "0x8205040B",
+      "base": "spm_ld",
+      "reason": "ISA-DEC-01: funct6 bit 31 set"
+    },
+    {
+      "word": "0x0215040B",
+      "base": "spm_ld",
+      "reason": "ISA-DEC-01: rs2 bit 20 set"
+    },
+    {
+      "word": "0x0225040B",
+      "base": "spm_ld",
+      "reason": "ISA-DEC-01: rs2 bit 21 set"
+    },
+    {
+      "word": "0x0245040B",
+      "base": "spm_ld",
+      "reason": "ISA-DEC-01: rs2 bit 22 set"
+    },
+    {
+      "word": "0x0285040B",
+      "base": "spm_ld",
+      "reason": "ISA-DEC-01: rs2 bit 23 set"
+    },
+    {
+      "word": "0x0305040B",
+      "base": "spm_ld",
+      "reason": "ISA-DEC-01: rs2 bit 24 set"
+    },
+    {
+      "word": "0x0605140B",
+      "base": "spm_st",
+      "reason": "ISA-DEC-01: funct6 bit 26 set"
+    },
+    {
+      "word": "0x0A05140B",
+      "base": "spm_st",
+      "reason": "ISA-DEC-01: funct6 bit 27 set"
+    },
+    {
+      "word": "0x1205140B",
+      "base": "spm_st",
+      "reason": "ISA-DEC-01: funct6 bit 28 set"
+    },
+    {
+      "word": "0x2205140B",
+      "base": "spm_st",
+      "reason": "ISA-DEC-01: funct6 bit 29 set"
+    },
+    {
+      "word": "0x4205140B",
+      "base": "spm_st",
+      "reason": "ISA-DEC-01: funct6 bit 30 set"
+    },
+    {
+      "word": "0x8205140B",
+      "base": "spm_st",
+      "reason": "ISA-DEC-01: funct6 bit 31 set"
+    },
+    {
+      "word": "0x0215140B",
+      "base": "spm_st",
+      "reason": "ISA-DEC-01: rs2 bit 20 set"
+    },
+    {
+      "word": "0x0225140B",
+      "base": "spm_st",
+      "reason": "ISA-DEC-01: rs2 bit 21 set"
+    },
+    {
+      "word": "0x0245140B",
+      "base": "spm_st",
+      "reason": "ISA-DEC-01: rs2 bit 22 set"
+    },
+    {
+      "word": "0x0285140B",
+      "base": "spm_st",
+      "reason": "ISA-DEC-01: rs2 bit 23 set"
+    },
+    {
+      "word": "0x0305140B",
+      "base": "spm_st",
+      "reason": "ISA-DEC-01: rs2 bit 24 set"
+    },
+    {
+      "word": "0x02B5200B",
+      "base": "spm_cp",
+      "reason": "ISA-DEC-01: funct7 bit 25 set"
+    },
+    {
+      "word": "0x04B5200B",
+      "base": "spm_cp",
+      "reason": "ISA-DEC-01: funct7 bit 26 set"
+    },
+    {
+      "word": "0x08B5200B",
+      "base": "spm_cp",
+      "reason": "ISA-DEC-01: funct7 bit 27 set"
+    },
+    {
+      "word": "0x10B5200B",
+      "base": "spm_cp",
+      "reason": "ISA-DEC-01: funct7 bit 28 set"
+    },
+    {
+      "word": "0x20B5200B",
+      "base": "spm_cp",
+      "reason": "ISA-DEC-01: funct7 bit 29 set"
+    },
+    {
+      "word": "0x40B5200B",
+      "base": "spm_cp",
+      "reason": "ISA-DEC-01: funct7 bit 30 set"
+    },
+    {
+      "word": "0x80B5200B",
+      "base": "spm_cp",
+      "reason": "ISA-DEC-01: funct7 bit 31 set"
+    },
+    {
+      "word": "0x00B5208B",
+      "base": "spm_cp",
+      "reason": "ISA-DEC-01: rd bit 7 set"
+    },
+    {
+      "word": "0x00B5210B",
+      "base": "spm_cp",
+      "reason": "ISA-DEC-01: rd bit 8 set"
+    },
+    {
+      "word": "0x00B5220B",
+      "base": "spm_cp",
+      "reason": "ISA-DEC-01: rd bit 9 set"
+    },
+    {
+      "word": "0x00B5240B",
+      "base": "spm_cp",
+      "reason": "ISA-DEC-01: rd bit 10 set"
+    },
+    {
+      "word": "0x00B5280B",
+      "base": "spm_cp",
+      "reason": "ISA-DEC-01: rd bit 11 set"
+    },
+    {
+      "word": "0x02A5B00B",
+      "base": "spm_wb",
+      "reason": "ISA-DEC-01: funct7 bit 25 set"
+    },
+    {
+      "word": "0x04A5B00B",
+      "base": "spm_wb",
+      "reason": "ISA-DEC-01: funct7 bit 26 set"
+    },
+    {
+      "word": "0x08A5B00B",
+      "base": "spm_wb",
+      "reason": "ISA-DEC-01: funct7 bit 27 set"
+    },
+    {
+      "word": "0x10A5B00B",
+      "base": "spm_wb",
+      "reason": "ISA-DEC-01: funct7 bit 28 set"
+    },
+    {
+      "word": "0x20A5B00B",
+      "base": "spm_wb",
+      "reason": "ISA-DEC-01: funct7 bit 29 set"
+    },
+    {
+      "word": "0x40A5B00B",
+      "base": "spm_wb",
+      "reason": "ISA-DEC-01: funct7 bit 30 set"
+    },
+    {
+      "word": "0x80A5B00B",
+      "base": "spm_wb",
+      "reason": "ISA-DEC-01: funct7 bit 31 set"
+    },
+    {
+      "word": "0x00A5B08B",
+      "base": "spm_wb",
+      "reason": "ISA-DEC-01: rd bit 7 set"
+    },
+    {
+      "word": "0x00A5B10B",
+      "base": "spm_wb",
+      "reason": "ISA-DEC-01: rd bit 8 set"
+    },
+    {
+      "word": "0x00A5B20B",
+      "base": "spm_wb",
+      "reason": "ISA-DEC-01: rd bit 9 set"
+    },
+    {
+      "word": "0x00A5B40B",
+      "base": "spm_wb",
+      "reason": "ISA-DEC-01: rd bit 10 set"
+    },
+    {
+      "word": "0x00A5B80B",
+      "base": "spm_wb",
+      "reason": "ISA-DEC-01: rd bit 11 set"
+    },
+    {
+      "word": "0x0000400B",
+      "base": "custom-0",
+      "reason": "reserved funct3 4"
+    },
+    {
+      "word": "0x0000500B",
+      "base": "custom-0",
+      "reason": "reserved funct3 5"
+    },
+    {
+      "word": "0x0000600B",
+      "base": "custom-0",
+      "reason": "reserved funct3 6"
+    },
+    {
+      "word": "0x0000700B",
+      "base": "custom-0",
+      "reason": "reserved funct3 7"
+    },
+    {
+      "word": "0x0000302B",
+      "base": "custom-1",
+      "reason": "reserved funct3 3"
+    },
+    {
+      "word": "0x0000402B",
+      "base": "custom-1",
+      "reason": "reserved funct3 4"
+    },
+    {
+      "word": "0x0000502B",
+      "base": "custom-1",
+      "reason": "reserved funct3 5"
+    },
+    {
+      "word": "0x0000602B",
+      "base": "custom-1",
+      "reason": "reserved funct3 6"
+    },
+    {
+      "word": "0x0000702B",
+      "base": "custom-1",
+      "reason": "reserved funct3 7"
+    },
+    {
+      "word": "0x0005000B",
+      "base": "spm_ld",
+      "reason": "masked spm_ld with vd == v0"
+    }
+  ]
+}

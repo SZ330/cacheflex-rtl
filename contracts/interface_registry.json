@@ -1,0 +1,2973 @@
+{
+  "registry": {
+    "name": "cacheflex_interface_registry",
+    "registry_version": "1.0.0",
+    "status": "FROZEN",
+    "phase": "Phase 0",
+    "gate": "G0",
+    "authoritative_specs": [
+      "specs_cacheflex/SPEC.md",
+      "specs_cacheflex/ISA_ABI_SPEC.md",
+      "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "specs_cacheflex/OS_LINUX_SPEC.md",
+      "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "specs_cacheflex/VERIFICATION_SPEC.md",
+      "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "specs_cacheflex/BUILD_REPRO_SPEC.md"
+    ],
+    "ratification": {
+      "authority": "Human owner OR designated review/architecture agent (SPEC.md section 2)",
+      "state": "PENDING_INDEPENDENT_REVIEW",
+      "evidence": [
+        "contracts/conflict_audit.json",
+        "contracts/l2_topology_adr.md",
+        "contracts/decision_log.md",
+        "contracts/readiness_matrix.json",
+        "contracts/source_lock.json",
+        "bash scripts/check_contracts.sh"
+      ]
+    },
+    "change_policy": "Downstream RTL, compiler, OS, host and verification code must consume constants only via contracts/generated/* or this file. Any change requires a registry_version bump (MAJOR: incompatible encoding/CSR/UAPI/layout change; MINOR: additive; PATCH: documentation), regeneration with 'python3 contracts/gen_contracts.py --generate', and a passing 'bash scripts/check_contracts.sh'."
+  },
+  "versions": {
+    "project_abi_version": {
+      "major": 1,
+      "minor": 0,
+      "packed": "0x00010000"
+    },
+    "spm_isa_version": {
+      "major": 1,
+      "minor": 0,
+      "packed": "0x0100",
+      "packing": "(major << 8) | minor"
+    },
+    "runtime_api_version": {
+      "major": 1,
+      "minor": 0,
+      "packed": "0x00010000"
+    },
+    "linux_uapi_version": {
+      "major": 1,
+      "minor": 0,
+      "packed": "0x00010000"
+    },
+    "host_register_abi_version": {
+      "major": 1,
+      "minor": 0,
+      "packed": "0x00010000"
+    },
+    "image_manifest_version": 1,
+    "result_schema_version": "1.0.0",
+    "packing_rule": "packed = (major << 16) | minor; consumers fail closed when the major differs or the minor is newer than they support"
+  },
+  "isa": {
+    "id": "ISA-CF-1",
+    "instruction_length_bits": 32,
+    "opcode_spaces": {
+      "custom-0": {
+        "opcode": "0x0B",
+        "reserved_funct3": [
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      "custom-1": {
+        "opcode": "0x2B",
+        "reserved_funct3": [
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "rv64gcv_major_opcodes": [
+      {
+        "name": "LOAD",
+        "opcode": "0x03"
+      },
+      {
+        "name": "LOAD-FP (incl. RVV vector loads)",
+        "opcode": "0x07"
+      },
+      {
+        "name": "MISC-MEM",
+        "opcode": "0x0F"
+      },
+      {
+        "name": "OP-IMM",
+        "opcode": "0x13"
+      },
+      {
+        "name": "AUIPC",
+        "opcode": "0x17"
+      },
+      {
+        "name": "OP-IMM-32",
+        "opcode": "0x1B"
+      },
+      {
+        "name": "STORE",
+        "opcode": "0x23"
+      },
+      {
+        "name": "STORE-FP (incl. RVV vector stores)",
+        "opcode": "0x27"
+      },
+      {
+        "name": "AMO",
+        "opcode": "0x2F"
+      },
+      {
+        "name": "OP",
+        "opcode": "0x33"
+      },
+      {
+        "name": "LUI",
+        "opcode": "0x37"
+      },
+      {
+        "name": "OP-32",
+        "opcode": "0x3B"
+      },
+      {
+        "name": "MADD",
+        "opcode": "0x43"
+      },
+      {
+        "name": "MSUB",
+        "opcode": "0x47"
+      },
+      {
+        "name": "NMSUB",
+        "opcode": "0x4B"
+      },
+      {
+        "name": "NMADD",
+        "opcode": "0x4F"
+      },
+      {
+        "name": "OP-FP",
+        "opcode": "0x53"
+      },
+      {
+        "name": "OP-V",
+        "opcode": "0x57"
+      },
+      {
+        "name": "BRANCH",
+        "opcode": "0x63"
+      },
+      {
+        "name": "JALR",
+        "opcode": "0x67"
+      },
+      {
+        "name": "JAL",
+        "opcode": "0x6F"
+      },
+      {
+        "name": "SYSTEM",
+        "opcode": "0x73"
+      }
+    ],
+    "rv64_reserved_or_long_opcodes": [
+      "0x1F",
+      "0x3F",
+      "0x5F",
+      "0x6B",
+      "0x77",
+      "0x7F"
+    ],
+    "instructions": [
+      {
+        "mnemonic": "spm_config",
+        "opcode_space": "custom-1",
+        "privilege": "S",
+        "asm": "spm_config rs1, rs2",
+        "asm_operands": [
+          "rs1",
+          "rs2"
+        ],
+        "fields": [
+          {
+            "name": "funct7",
+            "msb": 31,
+            "lsb": 25,
+            "kind": "fixed",
+            "value": "0x00"
+          },
+          {
+            "name": "rs2",
+            "msb": 24,
+            "lsb": 20,
+            "kind": "xreg",
+            "role": "data"
+          },
+          {
+            "name": "rs1",
+            "msb": 19,
+            "lsb": 15,
+            "kind": "xreg",
+            "role": "config_selector"
+          },
+          {
+            "name": "funct3",
+            "msb": 14,
+            "lsb": 12,
+            "kind": "fixed",
+            "value": "0x0"
+          },
+          {
+            "name": "rd",
+            "msb": 11,
+            "lsb": 7,
+            "kind": "reserved_zero",
+            "role": "unused"
+          },
+          {
+            "name": "opcode",
+            "msb": 6,
+            "lsb": 0,
+            "kind": "fixed",
+            "value": "0x2B"
+          }
+        ],
+        "match": "0x0000002B",
+        "mask": "0xFE007FFF",
+        "semantics": "Equivalent to csrw (0x5C0 + x[rs1]), x[rs2] for selector values 0..3 (spm_ctl, spm_base, spm_bound, spm_backing_ptr) with identical CSR write semantics (W1C faults, RO fields ignored). Any selector value >= 4 raises spm_fault ILLEGAL_BITMAP_SELECTOR (0x04) with zero state change."
+      },
+      {
+        "mnemonic": "spm_allocate",
+        "opcode_space": "custom-1",
+        "privilege": "S",
+        "asm": "spm_allocate rd, rs1",
+        "asm_operands": [
+          "rd",
+          "rs1"
+        ],
+        "fields": [
+          {
+            "name": "funct7",
+            "msb": 31,
+            "lsb": 25,
+            "kind": "fixed",
+            "value": "0x00"
+          },
+          {
+            "name": "rs2",
+            "msb": 24,
+            "lsb": 20,
+            "kind": "reserved_zero",
+            "role": "unused"
+          },
+          {
+            "name": "rs1",
+            "msb": 19,
+            "lsb": 15,
+            "kind": "xreg",
+            "role": "way_operand"
+          },
+          {
+            "name": "funct3",
+            "msb": 14,
+            "lsb": 12,
+            "kind": "fixed",
+            "value": "0x1"
+          },
+          {
+            "name": "rd",
+            "msb": 11,
+            "lsb": 7,
+            "kind": "xreg",
+            "role": "status_out"
+          },
+          {
+            "name": "opcode",
+            "msb": 6,
+            "lsb": 0,
+            "kind": "fixed",
+            "value": "0x2B"
+          }
+        ],
+        "match": "0x0000102B",
+        "mask": "0xFFF0707F",
+        "semantics": "Requires spm_ctl.ENABLE == 1. Atomically ORs way_operand.WAYS (rs1[7:0]) into the active SPM way set without flushing L2 (lazy conversion). rs1[63:8] != 0 or WAYS == 0 raises ILLEGAL_BITMAP_SELECTOR; a selected way that is already active or a result leaving fewer than min_normal_ways (1) normal ways raises CAPACITY_BUSY. All faults are atomic (zero state change). On success x[rd] = resulting active way bitmap (zero-extended)."
+      },
+      {
+        "mnemonic": "spm_deallocate",
+        "opcode_space": "custom-1",
+        "privilege": "S",
+        "asm": "spm_deallocate rd, rs1",
+        "asm_operands": [
+          "rd",
+          "rs1"
+        ],
+        "fields": [
+          {
+            "name": "funct7",
+            "msb": 31,
+            "lsb": 25,
+            "kind": "fixed",
+            "value": "0x00"
+          },
+          {
+            "name": "rs2",
+            "msb": 24,
+            "lsb": 20,
+            "kind": "reserved_zero",
+            "role": "unused"
+          },
+          {
+            "name": "rs1",
+            "msb": 19,
+            "lsb": 15,
+            "kind": "xreg",
+            "role": "way_operand"
+          },
+          {
+            "name": "funct3",
+            "msb": 14,
+            "lsb": 12,
+            "kind": "fixed",
+            "value": "0x2"
+          },
+          {
+            "name": "rd",
+            "msb": 11,
+            "lsb": 7,
+            "kind": "xreg",
+            "role": "status_out"
+          },
+          {
+            "name": "opcode",
+            "msb": 6,
+            "lsb": 0,
+            "kind": "fixed",
+            "value": "0x2B"
+          }
+        ],
+        "match": "0x0000202B",
+        "mask": "0xFFF0707F",
+        "semantics": "Blocks new SPM issue, drains the SPM LSQ and all retained post-retirement bridge records, then for the selected ways either spills (PRESERVE = rs1[8] = 1) the full way images to the compacted backing layout using the two-phase preserve_protocol (atomic per-4 KiB-page pre-checks, zero-mask PutPartialData write-permission probes, then ack-gated PutFullData spill), or discards (PRESERVE = 0). In both modes only X_STATE slots are invalidated/wiped; resident normal lines (state != X_STATE) stay intact. rs1[63:9] != 0, WAYS == 0 or a selected way that is not active raises ILLEGAL_BITMAP_SELECTOR. Ways return lazily to cache mode; afterwards every slot of a deallocated way is architecturally unconverted. Does not require spm_ctl.ENABLE. On success x[rd] = remaining active way bitmap."
+      },
+      {
+        "mnemonic": "spm_ld",
+        "opcode_space": "custom-0",
+        "privilege": "U",
+        "asm": "spm_ld vd, (rs1)[, v0.t]",
+        "asm_operands": [
+          "vd",
+          "rs1",
+          "vm"
+        ],
+        "fields": [
+          {
+            "name": "funct6",
+            "msb": 31,
+            "lsb": 26,
+            "kind": "reserved_zero",
+            "role": "reserved"
+          },
+          {
+            "name": "vm",
+            "msb": 25,
+            "lsb": 25,
+            "kind": "flag",
+            "role": "vector_mask_enable (1 = unmasked, 0 = masked by v0.t)"
+          },
+          {
+            "name": "rs2",
+            "msb": 24,
+            "lsb": 20,
+            "kind": "reserved_zero",
+            "role": "unused"
+          },
+          {
+            "name": "rs1",
+            "msb": 19,
+            "lsb": 15,
+            "kind": "xreg",
+            "role": "spm_off"
+          },
+          {
+            "name": "funct3",
+            "msb": 14,
+            "lsb": 12,
+            "kind": "fixed",
+            "value": "0x0"
+          },
+          {
+            "name": "vd",
+            "msb": 11,
+            "lsb": 7,
+            "kind": "vreg",
+            "role": "destination"
+          },
+          {
+            "name": "opcode",
+            "msb": 6,
+            "lsb": 0,
+            "kind": "fixed",
+            "value": "0x0B"
+          }
+        ],
+        "match": "0x0000000B",
+        "mask": "0xFDF0707F",
+        "constraints": [
+          "vm == 0 && vd == 0 -> illegal_instruction (RVV 1.0 mask-overlap rule)"
+        ],
+        "semantics": "Loads active elements of vector register vd (EEW = vtype.SEW, EMUL = 1) from the SPM span [x[rs1], x[rs1] + vlenb) through the dedicated SPM LSQ, bypassing TLB, tag match and coherence."
+      },
+      {
+        "mnemonic": "spm_st",
+        "opcode_space": "custom-0",
+        "privilege": "U",
+        "asm": "spm_st vs3, (rs1)[, v0.t]",
+        "asm_operands": [
+          "vs3",
+          "rs1",
+          "vm"
+        ],
+        "fields": [
+          {
+            "name": "funct6",
+            "msb": 31,
+            "lsb": 26,
+            "kind": "reserved_zero",
+            "role": "reserved"
+          },
+          {
+            "name": "vm",
+            "msb": 25,
+            "lsb": 25,
+            "kind": "flag",
+            "role": "vector_mask_enable (1 = unmasked, 0 = masked by v0.t)"
+          },
+          {
+            "name": "rs2",
+            "msb": 24,
+            "lsb": 20,
+            "kind": "reserved_zero",
+            "role": "unused"
+          },
+          {
+            "name": "rs1",
+            "msb": 19,
+            "lsb": 15,
+            "kind": "xreg",
+            "role": "spm_off"
+          },
+          {
+            "name": "funct3",
+            "msb": 14,
+            "lsb": 12,
+            "kind": "fixed",
+            "value": "0x1"
+          },
+          {
+            "name": "vs3",
+            "msb": 11,
+            "lsb": 7,
+            "kind": "vreg",
+            "role": "source"
+          },
+          {
+            "name": "opcode",
+            "msb": 6,
+            "lsb": 0,
+            "kind": "fixed",
+            "value": "0x0B"
+          }
+        ],
+        "match": "0x0000100B",
+        "mask": "0xFDF0707F",
+        "constraints": [],
+        "semantics": "Stores active elements of vector register vs3 (EEW = vtype.SEW, EMUL = 1) into the SPM span [x[rs1], x[rs1] + vlenb) with byte enables limited to active elements; all other bytes are preserved."
+      },
+      {
+        "mnemonic": "spm_cp",
+        "opcode_space": "custom-0",
+        "privilege": "U",
+        "asm": "spm_cp rs1, rs2",
+        "asm_operands": [
+          "rs1",
+          "rs2"
+        ],
+        "fields": [
+          {
+            "name": "funct7",
+            "msb": 31,
+            "lsb": 25,
+            "kind": "fixed",
+            "value": "0x00"
+          },
+          {
+            "name": "rs2",
+            "msb": 24,
+            "lsb": 20,
+            "kind": "xreg",
+            "role": "spm_off (destination)"
+          },
+          {
+            "name": "rs1",
+            "msb": 19,
+            "lsb": 15,
+            "kind": "xreg",
+            "role": "reg_va (source)"
+          },
+          {
+            "name": "funct3",
+            "msb": 14,
+            "lsb": 12,
+            "kind": "fixed",
+            "value": "0x2"
+          },
+          {
+            "name": "rd",
+            "msb": 11,
+            "lsb": 7,
+            "kind": "reserved_zero",
+            "role": "unused"
+          },
+          {
+            "name": "opcode",
+            "msb": 6,
+            "lsb": 0,
+            "kind": "fixed",
+            "value": "0x0B"
+          }
+        ],
+        "match": "0x0000200B",
+        "mask": "0xFE007FFF",
+        "constraints": [],
+        "semantics": "Coherent, non-allocating, non-destructive read of one 64 B line at regular VA x[rs1] (Sv39 translated when satp.MODE != Bare, PMP/PMA checked) installed into the 64 B SPM slot at x[rs2] at commit. Fixed 64 B slot granularity at every VLEN; both x[rs1] and x[rs2] must be 64 B aligned. Allocates paired entries in the regular LSQ and the SPM LSQ."
+      },
+      {
+        "mnemonic": "spm_wb",
+        "opcode_space": "custom-0",
+        "privilege": "U",
+        "asm": "spm_wb rs1, rs2",
+        "asm_operands": [
+          "rs1",
+          "rs2"
+        ],
+        "fields": [
+          {
+            "name": "funct7",
+            "msb": 31,
+            "lsb": 25,
+            "kind": "fixed",
+            "value": "0x00"
+          },
+          {
+            "name": "rs2",
+            "msb": 24,
+            "lsb": 20,
+            "kind": "xreg",
+            "role": "reg_va (destination)"
+          },
+          {
+            "name": "rs1",
+            "msb": 19,
+            "lsb": 15,
+            "kind": "xreg",
+            "role": "spm_off (source)"
+          },
+          {
+            "name": "funct3",
+            "msb": 14,
+            "lsb": 12,
+            "kind": "fixed",
+            "value": "0x3"
+          },
+          {
+            "name": "rd",
+            "msb": 11,
+            "lsb": 7,
+            "kind": "reserved_zero",
+            "role": "unused"
+          },
+          {
+            "name": "opcode",
+            "msb": 6,
+            "lsb": 0,
+            "kind": "fixed",
+            "value": "0x0B"
+          }
+        ],
+        "match": "0x0000300B",
+        "mask": "0xFE007FFF",
+        "constraints": [],
+        "semantics": "Reads the newest value of the 64 B SPM slot at x[rs1] and performs a Sv39/PMP/PMA-checked coherent full-line write to regular VA x[rs2], updating or invalidating any normal-L2 hit and writing around normal L2 ways on a miss (no allocation). Fixed 64 B slot granularity at every VLEN; both x[rs1] and x[rs2] must be 64 B aligned. Allocates paired entries in the regular LSQ and the SPM LSQ."
+      }
+    ],
+    "decode_rules": [
+      "ISA-DEC-01: a word with opcode custom-0 or custom-1 decodes as a CacheFlex operation iff (word & mask) == match for exactly one table entry; otherwise it raises illegal_instruction (cause 2, mtval = instruction bits) with zero architectural state change.",
+      "Reserved/unused fields are part of the decode mask: unused rd (spm_config, spm_cp, spm_wb), unused rs2 (spm_allocate, spm_deallocate, spm_ld, spm_st), funct7 (spm_config, spm_allocate, spm_deallocate, spm_cp, spm_wb) and inst[31:26] (spm_ld, spm_st) must be zero; any non-zero bit raises illegal_instruction.",
+      "Reserved funct3 values (custom-0: 100..111; custom-1: 011..111) raise illegal_instruction.",
+      "spm_ld with vm == 0 and vd == v0 raises illegal_instruction (RVV 1.0 mask-overlap rule).",
+      "spm_config, spm_allocate and spm_deallocate executed in U-mode raise illegal_instruction with zero management state change.",
+      "spm_ld and spm_st raise illegal_instruction when mstatus.VS == Off, vtype.vill == 1, or vtype.vlmul selects LMUL > 1 (m2/m4/m8); fractional LMUL and LMUL = 1 are legal (EMUL = 1, single register).",
+      "CacheFlex decode is mutually exclusive with RoCC custom-0/custom-1 decode: every CacheFlex-enabled configuration requires usingRoCC == false (BuildRoCC == Nil) and must fail elaboration otherwise."
+    ],
+    "coexistence": {
+      "rocc": "BOOM decode.scala adds RoCCDecode (CUSTOM0*/CUSTOM1* patterns) only when usingRoCC; the supplied Bobcat configurations attach no RoCC accelerator. CacheFlex profiles must keep BuildRoCC == Nil (see contracts/conflict_audit.json).",
+      "rvv": "RVV 1.0 uses LOAD-FP 0x07, STORE-FP 0x27 and OP-V 0x57; no overlap with custom-0/custom-1."
+    },
+    "fault_priority": {
+      "spm_ld_spm_st": [
+        "illegal_instruction: decode (ISA-DEC-01), mstatus.VS == Off, vtype.vill == 1, LMUL > 1, vm == 0 && vd == v0",
+        "spm_fault OWNER_DISABLED (0x03): spm_ctl.ENABLE == 0 (operand = spm_off)",
+        "spm_fault ALIGN (0x02): spm_off % min(vlenb, 64) != 0 (operand = spm_off)",
+        "spm_fault BOUNDS (0x01): spm_off < spm_base, spm_off + vlenb > spm_bound, 64-bit overflow, or a slot of the span in a way that is not SPM-allocated (operand = spm_off)",
+        "spm_fault OWNER_DISABLED (0x03): a 64 B slot of the full span [spm_off, spm_off + vlenb) is in X state with owner != spm_ctl.OWNER_ID; read-only Directory check, also evaluated when vl == 0 or vstart >= vl, never converts (operand = spm_off)"
+      ],
+      "spm_cp_spm_wb": [
+        "illegal_instruction: decode (ISA-DEC-01)",
+        "spm_fault OWNER_DISABLED (0x03): spm_ctl.ENABLE == 0 (operand = spm_off)",
+        "spm_fault ALIGN (0x02): spm_off % 64 != 0 (operand = spm_off), then reg_va % 64 != 0 (operand = reg_va)",
+        "spm_fault BOUNDS (0x01): SPM slot outside the window or not SPM-allocated (operand = spm_off)",
+        "spm_fault OWNER_DISABLED (0x03): SPM slot in X state owned by another OWNER_ID (operand = spm_off)",
+        "spm_fault BRIDGE_XLATE (0x08): Sv39 translation fault on reg_va (operand = reg_va[47:0]); restartable by the kernel without double commit",
+        "spm_fault BACKING_PMP_WRAP (0x05): PMP/PMA violation on the translated physical line (operand = PA[47:0])",
+        "spm_fault BUS_DENIED_CORRUPT (0x06): TileLink denied/corrupt response (operand = PA[47:0]); the bridge has zero architectural destination effect"
+      ],
+      "spm_allocate": [
+        "illegal_instruction: decode or U-mode",
+        "spm_fault OWNER_DISABLED (0x03): spm_ctl.ENABLE == 0 (operand = rs1 value)",
+        "spm_fault ILLEGAL_BITMAP_SELECTOR (0x04): rs1[63:8] != 0 or WAYS == 0 (operand = rs1 value)",
+        "spm_fault CAPACITY_BUSY (0x07): a selected way is already active, or fewer than min_normal_ways normal ways would remain (operand = rs1 value)"
+      ],
+      "spm_deallocate": [
+        "illegal_instruction: decode or U-mode",
+        "spm_fault ILLEGAL_BITMAP_SELECTOR (0x04): rs1[63:9] != 0, WAYS == 0, or a selected way not currently active (operand = rs1 value)",
+        "spm_fault BACKING_PMP_WRAP (0x05), PRESERVE only: spm_backing_ptr % 4096 != 0, 64-bit wrap of spm_backing_ptr + m * way_bytes, or any 4 KiB page of [spm_backing_ptr, spm_backing_ptr + m * way_bytes) failing PMP/PMA, checked atomically before any write (operand = first failing page address, or spm_backing_ptr)",
+        "spm_fault BUS_DENIED_CORRUPT (0x06), PRESERVE only: a phase-1 zero-mask PutPartialData probe returns denied || corrupt (zero writes, zero state change), or a phase-2 PutFullData AccessAck for line i returns denied || corrupt (halt with committed prefix 0..i-1; the failing line's normal-L2 hit, all X_STATE slots, ACTIVE_WAYS and rd unmodified) (operand = failing line PA)"
+      ],
+      "spm_config": [
+        "illegal_instruction: decode or U-mode",
+        "spm_fault ILLEGAL_BITMAP_SELECTOR (0x04): selector >= 4 (operand = selector)"
+      ]
+    },
+    "operand_formats": {
+      "way_operand": {
+        "applies_to": [
+          "spm_allocate",
+          "spm_deallocate"
+        ],
+        "fields": [
+          {
+            "name": "WAYS",
+            "msb": 7,
+            "lsb": 0,
+            "description": "way bitmap (8 L2 ways); must be non-zero"
+          },
+          {
+            "name": "PRESERVE",
+            "msb": 8,
+            "lsb": 8,
+            "description": "spm_deallocate only: 1 = preserve (spill), 0 = discard (wipe); for spm_allocate this bit is part of the reserved range rs1[63:8]"
+          },
+          {
+            "name": "RESERVED",
+            "msb": 63,
+            "lsb": 9,
+            "description": "must be zero (ILLEGAL_BITMAP_SELECTOR)"
+          }
+        ]
+      },
+      "config_selectors": [
+        {
+          "name": "SPM_CTL",
+          "value": 0,
+          "csr": "spm_ctl"
+        },
+        {
+          "name": "SPM_BASE",
+          "value": 1,
+          "csr": "spm_base"
+        },
+        {
+          "name": "SPM_BOUND",
+          "value": 2,
+          "csr": "spm_bound"
+        },
+        {
+          "name": "SPM_BACKING_PTR",
+          "value": 3,
+          "csr": "spm_backing_ptr"
+        }
+      ]
+    },
+    "bridge_granularity": {
+      "bytes": 64,
+      "rule": "spm_cp and spm_wb always transfer exactly one 64 B slot at every VLEN (128..2048); reg_va % 64 == 0 and spm_off % 64 == 0 are required, so a bridge never crosses a 4 KiB page",
+      "rationale": "Ratified Phase-0 choice among the options allowed by ISA_ABI_SPEC.md sections 1-2 (64 B single-slot vs vlenb-wide); keeps the bridge datapath one full line per op (HW-BW-01) and makes regular-side transfers single TileLink line transactions."
+    }
+  },
+  "spm": {
+    "geometry": {
+      "l2_bytes": 524288,
+      "l2_ways": 8,
+      "line_bytes": 64,
+      "sets": 1024,
+      "way_bytes": 65536,
+      "log2_way_bytes": 16,
+      "slot_bytes": 64,
+      "slots_total": 8192,
+      "min_normal_ways": 1,
+      "max_spm_ways": 7,
+      "note": "Reference geometry (HW-006..008, MICROARCH_HW_SPEC.md). Identical for BL and CF profiles (same physical private-L2 SRAM, SYS-20). Chipyard WithInclusiveCache defaults give 1024 sets x 8 ways x 64 B (sifive-cache Configs.scala:46-58)."
+    },
+    "namespace": {
+      "bytes": 524288,
+      "addressing": "spm_off is an absolute logical byte offset in [0, l2_ways * way_bytes); it is never a guest virtual or physical address.",
+      "slot_mapping": "way = spm_off / way_bytes; set = (spm_off % way_bytes) / slot_bytes; byte = spm_off % slot_bytes. Way indices are absolute; offsets in ways that are not SPM-allocated raise NOT_ALLOCATED.",
+      "window": "Each access must satisfy spm_base <= spm_off and spm_off + span <= spm_bound (64-bit, overflow faults). The kernel gives each owner a window covering only its own contiguous ways.",
+      "backing_layout": "The preserve spill target of a slot is spm_backing_ptr + spm_off (1:1 image); deallocating way w writes only within [spm_backing_ptr + w * way_bytes, spm_backing_ptr + (w + 1) * way_bytes)."
+    },
+    "access": {
+      "span_bytes": "spm_ld/spm_st: vlenb (single register, independent of vl/vstart/mask); spm_cp/spm_wb: 64",
+      "spm_alignment": "spm_off % min(span_bytes, 64) == 0 (16 B / 32 B sub-slot alignment at VLEN 128 / 256 for spm_ld/spm_st; 64 B otherwise and always for bridges)",
+      "regular_alignment": "spm_cp/spm_wb: reg_va % 64 == 0",
+      "slots_per_full_vector": {
+        "128": "1/4",
+        "256": "1/2",
+        "512": "1",
+        "1024": "2",
+        "2048": "4"
+      },
+      "checks_scope": "Enable, alignment, bounds/allocation and owner checks cover the entire span before any architectural side effect."
+    },
+    "sub_slot": {
+      "rule_id": "IC-005-SUBSLOT",
+      "physical_slot_bytes": 64,
+      "widths": [
+        {
+          "vlen_bits": 128,
+          "vlenb": 16,
+          "sub_slots_per_slot": 4,
+          "alignment": 16
+        },
+        {
+          "vlen_bits": 256,
+          "vlenb": 32,
+          "sub_slots_per_slot": 2,
+          "alignment": 32
+        }
+      ],
+      "write_rule": "Writes (spm_st) update only active, unmasked bytes of the addressed sub-slot; all other bytes of the same 64 B slot are preserved.",
+      "misaligned": "spm_off % vlenb != 0 raises spm_fault ALIGN (0x02) with zero state change.",
+      "bridges": "spm_cp/spm_wb always move the whole 64 B slot at VLEN 128/256 as well (ratified fixed 64 B granularity)."
+    },
+    "vector_semantics": {
+      "rule_id": "ISA-VSTART-01",
+      "element_layout": "EEW = vtype.SEW (8/16/32/64), EMUL = 1 (vtype LMUL <= 1); element i occupies bytes [spm_off + i*SEW/8, spm_off + (i+1)*SEW/8), little-endian.",
+      "active_element": "vstart <= i < vl and (vm == 1 or v0.mask[i] == 1)",
+      "spm_ld_destination": "Only active elements are written. Elements below vstart, masked-off elements and tail elements are left undisturbed regardless of vtype.vta/vma (a legal agnostic choice, frozen for RTL/oracle determinism).",
+      "spm_st_write_enables": "Only bytes of active elements are written; pre-vstart, masked-off and tail bytes are never written.",
+      "vstart_nonzero": "vstart != 0 is fully supported for unmasked and masked spm_ld/spm_st at every width (128..2048); rejecting it with illegal_instruction is forbidden. vstart is reset to 0 when the instruction retires; a trap leaves vstart unchanged.",
+      "vl_zero": "When vl == 0 or vstart >= vl, all pre-checks (VS != Off, vill == 0, LMUL <= 1, ENABLE == 1, alignment, full-span bounds/allocation) are evaluated exactly as for vl > 0, and read-only Directory owner checks run across every 64 B slot covering [spm_off, spm_off + vlenb): any slot already converted (X_STATE) whose owner != spm_ctl.OWNER_ID raises spm_fault OWNER_DISABLED (0x03). These lookups never trigger a lazy conversion. If all checks pass the instruction retires as a no-op with vstart := 0 and zero slot, conversion or memory side effects.",
+      "atomicity": "SPM operations are all-or-nothing with respect to faults, interrupts and squashes: a trapping or squashed instruction leaves zero architectural destination side effects (including mid-transfer on multi-beat 1024/2048-bit accesses)."
+    },
+    "lazy_conversion": {
+      "rule_id": "CONV-ACTIVE-SLOT",
+      "rule": "When an SPM-side access commits without fault, exactly the 64 B slots that contain at least one byte of an active element (spm_ld/spm_st) or the single 64 B slot (spm_cp destination / spm_wb source) are converted if not already in X state. Slots of the span touched by no active element are neither converted nor modified.",
+      "victim_handling": "A clean resident cache line is invalidated; a dirty resident line is coherently written back exactly once; the slot then enters X state tagged with spm_ctl.OWNER_ID.",
+      "zeroing": "On the first conversion of a previously unconverted slot every byte not written by the converting access is deterministically zeroed, so no stale cache, previous-owner or previous-allocation data is ever visible (spm_ld of a freshly converted slot reads zeros).",
+      "owner_check_scope": "Owner checks are read-only Directory lookups that always cover every 64 B slot of the full span [spm_off, spm_off + span_bytes), including when vl == 0 or vstart >= vl (ISA-VSTART-01); conversion covers only active slots of committing instructions.",
+      "speculation": "Conversion happens only for instructions that commit; a squashed or faulting instruction converts nothing. spm_ld may read slots already in X state speculatively.",
+      "rationale": "Ratified Phase-0 choice: converting only slots touched by active elements never evicts normal-cache lines or claims ownership for data the program does not access (partial-vl tails, masked-off lanes, vl == 0), and deterministic zeroing makes the first-touch value independent of conversion history, so the RTL and the architectural oracle share one rule.",
+      "rejected_alternative": "Convert the full architectural span regardless of vl/mask: simpler address-only control, but it evicts and claims slots that are never accessed and makes vl == 0 accesses state-changing."
+    },
+    "ownership_and_deallocation": {
+      "owner_tag": "Each X-state slot carries the 16-bit spm_ctl.OWNER_ID that converted it; an access by a different OWNER_ID raises spm_fault OWNER_DISABLED (0x03).",
+      "preserve_backing_layout": "Compacted way order: for spm_deallocate(PRESERVE = 1) with deallocated ways w_0 < w_1 < ... < w_{m-1}, line (w_k, set) is written to PA = spm_backing_ptr + k * way_bytes + set * 64 (k = ascending rank of w in the deallocated set).",
+      "preserve_prechecks": "Before any write: spm_backing_ptr 4 KiB aligned; no 64-bit wrap of [spm_backing_ptr, spm_backing_ptr + m * way_bytes); every 4 KiB page of that span (deallocated ways only, never first/last only) passes PMP/PMA for an S-mode write. Any failure raises BACKING_PMP_WRAP atomically.",
+      "preserve_image": "The full image of each deallocated way is written: X-state slots owned by spm_ctl.OWNER_ID with their contents, every other slot (unconverted or owned by another OWNER_ID) as zeros, so the backing content is deterministic and never leaks cross-owner data.",
+      "preserve_protocol": {
+        "phase_0_prechecks": "Atomic backing pre-checks (preserve_prechecks); failure raises BACKING_PMP_WRAP with zero side effects.",
+        "phase_1_write_permission_probe": "For every backing line of the spill range, an outer zero-mask PutPartialData (mask = 0, no bytes written) probes write permission. Any AccessAck with denied || corrupt raises BUS_DENIED_CORRUPT (operand = failing line PA) with zero backing writes and zero cache, X_STATE, ACTIVE_WAYS or rd change.",
+        "phase_2_spill": "Lines are spilled in ascending (k, set) order. Per line: L1 shootdown, then a coherent outer full-line PutFullData of the line image. Only after that line's AccessAck arrives with !denied && !corrupt is any matching normal-L2 hit invalidated (ack-gated invalidation) and the line counted as committed.",
+        "transient_failure": "If a phase-2 AccessAck for line i carries denied || corrupt after phase 1 passed, hardware halts the deallocation and raises BUS_DENIED_CORRUPT (operand = failing line PA). Lines 0..i-1 form a committed spill prefix identical to the oracle's (empty when i == 0); the failing line's normal-L2 hit (if any), every X_STATE slot of every selected way, ACTIVE_WAYS (spm_ctl and spm_status) and rd are unmodified, so software can retry the whole deallocation (re-spilling the prefix rewrites identical data).",
+        "rule_ids": [
+          "ISA-SPILL-01",
+          "ISA-BUS-01",
+          "HW-BYPASS-01"
+        ]
+      },
+      "discard": "spm_deallocate with PRESERVE = 0 invalidates/wipes only the X_STATE slots of the selected ways; no backing write occurs.",
+      "normal_lines": "In both modes, lines of the selected ways whose Directory state != X_STATE (resident normal cache lines left by lazy conversion) are preserved intact: never invalidated, written back or zeroed by spm_deallocate.",
+      "after_deallocation": "After a successful spm_deallocate every X_STATE slot of the deallocated ways has been invalidated, so every slot is architecturally unconverted; untouched normal lines remain valid cache lines and the ways return to cache mode lazily. A later allocation re-converts with zeroing.",
+      "fill": "There is no hardware fill: software restores a preserved image with spm_cp from the backing buffer after re-allocation."
+    }
+  },
+  "csrs": {
+    "privilege": "Supervisor read/write (custom S-mode block 0x5C0..0x5FF, address bits [11:10] = 01, [9:8] = 01). U-mode access raises illegal_instruction. No conflicting CSR exists in rocket-chip or BOOM (contracts/conflict_audit.json).",
+    "registers": [
+      {
+        "name": "spm_ctl",
+        "address": "0x5C0",
+        "access": "RW",
+        "reset": "0x0000000000000000",
+        "fields": [
+          {
+            "name": "ENABLE",
+            "msb": 0,
+            "lsb": 0,
+            "access": "RW",
+            "description": "SPM enable; user SPM ops and spm_allocate raise OWNER_DISABLED (0x03) when 0"
+          },
+          {
+            "name": "ACTIVE_WAYS",
+            "msb": 8,
+            "lsb": 1,
+            "access": "RO",
+            "description": "8-bit mirror of the active SPM way bitmap (bit 1 + w = way w), mutated only by spm_allocate/spm_deallocate or reset; writes ignored"
+          },
+          {
+            "name": "PRESERVE_DEFAULT",
+            "msb": 9,
+            "lsb": 9,
+            "access": "RW",
+            "description": "preservation policy saved with the owner context (1 = spill live slots when the OS revokes the owner's ways, 0 = discard); hardware stores it and spm_deallocate always uses its explicit PRESERVE operand"
+          },
+          {
+            "name": "RESERVED0",
+            "msb": 15,
+            "lsb": 10,
+            "access": "WPRI",
+            "description": "reserved, reads 0, writes ignored"
+          },
+          {
+            "name": "OWNER_ID",
+            "msb": 31,
+            "lsb": 16,
+            "access": "RW",
+            "description": "current owner/generation identifier used to tag X-state slots"
+          },
+          {
+            "name": "FAULTS",
+            "msb": 39,
+            "lsb": 32,
+            "access": "W1C",
+            "description": "hardware-set sticky fault flags: bit 32 + k is set for spm_fault subcode k + 1; software can only clear"
+          },
+          {
+            "name": "RESERVED1",
+            "msb": 63,
+            "lsb": 40,
+            "access": "WPRI",
+            "description": "reserved, reads 0 (WARL = 0), writes ignored"
+          }
+        ],
+        "write_semantics": {
+          "rule_id": "ISA-CSR-01",
+          "csrrw_csrrwi": "RW fields <- written value; FAULTS[39:32] <- FAULTS & ~written[39:32] (write 1 clears, write 0 preserves); RO/WPRI ignored",
+          "csrrs_csrrsi": "RW fields <- old | mask; FAULTS unchanged (software can never set a fault bit; set-requests on FAULTS are ignored)",
+          "csrrc_csrrci": "RW fields <- old & ~mask; FAULTS[39:32] <- FAULTS & ~mask[39:32]",
+          "no_write_forms": "csrrs/csrrc with rs1 = x0 (or uimm = 0) perform no write and have no side effect",
+          "spm_config": "spm_config with selector 0 behaves exactly like csrrw",
+          "live_state": "All reads and read-modify-writes observe and update the live hardware engine state synchronously (no shadow copies)",
+          "rationale": "W1C must be applied to the instruction's explicit mask, not to the merged write data: applying W1C to (old | mask) would make csrrs of ENABLE silently clear every pending fault."
+        },
+        "context_switch": {
+          "save": [
+            "read spm_ctl, spm_base, spm_bound and spm_backing_ptr",
+            "OR-accumulate spm_ctl.FAULTS[39:32] into the thread descriptor (ctx.latched_faults)",
+            "record ctx.allocated_ways = spm_ctl.ACTIVE_WAYS[8:1]",
+            "W1C-clear the hardware FAULTS (write 0xFF << 32 with csrrw/csrrc)",
+            "retain the owner-tagged ways or spm_deallocate(PRESERVE = 1) to the thread's backing buffer"
+          ],
+          "restore": [
+            "write spm_base, spm_bound and spm_backing_ptr",
+            "re-allocate ctx.allocated_ways with spm_allocate (updates the RO ACTIVE_WAYS mirror) and refill with spm_cp if the image was spilled",
+            "write spm_ctl with the saved ENABLE, PRESERVE_DEFAULT and OWNER_ID and FAULTS[39:32] = 0 (software never forges hardware FAULTS bits)"
+          ],
+          "per_thread_state": [
+            "ENABLE",
+            "PRESERVE_DEFAULT",
+            "OWNER_ID",
+            "spm_base",
+            "spm_bound",
+            "spm_backing_ptr",
+            "allocated_ways",
+            "latched_faults"
+          ]
+        },
+        "layout_source": "AUD-02 (results/phase0/cross_spec_audit.md, Proposed Frozen CSR Bitfield Layout), reconciled with ISA_ABI_SPEC.md section 4 by the Manager"
+      },
+      {
+        "name": "spm_base",
+        "address": "0x5C1",
+        "access": "RW",
+        "reset": "0x0000000000000000",
+        "fields": [
+          {
+            "name": "BASE",
+            "msb": 63,
+            "lsb": 0,
+            "access": "RW",
+            "description": "inclusive lower bound of the owner's SPM window (absolute logical byte offset)"
+          }
+        ],
+        "context_switch": "Saved/restored at the precise context-switch boundary"
+      },
+      {
+        "name": "spm_bound",
+        "address": "0x5C2",
+        "access": "RW",
+        "reset": "0x0000000000000000",
+        "fields": [
+          {
+            "name": "BOUND",
+            "msb": 63,
+            "lsb": 0,
+            "access": "RW",
+            "description": "exclusive upper bound of the owner's SPM window; checked across the full access span"
+          }
+        ],
+        "context_switch": "Saved/restored at the precise context-switch boundary"
+      },
+      {
+        "name": "spm_backing_ptr",
+        "address": "0x5C3",
+        "access": "RW",
+        "reset": "0x0000000000000000",
+        "fields": [
+          {
+            "name": "PTR",
+            "msb": 63,
+            "lsb": 0,
+            "access": "RW",
+            "description": "physical (untranslated) base of the compacted spill image; 4 KiB alignment, wrap and PMP/PMA are checked atomically at spill time (BACKING_PMP_WRAP)"
+          }
+        ],
+        "context_switch": "Saved/restored at the precise context-switch boundary"
+      },
+      {
+        "name": "spm_status",
+        "address": "0x5C4",
+        "access": "RO",
+        "reset": "implementation constants + live state",
+        "write_behavior": "Any CSR write (csrrw/csrrwi, csrrs/csrrc/csrrsi/csrrci with a non-zero mask, or spm_config) raises illegal_instruction; read-only forms (csrrs/csrrc with rs1 = x0 or uimm = 0) read normally.",
+        "fields": [
+          {
+            "name": "VLENB",
+            "msb": 15,
+            "lsb": 0,
+            "access": "RO",
+            "description": "hardware vlenb in bytes (16, 32, 64, 128, 256)"
+          },
+          {
+            "name": "MAX_WAYS",
+            "msb": 23,
+            "lsb": 16,
+            "access": "RO",
+            "description": "number of private-L2 ways (constant 8)"
+          },
+          {
+            "name": "ACTIVE_WAYS",
+            "msb": 31,
+            "lsb": 24,
+            "access": "RO",
+            "description": "active SPM way bitmap"
+          },
+          {
+            "name": "PENDING_BRIDGES",
+            "msb": 39,
+            "lsb": 32,
+            "access": "RO",
+            "description": "outstanding bridge records incl. retained post-retirement records (saturating at 255)"
+          },
+          {
+            "name": "SPM_ISA_VERSION",
+            "msb": 55,
+            "lsb": 40,
+            "access": "RO",
+            "description": "spm_isa_version (constant 0x0100 = v1.0)"
+          },
+          {
+            "name": "NUM_SETS_LOG2",
+            "msb": 63,
+            "lsb": 56,
+            "access": "RO",
+            "description": "log2 of the private-L2 set count (10 for 1024 sets)"
+          }
+        ],
+        "constant_fields": {
+          "MAX_WAYS": 8,
+          "SPM_ISA_VERSION": "0x0100",
+          "NUM_SETS_LOG2": 10
+        },
+        "layout_source": "AUD-02 (results/phase0/cross_spec_audit.md, Proposed Frozen CSR Bitfield Layout), reconciled with ISA_ABI_SPEC.md section 4 by the Manager"
+      }
+    ]
+  },
+  "exceptions": {
+    "spm_fault": {
+      "cause": 24,
+      "interrupt": false,
+      "synchronous": true,
+      "range_note": "Cause 24 is the first value of the RISC-V custom-use synchronous exception range 24..31; rocket-chip Causes (Instructions.scala) defines no value >= 24 and BOOM's internal MINI_EXCEPTION_MEM_ORDERING (16) is never delivered architecturally.",
+      "delegation": "medeleg bit 24 must be writable so S-mode (Linux) receives spm_fault directly: rocket-chip CSR.scala delegable_exceptions currently omits cause 24 and must be extended by the RTL work item; Phase 3 sets medeleg[24] through a versioned OpenSBI overlay under linux/opensbi/ without modifying the read-only opensbi submodule.",
+      "epc": "mepc/sepc = address of the faulting CacheFlex instruction (precise)",
+      "tval_layout": {
+        "fields": [
+          {
+            "name": "SUBCODE",
+            "msb": 63,
+            "lsb": 56,
+            "description": "spm_fault subcode"
+          },
+          {
+            "name": "OP_ID",
+            "msb": 55,
+            "lsb": 52,
+            "description": "faulting operation (op_ids)"
+          },
+          {
+            "name": "RESERVED",
+            "msb": 51,
+            "lsb": 48,
+            "description": "zero"
+          },
+          {
+            "name": "OPERAND",
+            "msb": 47,
+            "lsb": 0,
+            "description": "faulting SPM offset / physical or virtual address / operand, low 48 bits"
+          }
+        ],
+        "width_bits": 64,
+        "rule": "mtval/stval are written with all 64 bits: (SUBCODE << 56) | (OP_ID << 52) | (operand & (2^48 - 1)); Sv39 VAs are recovered by sign-extending bit 47"
+      },
+      "codes": [
+        {
+          "name": "BOUNDS",
+          "code": 1,
+          "description": "span outside [spm_base, spm_bound), 64-bit overflow, or slot in a way that is not SPM-allocated"
+        },
+        {
+          "name": "ALIGN",
+          "code": 2,
+          "description": "spm_off (or bridge reg_va) misaligned"
+        },
+        {
+          "name": "OWNER_DISABLED",
+          "code": 3,
+          "description": "slot owned by a different OWNER_ID, or spm_ctl.ENABLE == 0"
+        },
+        {
+          "name": "ILLEGAL_BITMAP_SELECTOR",
+          "code": 4,
+          "description": "illegal way bitmap / reserved operand bits / spm_config selector >= 4"
+        },
+        {
+          "name": "BACKING_PMP_WRAP",
+          "code": 5,
+          "description": "spill backing misaligned, 64-bit wrap, or PMP/PMA violation (spill pages or bridge physical line)"
+        },
+        {
+          "name": "BUS_DENIED_CORRUPT",
+          "code": 6,
+          "description": "TileLink denied/corrupt on a bridge or preserve spill"
+        },
+        {
+          "name": "CAPACITY_BUSY",
+          "code": 7,
+          "description": "allocation exceeds capacity (fewer than min_normal_ways normal ways) or selects an already-active way"
+        },
+        {
+          "name": "BRIDGE_XLATE",
+          "code": 8,
+          "description": "Sv39 translation fault on a bridge regular-memory address"
+        }
+      ],
+      "op_ids": [
+        {
+          "name": "spm_config",
+          "op_id": 0
+        },
+        {
+          "name": "spm_allocate",
+          "op_id": 1
+        },
+        {
+          "name": "spm_deallocate",
+          "op_id": 2
+        },
+        {
+          "name": "spm_ld",
+          "op_id": 3
+        },
+        {
+          "name": "spm_st",
+          "op_id": 4
+        },
+        {
+          "name": "spm_cp",
+          "op_id": 5
+        },
+        {
+          "name": "spm_wb",
+          "op_id": 6
+        }
+      ],
+      "linux_handling": "Phase 3 patches the guest kernel entry.S excp_vect_table[24] -> do_trap_spm_fault (traps.c) and runs a directed cause-24 userspace trap-delivery test for LNX-T07 / G5C."
+    },
+    "standard_causes_used": [
+      {
+        "name": "illegal_instruction",
+        "cause": 2,
+        "use": "ISA-DEC-01 reserved/unused bits and reserved funct3, U-mode management ops, VS/vill/LMUL checks, masked spm_ld with vd == v0, any write to spm_status"
+      }
+    ],
+    "no_standard_memory_causes": "CacheFlex instructions never raise standard misaligned/access/page-fault causes: all SPM-side and bridge regular-side faults are delivered as spm_fault (cause 24) with the subcode/op_id encoding above."
+  },
+  "guest_abi": {
+    "id": "ABI-A",
+    "version": "1.0.0",
+    "base": "RISC-V psABI LP64D, RV64, little-endian",
+    "march": "rv64imafdv",
+    "mabi": "lp64d",
+    "bare_metal_code_model": "medany",
+    "stack_alignment_bytes": 16,
+    "vector_calling_convention": "v0-v31, vl, vtype and vcsr (vxrm/vxsat) are caller-saved; vstart must be 0 at every call boundary",
+    "vector_register_bytes": {
+      "128": 16,
+      "256": 32,
+      "512": 64,
+      "1024": 128,
+      "2048": 256
+    },
+    "context_state": [
+      "x1-x31",
+      "f0-f31",
+      "fcsr",
+      "v0-v31",
+      "vl",
+      "vtype",
+      "vstart",
+      "vcsr",
+      "spm_ctl (ENABLE, PRESERVE_DEFAULT, OWNER_ID; ACTIVE_WAYS re-established via spm_allocate; FAULTS latched per context_switch protocol)",
+      "spm_base",
+      "spm_bound",
+      "spm_backing_ptr"
+    ],
+    "fp16": "IEEE-754 binary16 storage (uint16_t in C); FP16 vector arithmetic only through vector-operand Zvfh encodings emitted in scoped inline asm ('.option push; .option arch, +zvfh; ...; .option pop') or exact .insn encodings, with vle16.v/vse16.v data movement; no scalar FP16 instructions",
+    "isa_string_gap": "Ocelot implements FP16 vector arithmetic (vpu/tt_vfp_unit.sv) without advertising Zvfh/Zfh in the BOOM/Rocket ISA string, and BOOM FDecode (boom exu/decode.scala:294-332) implements no scalar half-precision ops (FLH/FSH/FCVT.S.H/FCVT.H.S). Standard Zvfh implies Zfhmin, so Zvfh cannot be advertised until Zfhmin is implemented and qualified in BOOM; Phase 1 qualifies FP16 vector arithmetic through direct encodings and capability probes (BE-01).",
+    "privileged_ops_in_user_binaries": "forbidden (BE-04..06)",
+    "abi_stamp": {
+      "section": ".cacheflex.abi",
+      "magic": "0x42414643",
+      "fields": [
+        {
+          "name": "magic",
+          "type": "u32"
+        },
+        {
+          "name": "stamp_version",
+          "type": "u32"
+        },
+        {
+          "name": "project_abi_version",
+          "type": "u32"
+        },
+        {
+          "name": "spm_isa_version",
+          "type": "u32"
+        },
+        {
+          "name": "hardware_profile_code",
+          "type": "u32"
+        },
+        {
+          "name": "vlen_bits",
+          "type": "u32"
+        },
+        {
+          "name": "source_sha",
+          "type": "char[40]"
+        },
+        {
+          "name": "build_id",
+          "type": "char[32]"
+        },
+        {
+          "name": "schema_version",
+          "type": "char[16]"
+        }
+      ],
+      "rule": "IC-001: every guest binary, hardware manifest and runtime embeds this stamp; loaders and runtimes fail closed on project_abi_version major, spm_isa_version, hardware_profile_code or vlen_bits mismatch"
+    },
+    "march_alternatives": [],
+    "fp16_isa_gating": {
+      "forbidden_extensions": [
+        "zvfh",
+        "zfhmin",
+        "zfh"
+      ],
+      "rule": "ISA strings, riscv,isa DTB properties, image manifests and global -march flags must not contain zvfh, zfhmin or zfh unless and until Zfhmin is implemented and qualified in BOOM (that change is a registry minor-version bump). Global C/C++ -march is exactly rv64imafdv so GCC never emits the unimplemented scalar FLH/FSH/FCVT.S.H/FCVT.H.S instructions.",
+      "scoped_vector_fp16": "Vector FP16 arithmetic is written as vector-vector ops (e.g. vfadd.vv, vfmacc.vv, vfwmacc.vv at SEW=16) inside '.option push / .option arch, +zvfh / .option pop' inline-asm regions or as exact .insn encodings; operands move with vle16.v/vse16.v on uint16_t buffers. Scalar-operand .vf forms are forbidden because they need FP16 values in f registers (Zfhmin).",
+      "enforcement": "SW checks reject any guest object containing scalar half-precision encodings (FLH, FSH, FCVT.*.H, FCVT.H.*, FMV.X.H, FMV.H.X) and any build record or manifest whose ISA string contains zvfh, zfhmin or zfh"
+    }
+  },
+  "runtime_api": {
+    "id": "ABI-B-RUNTIME",
+    "version": "1.0.0",
+    "functions": [
+      "int cf_query_caps(cf_caps_t *caps)",
+      "int cf_spm_alloc(size_t bytes, unsigned flags, cf_spm_handle_t *out)",
+      "int cf_spm_release(cf_spm_handle_t handle, unsigned preserve)",
+      "int cf_spm_copy_in(cf_spm_handle_t h, size_t spm_off, const void *regular_src, size_t bytes)",
+      "int cf_spm_copy_out(void *regular_dst, cf_spm_handle_t h, size_t spm_off, size_t bytes)",
+      "int cf_spm_load_vector(cf_spm_handle_t h, size_t spm_off, void *vector_result, size_t active_bytes)",
+      "int cf_spm_store_vector(cf_spm_handle_t h, size_t spm_off, const void *vector_src, size_t active_bytes)",
+      "int cf_spm_fence(cf_spm_handle_t h)",
+      "int cf_gemm_fp16(const uint16_t *A, const uint16_t *B, uint16_t *C, size_t M, size_t N, size_t K, size_t lda, size_t ldb, size_t ldc, unsigned algorithm, void *workspace, size_t workspace_bytes)",
+      "int cf_attention_fp16(const void *Q, const void *K, const void *V, void *Out, size_t tokens, size_t heads, size_t head_dim, unsigned algorithm, void *workspace, size_t workspace_bytes)"
+    ],
+    "handle": "cf_spm_handle_t is uint64_t: bits [31:0] slot-table index + 1 (0 = invalid handle), bits [63:32] generation; stale generations return CF_ERR_BADHANDLE",
+    "spm_off_semantics": "runtime spm_off arguments are relative to the handle's window",
+    "error_codes": [
+      {
+        "name": "CF_OK",
+        "value": 0,
+        "errno": null,
+        "description": "success"
+      },
+      {
+        "name": "CF_ERR_PERM",
+        "value": -1,
+        "errno": "EPERM",
+        "description": "privilege or ownership violation"
+      },
+      {
+        "name": "CF_ERR_IO",
+        "value": -5,
+        "errno": "EIO",
+        "description": "hardware bus error or unrecoverable SPM fault"
+      },
+      {
+        "name": "CF_ERR_BADHANDLE",
+        "value": -9,
+        "errno": "EBADF",
+        "description": "invalid or stale handle generation"
+      },
+      {
+        "name": "CF_ERR_NOMEM",
+        "value": -12,
+        "errno": "ENOMEM",
+        "description": "host/kernel memory exhausted"
+      },
+      {
+        "name": "CF_ERR_FAULT",
+        "value": -14,
+        "errno": "EFAULT",
+        "description": "bad regular-memory pointer"
+      },
+      {
+        "name": "CF_ERR_BUSY",
+        "value": -16,
+        "errno": "EBUSY",
+        "description": "ways busy / pending bridges"
+      },
+      {
+        "name": "CF_ERR_INVAL",
+        "value": -22,
+        "errno": "EINVAL",
+        "description": "invalid size, alignment, offset or flag"
+      },
+      {
+        "name": "CF_ERR_NOSPC",
+        "value": -28,
+        "errno": "ENOSPC",
+        "description": "insufficient SPM ways or quota"
+      },
+      {
+        "name": "CF_ERR_PROTO",
+        "value": -71,
+        "errno": "EPROTO",
+        "description": "ABI/UAPI/ISA/VLEN version mismatch (fail closed)"
+      },
+      {
+        "name": "CF_ERR_NOTSUP",
+        "value": -95,
+        "errno": "EOPNOTSUPP",
+        "description": "CacheFlex hardware or feature not present (NOT_SUPPORTED)"
+      },
+      {
+        "name": "CF_ERR_TIMEDOUT",
+        "value": -110,
+        "errno": "ETIMEDOUT",
+        "description": "drain or fence timeout"
+      }
+    ],
+    "caps_flags": [
+      {
+        "name": "CF_CAP_RVV",
+        "bit": 0
+      },
+      {
+        "name": "CF_CAP_SPM",
+        "bit": 1
+      },
+      {
+        "name": "CF_CAP_FP16_VECTOR",
+        "bit": 2
+      },
+      {
+        "name": "CF_CAP_PRECISE_VECTOR_TRAPS",
+        "bit": 3
+      },
+      {
+        "name": "CF_CAP_LINUX_UAPI",
+        "bit": 4
+      }
+    ],
+    "alloc_flags": [],
+    "alloc_flags_rule": "No allocation flags are defined in v1.0; any non-zero flags value returns CF_ERR_INVAL",
+    "release_preserve": "preserve != 0 maps to spm_deallocate(PRESERVE = 1); preserve == 0 maps to discard",
+    "caps_struct": {
+      "name": "cf_caps_t",
+      "c_struct": "cf_caps",
+      "size_bytes": 32,
+      "source": "Phase-0 ratified (Manager + independent review): single 32-byte record shared 1:1 by cf_query_caps() and the /dev/cacheflex CF_IOC_QUERY_CAPS ioctl",
+      "fields": [
+        {
+          "name": "abi_version",
+          "type": "u32"
+        },
+        {
+          "name": "spm_isa_version",
+          "type": "u32"
+        },
+        {
+          "name": "hardware_profile_id",
+          "type": "u32"
+        },
+        {
+          "name": "vlen_bits",
+          "type": "u32"
+        },
+        {
+          "name": "max_l2_ways",
+          "type": "u32"
+        },
+        {
+          "name": "active_spm_ways",
+          "type": "u32"
+        },
+        {
+          "name": "spm_slot_bytes",
+          "type": "u32"
+        },
+        {
+          "name": "flags",
+          "type": "u32"
+        }
+      ],
+      "field_rules": {
+        "abi_version": "packed project ABI version (versions.project_abi_version.packed); on QUERY_CAPS input it carries the caller's version and the kernel returns -EPROTO on a major mismatch",
+        "spm_isa_version": "versions.spm_isa_version.packed (0x0100), or 0 when CacheFlex is absent",
+        "hardware_profile_id": "hardware_profiles code of the running hardware",
+        "vlen_bits": "architectural VLEN",
+        "max_l2_ways": "spm_status.MAX_WAYS",
+        "active_spm_ways": "number of SPM ways currently allocated to the caller",
+        "spm_slot_bytes": "spm.geometry.slot_bytes (64)",
+        "flags": "runtime_api.caps_flags bits"
+      }
+    }
+  },
+  "linux_uapi": {
+    "id": "ABI-LNX",
+    "requirements": [
+      "ABI-LNX-01",
+      "ABI-LNX-02",
+      "ABI-LNX-03"
+    ],
+    "version": "1.0.0",
+    "device": "/dev/cacheflex",
+    "ioctl_type": "0xCE",
+    "ioctl_encoding": "asm-generic _IOC: dir[31:30] (1 = write, 2 = read), size[29:16], type[15:8], nr[7:0]",
+    "structs": [
+      {
+        "name": "cf_caps",
+        "typedef": "cf_caps_t",
+        "note": "identical to runtime_api.caps_struct (shared 1:1)",
+        "fields": [
+          {
+            "name": "abi_version",
+            "type": "u32"
+          },
+          {
+            "name": "spm_isa_version",
+            "type": "u32"
+          },
+          {
+            "name": "hardware_profile_id",
+            "type": "u32"
+          },
+          {
+            "name": "vlen_bits",
+            "type": "u32"
+          },
+          {
+            "name": "max_l2_ways",
+            "type": "u32"
+          },
+          {
+            "name": "active_spm_ways",
+            "type": "u32"
+          },
+          {
+            "name": "spm_slot_bytes",
+            "type": "u32"
+          },
+          {
+            "name": "flags",
+            "type": "u32"
+          }
+        ]
+      },
+      {
+        "name": "cf_ioc_alloc",
+        "fields": [
+          {
+            "name": "uapi_version",
+            "type": "u32"
+          },
+          {
+            "name": "flags",
+            "type": "u32"
+          },
+          {
+            "name": "bytes",
+            "type": "u64"
+          },
+          {
+            "name": "handle",
+            "type": "u64"
+          },
+          {
+            "name": "spm_base",
+            "type": "u64"
+          },
+          {
+            "name": "spm_bound",
+            "type": "u64"
+          },
+          {
+            "name": "reserved",
+            "type": "u64[3]"
+          }
+        ]
+      },
+      {
+        "name": "cf_ioc_copy",
+        "fields": [
+          {
+            "name": "uapi_version",
+            "type": "u32"
+          },
+          {
+            "name": "flags",
+            "type": "u32"
+          },
+          {
+            "name": "handle",
+            "type": "u64"
+          },
+          {
+            "name": "spm_off",
+            "type": "u64"
+          },
+          {
+            "name": "user_addr",
+            "type": "u64"
+          },
+          {
+            "name": "bytes",
+            "type": "u64"
+          },
+          {
+            "name": "reserved",
+            "type": "u64[3]"
+          }
+        ]
+      },
+      {
+        "name": "cf_ioc_handle",
+        "fields": [
+          {
+            "name": "uapi_version",
+            "type": "u32"
+          },
+          {
+            "name": "flags",
+            "type": "u32"
+          },
+          {
+            "name": "handle",
+            "type": "u64"
+          },
+          {
+            "name": "reserved",
+            "type": "u64[2]"
+          }
+        ]
+      },
+      {
+        "name": "cf_ioc_status",
+        "fields": [
+          {
+            "name": "uapi_version",
+            "type": "u32"
+          },
+          {
+            "name": "flags",
+            "type": "u32"
+          },
+          {
+            "name": "handle",
+            "type": "u64"
+          },
+          {
+            "name": "spm_status",
+            "type": "u64"
+          },
+          {
+            "name": "active_ways",
+            "type": "u64"
+          },
+          {
+            "name": "pending_bridges",
+            "type": "u64"
+          },
+          {
+            "name": "alloc_count",
+            "type": "u64"
+          },
+          {
+            "name": "bridge_count",
+            "type": "u64"
+          },
+          {
+            "name": "trap_count",
+            "type": "u64"
+          },
+          {
+            "name": "spill_count",
+            "type": "u64"
+          },
+          {
+            "name": "reserved",
+            "type": "u64[4]"
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "name": "CF_IOC_QUERY_CAPS",
+        "nr": 1,
+        "dir": "RW",
+        "struct": "cf_caps"
+      },
+      {
+        "name": "CF_IOC_ALLOC",
+        "nr": 2,
+        "dir": "RW",
+        "struct": "cf_ioc_alloc"
+      },
+      {
+        "name": "CF_IOC_COPY_IN",
+        "nr": 3,
+        "dir": "W",
+        "struct": "cf_ioc_copy"
+      },
+      {
+        "name": "CF_IOC_COPY_OUT",
+        "nr": 4,
+        "dir": "W",
+        "struct": "cf_ioc_copy"
+      },
+      {
+        "name": "CF_IOC_FENCE",
+        "nr": 5,
+        "dir": "W",
+        "struct": "cf_ioc_handle"
+      },
+      {
+        "name": "CF_IOC_RELEASE",
+        "nr": 6,
+        "dir": "W",
+        "struct": "cf_ioc_handle"
+      },
+      {
+        "name": "CF_IOC_STATUS",
+        "nr": 7,
+        "dir": "RW",
+        "struct": "cf_ioc_status"
+      }
+    ],
+    "release_flags": [
+      {
+        "name": "CF_IOC_RELEASE_PRESERVE",
+        "bit": 0
+      }
+    ],
+    "errno": [
+      "EPERM",
+      "EIO",
+      "EBADF",
+      "ENOMEM",
+      "EFAULT",
+      "EBUSY",
+      "EINVAL",
+      "ENOSPC",
+      "EPROTO",
+      "EOPNOTSUPP",
+      "ETIMEDOUT"
+    ],
+    "policies": [
+      "Every request struct starts with a version word (uapi_version, or abi_version for cf_caps); a different major or a newer minor returns -EPROTO (fail closed, LNX-T16).",
+      "On hardware without CacheFlex (CF profile absent or spm_status unreadable) every ioctl except CF_IOC_QUERY_CAPS returns -EOPNOTSUPP; QUERY_CAPS reports capabilities without CF_CAP_SPM.",
+      "User pointers, sizes, alignment (as in spm.access), spm_off windows and handle generations are validated before any hardware operation; non-zero reserved fields or unknown flags return -EINVAL.",
+      "Handles are bound to the opening process (tgid) and file description; the fd is opened O_CLOEXEC by libcacheflex and all handles are released (discard) on exec and on final close; ioctls from a forked child on an inherited fd return -EPERM.",
+      "Privileged ops (spm_config/spm_allocate/spm_deallocate) are executed only by the kernel driver; the driver never overcommits ways and keeps at least min_normal_ways normal cache ways.",
+      "SPM ways are a kernel-managed slot namespace, never Linux page frames (MEM-LNX-01)."
+    ]
+  },
+  "hardware_profiles": {
+    "code_rule": "hardware_profile_code = (mode << 8) | log2(vlen_bits) with mode BL = 1, CF = 2",
+    "chipyard_config_rule": "Each profile is built by the Chipyard config class '<id>Config' (to be added under hw/ or 3rdparty/chipyard/generators/chipyard); BL profiles must stay functionally identical to their supplied SmallBobcat reference config, CF profiles add CacheFlex to the same base.",
+    "l2": {
+      "bytes": 524288,
+      "ways": 8,
+      "line_bytes": 64,
+      "sets": 1024
+    },
+    "linux_readiness_keys": [
+      "linux_kernel_build",
+      "linux_boot_pid1_rtl",
+      "linux_boot_pid1_u50",
+      "linux_rvv_userspace",
+      "linux_cacheflex_userspace",
+      "linux_two_task_preemption",
+      "linux_bl_cf_benchmark"
+    ],
+    "profiles": [
+      {
+        "order": 1,
+        "id": "OcelotReference128",
+        "mode": "BL",
+        "vlen_bits": 128,
+        "vlenb": 16,
+        "fp16_elems_lmul1": 8,
+        "spm_slots_per_vector": null,
+        "category": "diagnostic_bringup",
+        "default_classification": "DIAGNOSTIC_BRINGUP",
+        "code": "0x0107",
+        "supplied_reference_config": "SmallBobcatV128Config"
+      },
+      {
+        "order": 2,
+        "id": "U50CacheFlexVLEN128",
+        "mode": "CF",
+        "vlen_bits": 128,
+        "vlenb": 16,
+        "fp16_elems_lmul1": 8,
+        "spm_slots_per_vector": "1/4",
+        "category": "diagnostic_bringup",
+        "default_classification": "DIAGNOSTIC_BRINGUP",
+        "code": "0x0207",
+        "supplied_reference_config": "SmallBobcatV128Config"
+      },
+      {
+        "order": 3,
+        "id": "OcelotReference256",
+        "mode": "BL",
+        "vlen_bits": 256,
+        "vlenb": 32,
+        "fp16_elems_lmul1": 16,
+        "spm_slots_per_vector": null,
+        "category": "diagnostic_bringup",
+        "default_classification": "DIAGNOSTIC_BRINGUP",
+        "code": "0x0108",
+        "supplied_reference_config": "SmallBobcatConfig"
+      },
+      {
+        "order": 4,
+        "id": "U50CacheFlexVLEN256",
+        "mode": "CF",
+        "vlen_bits": 256,
+        "vlenb": 32,
+        "fp16_elems_lmul1": 16,
+        "spm_slots_per_vector": "1/2",
+        "category": "diagnostic_bringup",
+        "default_classification": "DIAGNOSTIC_BRINGUP",
+        "code": "0x0208",
+        "supplied_reference_config": "SmallBobcatConfig"
+      },
+      {
+        "order": 5,
+        "id": "U50CacheBaselineVLEN512",
+        "mode": "BL",
+        "vlen_bits": 512,
+        "vlenb": 64,
+        "fp16_elems_lmul1": 32,
+        "spm_slots_per_vector": null,
+        "category": "research_target",
+        "default_classification": "PROJECT_EXTENSION",
+        "code": "0x0109",
+        "supplied_reference_config": "SmallBobcatV512Config"
+      },
+      {
+        "order": 6,
+        "id": "U50CacheFlexVLEN512",
+        "mode": "CF",
+        "vlen_bits": 512,
+        "vlenb": 64,
+        "fp16_elems_lmul1": 32,
+        "spm_slots_per_vector": "1",
+        "category": "research_target",
+        "default_classification": "PROJECT_EXTENSION",
+        "code": "0x0209",
+        "supplied_reference_config": "SmallBobcatV512Config"
+      },
+      {
+        "order": 7,
+        "id": "U50CacheBaselineVLEN1024",
+        "mode": "BL",
+        "vlen_bits": 1024,
+        "vlenb": 128,
+        "fp16_elems_lmul1": 64,
+        "spm_slots_per_vector": null,
+        "category": "research_target",
+        "default_classification": "PROJECT_EXTENSION",
+        "code": "0x010A",
+        "supplied_reference_config": "SmallBobcatV1024Config"
+      },
+      {
+        "order": 8,
+        "id": "U50CacheFlexVLEN1024",
+        "mode": "CF",
+        "vlen_bits": 1024,
+        "vlenb": 128,
+        "fp16_elems_lmul1": 64,
+        "spm_slots_per_vector": "2",
+        "category": "research_target",
+        "default_classification": "PROJECT_EXTENSION",
+        "code": "0x020A",
+        "supplied_reference_config": "SmallBobcatV1024Config"
+      },
+      {
+        "order": 9,
+        "id": "U50CacheBaselineVLEN2048",
+        "mode": "BL",
+        "vlen_bits": 2048,
+        "vlenb": 256,
+        "fp16_elems_lmul1": 128,
+        "spm_slots_per_vector": null,
+        "category": "research_target",
+        "default_classification": "PROJECT_EXTENSION",
+        "code": "0x010B",
+        "supplied_reference_config": "SmallBobcatV2048Config"
+      },
+      {
+        "order": 10,
+        "id": "U50CacheFlexVLEN2048",
+        "mode": "CF",
+        "vlen_bits": 2048,
+        "vlenb": 256,
+        "fp16_elems_lmul1": 128,
+        "spm_slots_per_vector": "4",
+        "category": "research_target",
+        "default_classification": "PROJECT_EXTENSION",
+        "code": "0x020B",
+        "supplied_reference_config": "SmallBobcatV2048Config"
+      }
+    ],
+    "qualification_order": "Ascending VLEN 128 -> 256 -> 512 -> 1024 -> 2048 independently per stage, BL before CF (SYS-22)",
+    "manifest_rule": "CFG-06..09: each built profile emits a versioned profile manifest whose vlen_bits equals the guest vlenb CSR * 8, spm_status.VLENB and the host VLEN_BITS register"
+  },
+  "memory_map": {
+    "id": "MEM-MAP-1",
+    "ratification_basis": "Chipyard AbstractConfig defaults at the pinned SHAs: rocket-chip Configs.scala:28 (error device), CLINT.scala:28, Plic.scala:64, BootROM.scala:18, Configs.scala:517-522 (DRAM); testchipip BootAddrReg.scala:17-18, SerialAdapter.scala:313-315 (serial-TL ROM); chipyard PeripheralFragments.scala:37 (UART); sifive-cache Parameters.scala:291 (L2 control)",
+    "spec_proposal_delta": "The ISA/MICROARCH proposal 0x0200_0000-0x1FFF_FFFF does not contain the Chipyard default UART (0x5400_0000); the ratified MMIO window is 0x0200_0000-0x5FFF_FFFF.",
+    "regions": [
+      {
+        "name": "DEBUG",
+        "base": "0x00000000",
+        "size": "0x00001000",
+        "kind": "mmio",
+        "source": "rocket-chip debug module"
+      },
+      {
+        "name": "ERROR_DEVICE",
+        "base": "0x00003000",
+        "size": "0x00001000",
+        "kind": "mmio",
+        "source": "rocket-chip DevNull error device"
+      },
+      {
+        "name": "BOOT_ADDR_REG",
+        "base": "0x00004000",
+        "size": "0x00001000",
+        "kind": "mmio",
+        "source": "testchipip BootAddrReg (DigitalTop HasPeripheryBootAddrReg)"
+      },
+      {
+        "name": "BOOTROM",
+        "base": "0x00010000",
+        "size": "0x00010000",
+        "kind": "rom",
+        "source": "rocket-chip BootROM"
+      },
+      {
+        "name": "SERIAL_TL_ROM",
+        "base": "0x00020000",
+        "size": "0x00010000",
+        "kind": "rom",
+        "source": "testchipip SerialTLROMParams"
+      },
+      {
+        "name": "CLINT",
+        "base": "0x02000000",
+        "size": "0x00010000",
+        "kind": "mmio",
+        "source": "rocket-chip CLINT"
+      },
+      {
+        "name": "L2_CTRL",
+        "base": "0x02010000",
+        "size": "0x00001000",
+        "kind": "mmio",
+        "source": "sifive-cache InclusiveCache control"
+      },
+      {
+        "name": "PLIC",
+        "base": "0x0C000000",
+        "size": "0x04000000",
+        "kind": "mmio",
+        "source": "rocket-chip PLIC"
+      },
+      {
+        "name": "UART0",
+        "base": "0x54000000",
+        "size": "0x00001000",
+        "kind": "mmio",
+        "source": "sifive-blocks UART (Chipyard WithUART)"
+      },
+      {
+        "name": "DRAM",
+        "base": "0x80000000",
+        "size": "0x80000000",
+        "kind": "ram",
+        "source": "guest HBM2 window (U50) / SimDRAM (rtl_sim)"
+      }
+    ],
+    "windows": {
+      "boot_low": {
+        "base": "0x00000000",
+        "limit": "0x000FFFFF",
+        "description": "debug, error device, boot address register, BootROM and serial-TL ROM (< 0x0010_0000)"
+      },
+      "mmio": {
+        "base": "0x02000000",
+        "limit": "0x5FFFFFFF",
+        "description": "CLINT, L2 control, PLIC, UART and other MMIO"
+      },
+      "dram": {
+        "base": "0x80000000",
+        "limit": "0xFFFFFFFF",
+        "description": "guest RAM (HBM2 on U50)"
+      }
+    },
+    "dram_size_by_environment": {
+      "rtl_sim": "0x10000000",
+      "u50_board": "0x80000000",
+      "fpga_hardware_emulation": "0x10000000"
+    },
+    "u50_hbm_mapping": "guest DRAM [0x8000_0000, 0x1_0000_0000) maps to HBM pseudo-channels PC0..PC7 (8 x 256 MiB, SLR0); guest_pa = 0x8000_0000 + (hbm_device_addr - hbm_window_base); the actual shell aperture is verified in Phase 4 (U50-B07)",
+    "dram_layout": [
+      {
+        "name": "LOAD_REGION",
+        "base": "0x80000000",
+        "size": "0x0E000000",
+        "use": "bare-metal image segments and workload data; linux_* modes place OpenSBI, Image, initramfs and DTB here"
+      },
+      {
+        "name": "LINUX_OPENSBI",
+        "base": "0x80000000",
+        "size": "0x00200000",
+        "use": "OpenSBI M-mode firmware (linux_* boot modes)"
+      },
+      {
+        "name": "LINUX_KERNEL",
+        "base": "0x80200000",
+        "size": "0x03E00000",
+        "use": "RV64 Linux Image (2 MiB aligned)"
+      },
+      {
+        "name": "LINUX_INITRAMFS",
+        "base": "0x84000000",
+        "size": "0x04000000",
+        "use": "initramfs (/init via BusyBox)"
+      },
+      {
+        "name": "LINUX_DTB",
+        "base": "0x88000000",
+        "size": "0x00010000",
+        "use": "flattened device tree passed in a1"
+      },
+      {
+        "name": "CF_SPILL_BACKING",
+        "base": "0x8E000000",
+        "size": "0x01000000",
+        "use": "reserved-memory (no-map) pool for spm_backing_ptr spill images (512 KiB each)"
+      },
+      {
+        "name": "HOST_SHARED",
+        "base": "0x8F000000",
+        "size": "0x00F00000",
+        "use": "host<->guest DMA staging and default result buffer (non-coherent: explicit clean/invalidate)"
+      },
+      {
+        "name": "MAILBOX",
+        "base": "0x8FF00000",
+        "size": "0x00100000",
+        "use": "4 KiB mailbox followed by the guest log ring"
+      },
+      {
+        "name": "EXTENDED_RAM",
+        "base": "0x90000000",
+        "size": "0x70000000",
+        "use": "u50_board only: additional guest RAM / large workloads"
+      }
+    ],
+    "mailbox_layout": [
+      {
+        "name": "magic",
+        "offset": "0x00",
+        "type": "u32",
+        "value": "0x424D4643"
+      },
+      {
+        "name": "version",
+        "offset": "0x04",
+        "type": "u32"
+      },
+      {
+        "name": "state",
+        "offset": "0x08",
+        "type": "u32"
+      },
+      {
+        "name": "exit_code",
+        "offset": "0x0C",
+        "type": "u32"
+      },
+      {
+        "name": "vlen_bits",
+        "offset": "0x10",
+        "type": "u32"
+      },
+      {
+        "name": "vlenb",
+        "offset": "0x14",
+        "type": "u32"
+      },
+      {
+        "name": "hardware_profile_code",
+        "offset": "0x18",
+        "type": "u32"
+      },
+      {
+        "name": "spm_isa_version",
+        "offset": "0x1C",
+        "type": "u32"
+      },
+      {
+        "name": "project_abi_version",
+        "offset": "0x20",
+        "type": "u32"
+      },
+      {
+        "name": "boot_mode",
+        "offset": "0x24",
+        "type": "u32"
+      },
+      {
+        "name": "mcause",
+        "offset": "0x28",
+        "type": "u64"
+      },
+      {
+        "name": "mepc",
+        "offset": "0x30",
+        "type": "u64"
+      },
+      {
+        "name": "mtval",
+        "offset": "0x38",
+        "type": "u64"
+      },
+      {
+        "name": "vl",
+        "offset": "0x40",
+        "type": "u64"
+      },
+      {
+        "name": "vtype",
+        "offset": "0x48",
+        "type": "u64"
+      },
+      {
+        "name": "vstart",
+        "offset": "0x50",
+        "type": "u64"
+      },
+      {
+        "name": "spm_ctl",
+        "offset": "0x58",
+        "type": "u64"
+      },
+      {
+        "name": "pending_bridges",
+        "offset": "0x60",
+        "type": "u64"
+      },
+      {
+        "name": "log_head",
+        "offset": "0x68",
+        "type": "u64"
+      },
+      {
+        "name": "log_tail",
+        "offset": "0x70",
+        "type": "u64"
+      }
+    ],
+    "mailbox_states": [
+      {
+        "name": "MB_STATE_RESET",
+        "value": 0
+      },
+      {
+        "name": "MB_STATE_RUNNING",
+        "value": 1
+      },
+      {
+        "name": "MB_STATE_DONE",
+        "value": 2
+      },
+      {
+        "name": "MB_STATE_TRAPPED",
+        "value": 3
+      },
+      {
+        "name": "MB_STATE_MISMATCH",
+        "value": 4
+      }
+    ],
+    "boot_modes": [
+      {
+        "name": "bare_metal",
+        "value": 0
+      },
+      {
+        "name": "linux_bl",
+        "value": 1
+      },
+      {
+        "name": "linux_cf_disabled",
+        "value": 2
+      },
+      {
+        "name": "linux_cf_enabled",
+        "value": 3
+      }
+    ],
+    "rules": [
+      "IC-004/MEM-020: SPM slots are never addressable as guest physical, HBM or host addresses.",
+      "IC-006/HREG-03: host DMA into guest DRAM is non-coherent; the host syncs to device before START and the guest invalidates before reading; the guest cleans and fences before DONE.",
+      "MEM-012: all outgoing guest HBM requests are range-guarded to the DRAM window of the active environment."
+    ]
+  },
+  "host_registers": {
+    "id": "HREG-MAP-1",
+    "endianness": "little",
+    "access_width_bits": 32,
+    "aperture_bytes": "0x80",
+    "device_id": "0x43465535",
+    "abi_version": "0x00010000",
+    "registers": [
+      {
+        "name": "DEVICE_ID",
+        "offset": "0x0000",
+        "access": "RO",
+        "description": "magic 0x43465535 ('CFU5')"
+      },
+      {
+        "name": "ABI_VERSION",
+        "offset": "0x0004",
+        "access": "RO",
+        "description": "[31:16] major, [15:0] minor (0x00010000)"
+      },
+      {
+        "name": "CAPABILITIES",
+        "offset": "0x0008",
+        "access": "RO",
+        "description": "capability bits"
+      },
+      {
+        "name": "VLEN_BITS",
+        "offset": "0x000C",
+        "access": "RO",
+        "description": "architectural VLEN: 128, 256, 512, 1024 or 2048"
+      },
+      {
+        "name": "CONTROL",
+        "offset": "0x0010",
+        "access": "W1P",
+        "description": "write-one-pulse command register"
+      },
+      {
+        "name": "STATUS",
+        "offset": "0x0014",
+        "access": "RO",
+        "description": "status bits (DONE and FAULT sticky)"
+      },
+      {
+        "name": "ERROR_CODE",
+        "offset": "0x0018",
+        "access": "RO",
+        "description": "last error code"
+      },
+      {
+        "name": "IRQ_STATUS",
+        "offset": "0x001C",
+        "access": "RW1C",
+        "description": "completion / fault interrupt status"
+      },
+      {
+        "name": "ENTRY_PC_LO",
+        "offset": "0x0020",
+        "access": "RW",
+        "description": "guest entry PC [31:0] (latched on accepted START)"
+      },
+      {
+        "name": "ENTRY_PC_HI",
+        "offset": "0x0024",
+        "access": "RW",
+        "description": "guest entry PC [63:32]"
+      },
+      {
+        "name": "IMAGE_ADDR_LO",
+        "offset": "0x0028",
+        "access": "RW",
+        "description": "guest physical image base [31:0]"
+      },
+      {
+        "name": "IMAGE_ADDR_HI",
+        "offset": "0x002C",
+        "access": "RW",
+        "description": "guest physical image base [63:32]"
+      },
+      {
+        "name": "IMAGE_SIZE_LO",
+        "offset": "0x0030",
+        "access": "RW",
+        "description": "image byte length [31:0]"
+      },
+      {
+        "name": "IMAGE_SIZE_HI",
+        "offset": "0x0034",
+        "access": "RW",
+        "description": "image byte length [63:32]"
+      },
+      {
+        "name": "RESULT_ADDR_LO",
+        "offset": "0x0038",
+        "access": "RW",
+        "description": "guest physical result buffer [31:0]"
+      },
+      {
+        "name": "RESULT_ADDR_HI",
+        "offset": "0x003C",
+        "access": "RW",
+        "description": "guest physical result buffer [63:32]"
+      },
+      {
+        "name": "RESULT_SIZE",
+        "offset": "0x0040",
+        "access": "RW",
+        "description": "result buffer byte limit (<= 0xFFFFFFFF)"
+      },
+      {
+        "name": "TIMEOUT_CYCLES",
+        "offset": "0x0044",
+        "access": "RW",
+        "description": "core-cycle watchdog (0 = disabled, debug only)"
+      },
+      {
+        "name": "CYCLE_LO",
+        "offset": "0x0048",
+        "access": "RO",
+        "description": "cycle counter [31:0] (reading _LO latches _HI)"
+      },
+      {
+        "name": "CYCLE_HI",
+        "offset": "0x004C",
+        "access": "RO",
+        "description": "cycle counter [63:32] (latched)"
+      },
+      {
+        "name": "SPM_READS_LO",
+        "offset": "0x0050",
+        "access": "RO",
+        "description": "SPM read counter [31:0] (reading _LO latches _HI)"
+      },
+      {
+        "name": "SPM_READS_HI",
+        "offset": "0x0054",
+        "access": "RO",
+        "description": "SPM read counter [63:32] (latched)"
+      },
+      {
+        "name": "SPM_WRITES_LO",
+        "offset": "0x0058",
+        "access": "RO",
+        "description": "SPM write counter [31:0] (reading _LO latches _HI)"
+      },
+      {
+        "name": "SPM_WRITES_HI",
+        "offset": "0x005C",
+        "access": "RO",
+        "description": "SPM write counter [63:32] (latched)"
+      },
+      {
+        "name": "HBM_BYTES_LO",
+        "offset": "0x0060",
+        "access": "RO",
+        "description": "HBM byte counter [31:0] (reading _LO latches _HI)"
+      },
+      {
+        "name": "HBM_BYTES_HI",
+        "offset": "0x0064",
+        "access": "RO",
+        "description": "HBM byte counter [63:32] (latched)"
+      },
+      {
+        "name": "HEARTBEAT",
+        "offset": "0x0068",
+        "access": "RO",
+        "description": "monotonic forward-progress counter / run state"
+      },
+      {
+        "name": "FAULT_PC_LO",
+        "offset": "0x006C",
+        "access": "RO",
+        "description": "guest faulting PC [31:0]"
+      },
+      {
+        "name": "FAULT_PC_HI",
+        "offset": "0x0070",
+        "access": "RO",
+        "description": "guest faulting PC [63:32]"
+      },
+      {
+        "name": "RUN_ID",
+        "offset": "0x0074",
+        "access": "RW",
+        "description": "host run token echoed on completion"
+      },
+      {
+        "name": "RESULT_CHECKSUM",
+        "offset": "0x0078",
+        "access": "RO",
+        "description": "optional diagnostic CRC32 (never replaces the host oracle)"
+      },
+      {
+        "name": "RESERVED",
+        "offset": "0x007C",
+        "access": "RO",
+        "description": "reads 0, writes ignored"
+      }
+    ],
+    "capability_bits": [
+      {
+        "name": "RVV",
+        "bit": 0
+      },
+      {
+        "name": "CACHEFLEX_SPM",
+        "bit": 1
+      },
+      {
+        "name": "HBM",
+        "bit": 2
+      },
+      {
+        "name": "COUNTERS",
+        "bit": 3
+      },
+      {
+        "name": "GUEST_RESET",
+        "bit": 4
+      },
+      {
+        "name": "PRECISE_VECTOR_TRAPS",
+        "bit": 5
+      }
+    ],
+    "control_bits": [
+      {
+        "name": "START",
+        "bit": 0
+      },
+      {
+        "name": "HALT",
+        "bit": 1
+      },
+      {
+        "name": "SOFT_RESET",
+        "bit": 2
+      },
+      {
+        "name": "CLEAR_DONE_ERROR",
+        "bit": 3
+      }
+    ],
+    "control_rules": [
+      "Legal CONTROL writes are 0x0 (no-op) or exactly one of START, HALT, SOFT_RESET, CLEAR_DONE_ERROR; any other value (multiple bits or bits [31:4]) is rejected with ERROR_CODE = 0x01 and no state change.",
+      "START is accepted only when STATUS.BUSY == 0, STATUS.HBM_READY == 1, DONE and FAULT are clear, and ENTRY_PC / IMAGE / RESULT ranges are 4-byte aligned, non-overlapping (unless in-place is declared) and inside the DRAM window; otherwise ERROR_CODE = 0x02 (bounds) or 0x01 (state).",
+      "HALT and SOFT_RESET quiesce CPU, AXI and SPM traffic and never leave a stale DONE."
+    ],
+    "status_bits": [
+      {
+        "name": "BUSY",
+        "bit": 0
+      },
+      {
+        "name": "HALTED",
+        "bit": 1
+      },
+      {
+        "name": "DONE",
+        "bit": 2,
+        "sticky": true
+      },
+      {
+        "name": "FAULT",
+        "bit": 3,
+        "sticky": true
+      },
+      {
+        "name": "HBM_READY",
+        "bit": 4
+      },
+      {
+        "name": "SPM_ENABLED",
+        "bit": 5
+      }
+    ],
+    "irq_bits": [
+      {
+        "name": "DONE_IRQ",
+        "bit": 0
+      },
+      {
+        "name": "FAULT_IRQ",
+        "bit": 1
+      }
+    ],
+    "error_codes": [
+      {
+        "name": "OK",
+        "value": "0x00"
+      },
+      {
+        "name": "ILLEGAL_CMD_STATE",
+        "value": "0x01"
+      },
+      {
+        "name": "BAD_IMAGE_BOUNDS",
+        "value": "0x02"
+      },
+      {
+        "name": "HBM_AXI_ERROR",
+        "value": "0x03"
+      },
+      {
+        "name": "GUEST_TRAP",
+        "value": "0x04"
+      },
+      {
+        "name": "TIMEOUT",
+        "value": "0x05"
+      },
+      {
+        "name": "SPM_OWNER_FAULT",
+        "value": "0x06"
+      },
+      {
+        "name": "OUTPUT_CHECK_FAIL",
+        "value": "0x07"
+      },
+      {
+        "name": "ABI_VLEN_MISMATCH",
+        "value": "0x08"
+      }
+    ],
+    "flow_mapping": {
+      "flow_a": {
+        "name": "Vitis RTL kernel (.xclbin) in the AMD U50 XDMA/XRT static shell",
+        "control_protocol": "ap_ctrl_none (HOST_REG_BASE = 0x0000, xrt::ip register access) or ap_ctrl_hs/ap_ctrl_chain (HOST_REG_BASE = 0x0100)",
+        "offsets": "HOST_REG_BASE + offset",
+        "rationale": "ap_ctrl_hs/ap_ctrl_chain reserve the low control block (AP_CTRL at 0x00), which collides with DEVICE_ID at relative offset 0x0000; relocating the map to 0x0100 (or using ap_ctrl_none) keeps every relative offset unchanged",
+        "hbm": "kernel AXI4 master(s) connected to HBM[0:7]; buffer device addresses come from xrt::bo::address() and are converted to guest physical addresses with memory_map.u50_hbm_mapping"
+      },
+      "flow_b": {
+        "name": "Board-aware Vivado custom RTL top (UG1371) with PCIe/XDMA",
+        "control_protocol": "AXI4-Lite slave behind the XDMA AXI-Lite master BAR",
+        "offsets": "HOST_REG_BASE (0x0000) + offset within the BAR window recorded in the Flow B design manifest"
+      },
+      "selection": "Flow A is preferred; the chosen flow is frozen with human or review-agent approval before bitstream sign-off (BOARD-002..006)"
+    },
+    "base_offsets": [
+      {
+        "flow": "flow_b",
+        "control_protocol": "custom AXI4-Lite",
+        "host_reg_base": "0x0000"
+      },
+      {
+        "flow": "flow_a",
+        "control_protocol": "ap_ctrl_none",
+        "host_reg_base": "0x0000"
+      },
+      {
+        "flow": "flow_a",
+        "control_protocol": "ap_ctrl_hs",
+        "host_reg_base": "0x0100"
+      },
+      {
+        "flow": "flow_a",
+        "control_protocol": "ap_ctrl_chain",
+        "host_reg_base": "0x0100"
+      }
+    ],
+    "base_rule": "absolute AXI4-Lite offset = HOST_REG_BASE + register offset (0x0000..0x007C); with ap_ctrl_hs/ap_ctrl_chain the XRT AP_CTRL/GIE/IER/ISR block occupies 0x0000..0x00FF"
+  },
+  "image_manifest": {
+    "id": "FW-MANIFEST-1",
+    "format": "JSON (UTF-8) accompanying the guest ELF; host loaders and the boot ROM checker consume the same fields",
+    "magic": "CFIM",
+    "manifest_version": 1,
+    "required_fields": [
+      {
+        "name": "magic",
+        "type": "string",
+        "rule": "== 'CFIM'"
+      },
+      {
+        "name": "manifest_version",
+        "type": "integer",
+        "rule": "== 1"
+      },
+      {
+        "name": "isa_class",
+        "type": "string",
+        "rule": "== 'RV64-LE'"
+      },
+      {
+        "name": "isa_string",
+        "type": "string",
+        "rule": "e.g. rv64imafdv; must not contain zvfh, zfhmin or zfh (guest_abi.fp16_isa_gating)"
+      },
+      {
+        "name": "vlen_bits",
+        "type": "integer",
+        "rule": "one of 128, 256, 512, 1024, 2048; must equal profile vlen_bits"
+      },
+      {
+        "name": "spm_isa_version",
+        "type": "string",
+        "rule": "hex, == versions.spm_isa_version.packed (0x0000 allowed for BL images that contain no SPM ops)"
+      },
+      {
+        "name": "project_abi_version",
+        "type": "string",
+        "rule": "major must match"
+      },
+      {
+        "name": "hardware_profile_id",
+        "type": "string",
+        "rule": "one of hardware_profiles.profiles[].id"
+      },
+      {
+        "name": "boot_mode",
+        "type": "string",
+        "rule": "bare_metal | linux_bl | linux_cf_disabled | linux_cf_enabled"
+      },
+      {
+        "name": "entry_pc",
+        "type": "string",
+        "rule": "hex, inside an executable segment"
+      },
+      {
+        "name": "segments",
+        "type": "array",
+        "rule": "[{name, gpa, size, perms (R/W/X subset), sha256}], 4 KiB aligned, non-overlapping, inside memory_map LOAD_REGION and outside MMIO/reserved regions"
+      },
+      {
+        "name": "stack",
+        "type": "object",
+        "rule": "{base, size}"
+      },
+      {
+        "name": "bss",
+        "type": "object",
+        "rule": "{base, size}"
+      },
+      {
+        "name": "trap_vector",
+        "type": "string",
+        "rule": "hex"
+      },
+      {
+        "name": "mailbox",
+        "type": "object",
+        "rule": "{gpa, size} == memory_map MAILBOX"
+      },
+      {
+        "name": "image_sha256",
+        "type": "string",
+        "rule": "64 lowercase hex"
+      },
+      {
+        "name": "source_sha",
+        "type": "string",
+        "rule": "40 hex"
+      },
+      {
+        "name": "build_id",
+        "type": "string",
+        "rule": "non-empty"
+      },
+      {
+        "name": "schema_version",
+        "type": "string",
+        "rule": "== versions.result_schema_version"
+      }
+    ],
+    "linux_fields": [
+      "opensbi_sha256",
+      "kernel_image_sha256",
+      "dtb_sha256",
+      "initramfs_sha256"
+    ],
+    "reject_rules": [
+      "mismatched vlen_bits / vlenb / ISA / ABI major / profile (FW-T03)",
+      "out-of-range, overlapping or overflowing segments (FW-T04)",
+      "segment or image SHA-256 mismatch (FW-T02)",
+      "entry_pc outside an executable segment"
+    ]
+  },
+  "numerical_tolerances": {
+    "id": "SW-009-POLICY",
+    "reference": "Independent FP64 oracle computed from the exact FP16 input values (scalar_or_high_precision_oracle backend)",
+    "metrics": {
+      "abs_err": "max_i |out_i - ref_i|",
+      "rel_err": "max_i |out_i - ref_i| / max(|ref_i|, rel_guard) (reported)",
+      "rel_guard": 0.0001,
+      "frobenius_rel_err": "||out - ref||_F / max(||ref||_F, rel_guard)",
+      "nan_inf_count": "number of NaN/Inf outputs (must be 0 for finite inputs)"
+    },
+    "element_pass_rule": "Combined allclose: element i passes iff |out_i - ref_i| <= atol + rtol * max(|ref_i|, rel_guard); the run passes iff every element passes, frobenius_rel_err <= frobenius_rel_max and nan_inf_count == 0",
+    "policies": [
+      {
+        "name": "exact_bitwise",
+        "applies_to": "integer, copy and data-movement checks and identical-operation-order BL vs CF comparisons",
+        "atol": 0.0,
+        "rtol": 0.0,
+        "frobenius_rel_max": 0.0
+      },
+      {
+        "name": "fp32_widening_or_small_k",
+        "applies_to": "FP16 storage with FP32-widening accumulation (any K), and any accumulation with K <= 64 (incl. elementwise)",
+        "atol": 0.001,
+        "rtol": 0.002,
+        "frobenius_rel_max": 0.002
+      },
+      {
+        "name": "fp16_accum_large_k",
+        "applies_to": "pure FP16 accumulation with K > 64 (GEMM; attention uses K = the reduction length of each contraction, max(head_dim, tokens) for end-to-end outputs)",
+        "atol": "0.01 * sqrt(K / 64.0)",
+        "atol_coefficient": 0.01,
+        "atol_k_ref": 64,
+        "rtol": 0.01,
+        "frobenius_rel_max": 0.01
+      }
+    ],
+    "forbidden": "The Arm gem5 plotter 1.5% checksum check is never used as an FPGA/RTL arithmetic oracle.",
+    "input_ranges": {
+      "gemm": [
+        -0.25,
+        0.25
+      ],
+      "attention": [
+        -0.5,
+        0.5
+      ],
+      "rule": "deterministic seeded finite FP16 inputs drawn from these ranges"
+    }
+  },
+  "result_schema": {
+    "id": "RESULT_SCHEMA",
+    "version": "1.0.0",
+    "enumerations": {
+      "environment": [
+        "build_only",
+        "arm_reference_gem5",
+        "isa_model",
+        "rtl_sim",
+        "fpga_hardware_emulation",
+        "fpga_synthesis",
+        "fpga_placed_routed",
+        "u50_board"
+      ],
+      "runtime_mode": [
+        "none",
+        "bare_metal",
+        "linux_guest",
+        "arm_reference"
+      ],
+      "status": [
+        "PASS",
+        "FAIL",
+        "BLOCKED",
+        "NOT_RUN",
+        "UNSUPPORTED"
+      ],
+      "classification": [
+        "REFERENCE_REPRODUCTION",
+        "PROJECT_EXTENSION",
+        "DIAGNOSTIC_BRINGUP",
+        "FUNCTIONAL_SUBSET"
+      ],
+      "architecture": [
+        "riscv64",
+        "aarch64",
+        "x86_64"
+      ],
+      "backend_id": [
+        "arm_sve_reference",
+        "riscv_rvv_baseline",
+        "riscv_rvv_cacheflex",
+        "scalar_or_high_precision_oracle",
+        "none"
+      ],
+      "correctness_verdict": [
+        "PASS",
+        "FAIL",
+        "NOT_RUN",
+        "NOT_APPLICABLE"
+      ],
+      "vlen_bits": [
+        0,
+        128,
+        256,
+        512,
+        1024,
+        2048
+      ]
+    },
+    "required_top_level": [
+      "schema_version",
+      "run_id",
+      "test_id",
+      "cell_id",
+      "timestamp_utc",
+      "environment",
+      "runtime_mode",
+      "status",
+      "classification",
+      "architecture",
+      "backend_id",
+      "build_profile",
+      "variant",
+      "source_revisions",
+      "spec_revisions",
+      "tools",
+      "vector",
+      "config",
+      "workload",
+      "execution",
+      "correctness",
+      "measurements",
+      "artifacts",
+      "blockers"
+    ],
+    "object_keys": {
+      "source_revisions": [
+        "parent",
+        "chipyard",
+        "ocelot",
+        "patch_hash"
+      ],
+      "spec_revisions": [
+        "interface_registry_version",
+        "interface_registry_sha256",
+        "specs_sha256"
+      ],
+      "tools": [
+        "compiler",
+        "simulator",
+        "vivado_xrt",
+        "host_os"
+      ],
+      "vector": [
+        "VLEN_bits",
+        "vlenb",
+        "SEW",
+        "LMUL",
+        "vl",
+        "fp16",
+        "isa_flags",
+        "physical_lanes",
+        "bus_width_bits"
+      ],
+      "config": [
+        "l2_ways",
+        "spm_ways",
+        "clock_hz",
+        "memory_map",
+        "tiling"
+      ],
+      "workload": [
+        "shape",
+        "layout",
+        "precision",
+        "seed",
+        "input_sha256",
+        "output_sha256",
+        "binary_sha256"
+      ],
+      "execution": [
+        "argv",
+        "cwd",
+        "timeout_s",
+        "exit_code",
+        "start_utc",
+        "end_utc"
+      ],
+      "correctness": [
+        "oracle",
+        "tolerances",
+        "atol",
+        "rtol",
+        "norm_error",
+        "checksums",
+        "verdict"
+      ],
+      "measurements": [
+        "cycles",
+        "duration_s",
+        "clock_hz",
+        "gflops",
+        "bandwidth_gbps",
+        "counters",
+        "repetition_index",
+        "roi"
+      ],
+      "artifact": [
+        "path",
+        "sha256",
+        "kind",
+        "description"
+      ],
+      "blocker": [
+        "reason",
+        "prerequisite",
+        "evidence",
+        "next_action"
+      ]
+    },
+    "build_profile_extra_values": [
+      "none",
+      "arm_reference"
+    ],
+    "pass_rules": {
+      "all": [
+        "artifacts non-empty; every artifact has a 64-hex sha256; when the artifact file is available its SHA-256 must match",
+        "blockers empty",
+        "source_revisions.parent/chipyard/ocelot are 40-hex SHAs",
+        "spec_revisions.interface_registry_version equals the registry version the validator was generated from",
+        "vector.vlenb == vector.VLEN_bits / 8 whenever VLEN_bits > 0",
+        "build_profile VLEN matches vector.VLEN_bits for hardware profiles",
+        "environment, runtime_mode, classification, backend_id and architecture are mutually consistent",
+        "correctness.verdict == PASS, or NOT_APPLICABLE for build_only / fpga_synthesis / fpga_placed_routed"
+      ],
+      "by_environment": {
+        "rtl_sim": {
+          "paths": [
+            "workload.binary_sha256",
+            "measurements.counters.spm_reads",
+            "measurements.counters.spm_writes",
+            "measurements.counters.spm_bridge_ops",
+            "measurements.counters.spm_lsq_ops"
+          ],
+          "artifact_kinds": [
+            "assertion_log",
+            "coverage_log"
+          ],
+          "verdict": "PASS"
+        },
+        "isa_model": {
+          "paths": [
+            "workload.binary_sha256",
+            "measurements.counters.spm_reads",
+            "measurements.counters.spm_writes",
+            "measurements.counters.spm_bridge_ops",
+            "measurements.counters.spm_lsq_ops"
+          ],
+          "artifact_kinds": [
+            "assertion_log",
+            "coverage_log"
+          ],
+          "verdict": "PASS"
+        },
+        "fpga_synthesis": {
+          "paths": [
+            "config.fpga.part",
+            "config.fpga.shell",
+            "config.fpga.xdc_sha256",
+            "config.fpga.netlist_sha256",
+            "measurements.fpga.per_slr",
+            "measurements.fpga.cdc_clean"
+          ],
+          "artifact_kinds": [
+            "synthesis_report"
+          ],
+          "verdict": "NOT_APPLICABLE"
+        },
+        "fpga_placed_routed": {
+          "paths": [
+            "config.fpga.part",
+            "config.fpga.shell",
+            "config.fpga.xdc_sha256",
+            "config.fpga.netlist_sha256",
+            "measurements.fpga.per_slr",
+            "measurements.fpga.cdc_clean",
+            "measurements.fpga.wns_ns",
+            "measurements.fpga.tns_ns"
+          ],
+          "artifact_kinds": [
+            "timing_report"
+          ],
+          "verdict": "NOT_APPLICABLE",
+          "numeric_min": {
+            "measurements.fpga.wns_ns": 0.0,
+            "measurements.fpga.tns_ns": 0.0
+          },
+          "true_flags": [
+            "measurements.fpga.cdc_clean"
+          ]
+        },
+        "fpga_hardware_emulation": {
+          "paths": [
+            "workload.binary_sha256"
+          ],
+          "artifact_kinds": [],
+          "verdict": "PASS"
+        },
+        "u50_board": {
+          "paths": [
+            "config.board.sku",
+            "config.board.serial",
+            "config.board.pcie_bdf",
+            "config.board.shell_version",
+            "config.board.xrt_version",
+            "config.board.bitstream_sha256",
+            "config.board.guest_image_sha256",
+            "measurements.clock_hz_measured",
+            "measurements.host_transfer_s",
+            "measurements.hbm_telemetry",
+            "measurements.counters.spm_reads",
+            "measurements.counters.spm_writes",
+            "measurements.power_w",
+            "measurements.thermal_status"
+          ],
+          "artifact_kinds": [],
+          "verdict": "PASS",
+          "allowed_values": {
+            "config.board.sku": [
+              "A-U50-P00G-PQ-G",
+              "A-U50-P00G-LV-G"
+            ]
+          }
+        },
+        "arm_reference_gem5": {
+          "paths": [
+            "source_revisions.cacheflex_ae"
+          ],
+          "artifact_kinds": [
+            "config_ini",
+            "stats_txt",
+            "checksum_logical",
+            "comparator_log"
+          ],
+          "verdict": "PASS"
+        },
+        "build_only": {
+          "paths": [],
+          "artifact_kinds": [],
+          "verdict": "NOT_APPLICABLE"
+        }
+      },
+      "by_runtime_mode": {
+        "linux_guest": {
+          "paths": [
+            "config.linux.opensbi_sha256",
+            "config.linux.image_sha256",
+            "config.linux.dtb_sha256",
+            "config.linux.initramfs_sha256",
+            "config.linux.elf_sha256",
+            "config.linux.boot_mode"
+          ],
+          "artifact_kinds": [
+            "boot_log"
+          ],
+          "cf_artifact_kinds": [
+            "driver_log",
+            "uapi_receipt",
+            "preemption_receipt"
+          ]
+        }
+      },
+      "cf_counter_rule": "For PASS receipts in rtl_sim, isa_model, fpga_hardware_emulation or u50_board: variants starting with 'CF' (except 'CF-OFF') require spm_reads + spm_writes + spm_bridge_ops > 0; variants starting with 'BL' require all three to be 0 (BE-07, L2-T10, IT-001..007)."
+    },
+    "consistency_rules": [
+      "environment == arm_reference_gem5 <=> runtime_mode == arm_reference <=> classification == REFERENCE_REPRODUCTION; it also requires backend_id == arm_sve_reference and architecture == aarch64",
+      "backend_id == arm_sve_reference or architecture == aarch64 only with environment == arm_reference_gem5",
+      "runtime_mode == none for build_only, fpga_synthesis and fpga_placed_routed",
+      "runtime_mode == linux_guest only with rtl_sim, fpga_hardware_emulation or u50_board",
+      "VLEN 128/256 hardware runs are classified DIAGNOSTIC_BRINGUP or PROJECT_EXTENSION",
+      "an expected_environment supplied to the validator must equal environment"
+    ],
+    "status_rules": [
+      "BLOCKED and UNSUPPORTED require at least one blocker with non-empty reason, prerequisite, evidence and next_action",
+      "PASS requires zero blockers",
+      "a timeout after launch is FAIL (never a missing row)"
+    ]
+  }
+}

@@ -1,0 +1,192 @@
+{
+  "matrix_version": 1,
+  "spec": "MICROARCH_HW_SPEC.md section 5 (CPU-01..18, U50-CPU-01..07); SPEC.md SYS-01",
+  "evaluated_at": {
+    "phase": "Phase 0 (static source inspection + host probe; no RTL simulation, synthesis or board run yet)",
+    "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+    "boom": "419cb9491079f2362eb6d404791c2f588dc84243",
+    "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
+    "rocket_chip": "25230cf0477ed7ad8e91642fc109dc4f87dc1c79",
+    "interface_registry_version": "1.0.0"
+  },
+  "answers": ["YES", "NO", "UNKNOWN"],
+  "levels": ["NOT_EVALUATED", "SOFTWARE_ONLY", "RTL_SIM_READY", "FPGA_SYNTHESIS_READY", "FPGA_FUNCTIONAL_READY", "CACHEFLEX_MECHANISM_COMPATIBLE"],
+  "rules": "YES requires evidence (file:line or a contracts/ artifact); static source evidence never raises the level above NOT_EVALUATED/SOFTWARE_ONLY. Readiness is never collapsed into a single Boolean.",
+  "items": [
+    {
+      "id": "CPU-01", "title": "RV64 base + S/U privilege + Sv39 MMU",
+      "answer": "YES", "level": "NOT_EVALUATED",
+      "evidence": ["boom/src/main/scala/common/parameters.scala:89 useUser = true", "boom/src/main/scala/common/parameters.scala:92 useVM = true", "rocket-chip/src/main/scala/tile/Core.scala:60 hasSupervisorMode = useSupervisor || useVM", "boom/src/main/scala/common/parameters.scala:56 nPMPs = 8"],
+      "gaps": ["present in source only; not yet exercised in RTL simulation"],
+      "next_action": "TT-02 scalar smoke on SmallBobcatV128Config (make rtl-bl-128)"
+    },
+    {
+      "id": "CPU-02", "title": "Full RVV + FP16 arithmetic verified against oracle",
+      "answer": "UNKNOWN", "level": "NOT_EVALUATED",
+      "evidence": ["MICROARCH_HW_SPEC.md:12 Ocelot FP16 in vpu/tt_vfp_unit.sv without Zvfh/Zfh ISA-string advertisement", "contracts/interface_registry.json guest_abi.isa_string_gap / fp16_isa_gating", "boom/src/main/scala/exu/decode.scala:294-332 FDecode has no scalar FP16 (FLH/FSH/FCVT.S.H)"],
+      "gaps": ["no oracle comparison run", "zvfh/zfhmin/zfh must not be advertised until Zfhmin is implemented in BOOM"],
+      "next_action": "TT-03/TT-05 FP16 vector oracle runs via exact encodings / scoped .option arch,+zvfh"
+    },
+    {
+      "id": "CPU-03", "title": "Elaboration & datapath scaling across VLEN 128 -> 2048",
+      "answer": "UNKNOWN", "level": "NOT_EVALUATED",
+      "evidence": ["boom/src/main/scala/common/config-mixins.scala:106-109 WithVector(vLen) requires power of two in 128..2048", "chipyard/src/main/scala/config/BobcatConfigs.scala SmallBobcatV128/V512/V1024/V2048Config and SmallBobcatConfig (256)", "contracts/source_lock.json PLAT-06 PASS"],
+      "gaps": ["no elaboration performed in Phase 0"],
+      "next_action": "TT-04 ascending elaborations (make rtl-bl-{128,256,512,1024,2048}) with OCELOT_JOBS<=8"
+    },
+    {
+      "id": "CPU-04", "title": "Tails/masks/stripmining at all widths",
+      "answer": "UNKNOWN", "level": "NOT_EVALUATED",
+      "evidence": ["MICROARCH_HW_SPEC.md:12 Wave 1-2 RVV fixes claimed by the supplied fork"],
+      "gaps": ["unverified at any width"],
+      "next_action": "TT-05 masked/tail load/store and full-register roundtrip suites per width"
+    },
+    {
+      "id": "CPU-05", "title": "OoO ROB/rename/LSU hooks for the SPM LSQ",
+      "answer": "NO", "level": "NOT_EVALUATED",
+      "evidence": ["no SPM LSQ exists in boom@419cb949; spec-designated hook is the OVI VGenIO path in lsu/lsu.scala (MICROARCH_HW_SPEC.md:12)"],
+      "gaps": ["SPM LSQ, ROB/PNR precise-commit integration"],
+      "next_action": "Phase-1 HW: implement SPM LSQ per TT-06"
+    },
+    {
+      "id": "CPU-06", "title": "Private 512 KiB 8-way 64 B-line L2 way control (InclusiveCache extension vs private L2 ratified)",
+      "answer": "NO", "level": "NOT_EVALUATED",
+      "evidence": ["contracts/l2_topology_adr.md (decision: extend InclusiveCache; tile-private L2 rejected)", "sifive-cache Directory.scala:114-120 LFSR victim selection over all ways (no way mask)", "sifive-cache Configs.scala:46-58 WithInclusiveCache(nWays = 8, capacityKB = 512) -> 1024 sets"],
+      "gaps": ["ADR D1-D7 (3-bit state with X_STATE, 16-bit owner, io.ways mask, SPM BankedStore port, bypass sourceId, MSHR race guards) unimplemented"],
+      "next_action": "Implement ADR D1-D7 in generators/sifive-cache"
+    },
+    {
+      "id": "CPU-07", "title": "Bank-arbitrated SPM path without corrupting normal ways",
+      "answer": "NO", "level": "NOT_EVALUATED",
+      "evidence": ["sifive-cache BankedStore.scala:59-71 exposes only sinkC/sourceC/sinkD/sourceD ports (no SPM port)"],
+      "gaps": ["dedicated SPM BankedStore port and arbitration (ADR D5)"],
+      "next_action": "ADR D1 + D5"
+    },
+    {
+      "id": "CPU-08", "title": "Fault/flush/squash/bridge hooks",
+      "answer": "NO", "level": "NOT_EVALUATED",
+      "evidence": ["spm_cp/spm_wb bridges do not exist; fault contract frozen in contracts/interface_registry.json isa.fault_priority"],
+      "gaps": ["bridge engines, retained post-retirement records, squash/flush integration"],
+      "next_action": "Phase-1 HW bridge + LSQ implementation (TT-06/TT-07)"
+    },
+    {
+      "id": "CPU-09", "title": "Privileged CSR & context save/restore",
+      "answer": "NO", "level": "NOT_EVALUATED",
+      "evidence": ["contracts/conflict_audit.json: CSRs 0x5C0-0x5C4 and cause 24 are free (no conflicts)", "rocket-chip/src/main/scala/rocket/CSR.scala:410 delegable_exceptions lacks cause 24 (AUDIT-RTL-01)"],
+      "gaps": ["spm_ctl/base/bound/backing_ptr/status CSRs, W1C FAULTS, spm_fault cause 24 + 64-bit tval, medeleg[24] delegation"],
+      "next_action": "Implement CSRs per registry csrs.registers and add cause 24 to delegable_exceptions"
+    },
+    {
+      "id": "CPU-10", "title": "Toolchain + bare-metal image build",
+      "answer": "UNKNOWN", "level": "SOFTWARE_ONLY",
+      "evidence": ["contracts/host_tools.json riscv64-unknown-elf-gcc 13.2.0 (rv64imafdv accepted, scoped zvfh inline asm assembles)", "tests/test_generated_headers_compile.py: generated headers compile for rv64imafdv/lp64d; .insn golden vectors assemble bit-exactly"],
+      "gaps": ["no linker script / image manifest / loader pipeline yet (CC-001..005, FW-001..005)"],
+      "next_action": "SW phase: build pipeline emitting image_manifest.schema.json-valid manifests"
+    },
+    {
+      "id": "CPU-11", "title": "Per-VLEN U50 resource/timing fit",
+      "answer": "UNKNOWN", "level": "NOT_EVALUATED",
+      "evidence": ["contracts/host_tools.json Vivado/Vitis 2025.1 present"],
+      "gaps": ["no synthesizable U50 top or synthesis runs"],
+      "next_action": "u50-synth-{128..2048} once fpga/u50 exists"
+    },
+    {
+      "id": "CPU-12", "title": "Cycle/SPM/cache/HBM counters",
+      "answer": "NO", "level": "NOT_EVALUATED",
+      "evidence": ["boom/src/main/scala/common/parameters.scala:52 nPerfCounters = 0 by default", "no spm_reads/spm_writes/spm_bridge_ops/spm_lsq_ops counters exist (required by result_schema pass_rules)"],
+      "gaps": ["SPM and L2 counters, host-visible HBM counters"],
+      "next_action": "Add counters with the SPM LSQ / bridge RTL"
+    },
+    {
+      "id": "CPU-13", "title": "Submodule & nested generators/boom SHA alignment",
+      "answer": "YES", "level": "SOFTWARE_ONLY",
+      "evidence": ["contracts/source_lock.json PLAT-02 PASS: 3rdparty/riscv-ocelot gitlink == chipyard generators/boom gitlink == 419cb9491079f2362eb6d404791c2f588dc84243", "contracts/source_lock.json tt01_snapshot PASS (all required pins checked out at their pinned SHAs)"],
+      "gaps": [],
+      "next_action": "Keep riscv-ocelot read-only; re-sync at release milestones"
+    },
+    {
+      "id": "CPU-14", "title": "Revalidated 128 -> 2048 end-to-end RVV/FP16/multi-beat execution",
+      "answer": "UNKNOWN", "level": "NOT_EVALUATED",
+      "evidence": [],
+      "gaps": ["depends on CPU-03/CPU-04 runs"],
+      "next_action": "TT-04/TT-05 ascending qualification"
+    },
+    {
+      "id": "CPU-15", "title": "Precise vector + bridge traps across OVI/PNR/ROB/LSU",
+      "answer": "NO", "level": "NOT_EVALUATED",
+      "evidence": ["bridges absent; vector precise-trap fixes claimed by the fork (MICROARCH_HW_SPEC.md:12) are unverified"],
+      "gaps": ["bridge rollback, mid-multibeat trap tests (V-020..022)"],
+      "next_action": "Phase-1 HW + verification"
+    },
+    {
+      "id": "CPU-16", "title": "Verified private-L2 topology",
+      "answer": "NO", "level": "NOT_EVALUATED",
+      "evidence": ["contracts/l2_topology_adr.md freezes the topology; one BOOM tile per SoC (WithNSmallBooms(1))"],
+      "gaps": ["RTL verification of way capacity, dirty eviction, non-allocating spm_cp, normal-way preservation (PLAT-07..10)"],
+      "next_action": "Directed L2 tests after ADR D1-D7"
+    },
+    {
+      "id": "CPU-17", "title": "Ocelot S-mode/Sv39/SBI/DTB Linux boot to PID 1 (RTL + U50)",
+      "answer": "UNKNOWN", "level": "NOT_EVALUATED",
+      "evidence": ["S-mode/Sv39 present in source (CPU-01)", "contracts/source_lock.json pins firemarshal linux/opensbi/buildroot/busybox"],
+      "gaps": ["no boot attempted; no linux/ bundle"],
+      "next_action": "SRC-LNX-01 scalar Linux boot in RTL sim (make rtl-linux-128)"
+    },
+    {
+      "id": "CPU-18", "title": "Scalar Linux -> RVV Linux -> preemptive CacheFlex Linux progression",
+      "answer": "NO", "level": "NOT_EVALUATED",
+      "evidence": ["CacheFlex Linux needs CPU-06/CPU-09 and cause-24 delegation (AUDIT-RTL-01); kernel contract frozen in registry exceptions.spm_fault.linux_handling"],
+      "gaps": ["all three stages"],
+      "next_action": "After CPU-17: RVV Linux, then /dev/cacheflex + preemption tests (LNX-T07)"
+    },
+    {
+      "id": "U50-CPU-01", "title": "Card SKU/shell/PCIe ID",
+      "answer": "NO", "level": "NOT_EVALUATED",
+      "evidence": ["contracts/host_tools.json u50_card: no Xilinx PCIe device (lspci -d 10ee: empty); xrt absent"],
+      "gaps": ["physical U50 + XRT on this host"],
+      "next_action": "Provision a host with an Alveo U50 (A-U50-P00G-PQ-G or A-U50-P00G-LV-G) and XRT"
+    },
+    {
+      "id": "U50-CPU-02", "title": "Vivado part/XDC/CATTRIP/HBM/cooling",
+      "answer": "UNKNOWN", "level": "NOT_EVALUATED",
+      "evidence": ["Vivado 2025.1 present (contracts/host_tools.json)"],
+      "gaps": ["fpga/u50 XDC/shell integration not written"],
+      "next_action": "U50 phase: part/XDC/CATTRIP constraints"
+    },
+    {
+      "id": "U50-CPU-03", "title": "Bare-metal host boot/halt/readback",
+      "answer": "NO", "level": "NOT_EVALUATED",
+      "evidence": ["no card (U50-CPU-01); host register map frozen in registry host_registers"],
+      "gaps": ["host/ library, bitstream, card"],
+      "next_action": "After U50-CPU-01/02"
+    },
+    {
+      "id": "U50-CPU-04", "title": "Core-private L2 proof on the board",
+      "answer": "NO", "level": "NOT_EVALUATED",
+      "evidence": ["depends on CPU-16"],
+      "gaps": ["RTL and board proof"],
+      "next_action": "After CPU-16"
+    },
+    {
+      "id": "U50-CPU-05", "title": "Per-SLR synthesis & post-route timing ascending 128 -> 2048",
+      "answer": "UNKNOWN", "level": "NOT_EVALUATED",
+      "evidence": ["make u50-synth-<w>/u50-route-<w> currently return BLOCKED receipts"],
+      "gaps": ["synthesizable top, constraints"],
+      "next_action": "u50-synth/route flows"
+    },
+    {
+      "id": "U50-CPU-06", "title": "Physical bus beat-segmentation measurement",
+      "answer": "NO", "level": "NOT_EVALUATED",
+      "evidence": ["no card"],
+      "gaps": ["board"],
+      "next_action": "After U50-CPU-03"
+    },
+    {
+      "id": "U50-CPU-07", "title": "Full exception/owner/ordering check on the board",
+      "answer": "NO", "level": "NOT_EVALUATED",
+      "evidence": ["depends on CPU-08/CPU-09/CPU-15 and a card"],
+      "gaps": ["RTL + board"],
+      "next_action": "After CacheFlex RTL and U50-CPU-03"
+    }
+  ]
+}

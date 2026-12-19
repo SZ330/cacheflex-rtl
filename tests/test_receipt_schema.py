@@ -1,0 +1,318 @@
+"""RESULT_SCHEMA fail-closed tests (VERIFICATION_SPEC.md section 6).
+
+Every receipt is judged by both the registry-driven validator (cfcontracts.receipt) and the
+generated JSON Schema (evaluated with cfcontracts.minischema, plus jsonschema when installed);
+both must agree, except for the validator-only checks (artifact files on disk, expected
+environment)."""
+
+import copy
+import hashlib
+import json
+import subprocess
+import sys
+
+import pytest
+
+from conftest import CONTRACTS, GENERATED, REPO_ROOT
+from cfcontracts import minischema
+from cfcontracts.receipt import validate_receipt
+
+try:  # optional cross-check; not installed on the project server
+    import jsonschema  # type: ignore
+except ImportError:  # pragma: no cover
+    jsonschema = None
+
+SHA40 = "0123456789abcdef0123456789abcdef01234567"
+SHA64 = "ab" * 32
+
+
+def _art(kind, path=None):
+    return {"path": path or ("logs/%s.txt" % kind), "sha256": SHA64, "kind": kind, "description": kind}
+
+
+def make(env="rtl_sim", variant="CF-ON", profile="U50CacheFlexVLEN512", mode=None, status="PASS"):
+    vlen = {"U50CacheFlexVLEN512": 512, "U50CacheBaselineVLEN512": 512, "U50CacheFlexVLEN128": 128,
+            "OcelotReference128": 128, "U50CacheFlexVLEN2048": 2048, "none": 0, "arm_reference": 0}[profile]
+    r = {
+        "schema_version": "1.0.0", "run_id": "20261218-000001", "test_id": "IT-001", "cell_id": "cell-1",
+        "timestamp_utc": "2026-12-18T00:00:00Z", "environment": env, "runtime_mode": mode or "bare_metal",
+        "status": status, "classification": "FUNCTIONAL_SUBSET", "architecture": "riscv64",
+        "backend_id": "riscv_rvv_cacheflex" if variant.startswith("CF") else "riscv_rvv_baseline",
+        "build_profile": profile, "variant": variant,
+        "source_revisions": {"parent": SHA40, "chipyard": SHA40, "ocelot": SHA40, "patch_hash": SHA64},
+        "spec_revisions": {"interface_registry_version": "1.0.0", "interface_registry_sha256": SHA64,
+                           "specs_sha256": SHA64},
+        "tools": {"compiler": "gcc 13.2.0", "simulator": "verilator 5.026", "vivado_xrt": "n/a", "host_os": "linux"},
+        "vector": {"VLEN_bits": vlen, "vlenb": vlen // 8, "SEW": 16, "LMUL": 1, "vl": 32, "fp16": True,
+                   "isa_flags": "rv64imafdv", "physical_lanes": 4, "bus_width_bits": 512},
+        "config": {"l2_ways": 8, "spm_ways": 2, "clock_hz": 50000000, "memory_map": "v1", "tiling": "64x64"},
+        "workload": {"shape": [64, 64, 64], "layout": "row", "precision": "fp16", "seed": 1,
+                     "input_sha256": SHA64, "output_sha256": SHA64, "binary_sha256": SHA64},
+        "execution": {"argv": ["sim"], "cwd": "/w", "timeout_s": 60, "exit_code": 0,
+                      "start_utc": "2026-12-18T00:00:00Z", "end_utc": "2026-12-18T00:01:00Z"},
+        "correctness": {"oracle": "numpy", "tolerances": "fp32_widening_or_small_k", "atol": 1e-3, "rtol": 2e-3,
+                        "norm_error": 1e-4, "checksums": {}, "verdict": "PASS"},
+        "measurements": {"cycles": 1000, "duration_s": 1.0, "clock_hz": 50000000, "gflops": 0.1,
+                         "bandwidth_gbps": 1.0, "repetition_index": 0, "roi": "kernel",
+                         "counters": {"spm_reads": 10, "spm_writes": 5, "spm_bridge_ops": 2, "spm_lsq_ops": 15}},
+        "artifacts": [_art("assertion_log"), _art("coverage_log")],
+        "blockers": [],
+    }
+    if variant.startswith("BL"):
+        r["measurements"]["counters"].update(spm_reads=0, spm_writes=0, spm_bridge_ops=0, spm_lsq_ops=0)
+    if vlen in (128, 256):
+        r["classification"] = "DIAGNOSTIC_BRINGUP"
+    if mode == "linux_guest":
+        r["config"]["linux"] = {k: SHA64 for k in ("opensbi_sha256", "image_sha256", "dtb_sha256",
+                                                   "initramfs_sha256", "elf_sha256")}
+        r["config"]["linux"]["boot_mode"] = "linux_cf_enabled"
+        r["artifacts"].append(_art("boot_log"))
+        if variant.startswith("CF") and variant != "CF-OFF":
+            r["artifacts"] += [_art("driver_log"), _art("uapi_receipt"), _art("preemption_receipt")]
+    if env == "u50_board":
+        r["config"]["board"] = {"sku": "A-U50-P00G-PQ-G", "serial": "50121119XXXX", "pcie_bdf": "0000:3b:00.1",
+                                "shell_version": "xilinx_u50_gen3x16_xdma_5_202210_1", "xrt_version": "2.16",
+                                "bitstream_sha256": SHA64, "guest_image_sha256": SHA64}
+        r["measurements"].update(clock_hz_measured=50000000, host_transfer_s=0.01, hbm_telemetry={"pc0": 1},
+                                 power_w=20.0, thermal_status="OK")
+        r["artifacts"] = [a for a in r["artifacts"] if a["kind"] not in ("assertion_log", "coverage_log")] or \
+            [_art("run_log")]
+    if env in ("fpga_synthesis", "fpga_placed_routed"):
+        r["runtime_mode"] = "none"
+        r["correctness"]["verdict"] = "NOT_APPLICABLE"
+        r["config"]["fpga"] = {"part": "xcu50-fsvh2104-2-e", "shell": "xilinx_u50_gen3x16_xdma_5_202210_1",
+                               "xdc_sha256": SHA64, "netlist_sha256": SHA64}
+        r["measurements"]["fpga"] = {"per_slr": {"SLR0": {"LUT": 1}}, "cdc_clean": True}
+        r["artifacts"] = [_art("synthesis_report")]
+        if env == "fpga_placed_routed":
+            r["measurements"]["fpga"].update(wns_ns=0.012, tns_ns=0.0)
+            r["artifacts"] = [_art("timing_report")]
+    if env == "arm_reference_gem5":
+        r.update(runtime_mode="arm_reference", classification="REFERENCE_REPRODUCTION", architecture="aarch64",
+                 backend_id="arm_sve_reference", build_profile="arm_reference", variant="ARM-REF")
+        r["vector"].update(VLEN_bits=512, vlenb=64)
+        r["source_revisions"]["cacheflex_ae"] = SHA40
+        r["artifacts"] = [_art(k) for k in ("config_ini", "stats_txt", "checksum_logical", "comparator_log")]
+    if env == "build_only":
+        r["runtime_mode"] = "none"
+        r["correctness"]["verdict"] = "NOT_APPLICABLE"
+        r["artifacts"] = [_art("build_log")]
+    if status in ("BLOCKED", "UNSUPPORTED"):
+        r["blockers"] = [{"reason": "RTL not implemented", "prerequisite": "CPU-06", "evidence": "readiness_matrix",
+                          "next_action": "Phase 1"}]
+        r["artifacts"] = []
+    return r
+
+
+VALID = {
+    "rtl_cf_bare": lambda: make(),
+    "rtl_bl_bare": lambda: make(variant="BL", profile="U50CacheBaselineVLEN512"),
+    "rtl_cf_off": lambda: make(variant="CF-OFF", profile="U50CacheFlexVLEN512"),
+    "rtl_cf_v128_diag": lambda: make(profile="U50CacheFlexVLEN128"),
+    "rtl_cf_v2048": lambda: make(profile="U50CacheFlexVLEN2048"),
+    "rtl_linux_cf": lambda: make(mode="linux_guest"),
+    "rtl_linux_bl": lambda: make(variant="BL", profile="U50CacheBaselineVLEN512", mode="linux_guest"),
+    "u50_cf": lambda: make(env="u50_board"),
+    "u50_linux_cf": lambda: make(env="u50_board", mode="linux_guest"),
+    "fpga_synth": lambda: make(env="fpga_synthesis"),
+    "fpga_routed": lambda: make(env="fpga_placed_routed"),
+    "arm_reference": lambda: make(env="arm_reference_gem5"),
+    "build_only": lambda: make(env="build_only"),
+    "blocked_rtl": lambda: make(status="BLOCKED"),
+    "unsupported_u50": lambda: make(env="u50_board", status="UNSUPPORTED"),
+    "not_run": lambda: dict(make(status="NOT_RUN"), artifacts=[]),
+    "fail_numeric_status_fail": lambda: dict(make(status="FAIL"), correctness=dict(make()["correctness"], verdict="FAIL")),
+}
+
+
+def _set(r, path, value):
+    cur = r
+    parts = path.split(".")
+    for p in parts[:-1]:
+        cur = cur[p]
+    if value is _DEL:
+        del cur[parts[-1]]
+    else:
+        cur[parts[-1]] = value
+
+
+_DEL = object()
+
+
+def _mut(base, *edits):
+    def f():
+        r = base()
+        for path, value in edits:
+            _set(r, path, value)
+        return r
+    return f
+
+
+INVALID = {
+    "missing_artifacts": _mut(VALID["rtl_cf_bare"], ("artifacts", [])),
+    "missing_top_level_key": _mut(VALID["rtl_cf_bare"], ("measurements", _DEL)),
+    "missing_assertion_log": _mut(VALID["rtl_cf_bare"], ("artifacts", [_art("coverage_log")])),
+    "missing_lsq_counter": _mut(VALID["rtl_cf_bare"], ("measurements.counters.spm_lsq_ops", _DEL)),
+    "missing_binary_sha": _mut(VALID["rtl_cf_bare"], ("workload.binary_sha256", "")),
+    "arm_env_wrong_mode": _mut(VALID["arm_reference"], ("runtime_mode", "bare_metal")),
+    "arm_backend_outside_arm_env": _mut(VALID["rtl_cf_bare"], ("backend_id", "arm_sve_reference")),
+    "reference_class_outside_arm": _mut(VALID["rtl_cf_bare"], ("classification", "REFERENCE_REPRODUCTION")),
+    "fpga_env_with_runtime": _mut(VALID["fpga_synth"], ("runtime_mode", "bare_metal")),
+    "vlenb_mismatch": _mut(VALID["rtl_cf_bare"], ("vector.vlenb", 32)),
+    "vlen_profile_mismatch": _mut(VALID["rtl_cf_bare"], ("vector.VLEN_bits", 1024), ("vector.vlenb", 128)),
+    "vlen_zero_rtl": _mut(VALID["rtl_cf_bare"], ("build_profile", "none"), ("vector.VLEN_bits", 0),
+                          ("vector.vlenb", 0)),
+    "numeric_fail_marked_pass": _mut(VALID["rtl_cf_bare"], ("correctness.verdict", "FAIL")),
+    "not_applicable_on_rtl": _mut(VALID["rtl_cf_bare"], ("correctness.verdict", "NOT_APPLICABLE")),
+    "negative_wns": _mut(VALID["fpga_routed"], ("measurements.fpga.wns_ns", -0.05)),
+    "negative_tns": _mut(VALID["fpga_routed"], ("measurements.fpga.tns_ns", -1.0)),
+    "cdc_not_clean": _mut(VALID["fpga_routed"], ("measurements.fpga.cdc_clean", False)),
+    "routed_missing_timing_report": _mut(VALID["fpga_routed"], ("artifacts", [_art("synthesis_report")])),
+    "cf_zero_counters": _mut(VALID["rtl_cf_bare"], ("measurements.counters.spm_reads", 0),
+                             ("measurements.counters.spm_writes", 0), ("measurements.counters.spm_bridge_ops", 0)),
+    "bl_nonzero_counters": _mut(VALID["rtl_bl_bare"], ("measurements.counters.spm_writes", 1)),
+    "bool_counter": _mut(VALID["rtl_cf_bare"], ("measurements.counters.spm_reads", True)),
+    "linux_missing_dtb": _mut(VALID["rtl_linux_cf"], ("config.linux.dtb_sha256", _DEL)),
+    "linux_null_boot_mode": _mut(VALID["rtl_linux_cf"], ("config.linux.boot_mode", None)),
+    "linux_missing_boot_log": _mut(VALID["rtl_linux_bl"], ("artifacts", [_art("assertion_log"), _art("coverage_log")])),
+    "linux_cf_missing_preemption": lambda: dict(VALID["rtl_linux_cf"](), artifacts=[
+        a for a in VALID["rtl_linux_cf"]()["artifacts"] if a["kind"] != "preemption_receipt"]),
+    "linux_on_fpga_synth": _mut(VALID["fpga_synth"], ("runtime_mode", "linux_guest")),
+    "u50_missing_serial": _mut(VALID["u50_cf"], ("config.board.serial", _DEL)),
+    "u50_empty_serial": _mut(VALID["u50_cf"], ("config.board.serial", "")),
+    "u50_bad_sku": _mut(VALID["u50_cf"], ("config.board.sku", "A-U55C-P00G-PQ-G")),
+    "u50_missing_power": _mut(VALID["u50_cf"], ("measurements.power_w", _DEL)),
+    "u50_linux_missing_opensbi": _mut(VALID["u50_linux_cf"], ("config.linux.opensbi_sha256", _DEL)),
+    "arm_missing_comparator": _mut(VALID["arm_reference"], ("artifacts", [_art("config_ini"), _art("stats_txt"),
+                                                                          _art("checksum_logical")])),
+    "arm_missing_ae_revision": _mut(VALID["arm_reference"], ("source_revisions.cacheflex_ae", _DEL)),
+    "pass_with_blockers": _mut(VALID["rtl_cf_bare"], ("blockers", make(status="BLOCKED")["blockers"])),
+    "blocked_without_blockers": _mut(VALID["blocked_rtl"], ("blockers", [])),
+    "blocker_empty_reason": _mut(VALID["blocked_rtl"], ("blockers", [dict(make(status="BLOCKED")["blockers"][0],
+                                                                          reason="")])),
+    "bad_status_enum": _mut(VALID["rtl_cf_bare"], ("status", "SUCCESS")),
+    "bad_environment_enum": _mut(VALID["rtl_cf_bare"], ("environment", "cloud")),
+    "bad_schema_version": _mut(VALID["rtl_cf_bare"], ("schema_version", "0.9.0")),
+    "registry_version_mismatch": _mut(VALID["rtl_cf_bare"], ("spec_revisions.interface_registry_version", "0.9.0")),
+    "short_parent_sha": _mut(VALID["rtl_cf_bare"], ("source_revisions.parent", "abc123")),
+    "missing_patch_hash_key": _mut(VALID["rtl_cf_bare"], ("source_revisions.patch_hash", _DEL)),
+    "v128_not_diagnostic": _mut(VALID["rtl_cf_v128_diag"], ("classification", "FUNCTIONAL_SUBSET")),
+    "local_timestamp": _mut(VALID["rtl_cf_bare"], ("timestamp_utc", "2026-12-18 00:00:00")),
+    "artifact_bad_sha": _mut(VALID["rtl_cf_bare"], ("artifacts", [dict(_art("assertion_log"), sha256="XYZ"),
+                                                                 _art("coverage_log")])),
+    "unknown_build_profile": _mut(VALID["rtl_cf_bare"], ("build_profile", "MyProfile")),
+    "empty_variant": _mut(VALID["rtl_cf_bare"], ("variant", "")),
+    "receipt_not_object": lambda: ["not", "an", "object"],
+}
+
+
+def _schema_errors(schema, r):
+    errs = minischema.errors(schema, r)
+    if jsonschema is not None:
+        js_ok = jsonschema.Draft202012Validator(schema).is_valid(r)
+        assert js_ok == (not errs), "minischema and jsonschema disagree"
+    return errs
+
+
+def test_schema_keywords_supported(receipt_schema):
+    minischema.check_schema_keywords(receipt_schema)
+    manifest = json.loads((GENERATED / "image_manifest.schema.json").read_text(encoding="utf-8"))
+    minischema.check_schema_keywords(manifest)
+    assert receipt_schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+
+
+def test_minischema_fails_closed_on_unknown_keyword():
+    with pytest.raises(minischema.SchemaError):
+        minischema.errors({"type": "object", "additionalProperties": False}, {})
+    assert not minischema.json_equal(True, 1) and minischema.json_equal(1, 1.0)
+
+
+@pytest.mark.parametrize("name", sorted(VALID))
+def test_valid_receipts_accepted(name, reg, receipt_schema):
+    r = VALID[name]()
+    assert validate_receipt(r, reg) == []
+    assert _schema_errors(receipt_schema, r) == []
+
+
+@pytest.mark.parametrize("name", sorted(INVALID))
+def test_invalid_receipts_rejected_by_validator_and_schema(name, reg, receipt_schema):
+    r = INVALID[name]()
+    assert validate_receipt(r, reg), "%s accepted by validator" % name
+    if isinstance(r, dict):
+        assert _schema_errors(receipt_schema, r), "%s accepted by JSON schema" % name
+
+
+def _write_artifacts(tmp_path, r):
+    for a in r["artifacts"]:
+        p = tmp_path / a["path"]
+        p.parent.mkdir(parents=True, exist_ok=True)
+        data = ("log for %s\n" % a["kind"]).encode()
+        p.write_bytes(data)
+        a["sha256"] = hashlib.sha256(data).hexdigest()
+
+
+def test_artifacts_hashed_on_disk(tmp_path, reg):
+    r = make()
+    _write_artifacts(tmp_path, r)
+    assert validate_receipt(r, reg, base_dir=str(tmp_path)) == []
+    (tmp_path / r["artifacts"][0]["path"]).write_bytes(b"tampered\n")
+    errs = validate_receipt(r, reg, base_dir=str(tmp_path))
+    assert any("hash mismatch" in e for e in errs)
+    (tmp_path / r["artifacts"][1]["path"]).unlink()
+    errs = validate_receipt(r, reg, base_dir=str(tmp_path))
+    assert any("missing on disk" in e for e in errs)
+
+
+def test_wrong_environment_rejected(reg):
+    r = make()
+    assert validate_receipt(r, reg, expected_environment="rtl_sim") == []
+    errs = validate_receipt(r, reg, expected_environment="u50_board")
+    assert any("wrong environment" in e for e in errs)
+    # an RTL receipt can never satisfy a U50 gate, even if relabelled
+    relabelled = dict(r, environment="u50_board")
+    assert validate_receipt(relabelled, reg, expected_environment="u50_board")
+
+
+def test_validate_receipt_cli(tmp_path):
+    good = make()
+    _write_artifacts(tmp_path, good)
+    (tmp_path / "good.json").write_text(json.dumps(good))
+    bad = copy.deepcopy(good)
+    bad["vector"]["vlenb"] = 16
+    (tmp_path / "bad.json").write_text(json.dumps(bad))
+    cli = [sys.executable, str(CONTRACTS / "validate_receipt.py")]
+    r = subprocess.run(cli + [str(tmp_path / "good.json")], cwd=str(REPO_ROOT), capture_output=True, text=True)
+    assert r.returncode == 0 and "ACCEPTED" in r.stdout, r.stdout + r.stderr
+    r = subprocess.run(cli + [str(tmp_path / "bad.json")], cwd=str(REPO_ROOT), capture_output=True, text=True)
+    assert r.returncode == 1 and "REJECTED" in r.stdout and "vlenb" in r.stdout
+    r = subprocess.run(cli + ["--expected-environment", "u50_board", str(tmp_path / "good.json")],
+                       cwd=str(REPO_ROOT), capture_output=True, text=True)
+    assert r.returncode == 1
+
+
+def _manifest():
+    return {
+        "magic": "CFIM", "manifest_version": 1, "isa_class": "RV64-LE", "isa_string": "rv64imafdv",
+        "vlen_bits": 512, "spm_isa_version": "0x0100", "project_abi_version": "1.0.0",
+        "hardware_profile_id": "U50CacheFlexVLEN512", "boot_mode": "bare_metal_cf", "entry_pc": "0x80000000",
+        "segments": [{"name": ".text", "gpa": "0x80000000", "size": "0x1000", "perms": "RX", "sha256": SHA64}],
+        "stack": {"base": "0x8DF00000", "size": "0x10000"}, "bss": {"base": "0x80100000", "size": "0x1000"},
+        "trap_vector": "0x80000100", "mailbox": {"gpa": "0x8FF00000", "size": "0x1000"},
+        "image_sha256": SHA64, "source_sha": SHA40, "build_id": "b1", "schema_version": "1.0.0",
+    }
+
+
+def test_image_manifest_schema(reg):
+    schema = json.loads((GENERATED / "image_manifest.schema.json").read_text(encoding="utf-8"))
+    m = _manifest()
+    boot_modes = [b["name"] for b in reg["memory_map"]["boot_modes"]]
+    if m["boot_mode"] not in boot_modes:
+        m["boot_mode"] = next(b for b in boot_modes if not b.startswith("linux"))
+    assert set(m) >= set(schema["required"]), sorted(set(schema["required"]) - set(m))
+    assert minischema.errors(schema, m) == []
+    for bad in ("rv64imafdv_zvfh", "rv64imafdcv_zfhmin", "rv64gc_zfh", "rv32imafdv"):
+        assert minischema.errors(schema, dict(m, isa_string=bad)), bad
+    linux = dict(m, boot_mode=next(b for b in boot_modes if b.startswith("linux")))
+    assert minischema.errors(schema, linux)  # linux modes need the linux_* hashes
+    linux.update({k: SHA64 for k in reg["image_manifest"]["linux_fields"]})
+    assert minischema.errors(schema, linux) == []
