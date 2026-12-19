@@ -17,7 +17,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from p1lib import (FMT_BY_SEW, F64, elems, pack, sx, mask_bit, vlmax, nregs,  # noqa: E402
-                   fadd, fmul, ffma, fdiv, fsqrt, fmin, fmax, fcmp, to_float, SplitMix64)
+                   fadd, fmul, ffma, fdiv, fsqrt, fmin, fmax, fcmp, to_float, SplitMix64,
+                   tier_summary)
 import p1lib  # noqa: E402
 
 MAGIC = 0x4655424f54553150
@@ -445,13 +446,13 @@ def check_vmem_stress(doc, recs, pool, memsrc):
     for rid, name, fn in checks:
         r = recs.get(rid)
         if r is None:
-            out.append(dict(id=rid, name=name, tier="gate", status="FAIL", errors=["no record"]))
+            out.append(dict(id=rid, name=name, tier="core", status="FAIL", errors=["no record"]))
             continue
         ok, msg = fn(r["meta"])
         if r["meta"][6]:
             ok = False
             msg += f" traps={r['meta'][6]}"
-        out.append(dict(id=rid, name=name, tier="gate", status="PASS" if ok else "FAIL",
+        out.append(dict(id=rid, name=name, tier="core", status="PASS" if ok else "FAIL",
                         detail=msg, cycles=r["meta"][5]))
     return out
 
@@ -503,6 +504,10 @@ def classify_probe(p, rec, pool, vlen):
 
 
 # ---------------------------------------------------------------------------
+# directed checks: test name -> module with check(vlen, recs) -> per-record rows
+DIRECTED = {"vload_lmul8": "diag_lmul8", "vlse_directed": "diag_vlse"}
+
+
 def case_desc(test, c):
     if test.startswith("arith"):
         return f"{c['op']} e{c['sew']} m{c['lmul']} vl={c['avl']} " \
@@ -547,6 +552,13 @@ def main():
                                 hang={int(x) for x in a.hang_progress},
                                 asserted={int(x) for x in a.assert_probe})
         verdict.update(res)
+    elif a.test in DIRECTED:
+        mod = __import__(DIRECTED[a.test])
+        rows = mod.check(vlen, recs) or [dict(id=0, tier="core", status="FAIL", desc="directed check",
+                                              errors=["no record (no result dump)"])]
+        verdict["tolerance"] = "bit-exact: every destination byte (active elements = source, tail = preload)"
+        verdict["cases"] = rows
+        verdict.update(tier_summary(rows))
     else:
         doc = json.load(open(os.path.join(a.gen, f"{a.test}_cases.json")))
         pool = open(os.path.join(a.gen, doc["pool"]), "rb").read()
@@ -606,22 +618,20 @@ def main():
             if a.test.startswith("arith") or a.test == "strip":
                 verdict["fp_metrics"] = fpagg
             verdict["cases"] = results
-            gate = [r for r in results if r["tier"] == "gate"]
-            ext = [r for r in results if r["tier"] != "gate"]
-            verdict["gate_total"] = len(gate)
-            verdict["gate_fail"] = sum(r["status"] != "PASS" for r in gate)
-            verdict["ext_total"] = len(ext)
-            verdict["ext_fail"] = sum(r["status"] != "PASS" for r in ext)
-            verdict["status"] = "PASS" if verdict["gate_fail"] == 0 and gate else "FAIL"
+            verdict.update(tier_summary(results))
     if a.run_status and any(s not in ("PASS", "FAIL") for s in a.run_status) \
             and a.test not in ("vstart", "traps"):
-        verdict["status"] = "FAIL"
+        verdict["status"] = verdict["full_status"] = "FAIL"
+        if verdict.get("core_status") == "PASS":
+            verdict["core_status"] = "FAIL"
         verdict["run_status"] = a.run_status
     if verdict.get("dump_errors") and a.test != "vstart":
-        verdict["status"] = "FAIL"
+        verdict["status"] = verdict["full_status"] = "FAIL"
+        if verdict.get("core_status") == "PASS":
+            verdict["core_status"] = "FAIL"
     json.dump(verdict, open(a.out, "w"), indent=1)
-    print(json.dumps({k: verdict.get(k) for k in ("test", "status", "gate_total", "gate_fail",
-                                                  "ext_total", "ext_fail", "outcome_counts")}))
+    print(json.dumps({k: verdict.get(k) for k in ("test", "status", "core_status", "full_status", "core_total",
+                                                  "core_fail", "ext_total", "ext_fail", "outcome_counts")}))
 
 
 if __name__ == "__main__":

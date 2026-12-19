@@ -12,7 +12,7 @@ import os
 import struct
 from fractions import Fraction
 
-from p1lib import F64, fadd, fmul, ffma, fdiv, fsqrt, fmin, fmax, fcmp, sx
+from p1lib import F64, fadd, fmul, ffma, fdiv, fsqrt, fmin, fmax, fcmp, sx, tier_summary
 
 M64 = (1 << 64) - 1
 M32 = (1 << 32) - 1
@@ -48,11 +48,7 @@ class Verdict:
         return c
 
     def result(self):
-        gate = [c for c in self.cases if c["tier"] == "gate"]
-        ext = [c for c in self.cases if c["tier"] == "ext"]
-        return dict(cases=self.cases, gate_total=len(gate), gate_fail=sum(c["status"] != "PASS" for c in gate),
-                    ext_total=len(ext), ext_fail=sum(c["status"] != "PASS" for c in ext),
-                    status="PASS" if gate and all(c["status"] == "PASS" for c in gate) else "FAIL")
+        return dict(cases=self.cases, **tier_summary(self.cases))
 
 
 # ---------------------------------------------------------------------------
@@ -146,12 +142,12 @@ FPU = [
 ]
 
 SCALAR_TRAPS = {  # id: (desc, tier, expected mcause, expected mtval or None)
-    11: ("ecall from M-mode", "gate", 11, None),
-    12: ("ebreak", "gate", 3, None),
-    13: ("unimp = csrrw x0,cycle,x0 (write to read-only CSR)", "gate", 2, None),
-    14: ("csrr hstatus (no H extension)", "gate", 2, None),
-    15: ("ld from unmapped 0x90000000", "gate", 5, 0x90000000),
-    16: ("sd to unmapped 0x90000000", "gate", 7, 0x90000000),
+    11: ("ecall from M-mode", "core", 11, None),
+    12: ("ebreak", "core", 3, None),
+    13: ("unimp = csrrw x0,cycle,x0 (write to read-only CSR)", "core", 2, None),
+    14: ("csrr hstatus (no H extension)", "core", 2, None),
+    15: ("ld from unmapped 0x90000000", "core", 5, 0x90000000),
+    16: ("sd to unmapped 0x90000000", "core", 7, 0x90000000),
 }
 
 
@@ -165,7 +161,7 @@ def check_scalar(gendir, recs, vlen, v):
 
     r = recs.get(1)
     if r is None:
-        v.case("alu", "gate", "RV64IM ALU table", ["no record"])
+        v.case("alu", "core", "RV64IM ALU table", ["no record"])
     else:
         got = u64s(r["data"])
         errs = []
@@ -175,11 +171,11 @@ def check_scalar(gendir, recs, vlen, v):
                 e = f(a, b) & M64
                 if got[i * 28 + k] != e:
                     errs.append(f"{name}({a:#x},{b:#x}) = {got[i * 28 + k]:#x}, expected {e:#x}")
-        v.case("alu", "gate", f"RV64IM ALU: {len(ALU)} ops x {n} operand pairs", errs)
+        v.case("alu", "core", f"RV64IM ALU: {len(ALU)} ops x {n} operand pairs", errs)
 
     r = recs.get(2)
     if r is None:
-        v.case("fp64", "gate", "RV64D FPU table", ["no record"])
+        v.case("fp64", "core", "RV64D FPU table", ["no record"])
     else:
         got = u64s(r["data"])
         errs = []
@@ -189,12 +185,12 @@ def check_scalar(gendir, recs, vlen, v):
                 e = f(a, b, c) & M64
                 if got[i * 12 + k] != e:
                     errs.append(f"{name}({a:#x},{b:#x},{c:#x}) = {got[i * 12 + k]:#x}, expected {e:#x}")
-        v.case("fp64", "gate", f"RV64D: {len(FPU)} ops x {n} operand triples (bit-exact, RNE)", errs,
+        v.case("fp64", "core", f"RV64D: {len(FPU)} ops x {n} operand triples (bit-exact, RNE)", errs,
                observed=dict(fflags=r["meta"][0]))
 
     r = recs.get(3)
     if r is None:
-        v.case("mem", "gate", "loads/stores/AMO/LR-SC", ["no record"])
+        v.case("mem", "core", "loads/stores/AMO/LR-SC", ["no record"])
     else:
         got = u64s(r["data"])[: r["meta"][0]]
         exp = [sx(mem[i], 8) & M64 for i in range(8)] + [mem[i] for i in range(8)]
@@ -208,11 +204,11 @@ def check_scalar(gendir, recs, vlen, v):
         errs = [f"word {i}: {g:#x} != {e:#x}" for i, (g, e) in enumerate(zip(got, exp)) if g != e]
         if len(got) != len(exp):
             errs.append(f"{len(got)} results, expected {len(exp)}")
-        v.case("mem", "gate", "lb/lbu/lh/lhu/lw/lwu/ld, sb/sh/sw/sd, amoadd.d, amoswap.w, lr.d/sc.d", errs)
+        v.case("mem", "core", "lb/lbu/lh/lhu/lw/lwu/ld, sb/sh/sw/sd, amoadd.d, amoswap.w, lr.d/sc.d", errs)
 
     r = recs.get(10)
     if r is None:
-        v.case("csr", "gate", "misa/mhartid/counters", ["no record"])
+        v.case("csr", "core", "misa/mhartid/counters", ["no record"])
     else:
         m = r["meta"]
         misa = m[0]
@@ -227,7 +223,7 @@ def check_scalar(gendir, recs, vlen, v):
         if not m[3] or not m[4]:
             errs.append(f"mcycle/minstret did not advance ({m[3]}, {m[4]})")
         exts = "".join(ch for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if (misa >> (ord(ch) - 65)) & 1)
-        v.case("csr", "gate", "misa (RV64IMAFDCV), mhartid, mcycle/minstret", errs,
+        v.case("csr", "core", "misa (RV64IMAFDCV), mhartid, mcycle/minstret", errs,
                observed=dict(misa=hex(misa), misa_exts=exts, mstatus=hex(m[2]), marchid=hex(m[5]),
                              mimpid=hex(m[6]), loop_cycles=m[3], loop_instret=m[4]))
 
@@ -251,7 +247,7 @@ def check_scalar(gendir, recs, vlen, v):
 
     r = recs.get(17)
     if r is None:
-        v.case("trap17", "gate", "misaligned lw", ["no record"])
+        v.case("trap17", "core", "misaligned lw", ["no record"])
     else:
         m = r["meta"]
         addr = m[5]
@@ -270,7 +266,7 @@ def check_scalar(gendir, recs, vlen, v):
                 errs.append("mepc != faulting pc")
             if m[4] != addr:
                 errs.append(f"mtval {m[4]:#x} != {addr:#x}")
-        v.case("trap17", "gate", "misaligned lw (hardware-handled or precise trap)", errs, observed=dict(mode=mode))
+        v.case("trap17", "core", "misaligned lw (hardware-handled or precise trap)", errs, observed=dict(mode=mode))
 
     # Scalar half precision: BOOM's FPU decode has no Zfh/Zfhmin; DTS riscv,isa
     # does not list them. Expect illegal-instruction (mcause 2).
@@ -308,16 +304,16 @@ def check_vcfg(recs, vlen, v):
     vlenb = vlen // 8
     r = recs.get(1)
     if r is None:
-        v.case("vlenb", "gate", "vlenb == VLEN/8", ["no record"])
+        v.case("vlenb", "core", "vlenb == VLEN/8", ["no record"])
     else:
         m = r["meta"]
-        v.case("vlenb", "gate", f"vlenb == VLEN/8 = {vlenb} B",
+        v.case("vlenb", "core", f"vlenb == VLEN/8 = {vlenb} B",
                [] if m[0] == vlenb else [f"vlenb = {m[0]}"], observed=dict(vlenb=m[0]))
-        v.case("misa_v", "gate", "misa.V set", [] if (m[1] >> 21) & 1 else ["misa.V clear"])
+        v.case("misa_v", "core", "misa.V set", [] if (m[1] >> 21) & 1 else ["misa.V clear"])
 
     r = recs.get(2)
     if r is None:
-        v.case("vsetvl", "gate", "vsetvl rules", ["no record"])
+        v.case("vsetvl", "core", "vsetvl rules", ["no record"])
     else:
         w = u64s(r["data"])[: 4 * r["meta"][0]]
         errs, opt_errs, choices, optional = [], [], {}, {}
@@ -349,14 +345,14 @@ def check_vcfg(recs, vlen, v):
                     choices[f"{name} avl={avl}"] = vl
             if not mandatory:
                 optional[name] = res
-        v.case("vsetvl", "gate", "vsetvl: every SEW x LMUL x AVL class (VLMAX, ceil(AVL/2) rule, vta/vma kept)",
+        v.case("vsetvl", "core", "vsetvl: every SEW x LMUL x AVL class (VLMAX, ceil(AVL/2) rule, vta/vma kept)",
                errs, observed=dict(entries=len(w) // 4, avl_between_vlmax_and_2vlmax=choices))
         v.case("vsetvl_optional", "info", "SEW > LMUL*ELEN (support optional)", [],
                observed=dict(results=optional, inconsistencies=opt_errs))
 
     r = recs.get(3)
     if r is None:
-        v.case("vsetivli", "gate", "vsetivli uimm 0..31", ["no record"])
+        v.case("vsetivli", "core", "vsetivli uimm 0..31", ["no record"])
     else:
         w = u64s(r["data"])[:64]
         errs = []
@@ -365,11 +361,11 @@ def check_vcfg(recs, vlen, v):
                 lo, hi = vl_rule(imm, vlmax)
                 if not lo <= w[base + imm] <= hi:
                     errs.append(f"vsetivli {imm},{nm}: vl={w[base + imm]} not in [{lo},{hi}]")
-        v.case("vsetivli", "gate", "vsetivli uimm 0..31 at e8m1 and e64m1", errs)
+        v.case("vsetivli", "core", "vsetivli uimm 0..31 at e8m1 and e64m1", errs)
 
     r = recs.get(4)
     if r is None:
-        v.case("x0_forms", "gate", "vsetvli x0 forms", ["no record"])
+        v.case("x0_forms", "core", "vsetvli x0 forms", ["no record"])
     else:
         m = r["meta"]
         errs = []
@@ -379,11 +375,11 @@ def check_vcfg(recs, vlen, v):
             errs.append(f"vsetvli x0,x0 (ratio kept): vl={m[1]} vtype={m[2]:#x} (expected 3, 0xcf)")
         if m[3] != vlen // 64 or m[4] != 0x18:
             errs.append(f"vsetvli rd,x0,e64,m1,tu,mu -> vl={m[3]} vtype={m[4]:#x}")
-        v.case("x0_forms", "gate", "rd!=x0,rs1=x0 -> VLMAX; rd=rs1=x0 keeps vl", errs)
+        v.case("x0_forms", "core", "rd!=x0,rs1=x0 -> VLMAX; rd=rs1=x0 keeps vl", errs)
 
     r = recs.get(5)
     if r is None:
-        v.case("vill", "gate", "reserved vtype -> vill", ["no record"])
+        v.case("vill", "core", "reserved vtype -> vill", ["no record"])
     else:
         w = u64s(r["data"])[: 3 * r["meta"][0]]
         gate_err, info = [], {}
@@ -395,18 +391,18 @@ def check_vcfg(recs, vlen, v):
                     gate_err.append(f"vtype {vt:#x}: vl={vl} vtype={vto:#x} (expected vill, vl=0)")
             else:
                 info[hex(vt)] = "vill" if ok else f"vl={vl} vtype={vto:#x}"
-        v.case("vill", "gate", "reserved vlmul / vsew > ELEN set vill, vl=0", gate_err)
+        v.case("vill", "core", "reserved vlmul / vsew > ELEN set vill, vl=0", gate_err)
         v.case("vill_reserved_bits", "info", "non-zero reserved vtype bits", [], observed=info)
 
     r = recs.get(6)
     if r is None:
-        v.case("smoke", "gate", "vid/vadd after reconfiguration", ["no record"])
+        v.case("smoke", "core", "vid/vadd after reconfiguration", ["no record"])
     else:
         vl = r["meta"][0]
         got = u32s(r["data"])[:vl]
         errs = [] if vl == vlenb // 4 else [f"vl={vl}"]
         errs += [f"elem {i} = {g}" for i, g in enumerate(got) if g != i + 7]
-        v.case("smoke", "gate", "vid.v + vadd.vi at VLMAX e32m1", errs)
+        v.case("smoke", "core", "vid.v + vadd.vi at VLMAX e32m1", errs)
     return {}
 
 
@@ -466,23 +462,23 @@ def _win_errs(data, written):
 def check_traps(recs, vlen, v, hang, asserted):
     vlenb = vlen // 8
     probes = {
-        1: ("vadd after vsetvl reserved vlmul (vill)", "gate"),
-        2: ("vadd after vsetvl e128 (vill)", "gate"),
-        3: ("vadd.vv v9,.. at LMUL=2 (misaligned register group)", "gate"),
-        4: ("vadd with mstatus.VS=Off", "gate"),
-        5: ("vredsum.vs with vstart=1", "gate"),
-        6: ("vfadd.vv at SEW=8 (reserved FP width)", "ext"),
-        7: ("vle with mew=1 (reserved EEW)", "gate"),
-        8: ("vle32 crossing into unmapped (fault at element 2)", "gate"),
-        9: ("vse32 crossing into unmapped (fault at element 2)", "gate"),
-        10: ("vlse32 stride 4096 (fault at element 1)", "gate"),
-        11: ("vsoxei32 (fault at element 3)", "gate"),
-        12: ("vsuxei32 (fault at element 3)", "gate"),
-        13: ("masked-off element at unmapped address: no fault", "gate"),
-        14: ("vle32ff: element 2 faults -> vl trimmed, no trap", "gate"),
-        15: ("vle32ff: element 0 faults -> trap", "gate"),
+        1: ("vadd after vsetvl reserved vlmul (vill)", "core"),
+        2: ("vadd after vsetvl e128 (vill)", "core"),
+        3: ("vadd.vv v9,.. at LMUL=2 (misaligned register group)", "core"),
+        4: ("vadd with mstatus.VS=Off", "core"),
+        5: ("vredsum.vs with vstart=1", "core"),
+        6: ("vfadd.vv at SEW=8 (reserved FP width) [known supplied-BL gap BL-GAP-FP-SEW8]", "ext"),
+        7: ("vle with mew=1 (reserved EEW)", "core"),
+        8: ("vle32 crossing into unmapped (fault at element 2)", "core"),
+        9: ("vse32 crossing into unmapped (fault at element 2)", "core"),
+        10: ("vlse32 stride 4096 (fault at element 1)", "core"),
+        11: ("vsoxei32 (fault at element 3)", "core"),
+        12: ("vsuxei32 (fault at element 3)", "core"),
+        13: ("masked-off element at unmapped address: no fault", "core"),
+        14: ("vle32ff: element 2 faults -> vl trimmed, no trap", "core"),
+        15: ("vle32ff: element 0 faults -> trap", "core"),
         16: ("misaligned vle32 (handle or trap mcause 4/5)", "ext"),
-        17: ("post-trap liveness: vid/vadd", "gate"),
+        17: ("post-trap liveness: vid/vadd", "core"),
     }
     for pid, (desc, tier) in probes.items():
         if pid in hang:

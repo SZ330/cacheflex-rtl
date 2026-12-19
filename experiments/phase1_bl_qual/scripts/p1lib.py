@@ -321,3 +321,18 @@ def vlmax(vlen, sew, lmul):
 def nregs(lmul):
     v = LMUL_VAL[lmul]
     return 1 if v < 1 else int(v)
+
+
+def tier_summary(results):
+    """core/ext counts and verdicts (owner ruling SPE-113): core_status gates the
+    width's kernel-required subset; full_status is the full-RVV verdict (core and
+    ext). `status` is core_status, or full_status for an ext-only test."""
+    core = [r for r in results if r["tier"] == "core"]
+    ext = [r for r in results if r["tier"] == "ext"]
+    core_fail = sum(r["status"] != "PASS" for r in core)
+    ext_fail = sum(r["status"] != "PASS" for r in ext)
+    out = dict(core_total=len(core), core_fail=core_fail, ext_total=len(ext), ext_fail=ext_fail,
+               core_status=("PASS" if core_fail == 0 else "FAIL") if core else "N/A",
+               full_status="PASS" if results and core_fail == 0 and ext_fail == 0 else "FAIL")
+    out["status"] = out["core_status"] if core else out["full_status"]
+    return out

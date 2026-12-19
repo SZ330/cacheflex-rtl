@@ -38,7 +38,6 @@ SIM_BIN="$W/simulator-$CONFIG"
 TIMING="$W/build_timing.json"
 mkdir -p "$W" "$W/logs"
 export P1_FIRTOOL_LOG="$W/logs/firtool_argv.log"
-: > "$P1_FIRTOOL_LOG"
 
 # -j1: host GNU make 4.2.1 predates grouped targets (`&:`, make >= 4.3), so a
 # parallel make would launch the multi-output sbt/firtool recipes once per
@@ -92,6 +91,7 @@ stage_elab() {
 }
 
 stage_verilog() {
+  : > "$P1_FIRTOOL_LOG"   # only the verilog stage runs firtool
   rm -f "$BUILD/$LONG.appended.anno.json"
   "${CY_MAKE[@]}" verilog
 }

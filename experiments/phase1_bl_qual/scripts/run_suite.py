@@ -7,9 +7,18 @@ For each test: launch the simulator (fesvr-free harness, harness/p1_*.cc),
 collect the coherent result dump, re-launch past hung probes where the test
 supports it (generated tests: +poke gen_first; traps: +poke traps_skip), then run
 the oracle. Logs/verdicts go to results/phase1/vlen_N/, dumps to $P1_OUT.
+
+Watchdogs (deterministic, cycle-based; a timeout is FAIL): +max-cycles=BUDGET
+per launch, +stall=STALL cycles without a progress-word change (HANG), BOOM's
+own 8192-idle-cycle "Pipeline has hung" assertion, plus a wall-clock guard
+(WALL_TIMEOUT_S) per launch.
+
+SYS-22: width N runs only after width N-1's run completed (run_results.json
+finished_utc and a status for every test); --no-order-check overrides.
 """
 import argparse
 import concurrent.futures as cf
+import datetime
 import hashlib
 import json
 import os
@@ -23,23 +32,40 @@ P1_DIR = os.path.dirname(HERE)
 ROOT = os.path.dirname(os.path.dirname(P1_DIR))
 CONFIGS = {128: "SmallBobcatV128Config", 256: "SmallBobcatConfig", 512: "SmallBobcatV512Config",
            1024: "SmallBobcatV1024Config", 2048: "SmallBobcatV2048Config"}
-ALL_TESTS = ["scalar", "vcfg", "traps", "arith_int", "arith_fp", "strip", "vmem", "vstart"]
+WIDTHS = [128, 256, 512, 1024, 2048]
+ALL_TESTS = ["scalar", "vcfg", "traps", "arith_int", "arith_fp", "strip", "vmem", "vstart",
+             "vload_lmul8", "vlse_directed", "arith_div"]
 # cycle budgets / progress-stall windows (cycles)
 BUDGET = dict(scalar=10_000_000, vcfg=10_000_000, traps=10_000_000, arith_int=30_000_000,
-              arith_fp=30_000_000, strip=30_000_000, vmem=40_000_000, vstart=30_000_000)
+              arith_fp=30_000_000, strip=30_000_000, vmem=40_000_000, vstart=30_000_000,
+              vload_lmul8=20_000_000, vlse_directed=20_000_000, arith_div=30_000_000)
 STALL = dict(vstart=400_000, traps=400_000)
 STALL_DEFAULT = 2_000_000   # generated tests bump the progress word per case
+WALL_TIMEOUT_S = 6 * 3600   # per launch; never reached by a healthy run (slowest: ~1 h)
 MAX_ATTEMPTS = 256
 # BOOM idle-cycle watchdog: assert(!idle_cycles(13), "Pipeline has hung.") -- no
 # commit for 8192 cycles. Treated as a HANG (it fires every cycle once wedged).
 PIPELINE_HANG_SITES = ("core.scala:1479",)
-GEN_TESTS = ("arith_int", "arith_fp", "strip", "vmem", "vstart")
+GEN_TESTS = ("arith_int", "arith_div", "arith_fp", "strip", "vmem", "vstart")
 
 RESULT_RE = re.compile(r"\[p1\] RESULT verdict=(\S+) exit_code=(-?\d+) cycles=(\d+) wall_s=([\d.]+) "
                        r"khz=([\d.]+)(?: rtl_errors=(\d+))?")
 PROG_RE = re.compile(r"\[p1\] host polls=.*progress=(?:\(unread\))?0x([0-9a-f]+)")
 ASSERT_MSG_RE = re.compile(r"\[(\d+)\] %Error: (\S+?):(\d+): Assertion failed in (\S+?)(?::|$)", re.M)
 ASSERT_PROG_RE = re.compile(r"\[p1\] RTL_ASSERT_PROGRESS count=(\d+) cycle=(\d+) progress=0x([0-9a-f]+)")
+
+
+def utc_now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def git_state():
+    """Parent commit the run used, and whether experiments/phase1_bl_qual differed from it."""
+    def g(*args):
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    return dict(parent=g("rev-parse", "HEAD"),
+                chipyard=g("-C", "3rdparty/chipyard", "rev-parse", "HEAD"),
+                phase1_scripts_dirty=bool(g("status", "--porcelain", "--", "experiments/phase1_bl_qual")))
 
 
 def sha256(path):
@@ -73,18 +99,25 @@ def run_once(sim, test, t, syms, dump, log, pokes, gendir):
     args += [f"+poke={a:x}:{v:x}" for a, v in pokes]
     if os.path.exists(dump):
         os.remove(dump)
-    t0 = time.time()
+    t0, start = time.time(), utc_now()
+    wall_timeout = False
     with open(log, "w") as lf:
         lf.write("# " + " ".join(args) + "\n")
         lf.flush()
-        rc = subprocess.run(args, stdout=lf, stderr=subprocess.STDOUT).returncode
+        try:
+            rc = subprocess.run(args, stdout=lf, stderr=subprocess.STDOUT, timeout=WALL_TIMEOUT_S).returncode
+        except subprocess.TimeoutExpired:
+            rc, wall_timeout = None, True
+    end = utc_now()
     txt = open(log, errors="replace").read()
     m = RESULT_RE.search(txt)
     pm = PROG_RE.findall(txt)
     asserts = [dict(time=int(t), file=f, line=int(ln), inst=i) for t, f, ln, i in ASSERT_MSG_RE.findall(txt)]
     assert_prog = sorted({int(p, 16) for _, _, p in ASSERT_PROG_RE.findall(txt)})
-    res = dict(rc=rc, wall_s=round(time.time() - t0, 1), log=log, pokes=[[hex(a), hex(v)] for a, v in pokes],
-               verdict=m.group(1) if m else "HARNESS_ERROR",
+    res = dict(rc=rc, wall_s=round(time.time() - t0, 1), start_utc=start, end_utc=end, argv=args,
+               cwd=os.getcwd(), timeout_cycles=BUDGET[test], stall_cycles=STALL.get(test, STALL_DEFAULT),
+               timeout_s=WALL_TIMEOUT_S, log=log, pokes=[[hex(a), hex(v)] for a, v in pokes],
+               verdict="WALL_TIMEOUT" if wall_timeout else (m.group(1) if m else "HARNESS_ERROR"),
                exit_code=int(m.group(2)) if m else None,
                cycles=int(m.group(3)) if m else None,
                khz=float(m.group(5)) if m else None,
@@ -156,22 +189,30 @@ def run_test(a, test, man, sim, logdir, rundir, verdir, gendir):
     final = attempts[-1]
     ost = verdict.get("status")
     asserts = sorted({x for r in attempts for x in r["rtl_asserts"]})
+    # The final launch must complete (no timeout/hang/harness error); outside
+    # traps (whose oracle attributes assertions per probe) it must also be free
+    # of RTL assertion errors. Ext-tier hangs/assertions were re-launched past
+    # and are FAIL rows of their own cases.
+    run_ok = final["verdict"] == "PASS" and (test == "traps" or not final["rtl_errors"])
     if test == "vstart":
-        status = "DIAGNOSTIC" if ost == "DIAGNOSTIC" else "FAIL"
-    elif test == "traps":
-        # oracle_hand judges per probe (incl. which probe tripped an assertion)
-        status = "PASS" if ost == "PASS" and final["verdict"] == "PASS" else "FAIL"
-    elif ost == "PASS" and final["verdict"] == "PASS" and not final["rtl_errors"]:
-        status = "PASS"
+        status = core = "DIAGNOSTIC" if ost == "DIAGNOSTIC" else "FAIL"
+        oc = verdict.get("outcome_counts") or {}
+        full = "PASS" if ost == "DIAGNOSTIC" and set(oc) <= {"OK"} else "FAIL"
     else:
-        status = "FAIL"
-    return dict(test=test, status=status, oracle_status=ost, sim_verdict=final["verdict"],
+        core = verdict.get("core_status", "FAIL")
+        if core == "PASS" and not run_ok:
+            core = "FAIL"
+        full = "PASS" if verdict.get("full_status") == "PASS" and run_ok and not asserts else "FAIL"
+        status = core if core != "N/A" else full
+    return dict(test=test, test_id=t["test_id"], status=status, core_status=core, full_status=full,
+                oracle_status=ost, sim_verdict=final["verdict"],
                 exit_code=final["exit_code"], attempts=attempts, hang_probe_ids=hang_ids,
                 rtl_assert_probe_ids=assert_ids, rtl_asserts=asserts,
-                verdict_file=out, elf_sha256=t["sha256"],
+                verdict_file=out, elf_sha256=t["elf_sha256"], image_sha256=t["image_sha256"],
+                bin_sha256=t["bin_sha256"], start_utc=attempts[0]["start_utc"], end_utc=final["end_utc"],
                 cycles_total=sum(r["cycles"] or 0 for r in attempts),
                 wall_s_total=round(sum(r["wall_s"] for r in attempts), 1),
-                summary={k: verdict.get(k) for k in ("gate_total", "gate_fail", "ext_total", "ext_fail",
+                summary={k: verdict.get(k) for k in ("core_total", "core_fail", "ext_total", "ext_fail",
                                                      "outcome_counts", "fp_metrics") if k in verdict})
 
 
@@ -181,8 +222,17 @@ def main():
     ap.add_argument("--tests", default=",".join(ALL_TESTS))
     ap.add_argument("--jobs", type=int, default=int(os.environ.get("OCELOT_JOBS", "8")))
     ap.add_argument("--out", default=os.environ.get("P1_OUT"))
+    ap.add_argument("--no-order-check", action="store_true", help="skip the SYS-22 previous-width check")
     a = ap.parse_args()
     a.jobs = max(1, min(a.jobs, 8))   # server-safety cap
+    prev_w = WIDTHS[WIDTHS.index(a.vlen) - 1] if a.vlen != WIDTHS[0] else None
+    if prev_w and not a.no_order_check:
+        pp = os.path.join(ROOT, "results", "phase1", f"vlen_{prev_w}", "run_results.json")
+        pr = json.load(open(pp)) if os.path.exists(pp) else {}
+        missing = [x for x in ALL_TESTS if (pr.get("tests") or {}).get(x, {}).get("status") is None]
+        if not pr.get("finished_utc") or missing:
+            sys.exit(f"[run_suite] SYS-22: VLEN={prev_w} run incomplete ({pp}: finished_utc="
+                     f"{pr.get('finished_utc')}, tests without a status: {missing}); run it first")
     w = os.path.join(a.out, f"vlen_{a.vlen}")
     sim = os.path.join(w, f"simulator-{CONFIGS[a.vlen]}")
     man = json.load(open(os.path.join(w, "tests", "tests_manifest.json")))
@@ -194,6 +244,7 @@ def main():
         os.makedirs(d, exist_ok=True)
     sim_sha = sha256(sim)
     tests = [x for x in a.tests.split(",") if x]
+    started, gs = utc_now(), git_state()
     # longest first so the pool drains evenly
     order = sorted(tests, key=lambda x: -BUDGET[x])
     results = {}
@@ -211,8 +262,18 @@ def main():
                   f"{json.dumps(results[x].get('summary', {}))}", flush=True)
     path = os.path.join(res_dir, "run_results.json")
     prev = json.load(open(path)) if os.path.exists(path) else {}
-    prev.update({k: results[k] for k in tests})
-    json.dump(dict(sorted(prev.items())), open(path, "w"), indent=1)
+    if "tests" not in prev:          # pre-timestamp layout: start over
+        prev = {}
+    allt = dict(prev.get("tests", {}))
+    allt.update({k: results[k] for k in tests})
+    invocations = prev.get("invocations", []) + [dict(tests=tests, started_utc=started, finished_utc=utc_now(),
+                                                      argv=sys.argv, jobs=a.jobs, git=gs)]
+    doc = dict(vlen=a.vlen, config=CONFIGS[a.vlen], simulator=sim, simulator_sha256=sim_sha,
+               tests_manifest=os.path.join(w, "tests", "tests_manifest.json"),
+               started_utc=min(i["started_utc"] for i in invocations),
+               finished_utc=max(i["finished_utc"] for i in invocations),
+               invocations=invocations, tests=dict(sorted(allt.items())))
+    json.dump(doc, open(path, "w"), indent=1)
     bad = [k for k in tests if results[k]["status"] not in ("PASS", "DIAGNOSTIC")]
     print(f"[run_suite] VLEN={a.vlen} done; non-passing: {bad}")
     return 1 if bad else 0

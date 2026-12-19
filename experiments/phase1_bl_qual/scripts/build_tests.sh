@@ -33,18 +33,32 @@ CFLAGS=(-march=$MARCH -mabi=lp64d -mcmodel=medany -O2 -g
         -DVLEN_BITS="$VLEN"
         -I"$P1_DIR/tests/common" -I"$P1_DIR/tests" -I"$GEN"
         -Wa,-I,"$GEN"
-        -Wl,--no-warn-rwx-segments
-        -T "$P1_DIR/tests/common/link.ld")
+        -ffile-prefix-map="$P1_ROOT"=. -ffile-prefix-map="$P1_OUT"=P1_OUT)
+LDFLAGS=(-Wl,--no-warn-rwx-segments -T "$P1_DIR/tests/common/link.ld")
 RT=("$P1_DIR/tests/common/crt.S" "$P1_DIR/tests/common/p1_rt.c")
+# Fixed cwd (DW_AT_comp_dir) and fixed object paths: a one-step gcc
+# compile+link names its temporary objects /tmp/ccXXXXXX.o in the ELF symbol
+# table, so the ELF would differ from build to build.
+cd "$P1_DIR"
 
 # name test_id sources... (extra -D flags as leading -D args)
+# Loaded image: the ELF's PT_LOAD contents as a flat binary at 0x80000000
+# (objcopy -O binary), then hex words (elf2hex.py) for the harness +loadmem
+# backing-store preload; tests_manifest.json records the ELF, .bin and .hex
+# SHA-256 of every test.
 build() {
   local name="$1" id="$2"; shift 2
-  local srcs=() defs=()
+  local srcs=() defs=() objs=() s o
   for a in "$@"; do
     case "$a" in -D*) defs+=("$a") ;; *) srcs+=("$a") ;; esac
   done
-  "$RV_GCC" "${CFLAGS[@]}" "${defs[@]}" -DP1_TEST_ID="$id" -o "$T/$name.elf" "${RT[@]}" "${srcs[@]}"
+  mkdir -p "$T/obj/$name"
+  for s in "${RT[@]}" "${srcs[@]}"; do
+    o="$T/obj/$name/$(basename "$s").o"
+    "$RV_GCC" "${CFLAGS[@]}" "${defs[@]}" -DP1_TEST_ID="$id" -c -o "$o" "$s"
+    objs+=("$o")
+  done
+  "$RV_GCC" "${CFLAGS[@]}" "${LDFLAGS[@]}" -o "$T/$name.elf" "${objs[@]}"
   "$RV_OBJDUMP" -d "$T/$name.elf" > "$T/$name.dis"
   "$RV_OBJCOPY" -O binary "$T/$name.elf" "$T/$name.bin"
   python3 "$P1_DIR/scripts/elf2hex.py" "$T/$name.bin" "$T/$name.hex"
@@ -77,18 +91,32 @@ build arith_fp 5 "$gm" "$GEN/arith_fp_gen.c" "$GEN/arith_fp_pool.S" -DP1_TEST=ar
 build strip 6 "$gm" "$GEN/strip_gen.c" "$GEN/strip_pool.S" -DP1_TEST=strip
 build vmem 7 "$gm" "$GEN/vmem_gen.c" "$GEN/vmem_pool.S" -DP1_TEST=vmem -DP1_HAS_STRESS
 build vstart 8 "$gm" "$GEN/vstart_gen.c" "$GEN/vstart_pool.S" -DP1_TEST=vstart
+build vload_lmul8 9 "$P1_DIR/tests/diag_lmul8.c"
+build vlse_directed 10 "$P1_DIR/tests/diag_vlse.c"
+# integer vdiv*/vrem* (ext): own image, shares arith_int's operand pool
+build arith_div 11 "$gm" "$GEN/arith_div_gen.c" "$GEN/arith_int_pool.S" -DP1_TEST=arith_div
 
 MARCH="$MARCH" python3 - "$T" "$VLEN" "$SEED" "$RV_GCC" <<'PYEOF'
 import hashlib, json, os, subprocess, sys
 t, vlen, seed, gcc = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
 ver = subprocess.run([gcc, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
+sha = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()  # noqa: E731
 tests = {}
-for i, n in enumerate(["scalar", "vcfg", "traps", "arith_int", "arith_fp", "strip", "vmem", "vstart"], 1):
+names = ["scalar", "vcfg", "traps", "arith_int", "arith_fp", "strip", "vmem", "vstart",
+         "vload_lmul8", "vlse_directed", "arith_div"]
+for i, n in enumerate(names, 1):
     elf = os.path.join(t, n + ".elf")
-    tests[n] = dict(test_id=i, elf=elf, hex=os.path.join(t, n + ".hex"),
-                    sha256=hashlib.sha256(open(elf, "rb").read()).hexdigest(),
+    tests[n] = dict(test_id=i, elf=elf, bin=os.path.join(t, n + ".bin"), hex=os.path.join(t, n + ".hex"),
+                    elf_sha256=sha(elf), bin_sha256=sha(os.path.join(t, n + ".bin")),
+                    image_sha256=sha(os.path.join(t, n + ".hex")),
                     syms=json.load(open(os.path.join(t, n + ".syms.json"))))
-json.dump(dict(vlen=vlen, seed=seed, gcc=ver, march=os.environ["MARCH"], mabi="lp64d", tests=tests,
+    tests[n]["sha256"] = tests[n]["elf_sha256"]
+conv = ("ELF PT_LOAD segments -> flat binary at 0x80000000 (riscv64-unknown-elf-objcopy -O binary) -> "
+        "64-bit little-endian hex words (scripts/elf2hex.py) -> simulator +loadmem=<hex> +loadmem_addr=80000000 "
+        "(preload of the testchipip SimDRAM backing store before reset; boot by TSI write of MSIP, "
+        "tohost/fromhost polled over TSI)")
+json.dump(dict(vlen=vlen, seed=seed, gcc=ver, march=os.environ["MARCH"], mabi="lp64d",
+               image_conversion=conv, tests=tests,
                gen_summary=json.load(open(os.path.join(t, "gen", "gen_summary.json")))),
           open(os.path.join(t, "tests_manifest.json"), "w"), indent=1)
 PYEOF

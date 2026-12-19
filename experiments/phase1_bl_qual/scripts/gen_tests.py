@@ -6,6 +6,7 @@ lists the independent oracle (oracle.py) evaluates:
 
   arith_int  full-register RVV integer ops, SEW 8..64, LMUL mf2..m4, random
              vl/mask/vta/vma                                   (TT-03, CPU-02)
+  arith_div  integer vdiv/vdivu/vrem/vremu (ext tier, own image) (CPU-02)
   arith_fp   FP16 (and FP32/FP64) arithmetic + FMA family, reductions,
              compares, policies                         (TT-03..05, SIM-T02)
   strip      stripmined loops over odd lengths, LMUL 1/2/4/mf2, vl == 0
@@ -102,6 +103,11 @@ def mask_image(rng, vlenb, kind):
 
 # ---------------------------------------------------------------------------
 # arithmetic op catalog: (mnemonic, form, sews, tier)
+#   tier (owner rulings SPE-113..116): "core" gates the width's kernel-required
+#   subset; "ext" is mandatory, executed and reported but non-gating: integer
+#   vdiv*/vrem* (built as the separate bounded-timeout arith_div test) and SEW=8
+#   permutes reaching element index >= 256 ("perm": resolved per case by
+#   perm_tier()).
 #   form: vv | vx | vi | vf | tvv (vd,vs1,vs2) | tvx | tvf | un | red | cmp |
 #         cmpx | mlog | mscal | mvv | mvx | mvi | mvf | merge | slide | gather |
 #         vid | iota
@@ -109,56 +115,65 @@ def mask_image(rng, vlenb, kind):
 ALL_INT = (8, 16, 32, 64)
 TWO_INT = (8, 64)
 INT_OPS = [
-    ("vadd.vv", "vv", ALL_INT, "gate"), ("vsub.vv", "vv", ALL_INT, "gate"),
-    ("vand.vv", "vv", ALL_INT, "gate"), ("vor.vv", "vv", TWO_INT, "gate"),
-    ("vxor.vv", "vv", TWO_INT, "gate"), ("vsll.vv", "vv", ALL_INT, "gate"),
-    ("vsrl.vv", "vv", TWO_INT, "gate"), ("vsra.vv", "vv", ALL_INT, "gate"),
-    ("vmul.vv", "vv", ALL_INT, "gate"), ("vmulh.vv", "vv", ALL_INT, "gate"),
-    ("vmulhu.vv", "vv", TWO_INT, "gate"), ("vmulhsu.vv", "vv", TWO_INT, "gate"),
-    ("vmin.vv", "vv", TWO_INT, "gate"), ("vminu.vv", "vv", TWO_INT, "gate"),
-    ("vmax.vv", "vv", TWO_INT, "gate"), ("vmaxu.vv", "vv", TWO_INT, "gate"),
-    ("vadd.vx", "vx", ALL_INT, "gate"), ("vrsub.vx", "vx", TWO_INT, "gate"),
-    ("vmul.vx", "vx", TWO_INT, "gate"), ("vsll.vx", "vx", TWO_INT, "gate"),
-    ("vadd.vi", "vi", ALL_INT, "gate"), ("vsrl.vi", "vi", TWO_INT, "gate"),
-    ("vmacc.vv", "tvv", ALL_INT, "gate"), ("vnmsac.vv", "tvv", TWO_INT, "gate"),
-    ("vmadd.vv", "tvv", TWO_INT, "gate"), ("vmacc.vx", "tvx", TWO_INT, "gate"),
-    ("vmseq.vv", "cmp", ALL_INT, "gate"), ("vmsne.vv", "cmp", TWO_INT, "gate"),
-    ("vmslt.vv", "cmp", TWO_INT, "gate"), ("vmsltu.vv", "cmp", TWO_INT, "gate"),
-    ("vmsle.vv", "cmp", TWO_INT, "gate"), ("vmsgt.vx", "cmpx", TWO_INT, "gate"),
-    ("vredsum.vs", "red", ALL_INT, "gate"), ("vredmax.vs", "red", TWO_INT, "gate"),
-    ("vredminu.vs", "red", TWO_INT, "gate"), ("vredxor.vs", "red", TWO_INT, "gate"),
-    ("vmerge.vvm", "merge", ALL_INT, "gate"), ("vmv.v.v", "mvv", TWO_INT, "gate"),
-    ("vmv.v.x", "mvx", TWO_INT, "gate"), ("vmv.v.i", "mvi", TWO_INT, "gate"),
-    ("vmand.mm", "mlog", (8,), "gate"), ("vmor.mm", "mlog", (8,), "gate"),
-    ("vmxor.mm", "mlog", (8,), "gate"), ("vmnand.mm", "mlog", (8,), "gate"),
-    ("vcpop.m", "mscal", (8, 32), "gate"), ("vfirst.m", "mscal", (8, 32), "gate"),
-    ("vid.v", "vid", (8, 32), "gate"),
+    ("vadd.vv", "vv", ALL_INT, "core"), ("vsub.vv", "vv", ALL_INT, "core"),
+    ("vand.vv", "vv", ALL_INT, "core"), ("vor.vv", "vv", TWO_INT, "core"),
+    ("vxor.vv", "vv", TWO_INT, "core"), ("vsll.vv", "vv", ALL_INT, "core"),
+    ("vsrl.vv", "vv", TWO_INT, "core"), ("vsra.vv", "vv", ALL_INT, "core"),
+    ("vmul.vv", "vv", ALL_INT, "core"), ("vmulh.vv", "vv", ALL_INT, "core"),
+    ("vmulhu.vv", "vv", TWO_INT, "core"), ("vmulhsu.vv", "vv", TWO_INT, "core"),
+    ("vmin.vv", "vv", TWO_INT, "core"), ("vminu.vv", "vv", TWO_INT, "core"),
+    ("vmax.vv", "vv", TWO_INT, "core"), ("vmaxu.vv", "vv", TWO_INT, "core"),
+    ("vadd.vx", "vx", ALL_INT, "core"), ("vrsub.vx", "vx", TWO_INT, "core"),
+    ("vmul.vx", "vx", TWO_INT, "core"), ("vsll.vx", "vx", TWO_INT, "core"),
+    ("vadd.vi", "vi", ALL_INT, "core"), ("vsrl.vi", "vi", TWO_INT, "core"),
+    ("vmacc.vv", "tvv", ALL_INT, "core"), ("vnmsac.vv", "tvv", TWO_INT, "core"),
+    ("vmadd.vv", "tvv", TWO_INT, "core"), ("vmacc.vx", "tvx", TWO_INT, "core"),
+    ("vmseq.vv", "cmp", ALL_INT, "core"), ("vmsne.vv", "cmp", TWO_INT, "core"),
+    ("vmslt.vv", "cmp", TWO_INT, "core"), ("vmsltu.vv", "cmp", TWO_INT, "core"),
+    ("vmsle.vv", "cmp", TWO_INT, "core"), ("vmsgt.vx", "cmpx", TWO_INT, "core"),
+    ("vredsum.vs", "red", ALL_INT, "core"), ("vredmax.vs", "red", TWO_INT, "core"),
+    ("vredminu.vs", "red", TWO_INT, "core"), ("vredxor.vs", "red", TWO_INT, "core"),
+    ("vmerge.vvm", "merge", ALL_INT, "core"), ("vmv.v.v", "mvv", TWO_INT, "core"),
+    ("vmv.v.x", "mvx", TWO_INT, "core"), ("vmv.v.i", "mvi", TWO_INT, "core"),
+    ("vmand.mm", "mlog", (8,), "core"), ("vmor.mm", "mlog", (8,), "core"),
+    ("vmxor.mm", "mlog", (8,), "core"), ("vmnand.mm", "mlog", (8,), "core"),
+    ("vcpop.m", "mscal", (8, 32), "core"), ("vfirst.m", "mscal", (8, 32), "core"),
+    ("vid.v", "vid", (8, 32), "core"),
     ("vdiv.vv", "vv", TWO_INT, "ext"), ("vdivu.vv", "vv", TWO_INT, "ext"),
     ("vrem.vv", "vv", TWO_INT, "ext"), ("vremu.vv", "vv", TWO_INT, "ext"),
-    ("vslideup.vx", "slide", (8, 32), "ext"), ("vslidedown.vx", "slide", (8, 32), "ext"),
-    ("vrgather.vv", "gather", (8, 32), "ext"), ("viota.m", "iota", (8, 32), "ext"),
+    ("vslideup.vx", "slide", (8, 32), "perm"), ("vslidedown.vx", "slide", (8, 32), "perm"),
+    ("vrgather.vv", "gather", (8, 32), "perm"), ("viota.m", "iota", (8, 32), "core"),
 ]
 FP_ALL = (16, 32, 64)
 FP16 = (16,)
 FP_OPS = [
-    ("vfadd.vv", "vv", FP_ALL, "gate"), ("vfsub.vv", "vv", FP16, "gate"),
-    ("vfmul.vv", "vv", FP_ALL, "gate"), ("vfmin.vv", "vv", FP_ALL, "gate"),
-    ("vfmax.vv", "vv", FP16, "gate"), ("vfsgnj.vv", "vv", FP16, "gate"),
-    ("vfsgnjn.vv", "vv", FP16, "gate"), ("vfsgnjx.vv", "vv", FP16, "gate"),
-    ("vfadd.vf", "vf", FP16, "gate"), ("vfmul.vf", "vf", FP16, "gate"),
-    ("vfrsub.vf", "vf", FP16, "gate"),
-    ("vfmacc.vv", "tvv", FP_ALL, "gate"), ("vfnmacc.vv", "tvv", FP16, "gate"),
-    ("vfmsac.vv", "tvv", FP16, "gate"), ("vfnmsac.vv", "tvv", FP16, "gate"),
-    ("vfmadd.vv", "tvv", FP_ALL, "gate"), ("vfnmadd.vv", "tvv", FP16, "gate"),
-    ("vfmsub.vv", "tvv", FP16, "gate"), ("vfnmsub.vv", "tvv", FP16, "gate"),
-    ("vfmacc.vf", "tvf", FP16, "gate"),
-    ("vmfeq.vv", "cmp", FP16, "gate"), ("vmflt.vv", "cmp", FP_ALL, "gate"),
-    ("vmfle.vv", "cmp", FP16, "gate"), ("vmfne.vv", "cmp", FP16, "gate"),
-    ("vfredosum.vs", "red", FP_ALL, "gate"), ("vfredmax.vs", "red", FP16, "gate"),
-    ("vfredmin.vs", "red", FP16, "gate"),
-    ("vfmv.v.f", "mvf", FP16, "gate"),
-    ("vfdiv.vv", "vv", FP16, "ext"), ("vfsqrt.v", "un", FP16, "ext"),
+    ("vfadd.vv", "vv", FP_ALL, "core"), ("vfsub.vv", "vv", FP16, "core"),
+    ("vfmul.vv", "vv", FP_ALL, "core"), ("vfmin.vv", "vv", FP_ALL, "core"),
+    ("vfmax.vv", "vv", FP16, "core"), ("vfsgnj.vv", "vv", FP16, "core"),
+    ("vfsgnjn.vv", "vv", FP16, "core"), ("vfsgnjx.vv", "vv", FP16, "core"),
+    ("vfadd.vf", "vf", FP16, "core"), ("vfmul.vf", "vf", FP16, "core"),
+    ("vfrsub.vf", "vf", FP16, "core"),
+    ("vfmacc.vv", "tvv", FP_ALL, "core"), ("vfnmacc.vv", "tvv", FP16, "core"),
+    ("vfmsac.vv", "tvv", FP16, "core"), ("vfnmsac.vv", "tvv", FP16, "core"),
+    ("vfmadd.vv", "tvv", FP_ALL, "core"), ("vfnmadd.vv", "tvv", FP16, "core"),
+    ("vfmsub.vv", "tvv", FP16, "core"), ("vfnmsub.vv", "tvv", FP16, "core"),
+    ("vfmacc.vf", "tvf", FP16, "core"),
+    ("vmfeq.vv", "cmp", FP16, "core"), ("vmflt.vv", "cmp", FP_ALL, "core"),
+    ("vmfle.vv", "cmp", FP16, "core"), ("vmfne.vv", "cmp", FP16, "core"),
+    ("vfredosum.vs", "red", FP_ALL, "core"), ("vfredmax.vs", "red", FP16, "core"),
+    ("vfredmin.vs", "red", FP16, "core"),
+    ("vfmv.v.f", "mvf", FP16, "core"),
+    ("vfdiv.vv", "vv", FP16, "core"), ("vfsqrt.v", "un", FP16, "core"),
 ]
+
+
+def perm_tier(sew, avl):
+    """SEW=8 slide/gather whose active elements reach index 256: ext."""
+    return "ext" if sew == 8 and avl > 256 else "core"
+
+
+def is_div(op):
+    return op.startswith(("vdiv", "vrem"))
 
 
 def lmul_ok(sew, lmul):
@@ -325,13 +340,22 @@ def gen_arith(kind, vlen, rng, outdir):
                 cases.append(dict(id=cid, op=op, form=form, sew=sew, lmul=lm, avl=avl,
                                   vta=vta, vma=vma, masked=masked, mask_kind=mkind,
                                   p_vd=p_vd, p_vs2=p_vs2, p_vs1=p_vs1, p_m=p_m,
-                                  sc=sc, fsc=fsc, imm=imm, tier=tier, variant=vk))
+                                  sc=sc, fsc=fsc, imm=imm,
+                                  tier=perm_tier(sew, avl) if tier == "perm" else tier, variant=vk))
                 cid += 1
-    name = f"arith_{kind}"
-    write_test(outdir, name, pool, cases, [emit_vec_case(c, pool.name) for c in cases],
-               "\n".join(f"  if (gen_first <= {c['id']}) {{ p1_set_progress({c['id']} + 1); case_{c['id']}(); }}"
-                         for c in cases))
-    return name, len(cases)
+    # Integer vdiv*/vrem* go into their own image (arith_div, ext) so a divider
+    # pipeline hang can never touch a core run; case ids and operand pool are
+    # shared with arith_int (same RNG stream as before the split).
+    groups = [(f"arith_{kind}", [c for c in cases if not is_div(c["op"])])]
+    if kind == "int":
+        groups.append(("arith_div", [c for c in cases if is_div(c["op"])]))
+    out = []
+    for name, cs in groups:
+        write_test(outdir, name, pool, cs, [emit_vec_case(c, pool.name) for c in cs],
+                   "\n".join(f"  if (gen_first <= {c['id']}) {{ p1_set_progress({c['id']} + 1); case_{c['id']}(); }}"
+                             for c in cs))
+        out.append((name, len(cs)))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -401,14 +425,14 @@ def gen_strip(vlen, rng, outdir):
             calls.append(f"  if (gen_first <= {cid}) {{ p1_set_progress({cid} + 1); strip_{cid}(); }}")
             cases.append(dict(id=cid, kind="strip", kernel=k, sew=sew, lmul=lmul, n=n,
                               p_a=a_off, p_b=b_off, p_c=c_off, k=kconst,
-                              fsc=fsc16 if sew == 16 else fsc32, tier="gate"))
+                              fsc=fsc16 if sew == 16 else fsc32, tier="core"))
             cid += 1
     # vl == 0: ops must have no architectural effect and loads/stores must not
     # access memory (base address unmapped => no trap expected).
     vl0 = []
     for (op, sew) in [("vadd.vv", 32), ("vfmacc.vv", 16), ("vle32.v", 32), ("vse32.v", 32),
                       ("vle8.v", 8), ("vlse64.v", 64)]:
-        vl0.append(dict(id=cid, kind="vl0", op=op, sew=sew, tier="gate",
+        vl0.append(dict(id=cid, kind="vl0", op=op, sew=sew, tier="core",
                         p_old=pool.add(rng.bytes(vlen // 8)),
                         p_s=pool.add(rng.bytes(vlen // 8))))
         cid += 1
@@ -452,6 +476,18 @@ def gen_strip(vlen, rng, outdir):
 MEMSRC_BYTES = 2 * 1024 * 1024
 
 
+def vmem_tier(c):
+    """Owner ruling (SPE-113): negative-stride strided accesses and LMUL=8 with
+    vl > 256 are ext; every other memory form is core (unit-stride,
+    whole-register, mask, stride >= 0, and indexed/segment/fault-only-first,
+    which the ruling does not list and which stay core)."""
+    if c["kind"] in ("vlse", "vsse") and c["stride"] < 0:
+        return "ext"
+    if c["lmul"] == "8" and min(c["avl"], c["vmax"]) > 256:
+        return "ext"
+    return "core"
+
+
 def gen_vmem(vlen, rng, outdir, seed):
     vlenb = vlen // 8
     pool = Pool("vmem_pool")
@@ -464,6 +500,7 @@ def gen_vmem(vlen, rng, outdir, seed):
     def add_case(c, fn):
         nonlocal cid
         c["id"] = cid
+        c["tier"] = vmem_tier(c)
         cases.append(c)
         funcs.append(fn(c))
         calls.append(f"  if (gen_first <= {cid}) {{ p1_set_progress({cid} + 1); vm_{cid}(); }}")
@@ -571,13 +608,13 @@ def gen_vmem(vlen, rng, outdir, seed):
             nd = nregs(lmul)
             base = rng.below(MEMSRC_BYTES // 2) & ~(sew // 8 - 1)
             c.update(kind="vle", eew=sew, nd=nd, base=base, stride=0, nidx=1, p_idx=zero_img,
-                     p_old=pool.add(rng.bytes(nd * vlenb)), tier="gate")
+                     p_old=pool.add(rng.bytes(nd * vlenb)))
             add_case(c, load_fn)
             c = common(sew, lmul, policy)
             ns = nregs(lmul)
             off = rng.below(8) * (sew // 8)
             c.update(kind="vse", eew=sew, ns=ns, base=off, stride=0, nidx=1, p_idx=zero_img,
-                     span=ns * vlenb + off + 64, p_src=pool.add(rng.bytes(ns * vlenb)), tier="gate")
+                     span=ns * vlenb + off + 64, p_src=pool.add(rng.bytes(ns * vlenb)))
             add_case(c, store_fn)
     # strided loads (incl. negative and zero stride) and stores
     for sew in (8, 32, 64):
@@ -590,14 +627,14 @@ def gen_vmem(vlen, rng, outdir, seed):
             if stride < 0:
                 base += span - eb
             c.update(kind="vlse", eew=sew, nd=nd, base=base, stride=stride, nidx=1, p_idx=zero_img,
-                     p_old=pool.add(rng.bytes(vlenb)), tier="gate")
+                     p_old=pool.add(rng.bytes(vlenb)))
             add_case(c, load_fn)
         for stride in (eb, 3 * eb, 64, -2 * eb):
             c = common(sew, "1", stride == 3 * eb)
             span = abs(stride) * (c["vmax"] - 1) + eb
             base = 0 if stride > 0 else span - eb
             c.update(kind="vsse", eew=sew, ns=1, base=base, stride=stride, nidx=1, p_idx=zero_img,
-                     span=span + 64, p_src=pool.add(rng.bytes(vlenb)), tier="gate")
+                     span=span + 64, p_src=pool.add(rng.bytes(vlenb)))
             add_case(c, store_fn)
     # indexed gathers / scatters (index EEW == data SEW)
     for sew in (8, 16, 32, 64):
@@ -609,7 +646,7 @@ def gen_vmem(vlen, rng, outdir, seed):
             base = 0
             c.update(kind=kind, eew=sew, nd=1, base=base, stride=0, nidx=1,
                      p_idx=pool.add(pack(idx, sew).ljust(vlenb, b"\0")),
-                     p_old=pool.add(rng.bytes(vlenb)), tier="gate")
+                     p_old=pool.add(rng.bytes(vlenb)))
             add_case(c, load_fn)
         for kind in ("vsuxei", "vsoxei"):
             c = common(sew, "1", kind == "vsoxei")
@@ -621,36 +658,36 @@ def gen_vmem(vlen, rng, outdir, seed):
             idx = [p * eb for p in perm[:c["vmax"]]]
             c.update(kind=kind, eew=sew, ns=1, base=0, stride=0, nidx=1,
                      p_idx=pool.add(pack(idx, sew).ljust(vlenb, b"\0")),
-                     span=nslots * eb + 64, p_src=pool.add(rng.bytes(vlenb)), tier="gate")
+                     span=nslots * eb + 64, p_src=pool.add(rng.bytes(vlenb)))
             add_case(c, store_fn)
     # segment (nf = 2), whole-register, mask load/store
     for sew in (16, 32):
         c = common(sew, "1", True)
         base = rng.below(MEMSRC_BYTES // 2) & ~(sew // 8 - 1)
         c.update(kind="vlseg2", eew=sew, nd=2, base=base, stride=0, nidx=1, p_idx=zero_img,
-                 p_old=pool.add(rng.bytes(2 * vlenb)), tier="gate")
+                 p_old=pool.add(rng.bytes(2 * vlenb)))
         add_case(c, load_fn)
         c = common(sew, "1", True)
         c.update(kind="vsseg2", eew=sew, ns=2, base=0, stride=0, nidx=1, p_idx=zero_img,
-                 span=2 * vlenb + 64, p_src=pool.add(rng.bytes(2 * vlenb)), tier="gate")
+                 span=2 * vlenb + 64, p_src=pool.add(rng.bytes(2 * vlenb)))
         add_case(c, store_fn)
     for nr, eew in ((1, 8), (2, 16), (4, 32), (8, 64)):
         c = common(8, "1", False)
         base = rng.below(MEMSRC_BYTES // 2) & ~7
         c.update(kind="vlre", eew=eew, nregs=nr, nd=nr, base=base, stride=0, nidx=1, p_idx=zero_img,
-                 p_old=pool.add(rng.bytes(nr * vlenb)), tier="gate")
+                 p_old=pool.add(rng.bytes(nr * vlenb)))
         add_case(c, load_fn)
         c = common(8, "1", False)
         c.update(kind="vsr", eew=8, nregs=nr, ns=nr, base=0, stride=0, nidx=1, p_idx=zero_img,
-                 span=nr * vlenb + 64, p_src=pool.add(rng.bytes(nr * vlenb)), tier="gate")
+                 span=nr * vlenb + 64, p_src=pool.add(rng.bytes(nr * vlenb)))
         add_case(c, store_fn)
     c = common(8, "1", True)
     c.update(kind="vlm", eew=8, nd=1, base=rng.below(4096), stride=0, nidx=1, p_idx=zero_img,
-             p_old=pool.add(rng.bytes(vlenb)), tier="gate")
+             p_old=pool.add(rng.bytes(vlenb)))
     add_case(c, load_fn)
     c = common(8, "1", True)
     c.update(kind="vsm", eew=8, ns=1, base=0, stride=0, nidx=1, p_idx=zero_img,
-             span=vlenb + 64, p_src=pool.add(rng.bytes(vlenb)), tier="gate")
+             span=vlenb + 64, p_src=pool.add(rng.bytes(vlenb)))
     add_case(c, store_fn)
 
     # Streaming backpressure kernels (hand-written in vmem_stress.c): ids follow.
@@ -827,9 +864,9 @@ def main():
     os.makedirs(a.outdir, exist_ok=True)
     rng = SplitMix64(a.seed ^ a.vlen)
     summary = {}
-    for name, n in (gen_scalar(rng, a.outdir), gen_arith("int", a.vlen, rng, a.outdir),
-                    gen_arith("fp", a.vlen, rng, a.outdir), gen_strip(a.vlen, rng, a.outdir),
-                    gen_vmem(a.vlen, rng, a.outdir, a.seed), gen_vstart(a.vlen, rng, a.outdir)):
+    for name, n in [gen_scalar(rng, a.outdir), *gen_arith("int", a.vlen, rng, a.outdir),
+                    *gen_arith("fp", a.vlen, rng, a.outdir), gen_strip(a.vlen, rng, a.outdir),
+                    gen_vmem(a.vlen, rng, a.outdir, a.seed), gen_vstart(a.vlen, rng, a.outdir)]:
         summary[name] = n
     json.dump(dict(vlen=a.vlen, seed=a.seed, cases=summary),
               open(os.path.join(a.outdir, "gen_summary.json"), "w"), indent=1)
