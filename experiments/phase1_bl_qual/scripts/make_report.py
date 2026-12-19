@@ -249,6 +249,7 @@ def render(S, W, rm):
       "suite runs only after N's run has completed, with N's full failure receipt captured. `run_suite.py` "
       "refuses to start width N until width N−1's `run_results.json` records a finished run and a status for "
       "every test.\n")
+    a(RUN_NOTES)
     a("## Build, lowering and determinism\n")
     a("| VLEN | elab s | verilog s | verilate s | compile s | simulator SHA-256 | firtool re-run deterministic | "
       "re-emitted files identical to build |")
@@ -295,6 +296,23 @@ def render(S, W, rm):
       "`vlen_N/verdicts/vstart.json`.\n")
     a(METHOD)
     return "\n".join(L) + "\n"
+
+
+RUN_NOTES = """Run notes for this rerun:
+
+- Builds: the simulators come from the original ascending-order builds. The timestamps above are taken
+  from each width's `build_timing.json`; later harness relinks appear in `build_receipt.json` →
+  `build.stage_history`.
+- VLEN=256: `run_suite.py` started about one second before commit `3793a64`, so its run record says
+  `phase1_scripts_dirty: true` at parent `cf5cd45`. The only uncommitted files at that moment were the
+  post-run tools that commit added (`make_receipts.py`, `make_report.py`, `firtool_recheck.py`,
+  `qualify_all.sh`). Everything the run executes (generator, test sources, `build_tests.sh`,
+  `run_suite.py`, oracles, harness) is identical to `cf5cd45`.
+- VLEN=1024: a first attempt started at 07:16:51Z was killed by the agent's 30-minute background-task
+  limit before any `run_results.json` was written. Its partial outputs were discarded (`qualify_width.sh`
+  clears the width) and 1024 was rerun from scratch. The run timestamps above are from that rerun, which
+  started after 512's run had finished.
+"""
 
 
 DIV_NOTE = """### Integer divide (`arith_div`, ext): failure modes
