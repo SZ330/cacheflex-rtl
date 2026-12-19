@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # V6 fpga-u50 check (OCELOT_JOBS<=8): Vivado/Vitis 2025.1 recorded, timing-closure receipt rules
-# fail closed, u50-synth/route return BLOCKED; then tests/fpga once fpga/u50 exists.
+# fail closed, u50-synth/route return BLOCKED; then the tests/fpga domain suite, which must exist
+# and pass (exit 3 NOT_RUN while it is missing).
 set -uo pipefail
 CF_CHECK_NAME=check_fpga
 # shellcheck source=lib/common.sh

@@ -106,17 +106,48 @@ cf_python() {
   env -u PYTHONPATH -u PYTHONHOME "$py" "$@"
 }
 
-# cf_domain_tests <name> <test dir> <source dir>...: run domain tests when present; a domain
-# with sources but no tests fails closed.  Prints NOT_RUN when the domain does not exist yet.
+# cf_has_tests <dir>: true if <dir> holds pytest files (test_*.py / *_test.py, any depth).
+cf_has_tests() {
+  [ -d "${CF_ROOT}/$1" ] && [ -n "$(find "${CF_ROOT}/$1" \( -name 'test_*.py' -o -name '*_test.py' \) -type f -print -quit)" ]
+}
+
+# cf_pytest_strict <pytest args...>: cf_pytest that also fails when no test passed (everything
+# skipped or deselected), so a suite of skips can never stand in for a PASS.
+cf_pytest_strict() {
+  local xml rc
+  xml="$(mktemp "${TMPDIR}/cf_pytest.XXXXXX.xml")" || return 1
+  cf_pytest --junitxml="${xml}" "$@"
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    cf_python - "${xml}" <<'EOF' || rc=1
+import sys
+import xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+n = {k: sum(int(s.get(k, 0)) for s in suites) for k in ("tests", "failures", "errors", "skipped")}
+passed = n["tests"] - n["failures"] - n["errors"] - n["skipped"]
+print("[pytest-strict] %d passed, %d skipped, %d failed, %d errors" % (passed, n["skipped"], n["failures"], n["errors"]))
+sys.exit(0 if passed >= 1 and n["failures"] == 0 and n["errors"] == 0 else 1)
+EOF
+    [ "$rc" -eq 0 ] || cf_warn "no domain test passed (all skipped or deselected); refusing to report PASS"
+  fi
+  rm -f "${xml}"
+  return "$rc"
+}
+
+# cf_domain_tests <name> <test dir> <source dir>...: run domain tests when present (at least one must
+# pass); a domain with sources but no tests fails closed.  Prints NOT_RUN and returns 0 only when the
+# domain does not exist yet (bootstrap gates such as check_oracle.sh; see cf_domain_check for the
+# strict domain gates).
 cf_domain_tests() {
   local name="$1" tdir="$2"; shift 2
   local src have_src=0
   for src in "$@"; do
     [ -e "${CF_ROOT}/${src}" ] && have_src=1
   done
-  if [ -d "${CF_ROOT}/${tdir}" ] && compgen -G "${CF_ROOT}/${tdir}/test_*.py" >/dev/null; then
+  if cf_has_tests "${tdir}"; then
     cf_log "${name}: running domain tests in ${tdir}"
-    cf_pytest "${tdir}"
+    cf_pytest_strict "${tdir}"
     return $?
   fi
   if [ "$have_src" -eq 1 ]; then

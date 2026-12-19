@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # V1 sw-compiler check: generated headers compile (host + RISC-V guest), .insn golden encodings
 # assemble bit-exactly with GCC 13.2.0, and FP16 gating keeps scalar FP16 out of guest objects;
-# then tests/sw once sw/ exists.
+# then the tests/sw domain suite, which must exist and pass (exit 3 NOT_RUN while it is missing).
 set -uo pipefail
 CF_CHECK_NAME=check_sw
 # shellcheck source=lib/common.sh

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # V4 linux-os check: UAPI header for the RISC-V guest, frozen cause-24 kernel contract, pinned
-# FireMarshal Linux/OpenSBI sources and fail-closed rtl-linux targets; then tests/linux once linux/ exists.
+# FireMarshal Linux/OpenSBI sources and fail-closed rtl-linux targets; then the tests/linux domain
+# suite, which must exist and pass (exit 3 NOT_RUN while it is missing).
 set -uo pipefail
 CF_CHECK_NAME=check_linux
 # shellcheck source=lib/common.sh

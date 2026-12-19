@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # V1 host-sw check: host register header with gcc-toolset-14 C++, register map parity and
-# fail-closed u50-run targets without a card; then tests/host once host/ exists.
+# fail-closed u50-run targets without a card; then the tests/host domain suite, which must exist
+# and pass (exit 3 NOT_RUN while it is missing).
 set -uo pipefail
 CF_CHECK_NAME=check_host_sw
 # shellcheck source=lib/common.sh

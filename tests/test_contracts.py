@@ -746,6 +746,43 @@ def test_pytest_discovery_order(tmp_path):
     assert _find_pytest(tmp_path / "e", {"pytest"}) == (0, ["pytest"])
 
 
+def _domain_check(root, call="cf_domain_check demo pre/test_pre.py tests/demo G-01 demo"):
+    """Run scripts/lib/domain_check.sh against a scratch CF_ROOT; returns (exit code, output)."""
+    script = ('source "$REPO/scripts/lib/common.sh"; source "$REPO/scripts/lib/domain_check.sh"; '
+              'CF_ROOT="$SCRATCH"; CF_CHECK_NAME=demo; %s' % call)
+    env = {"PATH": "/usr/bin:/bin", "REPO": str(REPO_ROOT), "SCRATCH": str(root), "TMPDIR": str(root),
+           "CF_PYTEST_PYTHON": sys.executable, "HOME": str(root)}
+    r = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=300)
+    return r.returncode, r.stdout + r.stderr
+
+
+def test_domain_checks_fail_closed(tmp_path):
+    """check_{sw,rtl,linux,host_sw,fpga}.sh pass only when the preflight passes AND the domain suite
+    exists with >= 1 passing test and none failing; a missing suite is NOT_RUN (exit 3), never PASS."""
+    ok, skip, bad = ("def test_ok():\n    assert True\n",
+                     "import pytest\n\n@pytest.mark.skip(reason='unimplemented')\ndef test_todo():\n    pass\n",
+                     "def test_bad():\n    assert False\n")
+    cases = {"missing": (ok, None, 3), "all_skipped": (ok, skip, 1), "failing": (ok, bad, 1),
+             "preflight_fails": (bad, None, 1), "passing": (ok, ok, 0)}
+    for name, (pre, dom, want) in cases.items():
+        root = tmp_path / name
+        (root / "pre").mkdir(parents=True)
+        (root / "pre" / "test_pre.py").write_text(pre)
+        if dom is not None:
+            (root / "tests" / "demo" / "sub").mkdir(parents=True)
+            (root / "tests" / "demo" / "sub" / "test_demo.py").write_text(dom)
+        rc, out = _domain_check(root)
+        assert rc == want, (name, out)
+        assert ("PASS: demo" in out) == (want == 0), (name, out)
+    assert "NOT_RUN: demo gates G-01" in _domain_check(tmp_path / "missing")[1]
+    # bootstrap gates (check_oracle.sh) still require >= 1 passing test once their suite exists
+    rc, out = _domain_check(tmp_path / "all_skipped", "cf_domain_tests demo tests/demo demo")
+    assert rc != 0 and "refusing to report PASS" in out, out
+    for check in ("sw", "rtl", "linux", "host_sw", "fpga"):
+        text = (REPO_ROOT / "scripts" / ("check_%s.sh" % check)).read_text(encoding="utf-8")
+        assert "\ncf_domain_check %s " % check in text and "exit 3 NOT_RUN" in text, check
+
+
 def test_readiness_matrix():
     m = _json("readiness_matrix.json")
     ids = [i["id"] for i in m["items"]]

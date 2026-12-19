@@ -59,6 +59,11 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
   a 64x64x64 GEMM is held to `atol <= 1e-3`. The JSON Schema enforces the shape format and a reduction dim > 64
   under the K-scaled policy; the `k ==` reduction-length check is validator-only. `minischema` gained
   `additionalProperties`, but only in schema form, so every dim must be an integer >= 1.
+* **Domain check exit contract:** `check_{sw,rtl,linux,host_sw,fpga}.sh` exit 0 only when their preflight
+  passes and their domain suite (`tests/{sw,rtl,linux,host,fpga}`) exists with at least one passing test and no
+  failures. A missing suite exits 3 (NOT_RUN), a preflight or domain failure exits 1, and a suite that only
+  skips counts as failing. `check_contracts.sh` and `check_oracle.sh` pass on real tests now; until the oracle
+  worker lands `tests/oracle`, `check_oracle.sh` reports the oracle domain as NOT_RUN without failing.
 * **Restore details (OSK-012):** `ctx.allocated_ways` comes from the per-thread descriptor, not the global
   `ACTIVE_WAYS` mirror, which also covers other contexts' retained ways.
 
