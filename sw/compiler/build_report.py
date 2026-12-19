@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""build_report.py - aggregate build manifest for the guest images (CC-001..005, CC-016..017, BE-07).
+
+Collects every ELF under <build>/elf/<profile>/<opt>/<prog>.elf with its SHA-256, the verify-elf result
+(CacheFlex op histogram, privilege placement, scalar-FP16 scan), the CFIM manifest, and the exact
+toolchain / flags / linker script, plus the BL-vs-CF histogram summary per (opt, prog).
+"""
+
+import argparse
+import hashlib
+import json
+import pathlib
+import subprocess
+import sys
+
+
+def sha256(path: pathlib.Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--build", required=True)
+    ap.add_argument("--cc", required=True)
+    ap.add_argument("--cflags", required=True)
+    ap.add_argument("--ldflags", required=True)
+    ap.add_argument("--opts", required=True)
+    ap.add_argument("--env", required=True)
+    ap.add_argument("--source-sha", required=True)
+    ap.add_argument("--build-id", required=True)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    b = pathlib.Path(a.build)
+    sw = pathlib.Path(__file__).resolve().parent.parent
+    gcc_v = subprocess.run([a.cc, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
+    images, failures = [], []
+    summary = {}
+    for elf in sorted(b.glob("elf/*/*/*.elf")):
+        profile, opt, prog = elf.parent.parent.name, elf.parent.name, elf.stem
+        ver = json.loads(elf.with_suffix(".verify.json").read_text())
+        man = json.loads(elf.with_suffix(".manifest.json").read_text())
+        images.append({
+            "path": str(elf.relative_to(b)), "profile": profile, "hardware_profile_id": man["hardware_profile_id"],
+            "opt": opt, "prog": prog, "variant": ver["variant"], "elf_sha256": sha256(elf),
+            "cf_ops": ver["cf_ops"], "vector_instructions": ver["vector_instructions"],
+            "scalar_fp16": len(ver["scalar_fp16"]), "privilege_violations": ver["privilege_violations"],
+            "arch_attribute": ver["arch_attribute"], "verify_pass": ver["pass"],
+            "manifest": str(elf.with_suffix(".manifest.json").relative_to(b)),
+            "disassembly": str(elf.with_suffix(".dis").relative_to(b)),
+        })
+        if not ver["pass"]:
+            failures.append("%s: %s" % (elf.relative_to(b), "; ".join(ver["errors"])))
+        key = "%s/%s" % (opt, prog)
+        s = summary.setdefault(key, {"BL_cf_ops_total": [], "CF_cf_ops_total": []})
+        s["%s_cf_ops_total" % ver["variant"]].append(sum(ver["cf_ops"].values()))
+    report = {
+        "generated_by": "sw/compiler/build_report.py",
+        "environment": a.env,
+        "source_sha": a.source_sha,
+        "build_id": a.build_id,
+        "toolchain": {"cc": a.cc, "version": gcc_v, "target_triple": "riscv64-unknown-elf"},
+        "cflags": a.cflags,
+        "ldflags": a.ldflags,
+        "opts": a.opts.split(),
+        "linker_script": {"path": "sw/compiler/baremetal.ld", "sha256": sha256(sw / "compiler" / "baremetal.ld")},
+        "memmap_include_sha256": sha256(b / "gen" / "cf_memmap.ld"),
+        "images": images,
+        "bl_cf_histogram_summary": summary,
+        "failures": failures,
+        "pass": not failures and bool(images),
+    }
+    pathlib.Path(a.out).write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
+    if failures:
+        print("build_report: %d image(s) failed verification:\n  %s" % (len(failures), "\n  ".join(failures)))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

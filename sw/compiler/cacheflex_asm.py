@@ -1,0 +1,628 @@
+#!/usr/bin/env python3
+"""cacheflex_asm.py - deterministic CacheFlex assembler / disassembler, ELF verifier and build-time
+generators for the RV64/RVV guest toolchain (COMPILER_SW_SPEC.md CC-001..017, BE-03, BE-07).
+
+Single source of truth: the seven ops come from contracts/generated/cacheflex_asm_table.json (and its
+golden / illegal vectors), CSR numbers from contracts/generated/cacheflex_isa.h, the memory map from
+contracts/generated/cacheflex_memmap.h, tolerances / versions / profiles from
+contracts/interface_registry.json.  Nothing here restates an encoding, CSR number or address.
+
+Subcommands
+  asm TEXT...                 CacheFlex assembly -> 32-bit words
+  disasm WORD...              words -> canonical assembly ("illegal" for ISA-DEC-01 rejects)
+  roundtrip [--gcc GCC]       golden vectors: table asm <-> word, and .insn source -> GCC object ->
+                              words (no silent NOP), plus every illegal vector rejected (BE-03, CC-T01/T05)
+  annotate ELF                objdump -d with CacheFlex words disassembled (readable disassembly, BE-07)
+  verify-elf ELF --variant BL|CF [--vlen N] [--json OUT]
+                              histograms + gates: BL has zero CacheFlex ops, CF issues spm_* ops,
+                              privileged ops and SPM CSR accesses only in .text.monitor, zero scalar
+                              FP16 instructions, no zvfh/zfh/zfhmin in the ELF arch attribute, ABI stamp
+                              (CC-T09, CC-T10, BE-04..07)
+  gen-header --out H          cf_registry_gen.h (SW-009 tolerances, input ranges, versions)
+  gen-ld --out LD             cf_memmap.ld (linker symbols + MEMORY from cacheflex_memmap.h)
+  manifest ELF ...            CFIM image manifest (registry image_manifest), schema-validated
+  capability-report ...       toolchain / op support report (CC-016..017)
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import pathlib
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from typing import Any, Dict, List, Optional, Tuple
+
+HERE = pathlib.Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+CONTRACTS = REPO / "contracts"
+GENERATED = CONTRACTS / "generated"
+sys.path.insert(0, str(CONTRACTS))
+
+from cfcontracts import fp16scan, isa as cfisa, minischema  # noqa: E402
+from cfcontracts.registry import load_registry, to_int  # noqa: E402
+
+TOOLCHAIN_BIN = os.environ.get("CF_RISCV_BIN", "/opt/eda_tools/vortex_tools/riscv64-gnu-toolchain/bin")
+PREFIX = "riscv64-unknown-elf-"
+NOP = 0x00000013
+MONITOR_SECTIONS = (".text.monitor",)
+
+
+def tool(name: str) -> str:
+    return str(pathlib.Path(TOOLCHAIN_BIN) / (PREFIX + name))
+
+
+# --------------------------------------------------------------------------------------------------
+# table / header loading
+# --------------------------------------------------------------------------------------------------
+def load_table() -> Dict[str, Any]:
+    return json.loads((GENERATED / "cacheflex_asm_table.json").read_text(encoding="utf-8"))
+
+
+def table_as_registry(table: Dict[str, Any]) -> Dict[str, Any]:
+    """cfcontracts.isa works on {"isa": {...}}; the generated table carries the same entries."""
+    return {"isa": {"instructions": table["instructions"], "opcode_spaces": table["opcode_spaces"]}}
+
+
+_DEFINE = re.compile(r"^#define\s+(CF_\w+)\s+\(?\s*(0x[0-9A-Fa-f]+|\d+)(?:u|ull|ul)?\s*\)?\s*(?:/\*.*)?$")
+
+
+def header_defines(path: pathlib.Path) -> Dict[str, int]:
+    out = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        m = _DEFINE.match(line.strip())
+        if m:
+            out[m.group(1)] = int(m.group(2), 0)
+    return out
+
+
+def spm_csrs() -> Dict[int, str]:
+    d = header_defines(GENERATED / "cacheflex_isa.h")
+    return {v: k[len("CF_CSR_"):].lower() for k, v in d.items() if k.startswith("CF_CSR_SPM_")}
+
+
+def custom_opcodes(table: Dict[str, Any]) -> Dict[int, str]:
+    return {to_int(v["opcode"]): k for k, v in table["opcode_spaces"].items()}
+
+
+# --------------------------------------------------------------------------------------------------
+# asm / disasm / roundtrip
+# --------------------------------------------------------------------------------------------------
+def cmd_asm(args) -> int:
+    reg = table_as_registry(load_table())
+    for text in args.text:
+        print("0x%08X" % cfisa.assemble(reg, text))
+    return 0
+
+
+def cmd_disasm(args) -> int:
+    reg = table_as_registry(load_table())
+    for w in args.word:
+        print(cfisa.disassemble(reg, int(w, 0)))
+    return 0
+
+
+def _objdump_words(objdump_text: str) -> List[Tuple[str, int, str]]:
+    """[(section, word, mnemonic-text)] for every 32-bit instruction line."""
+    out, sec = [], ""
+    for line in objdump_text.splitlines():
+        m = re.match(r"^Disassembly of section (\S+):", line)
+        if m:
+            sec = m.group(1)
+            continue
+        m = re.match(r"^\s*([0-9a-f]+):\s+([0-9a-f]{8})\s+(.*)$", line)
+        if m:
+            out.append((sec, int(m.group(2), 16), m.group(3).strip()))
+    return out
+
+
+def roundtrip_report(gcc: str) -> Dict[str, Any]:
+    table = load_table()
+    reg = table_as_registry(table)
+    rep: Dict[str, Any] = {"golden": [], "illegal": [], "errors": []}
+    for gv in table["golden_vectors"]:
+        word = to_int(gv["word"])
+        a = cfisa.assemble(reg, gv["asm"])
+        d = cfisa.disassemble(reg, word)
+        ok = a == word and d == gv["asm"] and cfisa.assemble(reg, d) == word and word != NOP
+        rep["golden"].append({"asm": gv["asm"], "word": "0x%08X" % word, "table_asm_ok": ok})
+        if not ok:
+            rep["errors"].append("table round trip failed: %s" % gv["asm"])
+    for iv in table["illegal_vectors"]:
+        word = to_int(iv["word"])
+        dec = cfisa.decode(reg, word)
+        rej = "illegal" in dec
+        rep["illegal"].append({"word": "0x%08X" % word, "reason": iv["reason"], "rejected": rej})
+        if not rej:
+            rep["errors"].append("illegal vector accepted: 0x%08X (%s)" % (word, iv["reason"]))
+    # source -> object -> disassembly with the real toolchain
+    with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as td:
+        src = pathlib.Path(td) / "golden.S"
+        obj = pathlib.Path(td) / "golden.o"
+        src.write_text(".text\n.globl golden\ngolden:\n" + "".join("  %s\n" % gv["insn"] for gv in table["golden_vectors"]))
+        r = subprocess.run([gcc, "-march=rv64imafdv", "-mabi=lp64d", "-c", str(src), "-o", str(obj)],
+                           capture_output=True, text=True)
+        if r.returncode:
+            rep["errors"].append("gcc failed: " + r.stderr.strip())
+            rep["gcc_words"] = []
+        else:
+            dump = subprocess.run([tool("objdump"), "-d", "-w", str(obj)], capture_output=True, text=True, check=True).stdout
+            words = [w for _, w, _ in _objdump_words(dump)]
+            rep["gcc_words"] = ["0x%08X" % w for w in words]
+            expect = [to_int(gv["word"]) for gv in table["golden_vectors"]]
+            if words != expect:
+                rep["errors"].append("gcc .insn object words differ from golden vectors")
+            if NOP in words:
+                rep["errors"].append("silent NOP emitted")
+            for w in words:
+                if "illegal" in cfisa.decode(reg, w):
+                    rep["errors"].append("gcc emitted an illegal CacheFlex word 0x%08X" % w)
+    rep["pass"] = not rep["errors"]
+    return rep
+
+
+def cmd_roundtrip(args) -> int:
+    rep = roundtrip_report(args.gcc or tool("gcc"))
+    text = json.dumps(rep, indent=1, sort_keys=True)
+    if args.json:
+        pathlib.Path(args.json).write_text(text + "\n")
+    print("roundtrip: %d golden, %d illegal, %s" % (len(rep["golden"]), len(rep["illegal"]),
+                                                    "PASS" if rep["pass"] else "FAIL: " + "; ".join(rep["errors"])))
+    return 0 if rep["pass"] else 1
+
+
+# --------------------------------------------------------------------------------------------------
+# ELF parsing (ELF64 little-endian)
+# --------------------------------------------------------------------------------------------------
+class Elf:
+    def __init__(self, path: str):
+        self.path = path
+        self.data = pathlib.Path(path).read_bytes()
+        d = self.data
+        if d[:4] != b"\x7fELF" or d[4] != 2 or d[5] != 1:
+            raise ValueError("%s: not an ELF64 little-endian file" % path)
+        (self.e_type, self.e_machine, _, self.entry, phoff, shoff, _, _, phentsize, phnum, shentsize, shnum,
+         shstrndx) = struct.unpack_from("<HHIQQQIHHHHHH", d, 16)
+        self.phdrs = []
+        for i in range(phnum):
+            t, fl, off, va, pa, fsz, msz, al = struct.unpack_from("<IIQQQQQQ", d, phoff + i * phentsize)
+            self.phdrs.append(dict(type=t, flags=fl, offset=off, vaddr=va, paddr=pa, filesz=fsz, memsz=msz, align=al))
+        raw = []
+        for i in range(shnum):
+            raw.append(struct.unpack_from("<IIQQQQIIQQ", d, shoff + i * shentsize))
+        names = raw[shstrndx] if shnum else None
+        self.sections = []
+        for (nm, t, fl, addr, off, size, link, info, al, es) in raw:
+            name = self._str(names[4], nm) if names else ""
+            self.sections.append(dict(name=name, type=t, flags=fl, addr=addr, offset=off, size=size, link=link,
+                                      entsize=es))
+        self.symbols = {}
+        for s in self.sections:
+            if s["type"] == 2:  # SHT_SYMTAB
+                strtab = self.sections[s["link"]]
+                for k in range(s["size"] // 24):
+                    nm, info, other, shndx, val, sz = struct.unpack_from("<IBBHQQ", d, s["offset"] + k * 24)
+                    if nm:
+                        self.symbols[self._str(strtab["offset"], nm)] = val
+
+    def _str(self, base: int, off: int) -> str:
+        end = self.data.index(b"\0", base + off)
+        return self.data[base + off:end].decode("ascii", "replace")
+
+    def section(self, name: str) -> Optional[Dict[str, Any]]:
+        return next((s for s in self.sections if s["name"] == name), None)
+
+    def section_bytes(self, name: str) -> bytes:
+        s = self.section(name)
+        return self.data[s["offset"]:s["offset"] + s["size"]] if s else b""
+
+
+def abi_stamp(elf: Elf) -> Optional[Dict[str, Any]]:
+    b = elf.section_bytes(".cacheflex.abi")
+    if len(b) < 112:
+        return None
+    magic, sver, pabi, sisa, prof, vlen = struct.unpack_from("<6I", b, 0)
+    txt = lambda o, n: b[o:o + n].split(b"\0")[0].decode("ascii", "replace")  # noqa: E731
+    return dict(magic=magic, stamp_version=sver, project_abi_version=pabi, spm_isa_version=sisa,
+                hardware_profile_code=prof, vlen_bits=vlen, source_sha=txt(24, 40), build_id=txt(64, 32),
+                schema_version=txt(96, 16))
+
+
+def scalar_fp16_word(word: int) -> bool:
+    """Raw-encoding Zfh/Zfhmin check, independent of which extensions objdump knows how to print:
+    FLH/FSH (LOAD-FP/STORE-FP funct3 = 1; vector loads/stores use 0/5/6/7), fused multiply-add and
+    OP-FP with fmt = H, and FCVT.{S,D,Q}.H (OP-FP conversion group with rs2 = H)."""
+    op, f3, fmt = word & 0x7F, (word >> 12) & 7, (word >> 25) & 3
+    if op in (0x07, 0x27):
+        return f3 == 1
+    if op in (0x43, 0x47, 0x4B, 0x4F):
+        return fmt == 2
+    if op == 0x53:
+        return fmt == 2 or ((word >> 27) == 0x08 and ((word >> 20) & 0x1F) == 2)
+    return False
+
+
+def arch_attribute(path: str) -> str:
+    r = subprocess.run([tool("readelf"), "-A", path], capture_output=True, text=True)
+    m = re.search(r'Tag_RISCV_arch:\s*"([^"]+)"', r.stdout)
+    return m.group(1) if m else ""
+
+
+# --------------------------------------------------------------------------------------------------
+# verify-elf
+# --------------------------------------------------------------------------------------------------
+def scan(path: str) -> Dict[str, Any]:
+    table = load_table()
+    reg = table_as_registry(table)
+    priv = {i["mnemonic"] for i in table["instructions"] if i["privilege"] != "U"}
+    copc = custom_opcodes(table)
+    csrs = spm_csrs()
+    dump = subprocess.run([tool("objdump"), "-d", "-w", path], capture_output=True, text=True, check=True).stdout
+    hist: Counter = Counter()
+    cf_by_section: Dict[str, Counter] = {}
+    violations, illegal, annotated = [], [], []
+    vec = 0
+    fp16_raw = []
+    for sec, word, text in _objdump_words(dump):
+        mn = text.split()[0] if text else "?"
+        if scalar_fp16_word(word) and not fp16scan.scalar_fp16_hits("0: %08x %s" % (word, text)):
+            fp16_raw.append("%s: 0x%08X %s (raw scalar FP16 encoding)" % (sec, word, text))
+        if (word & 0x7F) in copc:
+            d = cfisa.decode(reg, word)
+            if "illegal" in d:
+                illegal.append({"section": sec, "word": "0x%08X" % word, "reason": d["illegal"]})
+                continue
+            mn = d["mnemonic"]
+            cf_by_section.setdefault(sec, Counter())[mn] += 1
+            annotated.append("%s: 0x%08X %s" % (sec, word, cfisa.disassemble(reg, word)))
+            if mn in priv and sec not in MONITOR_SECTIONS:
+                violations.append("privileged %s in %s (0x%08X)" % (mn, sec, word))
+        elif (word & 0x7F) == 0x73 and ((word >> 12) & 7) not in (0, 4):
+            csr = word >> 20
+            if csr in csrs:
+                hist["csr_" + csrs[csr]] += 1
+                if sec not in MONITOR_SECTIONS:
+                    violations.append("SPM CSR 0x%03x (%s) accessed in %s" % (csr, csrs[csr], sec))
+        if mn.startswith("v"):
+            vec += 1
+        hist[mn] += 1
+    cf_total: Counter = Counter()
+    for c in cf_by_section.values():
+        cf_total.update(c)
+    return {
+        "histogram": dict(sorted(hist.items())),
+        "cf_ops": {i["mnemonic"]: cf_total.get(i["mnemonic"], 0) for i in table["instructions"]},
+        "cf_ops_by_section": {k: dict(sorted(v.items())) for k, v in sorted(cf_by_section.items())},
+        "vector_instructions": vec,
+        "privilege_violations": violations,
+        "illegal_custom_words": illegal,
+        "scalar_fp16": [h[1] for h in fp16scan.scalar_fp16_hits(dump)] + fp16_raw,
+        "cf_disassembly": annotated,
+    }
+
+
+def verify(path: str, variant: str, vlen: Optional[int]) -> Dict[str, Any]:
+    rep = scan(path)
+    errors = list(rep["privilege_violations"])
+    reg = load_registry()
+    user_ops = ("spm_ld", "spm_st", "spm_cp", "spm_wb")
+    if rep["illegal_custom_words"]:
+        errors.append("illegal CacheFlex encodings present")
+    if rep["scalar_fp16"]:
+        errors.append("%d scalar FP16 instructions (CC-T10)" % len(rep["scalar_fp16"]))
+    total = sum(rep["cf_ops"].values())
+    if variant == "BL" and total:
+        errors.append("BL image contains %d CacheFlex ops (BE-07)" % total)
+    if variant == "CF" and not all(rep["cf_ops"][m] > 0 for m in user_ops):
+        errors.append("CF image lacks one of %s" % (user_ops,))
+    arch = arch_attribute(path)
+    rep["arch_attribute"] = arch
+    if re.search(r"(^|_)(zvfh|zfhmin|zfh)\d", arch):
+        errors.append("FP16 extension in ELF arch attribute: %s" % arch)
+    elf = Elf(path)
+    st = abi_stamp(elf)
+    rep["abi_stamp"] = st
+    if st is None:
+        errors.append("missing .cacheflex.abi stamp (IC-001)")
+    else:
+        prof = {to_int(p["code"]): p for p in reg["hardware_profiles"]["profiles"]}
+        p = prof.get(st["hardware_profile_code"])
+        if st["magic"] != header_defines(GENERATED / "cacheflex_runtime.h").get("CF_ABI_STAMP_MAGIC"):
+            errors.append("ABI stamp magic")
+        if p is None or p["mode"] != variant or p["vlen_bits"] != st["vlen_bits"]:
+            errors.append("ABI stamp profile 0x%04x does not match variant %s" % (st["hardware_profile_code"], variant))
+        if vlen is not None and st["vlen_bits"] != vlen:
+            errors.append("ABI stamp vlen %d != %d" % (st["vlen_bits"], vlen))
+        want_isa = to_int(reg["versions"]["spm_isa_version"]["packed"]) if variant == "CF" else 0
+        if st["spm_isa_version"] != want_isa:
+            errors.append("ABI stamp spm_isa_version")
+    if elf.section(".text.monitor") is None:
+        errors.append("no .text.monitor section (privilege separation)")
+    rep["variant"] = variant
+    rep["errors"] = errors
+    rep["pass"] = not errors
+    return rep
+
+
+def cmd_verify(args) -> int:
+    rep = verify(args.elf, args.variant, args.vlen)
+    if args.json:
+        pathlib.Path(args.json).write_text(json.dumps(rep, indent=1, sort_keys=True) + "\n")
+    if args.hist:
+        with open(args.hist, "w") as f:
+            f.write("# %s variant=%s\n" % (os.path.basename(args.elf), args.variant))
+            for k, v in rep["cf_ops"].items():
+                f.write("cf %-16s %d\n" % (k, v))
+            for k, v in rep["histogram"].items():
+                f.write("insn %-16s %d\n" % (k, v))
+    cf = " ".join("%s=%d" % kv for kv in rep["cf_ops"].items())
+    print("verify-elf %s [%s]: %s | %s" % (args.elf, args.variant, cf,
+                                         "PASS" if rep["pass"] else "FAIL: " + "; ".join(rep["errors"])))
+    return 0 if rep["pass"] else 1
+
+
+def cmd_annotate(args) -> int:
+    reg = table_as_registry(load_table())
+    copc = custom_opcodes(load_table())
+    dump = subprocess.run([tool("objdump"), "-d", "-w", args.elf], capture_output=True, text=True, check=True).stdout
+    out = []
+    for line in dump.splitlines():
+        m = re.match(r"^(\s*[0-9a-f]+:\s+)([0-9a-f]{8})(\s+)(.*)$", line)
+        if m and (int(m.group(2), 16) & 0x7F) in copc:
+            line = "%s%s%s%s" % (m.group(1), m.group(2), m.group(3), cfisa.disassemble(reg, int(m.group(2), 16)))
+        out.append(line)
+    text = "\n".join(out) + "\n"
+    if args.out:
+        pathlib.Path(args.out).write_text(text)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+# --------------------------------------------------------------------------------------------------
+# generators
+# --------------------------------------------------------------------------------------------------
+def _c_double(x: float) -> str:
+    s = repr(float(x))
+    return s if ("." in s or "e" in s) else s + ".0"
+
+
+def gen_header() -> str:
+    reg = load_registry()
+    nt = reg["numerical_tolerances"]
+    lines = [
+        "/* Generated by sw/compiler/cacheflex_asm.py gen-header from contracts/interface_registry.json",
+        " * (registry_version %s).  Do not edit. */" % reg["registry"]["registry_version"],
+        "#ifndef CF_REGISTRY_GEN_H",
+        "#define CF_REGISTRY_GEN_H",
+        "",
+        "#define CF_TOL_POLICY_ID \"%s\"" % nt["id"],
+        "#define CF_TOL_REL_GUARD %s" % _c_double(nt["metrics"]["rel_guard"]),
+    ]
+    for p in nt["policies"]:
+        n = "CF_TOL_" + re.sub(r"[^A-Z0-9]", "_", p["name"].upper())
+        lines.append("#define %s_NAME \"%s\"" % (n, p["name"]))
+        if isinstance(p["atol"], (int, float)):
+            lines.append("#define %s_ATOL %s" % (n, _c_double(p["atol"])))
+        else:
+            lines.append("#define %s_ATOL_COEFFICIENT %s" % (n, _c_double(p["atol_coefficient"])))
+            lines.append("#define %s_ATOL_K_REF %s" % (n, _c_double(p["atol_k_ref"])))
+        lines.append("#define %s_RTOL %s" % (n, _c_double(p["rtol"])))
+        lines.append("#define %s_FROB_MAX %s" % (n, _c_double(p["frobenius_rel_max"])))
+    for k, v in sorted(nt["input_ranges"].items()):
+        if isinstance(v, list):
+            lines.append("#define CF_INPUT_RANGE_%s_LO %s" % (k.upper(), _c_double(v[0])))
+            lines.append("#define CF_INPUT_RANGE_%s_HI %s" % (k.upper(), _c_double(v[1])))
+    lines.append("#define CF_RESULT_SCHEMA_VERSION \"%s\"" % reg["versions"]["result_schema_version"])
+    lines += ["", "#endif /* CF_REGISTRY_GEN_H */", ""]
+    return "\n".join(lines)
+
+
+def gen_ld() -> str:
+    d = header_defines(GENERATED / "cacheflex_memmap.h")
+    lines = ["/* Generated by sw/compiler/cacheflex_asm.py gen-ld from contracts/generated/cacheflex_memmap.h.",
+             " * Do not edit. */"]
+    for k in sorted(d):
+        if k.startswith("CF_MM_") and (k.endswith("_BASE") or k.endswith("_SIZE") or k.endswith("_LIMIT")):
+            lines.append("%s = 0x%X;" % (k, d[k]))
+    lines.append("MEMORY")
+    lines.append("{")
+    lines.append("  LOAD (rwx) : ORIGIN = 0x%X, LENGTH = 0x%X" % (d["CF_MM_LOAD_REGION_BASE"], d["CF_MM_LOAD_REGION_SIZE"]))
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def gen_mk() -> str:
+    """Make fragment: build profiles (variant-vlen) -> registry profile id / code."""
+    reg = load_registry()
+    lines = ["# Generated by sw/compiler/cacheflex_asm.py gen-mk from contracts/interface_registry.json. Do not edit."]
+    keys = []
+    for p in sorted(reg["hardware_profiles"]["profiles"], key=lambda q: q["order"]):
+        k = "%s-%d" % (p["mode"].lower(), p["vlen_bits"])
+        keys.append(k)
+        lines.append("CF_PROFILE_ID_%s := %s" % (k, p["id"]))
+        lines.append("CF_PROFILE_CODE_%s := 0x%04X" % (k, to_int(p["code"])))
+    lines.append("CF_PROFILES := %s" % " ".join(keys))
+    return "\n".join(lines) + "\n"
+
+
+def cmd_gen(args) -> int:
+    text = {"gen-header": gen_header, "gen-ld": gen_ld, "gen-mk": gen_mk}[args.cmd]()
+    out = pathlib.Path(args.out)
+    if not out.exists() or out.read_text() != text:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text)
+    return 0
+
+
+# --------------------------------------------------------------------------------------------------
+# image manifest (registry image_manifest, FW-T02..T04)
+# --------------------------------------------------------------------------------------------------
+def _hex(v: int) -> str:
+    return "0x%X" % v
+
+
+def build_manifest(path: str, profile_id: str, boot_mode: str, march: str, source_sha: str, build_id: str) -> Dict[str, Any]:
+    reg = load_registry()
+    mm = header_defines(GENERATED / "cacheflex_memmap.h")
+    prof = {p["id"]: p for p in reg["hardware_profiles"]["profiles"]}[profile_id]
+    elf = Elf(path)
+    segs = []
+    for i, ph in enumerate(p for p in elf.phdrs if p["type"] == 1 and p["memsz"]):
+        size = (ph["memsz"] + 0xFFF) & ~0xFFF
+        img = elf.data[ph["offset"]:ph["offset"] + ph["filesz"]] + b"\0" * (size - ph["filesz"])
+        perms = ("R" if ph["flags"] & 4 else "") + ("W" if ph["flags"] & 2 else "") + ("X" if ph["flags"] & 1 else "")
+        segs.append({"name": "seg%d" % i, "gpa": _hex(ph["paddr"]), "size": _hex(size), "perms": perms,
+                     "sha256": hashlib.sha256(img).hexdigest()})
+    sym = elf.symbols
+    v = reg["versions"]
+    man = {
+        "magic": reg["image_manifest"]["magic"],
+        "manifest_version": reg["image_manifest"]["manifest_version"],
+        "isa_class": "RV64-LE",
+        "isa_string": march,
+        "vlen_bits": prof["vlen_bits"],
+        "spm_isa_version": v["spm_isa_version"]["packed"] if prof["mode"] == "CF" else "0x0000",
+        "project_abi_version": "%d.%d.0" % (v["project_abi_version"]["major"], v["project_abi_version"]["minor"]),
+        "hardware_profile_id": profile_id,
+        "boot_mode": boot_mode,
+        "entry_pc": _hex(elf.entry),
+        "segments": segs,
+        "stack": {"base": _hex(sym["__user_stack_bottom"]), "size": _hex(sym["__user_stack_top"] - sym["__user_stack_bottom"])},
+        "bss": {"base": _hex(sym["__bss_start"]), "size": _hex(sym["__bss_end"] - sym["__bss_start"])},
+        "trap_vector": _hex(sym["cf_trap_entry"]),
+        "mailbox": {"gpa": _hex(mm["CF_MM_MAILBOX_BASE"]), "size": _hex(mm["CF_MM_MAILBOX_SIZE"])},
+        "image_sha256": hashlib.sha256(elf.data).hexdigest(),
+        "source_sha": source_sha,
+        "build_id": build_id,
+        "schema_version": v["result_schema_version"],
+    }
+    return man
+
+
+def manifest_errors(man: Dict[str, Any], elf_path: Optional[str] = None) -> List[str]:
+    schema = json.loads((GENERATED / "image_manifest.schema.json").read_text())
+    errs = list(minischema.errors(schema, man))
+    mm = header_defines(GENERATED / "cacheflex_memmap.h")
+    lo, hi = mm["CF_MM_LOAD_REGION_BASE"], mm["CF_MM_LOAD_REGION_BASE"] + mm["CF_MM_LOAD_REGION_SIZE"]
+    spans = []
+    for s in man.get("segments", []):
+        b, n = int(s["gpa"], 16), int(s["size"], 16)
+        if b % 4096 or n % 4096:
+            errs.append("segment %s not 4 KiB aligned" % s["name"])
+        if b < lo or b + n > hi or b + n < b:
+            errs.append("segment %s outside LOAD_REGION" % s["name"])
+        spans.append((b, b + n, s))
+    spans.sort(key=lambda t: t[0])
+    for (a0, a1, sa), (b0, b1, sb) in zip(spans, spans[1:]):
+        if b0 < a1:
+            errs.append("segments %s and %s overlap" % (sa["name"], sb["name"]))
+    ep = int(man["entry_pc"], 16)
+    if not any(a <= ep < b and "X" in s["perms"] for a, b, s in spans):
+        errs.append("entry_pc outside an executable segment")
+    if re.search(r"(zvfh|zfhmin|zfh)", man.get("isa_string", "")):
+        errs.append("FP16 extension in isa_string")
+    if elf_path is not None:
+        elf = Elf(elf_path)
+        if hashlib.sha256(elf.data).hexdigest() != man["image_sha256"]:
+            errs.append("image SHA-256 mismatch")
+        st = abi_stamp(elf)
+        if st is None or st["vlen_bits"] != man["vlen_bits"]:
+            errs.append("ABI stamp vlen mismatch")
+    return errs
+
+
+def cmd_manifest(args) -> int:
+    man = build_manifest(args.elf, args.profile, args.boot_mode, args.march, args.source_sha, args.build_id)
+    errs = manifest_errors(man, args.elf)
+    pathlib.Path(args.out).write_text(json.dumps(man, indent=1, sort_keys=True) + "\n")
+    if errs:
+        print("manifest %s: FAIL: %s" % (args.out, "; ".join(errs)))
+        return 1
+    return 0
+
+
+# --------------------------------------------------------------------------------------------------
+# capability report (CC-016..017)
+# --------------------------------------------------------------------------------------------------
+def cmd_capability(args) -> int:
+    def ver(cmd: List[str]) -> str:
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True).stdout.splitlines()[0].strip()
+        except (OSError, IndexError):
+            return "unavailable"
+
+    table = load_table()
+    rt = roundtrip_report(tool("gcc"))
+    rep = {
+        "toolchain": {"gcc": ver([tool("gcc"), "--version"]), "binutils_objdump": ver([tool("objdump"), "--version"]),
+                      "target_triple": "riscv64-unknown-elf", "march": args.march, "mabi": args.mabi,
+                      "cflags": args.cflags, "linker_script": "sw/compiler/baremetal.ld"},
+        "cacheflex_ops": [{"mnemonic": i["mnemonic"], "privilege": i["privilege"], "lowering": ".insn r (exact encoding, "
+                           "operands from contracts/generated/cacheflex_isa.h)", "supported": True}
+                          for i in table["instructions"]],
+        "fp16": {"vector_arithmetic": "scoped .option arch,+zvfh inline asm (vfwmacc.vv, vfncvt.f.f.w, vfwcvt.f.f.v)",
+                 "scalar_fp16": "unsupported by policy (BOOM has no Zfh/Zfhmin); rejected by verify-elf (CC-T10)",
+                 "global_march_fp16_extensions": "rejected"},
+        "golden_disassembly": [g["asm"] + "  # " + g["word"] for g in rt["golden"]],
+        "roundtrip_pass": rt["pass"],
+        "receipts": args.receipt or [],
+    }
+    pathlib.Path(args.out).write_text(json.dumps(rep, indent=1, sort_keys=True) + "\n")
+    return 0 if rt["pass"] else 1
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("asm")
+    p.add_argument("text", nargs="+")
+    p.set_defaults(fn=cmd_asm)
+    p = sub.add_parser("disasm")
+    p.add_argument("word", nargs="+")
+    p.set_defaults(fn=cmd_disasm)
+    p = sub.add_parser("roundtrip")
+    p.add_argument("--gcc")
+    p.add_argument("--json")
+    p.set_defaults(fn=cmd_roundtrip)
+    p = sub.add_parser("annotate")
+    p.add_argument("elf")
+    p.add_argument("--out")
+    p.set_defaults(fn=cmd_annotate)
+    p = sub.add_parser("verify-elf")
+    p.add_argument("elf")
+    p.add_argument("--variant", choices=("BL", "CF"), required=True)
+    p.add_argument("--vlen", type=int)
+    p.add_argument("--json")
+    p.add_argument("--hist")
+    p.set_defaults(fn=cmd_verify)
+    for name in ("gen-header", "gen-ld", "gen-mk"):
+        p = sub.add_parser(name)
+        p.add_argument("--out", required=True)
+        p.set_defaults(fn=cmd_gen)
+    p = sub.add_parser("manifest")
+    p.add_argument("elf")
+    p.add_argument("--profile", required=True)
+    p.add_argument("--boot-mode", default="bare_metal")
+    p.add_argument("--march", default="rv64imafdv")
+    p.add_argument("--source-sha", required=True)
+    p.add_argument("--build-id", required=True)
+    p.add_argument("--out", required=True)
+    p.set_defaults(fn=cmd_manifest)
+    p = sub.add_parser("capability-report")
+    p.add_argument("--march", default="rv64imafdv")
+    p.add_argument("--mabi", default="lp64d")
+    p.add_argument("--cflags", default="")
+    p.add_argument("--receipt", action="append")
+    p.add_argument("--out", required=True)
+    p.set_defaults(fn=cmd_capability)
+    args = ap.parse_args(argv)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

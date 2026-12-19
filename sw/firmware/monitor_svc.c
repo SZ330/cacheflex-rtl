@@ -1,0 +1,249 @@
+/*
+ * monitor_svc.c - bare-metal monitor services behind the monitor-call ABI (monitor_abi.h).
+ *
+ * The monitor owns every privileged SPM operation for non-preemptive bring-up (OSK-001..003):
+ * way allocation (never overcommitting, always leaving >= 1 normal way), the owner window CSRs,
+ * spill backing buffers from the CF_SPILL_BACKING pool, cooperative context switches through the
+ * OSK-012 helpers, and the 32-byte capability record.  CF builds compile this file with
+ * CF_PRIVILEGED; baseline builds compile it without SPM support (every SPM call -> NOT_SUPPORTED).
+ */
+#include "monitor.h"
+
+#include "cacheflex_memmap.h"
+#include "cacheflex_rt.h"
+#include "cf_util.h"
+
+#if CF_VARIANT_CF && !defined(CF_PRIVILEGED)
+#error "CF builds compile monitor_svc.c with CF_PRIVILEGED"
+#endif
+
+#define CF_MON_BACKING_BYTES ((uint64_t)CF_SPM_L2_BYTES) /* one full-L2 spill image per context */
+CF_STATIC_ASSERT(CF_MON_MAX_CONTEXTS * CF_MON_BACKING_BYTES <= CF_MM_CF_SPILL_BACKING_SIZE,
+                 "spill backing pool holds every monitor context");
+
+typedef struct {
+  unsigned cur;                         /* current context slot */
+  uint8_t ways[CF_MON_MAX_CONTEXTS];    /* per-context way descriptor (OSK-004..008) */
+  uint8_t resident;                     /* ways currently allocated in hardware */
+#if CF_VARIANT_CF
+  cf_spm_ctx_t ctx[CF_MON_MAX_CONTEXTS];
+#endif
+} mon_state_t;
+
+static mon_state_t M;
+
+static void mon_sink(void *ctx, const char *s, size_t n) {
+  (void)ctx;
+  cf_platform_write(s, n);
+}
+
+int cf_mon_printf(const char *fmt, ...) {
+  va_list ap;
+  int r;
+  va_start(ap, fmt);
+  r = cf_vformat(mon_sink, (void *)0, fmt, ap);
+  va_end(ap);
+  return r;
+}
+
+static unsigned popcount8(unsigned v) {
+  unsigned n = 0;
+  for (v &= 0xFFu; v; v &= v - 1u) n++;
+  return n;
+}
+
+
+static long query_caps(uint64_t uptr) {
+  const cf_mon_hwinfo_t *hw = cf_platform_hwinfo();
+  cf_caps_t *c = (cf_caps_t *)(uintptr_t)uptr;
+  if (!cf_platform_user_range_ok(uptr, sizeof(*c))) return CF_ERR_FAULT;
+  if ((c->abi_version >> 16) != (CF_PROJECT_ABI_VERSION >> 16)) return CF_ERR_PROTO; /* fail closed */
+  c->abi_version = CF_PROJECT_ABI_VERSION;
+  c->spm_isa_version = hw->cf_present ? CF_SPM_ISA_VERSION : 0u;
+  c->hardware_profile_id = hw->hw_profile_code;
+  c->vlen_bits = hw->vlenb * 8u;
+  c->max_l2_ways = hw->cf_present ? (uint32_t)((hw->spm_status & CF_SPM_STATUS_MAX_WAYS_MASK) >> CF_SPM_STATUS_MAX_WAYS_SHIFT) : 0u;
+  c->active_spm_ways = popcount8(M.ways[M.cur]);
+  c->spm_slot_bytes = CF_SPM_SLOT_BYTES;
+  c->flags = CF_CAP_RVV | (hw->cf_present ? CF_CAP_SPM : 0u) | (hw->fp16_vector ? CF_CAP_FP16_VECTOR : 0u);
+  /* CF_CAP_PRECISE_VECTOR_TRAPS is never claimed by firmware: it needs RTL evidence (ISA_ABI 3). */
+  return CF_OK;
+}
+
+#if CF_VARIANT_CF
+static uint64_t owner_of(unsigned slot) { return CF_MON_OWNER_BASE + slot; }
+static uint64_t backing_of(unsigned slot) { return cf_platform_backing_base() + (uint64_t)slot * CF_MON_BACKING_BYTES; }
+
+/* window CSRs cover the current context's ways [lowest, highest] (empty when it owns none) */
+static void set_window(unsigned slot) {
+  unsigned w, lo = CF_SPM_L2_WAYS, hi = 0;
+  for (w = 0; w < CF_SPM_L2_WAYS; w++)
+    if (M.ways[slot] & (1u << w)) {
+      if (lo == CF_SPM_L2_WAYS) lo = w;
+      hi = w + 1u;
+    }
+  if (lo == CF_SPM_L2_WAYS) lo = hi = 0;
+  cf_spm_config(CF_SPM_CONFIG_SEL_SPM_BASE, (uint64_t)lo * CF_SPM_WAY_BYTES);
+  cf_spm_config(CF_SPM_CONFIG_SEL_SPM_BOUND, (uint64_t)hi * CF_SPM_WAY_BYTES);
+}
+
+static long spm_alloc(uint64_t nways, uint64_t uptr) {
+  cf_mon_spm_grant_t *g = (cf_mon_spm_grant_t *)(uintptr_t)uptr;
+  unsigned top, w, mask = 0, maxspm = CF_SPM_L2_WAYS - CF_SPM_MIN_NORMAL_WAYS;
+  cf_priv_fault_t f;
+  uint64_t rd;
+  if (!cf_platform_hwinfo()->cf_present) return CF_ERR_NOTSUP;
+  if (!cf_platform_user_range_ok(uptr, sizeof(*g))) return CF_ERR_FAULT;
+  if (nways == 0 || nways > maxspm) return CF_ERR_INVAL;
+  if (popcount8(M.resident) + nways > maxspm) return CF_ERR_NOSPC; /* never overcommit */
+  /* highest contiguous run of free ways (way 0 stays a normal cache way longest) */
+  for (top = CF_SPM_L2_WAYS; top >= nways && !mask; top--) {
+    unsigned run = 0;
+    for (w = top - (unsigned)nways; w < top; w++) run |= 1u << w;
+    if (!(run & M.resident)) mask = run;
+  }
+  if (!mask) return CF_ERR_NOSPC;
+  /* owner tag + enable for the current context, backing buffer for its spills */
+  (void)cf_csr_swap_spm_backing(backing_of(M.cur));
+  (void)cf_csr_swap_spm_ctl(cf_spm_ctl_compose(1u, 0u, (unsigned)owner_of(M.cur)));
+  cf_priv_guard_begin();
+  rd = cf_spm_allocate(CF_WAY_OPERAND(mask, 0));
+  if (cf_priv_guard_end(&f)) return CF_ERR_BUSY;
+  if ((rd & mask) != mask) return CF_ERR_IO;
+  M.ways[M.cur] |= (uint8_t)mask;
+  M.resident |= (uint8_t)mask;
+  set_window(M.cur);
+  for (w = 0; w < CF_SPM_L2_WAYS && !(mask & (1u << w)); w++) {
+  }
+  g->way_mask = mask;
+  g->spm_off = (uint64_t)w * CF_SPM_WAY_BYTES;
+  g->bytes = nways * CF_SPM_WAY_BYTES;
+  g->owner_id = owner_of(M.cur);
+  g->window_base = cf_csr_read_spm_base();
+  g->window_bound = cf_csr_read_spm_bound();
+  return CF_OK;
+}
+
+static long spm_release(uint64_t mask, uint64_t preserve) {
+  cf_priv_fault_t f;
+  if (!cf_platform_hwinfo()->cf_present) return CF_ERR_NOTSUP;
+  if (!mask || (mask & ~(uint64_t)M.ways[M.cur]) || preserve > 1u) return CF_ERR_INVAL;
+  if (preserve) {
+    /* deterministic backing image: zero-fill the spill range, then spill the live slots */
+    uint64_t *p = (uint64_t *)(uintptr_t)backing_of(M.cur);
+    uint64_t i, n = (uint64_t)popcount8((unsigned)mask) * CF_SPM_WAY_BYTES / 8u;
+    for (i = 0; i < n; i++) ((volatile uint64_t *)p)[i] = 0;
+    (void)cf_csr_swap_spm_backing(backing_of(M.cur));
+  }
+  cf_fence_rw();
+  cf_priv_guard_begin();
+  (void)cf_spm_deallocate(CF_WAY_OPERAND(mask, preserve));
+  if (cf_priv_guard_end(&f)) return CF_ERR_IO;
+  M.ways[M.cur] &= (uint8_t)~mask;
+  M.resident &= (uint8_t)~mask;
+  set_window(M.cur);
+  return CF_OK;
+}
+
+/* Cooperative switch between bare-metal contexts using the OSK-012 protocol. */
+static long ctx_switch(uint64_t next, uint64_t spill) {
+  cf_spm_ctx_t *out, *in;
+  int rc;
+  if (!cf_platform_hwinfo()->cf_present) return CF_ERR_NOTSUP;
+  if (next >= CF_MON_MAX_CONTEXTS || spill > 1u) return CF_ERR_INVAL;
+  if (next == M.cur) return CF_OK;
+  out = &M.ctx[M.cur];
+  in = &M.ctx[next];
+  out->way_mask = M.ways[M.cur];
+  out->backing_kva = (void *)(uintptr_t)backing_of(M.cur);
+  rc = cf_spm_ctx_save(out, (int)spill);
+  if (rc != CF_OK) return rc;
+  if (out->spilled) M.resident &= (uint8_t)~out->way_mask;
+  if (in->valid) {
+    if (in->spilled && (in->way_mask & M.resident)) return CF_ERR_BUSY; /* ways held elsewhere */
+    rc = cf_spm_ctx_restore(in);
+    if (rc != CF_OK) return rc;
+    M.resident |= in->way_mask;
+  } else {
+    /* fresh context: empty window, its own backing buffer and owner tag, SPM disabled */
+    (void)cf_csr_swap_spm_base(0);
+    (void)cf_csr_swap_spm_bound(0);
+    (void)cf_csr_swap_spm_backing(backing_of((unsigned)next));
+    (void)cf_csr_swap_spm_ctl(cf_spm_ctl_compose(0u, 0u, (unsigned)owner_of((unsigned)next)));
+  }
+  M.cur = (unsigned)next;
+  return CF_OK;
+}
+#endif /* CF_VARIANT_CF */
+
+void cf_mon_reset(void) {
+  unsigned i;
+  M.cur = 0;
+  M.resident = 0;
+  for (i = 0; i < CF_MON_MAX_CONTEXTS; i++) M.ways[i] = 0;
+#if CF_VARIANT_CF
+  for (i = 0; i < CF_MON_MAX_CONTEXTS; i++) {
+    M.ctx[i].valid = 0;
+    M.ctx[i].latched_faults = 0;
+  }
+  if (cf_platform_hwinfo()->cf_present) {
+    (void)cf_csr_swap_spm_base(0);
+    (void)cf_csr_swap_spm_bound(0);
+    (void)cf_csr_swap_spm_backing(backing_of(0));
+    (void)cf_csr_swap_spm_ctl(cf_spm_ctl_compose(0u, 0u, (unsigned)owner_of(0)));
+  }
+#endif
+}
+
+long cf_mon_dispatch(long n, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t *val) {
+  (void)a2;
+  *val = 0;
+  switch (n) {
+  case CF_MCALL_GET_VERSION:
+    *val = CF_MCALL_ABI_VERSION;
+    return CF_OK;
+  case CF_MCALL_EXIT:
+    cf_platform_exit((long)a0);
+  case CF_MCALL_WRITE:
+    if (!cf_platform_user_range_ok(a0, (size_t)a1)) return CF_ERR_FAULT;
+    cf_platform_write((const char *)(uintptr_t)a0, (size_t)a1);
+    return CF_OK;
+  case CF_MCALL_QUERY_CAPS:
+    return query_caps(a0);
+  case CF_MCALL_EXPECT_TRAP:
+    return cf_platform_expect_trap(a0);
+  case CF_MCALL_TRAP_RESULT:
+    if (!cf_platform_user_range_ok(a0, sizeof(cf_mon_trap_record_t))) return CF_ERR_FAULT;
+    return cf_platform_trap_result((cf_mon_trap_record_t *)(uintptr_t)a0);
+#if CF_VARIANT_CF
+  case CF_MCALL_SPM_ALLOC:
+    return spm_alloc(a0, a1);
+  case CF_MCALL_SPM_RELEASE:
+    return spm_release(a0, a1);
+  case CF_MCALL_SPM_STATUS:
+    if (!cf_platform_hwinfo()->cf_present) return CF_ERR_NOTSUP;
+    *val = cf_csr_read_spm_status();
+    return CF_OK;
+  case CF_MCALL_SPM_CTL:
+    if (!cf_platform_hwinfo()->cf_present) return CF_ERR_NOTSUP;
+    *val = cf_csr_read_spm_ctl();
+    return CF_OK;
+  case CF_MCALL_SPM_DRAIN:
+    if (!cf_platform_hwinfo()->cf_present) return CF_ERR_NOTSUP;
+    return cf_spm_drain_bridges(1u << 20);
+  case CF_MCALL_CTX_SWITCH:
+    return ctx_switch(a0, a1);
+#else
+  case CF_MCALL_SPM_ALLOC:
+  case CF_MCALL_SPM_RELEASE:
+  case CF_MCALL_SPM_STATUS:
+  case CF_MCALL_SPM_CTL:
+  case CF_MCALL_SPM_DRAIN:
+  case CF_MCALL_CTX_SWITCH:
+    (void)a1;
+    return CF_ERR_NOTSUP;
+#endif
+  default:
+    return CF_ERR_INVAL;
+  }
+}

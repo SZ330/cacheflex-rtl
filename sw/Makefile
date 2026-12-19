@@ -1,0 +1,215 @@
+# sw/Makefile - CacheFlex bare-metal guest software (COMPILER_SW_SPEC.md CC-001..017, SW-001..009).
+#
+#   make -C sw -j8            all guest ELFs: 10 hardware profiles x {O0,O3} x 4 programs, each
+#                             verified (BL zero-SPM / CF SPM ops, privilege placement, zero scalar FP16),
+#                             with readable disassembly, instruction histograms and a CFIM manifest;
+#                             plus build_manifest.json and capability_report.json
+#   make -C sw host           host-model twins (x86 + sw/hostemu CacheFlex model) for numerics tests
+#   make -C sw probe          CC-T06 order-probe objects (-O0 / -O3)
+#
+# Server safety: never run with unbounded -j (scripts/check_sw.sh uses -j8).
+# ISA policy: global -march=rv64imafdv -mabi=lp64d only; FP16 arithmetic lives in scoped
+# .option arch,+zvfh asm blocks (never _zvfh/_zfh/_zfhmin in -march).
+
+SHELL := /bin/bash
+.SUFFIXES:
+.DELETE_ON_ERROR:
+
+ROOT      := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
+SW        := $(ROOT)/sw
+B         ?= $(SW)/build
+ENV       ?= rtl_sim
+RISCV_BIN ?= /opt/eda_tools/vortex_tools/riscv64-gnu-toolchain/bin
+CROSS     := $(RISCV_BIN)/riscv64-unknown-elf-
+CC        := $(CROSS)gcc
+OBJDUMP   := $(CROSS)objdump
+PYTHON    ?= python3
+HOSTCC    ?= gcc
+ASM_PY    := $(PYTHON) $(SW)/compiler/cacheflex_asm.py
+export TMPDIR ?= /workspace/tmp
+export CF_RISCV_BIN := $(RISCV_BIN)
+
+MARCH     := rv64imafdv
+MABI      := lp64d
+# CC-T10: an unavailable ISA feature is rejected, never silently targeted (BOOM lacks Zfh/Zfhmin).
+ifneq ($(findstring zfh,$(MARCH))$(findstring zvfh,$(MARCH)),)
+$(error CC-T10: MARCH=$(MARCH) advertises scalar/vector FP16 extensions; use rv64imafdv)
+endif
+OPTS      := O0 O3
+PROGS     := cf_selftest gemm_bench attn_bench l2_microbench
+
+GEN       := $(B)/gen
+-include $(GEN)/profiles.mk
+
+SOURCE_SHA := $(shell git -C $(ROOT) rev-parse HEAD 2>/dev/null || echo 0000000000000000000000000000000000000000)
+BUILD_ID   := cfsw-$(shell git -C $(ROOT) rev-parse --short=12 HEAD 2>/dev/null || echo unknown)-$(ENV)
+
+ifeq ($(ENV),u50_board)
+ENV_DEFS := -DCF_CONSOLE_HTIF=0 -DCF_CONSOLE_UART=0 -DCF_GEMM_FULL=1 -DCF_ATTN_QBLOCKS=0
+else
+ENV_DEFS := -DCF_CONSOLE_HTIF=1
+endif
+
+INCS := -I$(ROOT)/contracts/generated -I$(SW)/compiler -I$(SW)/firmware -I$(SW)/runtime -I$(SW)/kernels \
+        -I$(SW)/apps -I$(GEN)
+WARN := -Wall -Wextra -Werror -Wno-unused-parameter
+GUEST_CFLAGS = -march=$(MARCH) -mabi=$(MABI) -mcmodel=medany -std=gnu11 -ffreestanding -fno-common \
+               -fno-math-errno -ffp-contract=off -fno-pic -g $(WARN) $(INCS) -DCF_ENV_NAME='"$(ENV)"' $(ENV_DEFS)
+HOST_CFLAGS  = -O2 -g -std=gnu11 -fno-common -ffp-contract=off -fno-math-errno $(WARN) $(INCS) \
+               -I$(SW)/hostemu -DCF_HOST_EMU=1 -DCF_ENV_NAME='"host_model"' -DCF_CONSOLE_HTIF=0
+LDFLAGS_G    = -march=$(MARCH) -mabi=$(MABI) -mcmodel=medany -nostdlib -nostartfiles -static \
+               -T $(SW)/compiler/baremetal.ld -L$(GEN)
+
+# ---- sources ------------------------------------------------------------------------------------
+USER_SRCS := runtime/cacheflex_rt.c firmware/cf_util.c kernels/cf_vec.c kernels/gemm_fp16.c \
+             kernels/attention_fp16.c kernels/cf_verify.c apps/cf_app.c
+PRIV_SRCS := firmware/trap_monitor.c firmware/monitor_svc.c runtime/cacheflex_rt.c
+PROG_SRC_cf_selftest   := apps/cf_selftest.c
+PROG_SRC_gemm_bench    := apps/gemm_bench.c
+PROG_SRC_attn_bench    := apps/attn_bench.c
+PROG_SRC_l2_microbench := kernels/l2_microbench.c
+HDRS := $(wildcard $(SW)/*/*.h) $(wildcard $(ROOT)/contracts/generated/*.h) $(GEN)/cf_registry_gen.h
+
+VARIANTS := bl cf
+vdef = -DCF_VARIANT_CF=$(if $(filter cf,$(1)),1,0)
+privdef = $(if $(filter cf,$(1)),-DCF_PRIVILEGED,)
+objname = $(basename $(notdir $(1)))
+
+# ---- generated inputs ---------------------------------------------------------------------------
+REGISTRY := $(ROOT)/contracts/interface_registry.json
+$(GEN)/cf_registry_gen.h: $(REGISTRY) $(SW)/compiler/cacheflex_asm.py
+	@mkdir -p $(GEN)
+	$(ASM_PY) gen-header --out $@
+$(GEN)/cf_memmap.ld: $(ROOT)/contracts/generated/cacheflex_memmap.h $(SW)/compiler/cacheflex_asm.py
+	@mkdir -p $(GEN)
+	$(ASM_PY) gen-ld --out $@
+$(GEN)/profiles.mk: $(REGISTRY) $(SW)/compiler/cacheflex_asm.py
+	@mkdir -p $(GEN)
+	$(ASM_PY) gen-mk --out $@
+
+# ---- guest objects: one set per (variant, opt) ------------------------------------------------
+# $(1)=variant $(2)=opt
+define OBJ_RULES
+$(B)/obj/$(1)/$(2)/crt0.o: $(SW)/firmware/crt0.S $(HDRS)
+	@mkdir -p $$(@D)
+	$(CC) $(GUEST_CFLAGS) -$(2) $(call vdef,$(1)) -c $$< -o $$@
+$(B)/obj/$(1)/$(2)/%.o: $(SW)/runtime/%.c $(HDRS)
+	@mkdir -p $$(@D)
+	$(CC) $(GUEST_CFLAGS) -$(2) $(call vdef,$(1)) -c $$< -o $$@
+$(B)/obj/$(1)/$(2)/%.o: $(SW)/firmware/%.c $(HDRS)
+	@mkdir -p $$(@D)
+	$(CC) $(GUEST_CFLAGS) -$(2) $(call vdef,$(1)) -c $$< -o $$@
+$(B)/obj/$(1)/$(2)/%.o: $(SW)/kernels/%.c $(HDRS)
+	@mkdir -p $$(@D)
+	$(CC) $(GUEST_CFLAGS) -$(2) $(call vdef,$(1)) -c $$< -o $$@
+$(B)/obj/$(1)/$(2)/%.o: $(SW)/apps/%.c $(HDRS)
+	@mkdir -p $$(@D)
+	$(CC) $(GUEST_CFLAGS) -$(2) $(call vdef,$(1)) -c $$< -o $$@
+$(B)/obj/$(1)/$(2)/%.priv.o: $(SW)/firmware/%.c $(HDRS)
+	@mkdir -p $$(@D)
+	$(CC) $(GUEST_CFLAGS) -$(2) $(call vdef,$(1)) $(call privdef,$(1)) -c $$< -o $$@
+$(B)/obj/$(1)/$(2)/%.priv.o: $(SW)/runtime/%.c $(HDRS)
+	@mkdir -p $$(@D)
+	$(CC) $(GUEST_CFLAGS) -$(2) $(call vdef,$(1)) $(call privdef,$(1)) -c $$< -o $$@
+endef
+$(foreach v,$(VARIANTS),$(foreach o,$(OPTS),$(eval $(call OBJ_RULES,$(v),$(o)))))
+
+common_objs = $(B)/obj/$(1)/$(2)/crt0.o $(foreach s,$(USER_SRCS),$(B)/obj/$(1)/$(2)/$(call objname,$(s)).o) \
+              $(B)/obj/$(1)/$(2)/trap_monitor.priv.o $(B)/obj/$(1)/$(2)/monitor_svc.priv.o \
+              $(if $(filter cf,$(1)),$(B)/obj/$(1)/$(2)/cacheflex_rt.priv.o,)
+
+# ---- per profile: ABI stamp + ELFs ---------------------------------------------------------------
+# $(1)=profile key (e.g. cf-512) $(2)=variant $(3)=vlen
+define PROFILE_RULES
+$(B)/obj/stamp/abi_stamp-$(1).o: $(SW)/firmware/abi_stamp.c $(HDRS)
+	@mkdir -p $$(@D)
+	$(CC) $(GUEST_CFLAGS) -O2 $(call vdef,$(2)) -DCF_STAMP_PROFILE_CODE=$(CF_PROFILE_CODE_$(1)) \
+	  -DCF_STAMP_VLEN_BITS=$(3) -DCF_STAMP_SOURCE_SHA='"$(SOURCE_SHA)"' -DCF_STAMP_BUILD_ID='"$(BUILD_ID)"' -c $$< -o $$@
+$(foreach o,$(OPTS),$(foreach p,$(PROGS),$(eval $(call ELF_RULES,$(1),$(2),$(3),$(o),$(p)))))
+endef
+
+# $(1)=profile $(2)=variant $(3)=vlen $(4)=opt $(5)=prog
+define ELF_RULES
+ELF_$(1)_$(4)_$(5) := $(B)/elf/$(1)/$(4)/$(5).elf
+ALL_ELFS += $(B)/elf/$(1)/$(4)/$(5).elf
+ALL_CHECKS += $(B)/elf/$(1)/$(4)/$(5).verify.json $(B)/elf/$(1)/$(4)/$(5).manifest.json $(B)/elf/$(1)/$(4)/$(5).dis
+$(B)/elf/$(1)/$(4)/$(5).elf: $(call common_objs,$(2),$(4)) $(B)/obj/$(2)/$(4)/$(call objname,$(PROG_SRC_$(5))).o \
+                             $(B)/obj/stamp/abi_stamp-$(1).o $(SW)/compiler/baremetal.ld $(GEN)/cf_memmap.ld
+	@mkdir -p $$(@D)
+	$(CC) $(LDFLAGS_G) -Wl,-Map=$$(basename $$@).map -o $$@ $(call common_objs,$(2),$(4)) \
+	  $(B)/obj/$(2)/$(4)/$(call objname,$(PROG_SRC_$(5))).o $(B)/obj/stamp/abi_stamp-$(1).o -lgcc
+$(B)/elf/$(1)/$(4)/$(5).verify.json: $(B)/elf/$(1)/$(4)/$(5).elf $(SW)/compiler/cacheflex_asm.py
+	$(ASM_PY) verify-elf $$< --variant $(if $(filter cf,$(2)),CF,BL) --vlen $(3) --json $$@ \
+	  --hist $(B)/elf/$(1)/$(4)/$(5).hist > /dev/null
+$(B)/elf/$(1)/$(4)/$(5).manifest.json: $(B)/elf/$(1)/$(4)/$(5).elf $(SW)/compiler/cacheflex_asm.py
+	$(ASM_PY) manifest $$< --profile $(CF_PROFILE_ID_$(1)) --march $(MARCH) --source-sha $(SOURCE_SHA) \
+	  --build-id $(BUILD_ID) --out $$@
+$(B)/elf/$(1)/$(4)/$(5).dis: $(B)/elf/$(1)/$(4)/$(5).elf $(SW)/compiler/cacheflex_asm.py
+	$(ASM_PY) annotate $$< --out $$@
+endef
+
+$(foreach k,$(CF_PROFILES),$(eval $(call PROFILE_RULES,$(k),$(word 1,$(subst -, ,$(k))),$(word 2,$(subst -, ,$(k))))))
+
+# ---- CC-T06 order probe ---------------------------------------------------------------------------
+PROBES := $(foreach o,$(OPTS),$(B)/probe/order_probe.$(o).o)
+$(B)/probe/order_probe.%.o: $(SW)/compiler/order_probe.c $(HDRS)
+	@mkdir -p $(@D)
+	$(CC) $(GUEST_CFLAGS) -$* -DCF_VARIANT_CF=1 -c $< -o $@
+
+# ---- host-model twins -----------------------------------------------------------------------------
+HOST_COMMON := $(USER_SRCS) hostemu/cf_emu.c
+define HOST_RULES
+$(B)/host/$(1)/obj/%.o: $(SW)/runtime/%.c $(HDRS) $(SW)/hostemu/cf_emu.h
+	@mkdir -p $$(@D)
+	$(HOSTCC) $(HOST_CFLAGS) $(call vdef,$(1)) -c $$< -o $$@
+$(B)/host/$(1)/obj/%.o: $(SW)/firmware/%.c $(HDRS) $(SW)/hostemu/cf_emu.h
+	@mkdir -p $$(@D)
+	$(HOSTCC) $(HOST_CFLAGS) $(call vdef,$(1)) -c $$< -o $$@
+$(B)/host/$(1)/obj/%.o: $(SW)/kernels/%.c $(HDRS) $(SW)/hostemu/cf_emu.h
+	@mkdir -p $$(@D)
+	$(HOSTCC) $(HOST_CFLAGS) $(call vdef,$(1)) -Dmain=cf_app_main -c $$< -o $$@
+$(B)/host/$(1)/obj/%.o: $(SW)/apps/%.c $(HDRS) $(SW)/hostemu/cf_emu.h
+	@mkdir -p $$(@D)
+	$(HOSTCC) $(HOST_CFLAGS) $(call vdef,$(1)) -Dmain=cf_app_main -c $$< -o $$@
+$(B)/host/$(1)/obj/%.o: $(SW)/hostemu/%.c $(HDRS) $(SW)/hostemu/cf_emu.h
+	@mkdir -p $$(@D)
+	$(HOSTCC) $(HOST_CFLAGS) $(call vdef,$(1)) $(call privdef,$(1)) -c $$< -o $$@
+$(B)/host/$(1)/obj/%.priv.o: $(SW)/firmware/%.c $(HDRS) $(SW)/hostemu/cf_emu.h
+	@mkdir -p $$(@D)
+	$(HOSTCC) $(HOST_CFLAGS) $(call vdef,$(1)) $(call privdef,$(1)) -c $$< -o $$@
+$(B)/host/$(1)/obj/%.priv.o: $(SW)/runtime/%.c $(HDRS) $(SW)/hostemu/cf_emu.h
+	@mkdir -p $$(@D)
+	$(HOSTCC) $(HOST_CFLAGS) $(call vdef,$(1)) $(call privdef,$(1)) -c $$< -o $$@
+HOST_OBJS_$(1) := $(foreach s,$(HOST_COMMON),$(B)/host/$(1)/obj/$(call objname,$(s)).o) \
+                  $(B)/host/$(1)/obj/host_platform.o $(B)/host/$(1)/obj/monitor_svc.priv.o \
+                  $(if $(filter cf,$(1)),$(B)/host/$(1)/obj/cacheflex_rt.priv.o,)
+endef
+$(foreach v,$(VARIANTS),$(eval $(call HOST_RULES,$(v))))
+
+# $(1)=variant $(2)=prog
+define HOST_PROG_RULE
+HOST_BINS += $(B)/host/$(1)/$(2)
+$(B)/host/$(1)/$(2): $(HOST_OBJS_$(1)) $(B)/host/$(1)/obj/$(call objname,$(PROG_SRC_$(2))).o
+	$(HOSTCC) -o $$@ $$^ -lm
+endef
+$(foreach v,$(VARIANTS),$(foreach p,$(PROGS),$(eval $(call HOST_PROG_RULE,$(v),$(p)))))
+
+# ---- aggregate reports ----------------------------------------------------------------------------
+$(B)/build_manifest.json: $(ALL_CHECKS) $(SW)/compiler/build_report.py
+	$(PYTHON) $(SW)/compiler/build_report.py --build $(B) --cc $(CC) --cflags "$(GUEST_CFLAGS)" \
+	  --ldflags "$(LDFLAGS_G)" --opts "$(OPTS)" --env $(ENV) --source-sha $(SOURCE_SHA) --build-id $(BUILD_ID) \
+	  --out $@
+$(B)/capability_report.json: $(B)/build_manifest.json
+	$(ASM_PY) capability-report --march $(MARCH) --mabi $(MABI) --cflags "$(GUEST_CFLAGS)" \
+	  --receipt $(B)/build_manifest.json --out $@
+
+.PHONY: all guest host probe clean gen
+gen: $(GEN)/cf_registry_gen.h $(GEN)/cf_memmap.ld $(GEN)/profiles.mk
+guest: gen $(ALL_ELFS) $(ALL_CHECKS) $(B)/build_manifest.json $(B)/capability_report.json
+host: gen $(HOST_BINS)
+probe: gen $(PROBES)
+all: guest host probe
+.DEFAULT_GOAL := all
+
+clean:
+	rm -rf $(B)
