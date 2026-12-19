@@ -6,7 +6,7 @@ each subdirectory is one immutable run.
 
 | Run | Status | Notes |
 |---|---|---|
-| [`20261219T073443Z-armref-37a0ed1d`](20261219T073443Z-armref-37a0ed1d/SUMMARY.md) | **BLOCKED** | AArch64 GCC 15.2, QEMU 7.2.0, Python 3.11 dev headers and the pinned Python requirements are absent on this host; no gem5 cell was built or simulated, nothing re-plotted, no PASS claimed. |
+| [`20261219T074606Z-armref-56c523c4`](20261219T074606Z-armref-56c523c4/SUMMARY.md) | **BLOCKED** | AArch64 GCC 15.2, QEMU 7.2.0, Python 3.11 dev headers and the pinned Python requirements are absent on this host. Network access for bootstrapping was verified (PyPI, developer.arm.com and github.com reachable). No gem5 cell was built or simulated, nothing was re-plotted, and no PASS is claimed. |
 
 ## Run directory layout
 
