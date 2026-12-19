@@ -33,9 +33,18 @@ Always distinguish four backends in binaries, manifests, and receipts:
 ---
 
 ## 3. Guest Software, Runtime & FP16 Kernels (`SW-001` – `SW-016`)
-
 ```c
-typedef struct { uint32_t abi_version; uint32_t flags; uint32_t vlen_bits; } cf_caps_t;
+// Frozen 32-byte payload shared 1:1 by cf_query_caps() and /dev/cacheflex QUERY_CAPS ioctl
+typedef struct {
+  uint32_t abi_version;
+  uint32_t spm_isa_version;
+  uint32_t hardware_profile_id;
+  uint32_t vlen_bits;
+  uint32_t max_l2_ways;
+  uint32_t active_spm_ways;
+  uint32_t spm_slot_bytes;
+  uint32_t flags;
+} cf_caps_t;
 int cf_query_caps(cf_caps_t *caps);
 int cf_gemm_fp16(const uint16_t *A, const uint16_t *B, uint16_t *C,
                  size_t M, size_t N, size_t K, size_t lda, size_t ldb, size_t ldc,
@@ -45,11 +54,11 @@ int cf_attention_fp16(const void *Q, const void *K, const void *V,
                       unsigned algorithm, void *workspace, size_t workspace_bytes);
 ```
 
-- `SW-001..004` Bare-metal RV64 guest support library (startup, memory map, exception mailbox, cycle/perf counters, deterministic seeded input generator with input/output SHA-256 — never assume Linux/UART/disk on U50). Stable CacheFlex runtime API returning `NOT_SUPPORTED` cleanly when unavailable. Strictly distinguish guest binaries, host tools, oracles, and Arm reference binaries.
+- `SW-001..004` Bare-metal RV64 guest support library (startup, memory map, exception mailbox, cycle/perf counters, deterministic seeded input generator with input/output SHA-256 — never assume Linux/UART/disk on U50). Stable CacheFlex runtime API returning `NOT_SUPPORTED` cleanly when unavailable, using the single 32-byte `cf_caps_t` payload above for both `cf_query_caps()` and Linux `/dev/cacheflex` `QUERY_CAPS` (`IC-001`). Strictly distinguish guest binaries, host tools, oracles, and Arm reference binaries.
 - `SW-005..008` Kernel modes: `SCALAR_ORACLE`, `RVV_BL`, `RVV_CF`, plus `UNFUSED_ATTN` / `FUSED_FLASH_ATTN`. Implement all seven canonical GEMM shapes **W1–W7** (`BENCHMARK_PERF_SPEC.md` §2) plus edge shapes (`M/N/K=1`, odd dims, short tails, non-unit strides, misalignment) with no pad-data bleed across slot boundaries. Allow independent optimal `Mc/Nc/Kc` tiling for BL and CF with full sweep logs. Compose single-layer metrics from named constituent operators without claiming end-to-end LLM text generation.
-- `SW-009` **Numerical Tolerance Policy (proposed Phase-0 default for ratification):**
-  - Independent FP32/FP64 oracle computes max absolute error (`atol`), max relative error (`rtol`, guarded near zero with `denom = max(|ref|, 1e-4)`), Frobenius norm error, and NaN/Inf counts (must be 0 for finite inputs).
-  - Proposed ratification thresholds for FP16 storage with FP16/FP32 accumulation: exact bitwise or `atol <= 1e-3, rtol <= 2e-3` for elementwise/small GEMM (`K <= 64`); `atol <= 1e-2 * sqrt(K/64), rtol <= 1e-2` for large FP16-accumulated GEMM/attention (exact per-operator policy frozen in `contracts/interface_registry.json`). Never reuse the Arm gem5 plotter's 1.5% checksum check as an FPGA arithmetic oracle.
+- `SW-009` **Numerical Tolerance Policy (ratified in `contracts/interface_registry.json`):**
+  - Independent FP32/FP64 oracle checks elementwise combined allclose `|actual - ref| <= atol + rtol * max(|ref|, 1e-4)`, Frobenius relative error (`||actual - ref||_F / max(||ref||_F, 1e-4)`), and NaN/Inf counts (`0` for finite inputs). Deterministic finite inputs are pinned to `[-0.25, 0.25]` for GEMM and `[-0.5, 0.5]` for attention (`Q/K/V`).
+  - Ratified thresholds for FP16 storage: FP32-widening / `K <= 64` requires `atol <= 1e-3`, `rtol <= 2e-3`, Frobenius rel err `<= 2e-3`; pure-FP16 accum (`vfmacc.vv` SEW=16, large GEMM/attention) requires `atol <= 1e-2 * sqrt(K / 64.0)`, `rtol <= 1e-2`, Frobenius rel err `<= 1e-2`. Never reuse the Arm gem5 plotter's 1.5% checksum check as an FPGA arithmetic oracle.
 - `SW-010..013` Enforce guest memory bounds and host/guest DMA ownership handoff; never execute privileged SPM ops from user mode; handle SPM capacity exhaustion via documented smaller legal tile, explicit cache-only fallback status, or error (never claim CF traffic without SPM ops); flush/fence/clean up on exit, trap, or host cancellation.
 - `SW-014..016` **Mandatory Linux guest software:** Build RV64 Linux user binaries + shared `libcacheflex` against guest Linux sysroot; execute W1–W7 GEMM, L2 microbenchmarks, and attention under guest Linux separating syscall/driver/scheduler overhead from core cycles; add multi-process, multi-thread, signal, `fork`/`exec`, and interrupted-bridge stress tests.
 
