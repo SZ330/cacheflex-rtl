@@ -66,7 +66,6 @@ Do not assume upstream Tenstorrent limitations remain unfixed, and do not assume
 ---
 
 ## 4. Memory System, HBM2, and Host DMA Contract (`MEM-001` – `MEM-021`, `MEM-LNX-01`)
-
 ```text
 Host XRT / PCIe DMA  <====>  Host-visible HBM2 buffers  (NON-COHERENT: explicit flush/inv handoff)
                                      ^
@@ -78,11 +77,9 @@ Bridge Engine     --->  Coordinated regular + SPM queues ----------------^
 - `MEM-001..009` Core-private L2 SRAM reuse (ways disjoint between cache and SPM); non-SPM ways maintain normal coherence/replacement; host DMA never touches SPM slots; lazy clean-invalidate / dirty-writeback on first SPM touch; `X` state invisible to normal cache; owner+bounds check before side effects; drain+spill/discard on release with zero leakage.
 - `MEM-010..011` Multi-slot (`1/2/4` slots at `512/1024/2048`) and sub-slot (`16B/32B` at `128/256`) transfers act as single architecturally ordered ops with legal byte-enables and no adjacent-byte corruption.
 - `MEM-012..017` Guard all HBM master requests against out-of-range guest addresses; hold CPU reset until `HBM_READY`; enforce AXI 4 KiB burst boundaries, strobes, IDs, timeouts, explicit SLR0/SLR1 CDC constraints, documented HBM ECC policy, and mandatory `HBM_CATTRIP_LS` wiring.
-  - *Proposed guest physical map (ratify against generated Chipyard DTB & U50 shell in Phase 0):* BootROM/local SRAM `< 0x0010_0000`; MMIO/CLINT/PLIC `0x0200_0000`–`0x1FFF_FFFF`; guest HBM RAM starting `0x8000_0000` (bounded by actual shell aperture).
+  - *Ratified guest physical map (aligned to verified Chipyard DTB & U50 shell in `contracts/interface_registry.json`):* Debug `0x0000_0000`, Error `0x0000_3000`, BootROM `0x0001_0000`, SerialTL `0x0002_0000`, MMIO `0x0200_0000`–`0x5FFF_FFFF` (CLINT `0x0200_0000`, L2 Control `0x0201_0000`, PLIC `0x0C00_0000`, UART `0x5400_0000`), and guest RAM / HBM2 starting `0x8000_0000` (bounded by actual shell aperture).
 - `MEM-018..021` Prove alternating host/guest DMA ownership at cold and warm cache; reset/cancel cannot expose uninitialized buffers; isolate SPM from guest physical HBM/MMIO; `spm_cp`/`spm_wb` handle dirty L1/L2 lines coherently.
 - `MEM-LNX-01` Provide valid Linux RAM/reserved-memory DTB entries (firmware, kernel, initramfs, DTB, DMA, spill backing); SPM ways remain a kernel-managed slot namespace, never Linux page frames.
-
----
 
 ## 5. CPU & U50 Readiness Checklist (`CPU-01` – `CPU-18`, `U50-CPU-01` – `U50-CPU-07`)
 
