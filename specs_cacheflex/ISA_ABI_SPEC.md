@@ -7,21 +7,18 @@
 ---
 
 ## 1. Seven Required CacheFlex Instructions
-
-| Mnemonic | Operands (semantic) | Privilege | Architectural Effect | Proposed Phase-0 Encoding Space |
+| Mnemonic | Operands (semantic) | Privilege | Architectural Effect | Ratified Phase-0 Encoding |
 |---|---|---|---|---|
-| `spm_config` | `rs1` (cfg selector/addr), `rs2` (data) | S/M privileged | Update SPM control/status configuration | `custom-1` (`0x2B`), `funct3=000`, `funct7=0000000` (or CSR write) |
-| `spm_allocate` | `rs1` (L2-way bitmap), `rd` (status) | S/M privileged | Assign selected private-L2 ways to current thread SPM mode | `custom-1` (`0x2B`), `funct3=001`, `funct7=0000000` |
-| `spm_deallocate` | `rs1` (L2-way bitmap + flags), `rd` (status) | S/M privileged | Drain pending SPM/bridge state, spill/discard per policy, return ways to cache mode | `custom-1` (`0x2B`), `funct3=010`, `funct7=0000000` |
-| `spm_ld` | `vd`, `rs1` (spm_off), `vm` | User | Load vector register `vd` from thread-private SPM slot(s) | `custom-0` (`0x0B`), `funct3=000` |
-| `spm_st` | `vs3`, `rs1` (spm_off), `vm` | User | Store vector register `vs3` to thread-private SPM slot(s) | `custom-0` (`0x0B`), `funct3=001` |
-| `spm_cp` | `rs1` (reg_va), `rs2` (spm_off) | User | Coherent regular-memory read → install into SPM slot(s) | `custom-0` (`0x0B`), `funct3=010` |
-| `spm_wb` | `rs1` (spm_off), `rs2` (reg_va) | User | Read SPM slot(s) → coherent regular-memory write | `custom-0` (`0x0B`), `funct3=011` |
+| `spm_config` | `rs1` (selector `0..3`), `rs2` (data) | S/M privileged | Update SPM CSR (`0=ctl,1=base,2=bound,3=backing`); `sel>=4` traps `spm_fault` | `custom-1` (`0x2B`), `funct3=000`, `funct7=0`, `rd=0` |
+| `spm_allocate` | `rs1` (`[7:0]` way mask, `[63:8]=0`), `rd` (active) | S/M privileged | Assign L2 ways to SPM (leaving `>=1` cache way); illegal mask/upper bits trap `spm_fault` atomically | `custom-1` (`0x2B`), `funct3=001`, `funct7=0`, `rs2=0` |
+| `spm_deallocate` | `rs1` (`[7:0]` mask, `[8]` preserve, `[63:9]=0`), `rd` | S/M privileged | Drain SPM/bridges, spill (`preserve=1`) or wipe (`0`), return ways; illegal mask/flags trap `spm_fault` atomically | `custom-1` (`0x2B`), `funct3=010`, `funct7=0`, `rs2=0` |
+| `spm_ld` | `vd`, `rs1` (`spm_off`), `vm` (`inst[25]`) | User | Load single vector reg `vd` (`EMUL=1`) from thread-private SPM slot(s) | `custom-0` (`0x0B`), `funct3=000`, `[31:26]=0`, `vm=[25]`, `rs2=0` |
+| `spm_st` | `vs3`, `rs1` (`spm_off`), `vm` (`inst[25]`) | User | Store single vector reg `vs3` (`EMUL=1`) to thread-private SPM slot(s) | `custom-0` (`0x0B`), `funct3=001`, `[31:26]=0`, `vm=[25]`, `rs2=0` |
+| `spm_cp` | `rs1` (`reg_va`), `rs2` (`spm_off`) | User | Non-allocating coherent `64 B` read → SPM slot (64 B aligned) | `custom-0` (`0x0B`), `funct3=010`, `funct7=0`, `rd=0` |
+| `spm_wb` | `rs1` (`spm_off`), `rs2` (`reg_va`) | User | Read `64 B` SPM slot → coherent regular-memory write (64 B aligned) | `custom-0` (`0x0B`), `funct3=011`, `funct7=0`, `rd=0` |
 
-*Notes:* Exact `funct7`/bit-field layouts, `vm` (mask bit) encoding, and `spm_cp`/`spm_wb` transfer granularity (`64B` single-slot vs `VLEN`-wide multi-slot; default proposal: `64B` per bridge op or `vlenb`-wide via `funct3`/`imm` selector) are ratified in Phase 0 and emitted into golden assembler/disassembler/RTL decoder tables. Any overlap with RVV 1.0 or existing Tenstorrent custom encodings is forbidden.
-- **Strict Decode & Reserved-Bit Check (`ISA-DEC-01`):** Hardware decode MUST check all unused operand fields (specifically unused `rs2` on `spm_allocate`/`spm_deallocate`) and all reserved `funct7`/opcode bits equal to `0`; any non-zero reserved/unused bit MUST raise `illegal_instruction` with zero state change.
-
----
+*Notes:* Encodings are frozen in `contracts/interface_registry.json` with zero RV64GCV/Ocelot overlap; `spm_cp`/`spm_wb` transfer a fixed **64 B** single slot across all widths (`128 → 2048`), requiring 64 B alignment on `spm_off` and `reg_va` (misaligned traps `spm_fault`).
+- **Strict Decode & Reserved-Bit Check (`ISA-DEC-01`):** Hardware decode MUST check unused `rd == 0` (`spm_config`/`spm_cp`/`spm_wb`), unused `rs2 == 0` (`spm_allocate`/`spm_deallocate`/`spm_ld`/`spm_st`), and reserved `funct7`/`inst[31:26] == 0`; any non-zero bit MUST raise `illegal_instruction` with zero state change.
 
 ## 2. SPM Address Space, Way Conversion, and Narrow Sub-Slot Semantics
 
