@@ -348,9 +348,12 @@ VLSE_NOTE = """### Root cause: strided loads with a negative stride (ext)
 This was found by vmem case 34 at VLEN=2048 (`vlse8.v` vl=256, stride −2). The directed check
 `vlse_directed` (`tests/diag_vlse.c`) runs each target after a stride-64 "prime" load:
 
-- With a negative stride of magnitude ≥ 32 B, every element reads zero at every width.
-- With small negative strides, the elements more than about 256 B below the base read zeros or stale
-  load-buffer data. At 128–512, e8 m1 never spans that far.
+- With a negative stride of magnitude ≥ 32 B, every element (or all but one or two) reads zero, at every
+  width, for e8 at −32/−63/−64/−65/−128 and for e16/e32/e64 at −64.
+- With small negative strides, the elements more than about 256 B below the base read wrong data. That
+  data is zeros, the preceding prime load's data at the same index, or other values (`vlse_directed`
+  receipts split each record into these three classes). At 128–512, e8 m1 at strides −1/−2/−4 never spans
+  that far.
 - Positive strides, the stride-64 primes and the suite's strided stores are clean.
 - Per the owner ruling, negative-stride strided accesses are ext.
 - The RTL location (negative-stride address/sequence handling in the Ocelot VGen/OVI strided-load path) is
