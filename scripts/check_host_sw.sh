@@ -2,7 +2,8 @@
 # V1 host-sw check: host register header with gcc-toolset-14 C++, register map parity and
 # fail-closed u50-run targets without a card; then the tests/host domain suite, which must pass once
 # it exists.  host/ without tests/host exits 3 (NOT_RUN); before the host domain starts (neither
-# exists) its gates are reported NOT_RUN and the check exits 0.
+# exists) its gates are reported NOT_RUN and the check exits 0.  A failing preflight or domain test
+# exits 1.
 set -uo pipefail
 CF_CHECK_NAME=check_host_sw
 # shellcheck source=lib/common.sh

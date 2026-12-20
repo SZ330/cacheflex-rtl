@@ -3,6 +3,7 @@
 # assemble bit-exactly with GCC 13.2.0, and FP16 gating keeps scalar FP16 out of guest objects;
 # then the tests/sw domain suite, which must pass once it exists.  sw/ without tests/sw exits 3 (NOT_RUN);
 # before the sw domain starts (neither exists) the CC/BE gates are reported NOT_RUN and the check exits 0.
+# A failing preflight or domain test exits 1.
 set -uo pipefail
 CF_CHECK_NAME=check_sw
 # shellcheck source=lib/common.sh

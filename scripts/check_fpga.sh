@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # V6 fpga-u50 check (OCELOT_JOBS<=8): Vivado/Vitis 2025.1 recorded, timing-closure receipt rules
-# fail closed, u50-synth/route return BLOCKED; then the tests/fpga domain suite, which must pass once
-# it exists.  fpga/ without tests/fpga exits 3 (NOT_RUN); before the fpga domain starts (neither
-# exists) its gates are reported NOT_RUN and the check exits 0.
+# fail closed; then the tests/fpga domain suite (fpga/u50 shell RTL under Verilator, XDC / CATTRIP
+# audit, committed Vivado evidence receipts, and u50-synth/route keeping the full-SoC BUILD-06/07 gates
+# BLOCKED with exit 2), which must pass once it exists.  fpga/ without tests/fpga exits 3 (NOT_RUN);
+# before the fpga domain starts (neither exists) its gates are reported NOT_RUN and the check exits 0.
+# A failing preflight or domain test exits 1.
 set -uo pipefail
 CF_CHECK_NAME=check_fpga
 # shellcheck source=lib/common.sh

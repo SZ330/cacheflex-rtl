@@ -28,7 +28,7 @@
         "bash scripts/check_contracts.sh"
       ]
     },
-    "change_policy": "Downstream RTL, compiler, OS, host and verification code must consume constants only via contracts/generated/* or this file. Any change requires a registry_version bump (MAJOR: incompatible encoding/CSR/UAPI/layout change; MINOR: additive; PATCH: documentation), regeneration with 'python3 contracts/gen_contracts.py --generate', and a passing 'bash scripts/check_contracts.sh'."
+    "change_policy": "Downstream RTL, compiler, OS, host and verification code must consume constants only via contracts/generated/* or this file. Any change requires a registry_version bump (MAJOR: incompatible encoding/CSR/UAPI/layout change; MINOR: additive; PATCH: documentation), regeneration with 'python3 contracts/gen_contracts.py --generate', and a passing 'bash scripts/check_contracts.sh'. Exception: a prose-only reconciliation that aligns rule text with already-ratified behaviour and changes no constant, encoding, offset, field or layout keeps the current registry_version (1.0.0), so committed receipts (validated against interface_registry_version) stay valid; it still needs regeneration, a passing check_contracts.sh and an owner exception recorded in contracts/decision_log.md."
   },
   "versions": {
     "project_abi_version": {
@@ -2379,8 +2379,8 @@
       }
     ],
     "control_rules": [
-      "Legal CONTROL writes are 0x0 (no-op) or exactly one of START, HALT, SOFT_RESET, CLEAR_DONE_ERROR; any other value (multiple bits or bits [31:4]) is rejected with ERROR_CODE = 0x01 and no state change.",
-      "START is accepted only when STATUS.BUSY == 0, STATUS.HBM_READY == 1, DONE and FAULT are clear, and ENTRY_PC / IMAGE / RESULT ranges are 4-byte aligned, non-overlapping (unless in-place is declared) and inside the DRAM window; otherwise ERROR_CODE = 0x02 (bounds) or 0x01 (state).",
+      "Legal CONTROL writes are 0x0 (no-op) or exactly one of START, HALT, SOFT_RESET, CLEAR_DONE_ERROR; any other value (multiple bits or bits [31:4]) is rejected with ERROR_CODE = 0x01 and no other state change. A rejected command never overwrites a latched fault: while sticky STATUS.FAULT == 1, ERROR_CODE and FAULT_PC keep the first fault until CLEAR_DONE_ERROR or SOFT_RESET.",
+      "START is accepted only when STATUS.BUSY == 0, sticky STATUS.DONE == 0, sticky STATUS.FAULT == 0 and STATUS.HBM_READY == 1. A START rejected for state sets ERROR_CODE = 0x01 when BUSY == 1, DONE == 1 or HBM_READY == 0; when FAULT == 1 it is rejected without touching ERROR_CODE, which keeps the already-latched fault code. A START in a legal state is further accepted only when ENTRY_PC is 4-byte aligned and inside [IMAGE_ADDR, IMAGE_ADDR + IMAGE_SIZE), IMAGE_ADDR and RESULT_ADDR are 4 KiB (4096-byte) aligned, IMAGE_SIZE and RESULT_SIZE are non-zero, both ranges lie inside the DRAM window without 64-bit wrap, and the IMAGE and RESULT ranges do not overlap (HREG ABI v1 0x00010000 has no in-place declaration, so any overlap is rejected); otherwise ERROR_CODE = 0x02 (bounds).",
       "HALT and SOFT_RESET quiesce CPU, AXI and SPM traffic and never leave a stale DONE."
     ],
     "status_bits": [
