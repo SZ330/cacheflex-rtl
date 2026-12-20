@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Fresh verification run for Phase2-Compiler-Kernels 3 (TASK-16): comment only, no behavior change.
 # V3 rtl-sim check (OCELOT_JOBS<=8): Verilator 5.026, pinned canonical CPU sources, generated Scala
 # contracts and fail-closed rtl-* entry points; then the tests/rtl domain suite, which must pass once
 # it exists.  hw/ or a change to boom, rocket-chip, sifive-cache, generators/chipyard or the chipyard

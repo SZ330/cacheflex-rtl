@@ -91,6 +91,13 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 * **Memory-map extra region:** the registry also freezes the testchipip `BOOT_ADDR_REG` at `0x0000_4000`, which is in the
   generated DTB and inside the boot window below `0x0010_0000`. MICROARCH_HW_SPEC §4 does not name it
   (`memory_map.spec_ratification`).
+* **FW-T03 ISA string rule (TASK-16 refinement of the owner's earlier FW-T03 / CC-T10 ruling):** the single-letter
+  extensions of a manifest `isa_string` (g = imafd) must equal the ELF `Tag_RISCV_arch`'s, unchanged. A multi-letter
+  extension of the ELF is accepted only if the `isa_string` declares it or a declared extension implies it
+  (`sw/compiler/cacheflex_asm.py` `ISA_IMPLIES` / `isa_closure`: m -> zmmul, f -> zicsr, d -> f, v -> d + zve64d +
+  zvl128b, the zve* chain, zvl<N>b -> zvl<N/2>b, and unversioned i -> zicsr + zifencei). This replaces a fixed allow-list
+  that accepted an `rv64imafd_zve32x` vector image declared as `rv64imafd`. The rule was checked against GCC 13.2.0's own
+  `-march` expansions (`tests/sw` `test_isa_string_rule_implied_and_undeclared_extensions`).
 * **Spec-text conformance:** `tests/test_contracts.py` (`test_spec_*`) parses the spec tables and frozen bullets (ISA
   encodings, CSR bitfields, prototypes and ioctls, `cf_caps_t`, SW-009, host registers and `HOST_REG_BASE`, profiles, L2
   geometry, memory map, boot modes, receipt enumerations, W1-W7, LNX-OVL-01) and compares them with the registry, so a spec
@@ -123,3 +130,15 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
   receipts whose `spec_revisions.interface_registry_version` differs from the registry and `tests/test_contracts.py` pins
   `1.0.0`: a bump would invalidate every committed receipt for no behavioural change. `change_policy` now names this
   exception (prose-only reconciliations keep the version; an owner exception is recorded here).
+* **CC-001..005 toolchain identity (SPE-182; owner answers to TASK-16 questions).** The owner confirmed that
+  `COMPILER_SW_SPEC` §2 with SPE-182 means: (1) only the GCC compiler driver maps to `gcc` (`gcc`, `*-gcc`,
+  `*-gcc-<version>` with a suffix that starts with a digit), and the binutils wrappers `*-gcc-ar` / `*-gcc-nm` /
+  `*-gcc-ranlib` are `tool:<escaped_basename>`; (2) binutils that the build / verification pipeline runs on its own
+  products (`objdump`, `readelf` for verify-elf, disassembly and round-trip) are invoked toolchain executables
+  (`tool:<escaped_basename>`); (3) compiler / C++ runtime libraries named on the link line count as linked even under
+  `--as-needed`, and a GNU ld script (e.g. `libgcc_s.so` with `INPUT` / `GROUP` / `AS_NEEDED`) is recorded as the runtime
+  library files it names (`libgcc_s.so.1`, `libgcc.a`), not as the script. `sw/compiler/cacheflex_asm.py`
+  (`toolchain_identity`, `exec_role`, `linked_runtime_libraries`) implements this. For the pinned GCC 13.2.0 the guest
+  identity is `gcc, cc1, as, collect2, ld, runtime:libgcc.a, tool:riscv64-unknown-elf-objdump,
+  tool:riscv64-unknown-elf-readelf` with `commit = null` and a provenance note. It replaces the earlier fixed 7-component
+  set, which always hashed `lto-wrapper` although this build never runs it.

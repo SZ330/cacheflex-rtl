@@ -1,0 +1,1816 @@
+{
+  "version": 2,
+  "details": "Continue and finalize Phase2-Compiler-Kernels starting directly from Phase2-Compiler-Kernels 2's commit 6ed621f (build_on_work=true), merged with latest integration (including Phase4-U50-FPGA-Shell). Do NOT rewrite working components from scratch. Verify all deliverables against COMPILER_SW_SPEC.md (§1-§3: BE-01..07, CC-001..021, CC-T01..T10, SW-001..016, SW-T01..T10), OS_LINUX_SPEC.md (§1: FW-001..014, FW-T01..T10), ISA_ABI_SPEC.md, BENCHMARK_PERF_SPEC.md (§1-§2, CD-012), VERIFICATION_SPEC.md (§6), and BUILD_REPRO_SPEC.md (§4). Audit for any subtle edge cases in the CHG-33/35/38 fixes (FP16 probe MISMATCH boot gate before guest entry, package-time runtime-region/DRAM/segment bounds checks ensuring no manifest is written on rejection, FW-T03 ISA extension comparison, CC-001..005 toolchain provenance recording commit=null + note + 7-component binary SHA-256 identity for pinned GCC 13.2.0, W1-W7/attention/L2 kernels & oracles, and alignment with latest contracts/interface_registry.json and scripts/check_*.sh). Run fresh check_sw.sh, host cf_selftest (BL/CF at vlenb=16/32/64/128/256), and fresh run_check jobs (sw-compiler, contracts, verif-oracle) on the exact submission HEAD, and resolve any independent review findings cleanly to land.",
+  "depends_on": [
+    "Phase0-Contracts-Checks 2"
+  ],
+  "replaces": "Phase2-Compiler-Kernels 2",
+  "implements": [
+    "spec:compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/1-backend-separation-capability-probing-be-01-be-07",
+    "spec:compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/2-compiler-toolchain-requirements-cc-001-cc-021",
+    "spec:compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016",
+    "spec:os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/1-boot-rom-firmware-image-loader-fw-001-fw-014"
+  ],
+  "spec_edits": [
+    {
+      "id": "SPE-182",
+      "spec": "compiler_sw",
+      "section": "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/2-compiler-toolchain-requirements-cc-001-cc-021",
+      "reason": "Address the remaining SPE-181 review finding: add 'objcopy' (*-objcopy / llvm-objcopy) to both GCC and LLVM/Clang fixed role sets for the ELF-to-loadable-image pipeline (tests/test_generated_headers_compile.py:104-110), and define the disjoint fallback base role 'tool:<escaped_basename>' (with the same raw-realpath-basename escaping, realpath deduplication, and digest-sorted '#0', '#1', ... suffixing) for any other invoked compiler/binutils/LLVM toolchain executable (e.g. ar, ranlib, strip, objdump, readelf).",
+      "approved_by": "agent:ses_mxveykqsox4d88bf95a8",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/COMPILER_SW_SPEC.md\n+++ b/specs_cacheflex/COMPILER_SW_SPEC.md\n@@ -22,7 +22,7 @@ Always distinguish four backends in binaries, manifests, and receipts:\n \n ## 2. Compiler & Toolchain Requirements (`CC-001` – `CC-021`)\n \n-- `CC-001..005` Reproducible C/C++ → ELF → loadable image pipeline recording exact compiler commit, target triple, `-march`, `-mabi`, flags, linker script, and SHA-256. Extending LLVM/GCC (plus exact-encoding assembler/intrinsic support generated from `contracts/interface_registry.json`) is the primary path; an independent from-scratch compiler (`CC-018`) is optional and must never block reference-compiler execution. Distinguish fixed `VLEN` from dynamic `vl`/`SEW`/`LMUL`; match mathematical operations and FP16 rounding between BL and CF.\n+- `CC-001..005` Reproducible C/C++ → ELF → loadable image pipeline recording exact compiler commit whenever established by toolchain metadata (`pkgversion`/`--version`/`-v`) or source/build records (or `commit=null` with an explicit provenance note only for prebuilt host toolchains whose source revision cannot be established, e.g. the pinned host GCC 13.2.0 in `BUILD_REPRO_SPEC.md` §4 configured with `--with-pkgversion=g`), plus a deterministic toolchain binary content identity covering every toolchain executable actually invoked and every compiler/C++ runtime library linked by that build: assign fixed executable base roles by tool function from actual invocations before resolving realpaths (mapping target-prefixed or version/variant-suffixed names to their canonical role, e.g. `riscv64-unknown-elf-gcc` / `*-gcc-*` → `gcc`, `*-g++*` → `g++`, `*-as` → `as`, `*-ld` / `*-ld.bfd` / `*-ld.gold` → `ld`, `lld` / `*-ld.lld` → `lld`, `clang-*` → `clang`, `clang++-*` → `clang++`, `*-objcopy` / `llvm-objcopy` → `objcopy`, keeping each invoked base role distinct even when two invoked drivers such as `clang` and `clang++` resolve to the same realpath) — for GCC builds, from `{gcc, g++, cc1, cc1plus, as, ld, lld, collect2, lto-wrapper, lto1, objcopy}` if and only if invoked; for LLVM/Clang builds, from `{clang, clang++, as, lld, ld, objcopy}` if and only if invoked (with `clang`/`clang++` covering the integrated assembler when used); assign any other invoked compiler/binutils/LLVM toolchain executable (e.g. `ar`, `ranlib`, `strip`, `objdump`, `readelf`) the base role `tool:<escaped_basename>`; and assign every linked compiler or C++ runtime library file (static archive or shared library, e.g. `libgcc`, `libgcc_s`, `libstdc++`, `libclang_rt`, `libc++`, `libc++abi`) the base role `runtime:<escaped_basename>`, where `<escaped_basename>` percent-encodes the raw basename bytes of the resolved realpath for `%`, `#`, `:`, and all bytes outside `0x20`–`0x7E` as uppercase `%XX`. Within every base role (fixed executable, `tool:*`, and `runtime:*`), deduplicate entries by resolved realpath and compute each entry's lowercase SHA-256 over the file contents at its resolved realpath; use `<base_role>` directly when a base role has one distinct realpath, or sort its entries by lowercase SHA-256 file-content digest in ASCII order and assign `<base_role>#0`, `<base_role>#1`, ... when multiple distinct realpaths share that base role. Record each component's lowercase SHA-256 under its unique `<role>` and compute the aggregate toolchain identity as the lowercase SHA-256 over ASCII lines `<role>:<sha256_hex>\\n` sorted in ASCII byte order by `<role>`, alongside target triple, `-march`, `-mabi`, flags, linker script, and output artifact SHA-256. Extending LLVM/GCC (plus exact-encoding assembler/intrinsic support generated from `contracts/interface_registry.json`) is the primary path; an independent from-scratch compiler (`CC-018`) is optional and must never block reference-compiler execution. Distinguish fixed `VLEN` from dynamic `vl`/`SEW`/`LMUL`; match mathematical operations and FP16 rounding between BL and CF.\n - `CC-006..011` Consume the ratified Phase-0 instruction/CSR table (`ISA_ABI_SPEC.md`); support assembler/disassembler or verified exact-encoding shim; lower `spm_cp`/`spm_wb` as ordered cross-domain memory ops honoring post-retirement fences; preserve privilege separation; reject ABI/ISA/VLEN mismatches, unmapped segments, and oversized images at link/package time.\n - `CC-012..015` Support FP16 conversion, load/store, and FMA (if hardware FP16 lacks an op, document emulation and mark performance non-equivalent); support VLEN-aware output-stationary register-blocked GEMM (`Mc/Nc/Kc` tuning; Arm's `mr=8, nr=3*(VLEN/16)` is a reference, not an RVV instruction-count requirement) and fused/unfused attention.\n - `CC-016..017` Test before and after `-O3`, against an independent sequential oracle (emulators must model custom SPM ops if used for coverage; authoritative ISA verification is Ocelot RTL). Emit a build/compiler capability report with toolchain versions, supported/unsupported ops, golden disassemblies, and test receipts."
+    }
+  ],
+  "spec_reads": [
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "d3c0bf904169c08b35855c7e107bb5a195518c36",
+      "lines": [
+        [
+          1,
+          80
+        ]
+      ],
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-011",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae"
+      ],
+      "source": "relayed",
+      "version": "2"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "lines": null,
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae/rounded-arm-reference-headline-values-comparator-sanity-only-not-fpga-thresholds"
+      ],
+      "source": "delivery",
+      "version": "2"
+    },
+    {
+      "spec": "build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "lines": null,
+      "sections": [
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism"
+      ],
+      "source": "delivery",
+      "version": "1"
+    },
+    {
+      "spec": "system",
+      "path": "specs_cacheflex/SPEC.md",
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "lines": null,
+      "sections": [
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6"
+      ],
+      "source": "delivery",
+      "version": "1"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "lines": [
+        [
+          1,
+          18
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles"
+      ],
+      "source": "delivery",
+      "version": "1"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "lines": [
+        [
+          74,
+          86
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it"
+      ],
+      "source": "delivery",
+      "version": "1"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "lines": [
+        [
+          99,
+          115
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "delivery",
+      "version": "1"
+    },
+    {
+      "spec": "compiler_sw",
+      "path": "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "blob": "a1bcd366fdf23acb20cce03a06156e81bff346e4",
+      "lines": null,
+      "sections": [
+        "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software",
+        "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/1-backend-separation-capability-probing-be-01-be-07",
+        "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/2-compiler-toolchain-requirements-cc-001-cc-021",
+        "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "os_linux",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "blob": "6c5cf58629b5b6ddbbd49700190db01dfab48de4",
+      "lines": null,
+      "sections": [
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/1-boot-rom-firmware-image-loader-fw-001-fw-014",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026/mandatory-linux-test-matrix-lnx-t01-lnx-t16"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "system",
+      "path": "specs_cacheflex/SPEC.md",
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "lines": null,
+      "sections": [
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "lines": null,
+      "sections": [
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "lines": null,
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae/rounded-arm-reference-headline-values-comparator-sanity-only-not-fpga-thresholds"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "lines": null,
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "lines": null,
+      "sections": [
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "compiler_sw",
+      "path": "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "blob": "a1bcd366fdf23acb20cce03a06156e81bff346e4",
+      "lines": [
+        [
+          23,
+          34
+        ]
+      ],
+      "sections": [
+        "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/2-compiler-toolchain-requirements-cc-001-cc-021"
+      ],
+      "source": "observed",
+      "version": "2"
+    }
+  ],
+  "summary_for_later": "Verify: `TMPDIR=/workspace/tmp bash scripts/check_sw.sh` (93 tests, ~2 min) and `CF_VLENB=<16..256> sw/build/host/{bl,cf}/cf_selftest` (last line PASS; summary record failed:0). Key files: sw/compiler/cacheflex_asm.py (SPE-182 toolchain_identity, isa_closure), sw/compiler/build_report.py, sw/firmware/trap_monitor.c (FP16 probe), tests/sw/test_sw_compiler.py. If the gate again reports 'ran on tree X', the scoped cache reused a job from another tree. Predict with a reproduction of dashboard/coordination/jobs.mjs scopedTreeHash (per check: component paths + needs script + unmapped files + .solace/coordination.json), then bust stale keys with an authorized comment line in the matching scripts/check_*.sh. Each domain check's key leaves out its tests/<domain>/** folder.",
+  "provisional_goals": [],
+  "sign_off": {
+    "kind": "change-approval",
+    "by": "coordinator",
+    "option": "approve",
+    "note": null,
+    "review": null
+  },
+  "flags": [],
+  "assigned_spec_snapshot": {
+    "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/1-backend-separation-capability-probing-be-01-be-07": {
+      "section": "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/1-backend-separation-capability-probing-be-01-be-07",
+      "ref": "spec:compiler_sw",
+      "path": "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "lines": [
+        7,
+        22
+      ],
+      "blob": "a1bcd366fdf23acb20cce03a06156e81bff346e4",
+      "version": 2,
+      "implements": false
+    },
+    "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/2-compiler-toolchain-requirements-cc-001-cc-021": {
+      "section": "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/2-compiler-toolchain-requirements-cc-001-cc-021",
+      "ref": "spec:compiler_sw",
+      "path": "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "lines": [
+        23,
+        34
+      ],
+      "blob": "a1bcd366fdf23acb20cce03a06156e81bff346e4",
+      "version": 2,
+      "implements": false
+    },
+    "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016": {
+      "section": "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016",
+      "ref": "spec:compiler_sw",
+      "path": "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "lines": [
+        35,
+        65
+      ],
+      "blob": "a1bcd366fdf23acb20cce03a06156e81bff346e4",
+      "version": 2,
+      "implements": false
+    },
+    "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/1-boot-rom-firmware-image-loader-fw-001-fw-014": {
+      "section": "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/1-boot-rom-firmware-image-loader-fw-001-fw-014",
+      "ref": "spec:os_linux",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "lines": [
+        7,
+        17
+      ],
+      "blob": "6c5cf58629b5b6ddbbd49700190db01dfab48de4",
+      "version": 2,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        1,
+        11
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        12,
+        27
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        28,
+        39
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        40,
+        57
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        58,
+        77
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        78,
+        91
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        92,
+        119
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        120,
+        134
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        1,
+        8
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        9,
+        22
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        23,
+        41
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        42,
+        52
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        53,
+        67
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        68,
+        87
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        88,
+        99
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        100,
+        104
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software": {
+      "section": "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software",
+      "ref": "spec:compiler_sw",
+      "path": "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "blob": "a1bcd366fdf23acb20cce03a06156e81bff346e4",
+      "version": 2,
+      "implements": false
+    },
+    "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex": {
+      "section": "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex",
+      "ref": "spec:os_linux",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "blob": "6c5cf58629b5b6ddbbd49700190db01dfab48de4",
+      "version": 2,
+      "implements": false
+    },
+    "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020": {
+      "section": "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020",
+      "ref": "spec:os_linux",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "lines": [
+        18,
+        36
+      ],
+      "blob": "6c5cf58629b5b6ddbbd49700190db01dfab48de4",
+      "version": 2,
+      "implements": false
+    },
+    "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026": {
+      "section": "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026",
+      "ref": "spec:os_linux",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "lines": [
+        37,
+        52
+      ],
+      "blob": "6c5cf58629b5b6ddbbd49700190db01dfab48de4",
+      "version": 2,
+      "implements": false
+    },
+    "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026/mandatory-linux-test-matrix-lnx-t01-lnx-t16": {
+      "section": "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026/mandatory-linux-test-matrix-lnx-t01-lnx-t16",
+      "ref": "spec:os_linux",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "lines": [
+        53,
+        72
+      ],
+      "blob": "6c5cf58629b5b6ddbbd49700190db01dfab48de4",
+      "version": 2,
+      "implements": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference",
+      "ref": "spec:benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "version": 2,
+      "implements": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01",
+      "ref": "spec:benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        7,
+        15
+      ],
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "version": 2,
+      "implements": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020",
+      "ref": "spec:benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        16,
+        42
+      ],
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "version": 2,
+      "implements": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+      "ref": "spec:benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        43,
+        66
+      ],
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "version": 2,
+      "implements": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024",
+      "ref": "spec:benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        67,
+        76
+      ],
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "version": 2,
+      "implements": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae",
+      "ref": "spec:benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        77,
+        91
+      ],
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "version": 2,
+      "implements": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae/rounded-arm-reference-headline-values-comparator-sanity-only-not-fpga-thresholds": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae/rounded-arm-reference-headline-values-comparator-sanity-only-not-fpga-thresholds",
+      "ref": "spec:benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        92,
+        108
+      ],
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "version": 2,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema",
+      "ref": "spec:verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "version": 1,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+      "ref": "spec:verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        7,
+        18
+      ],
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "version": 1,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+      "ref": "spec:verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        19,
+        52
+      ],
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "version": 1,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+      "ref": "spec:verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        53,
+        73
+      ],
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "version": 1,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+      "ref": "spec:verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        74,
+        86
+      ],
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "version": 1,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+      "ref": "spec:verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        87,
+        98
+      ],
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "version": 1,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "ref": "spec:verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        99,
+        115
+      ],
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        7,
+        44
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        45,
+        61
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        62,
+        73
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        74,
+        92
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        93,
+        100
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    }
+  },
+  "spec_fetch_status": {
+    "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/1-backend-separation-capability-probing-be-01-be-07": {
+      "section": "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/1-backend-separation-capability-probing-be-01-be-07",
+      "path": "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "lines": [
+        7,
+        22
+      ],
+      "fetched": true,
+      "blob": "a1bcd366fdf23acb20cce03a06156e81bff346e4",
+      "rebased": false
+    },
+    "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/2-compiler-toolchain-requirements-cc-001-cc-021": {
+      "section": "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/2-compiler-toolchain-requirements-cc-001-cc-021",
+      "path": "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "lines": [
+        23,
+        34
+      ],
+      "fetched": true,
+      "blob": "a1bcd366fdf23acb20cce03a06156e81bff346e4",
+      "rebased": false
+    },
+    "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016": {
+      "section": "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016",
+      "path": "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "lines": [
+        35,
+        65
+      ],
+      "fetched": true,
+      "blob": "a1bcd366fdf23acb20cce03a06156e81bff346e4",
+      "rebased": false
+    },
+    "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/1-boot-rom-firmware-image-loader-fw-001-fw-014": {
+      "section": "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/1-boot-rom-firmware-image-loader-fw-001-fw-014",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "lines": [
+        7,
+        17
+      ],
+      "fetched": true,
+      "blob": "6c5cf58629b5b6ddbbd49700190db01dfab48de4",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        1,
+        11
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        12,
+        27
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        28,
+        39
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        40,
+        57
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        58,
+        77
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        78,
+        91
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        92,
+        119
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        120,
+        134
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        1,
+        8
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        9,
+        22
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        23,
+        41
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        42,
+        52
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        53,
+        67
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        68,
+        87
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        88,
+        99
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        100,
+        104
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software": {
+      "section": "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software",
+      "path": "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "fetched": true,
+      "blob": "a1bcd366fdf23acb20cce03a06156e81bff346e4",
+      "rebased": false
+    },
+    "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex": {
+      "section": "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "fetched": true,
+      "blob": "6c5cf58629b5b6ddbbd49700190db01dfab48de4",
+      "rebased": false
+    },
+    "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020": {
+      "section": "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "lines": [
+        18,
+        36
+      ],
+      "fetched": true,
+      "blob": "6c5cf58629b5b6ddbbd49700190db01dfab48de4",
+      "rebased": false
+    },
+    "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026": {
+      "section": "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "lines": [
+        37,
+        52
+      ],
+      "fetched": true,
+      "blob": "6c5cf58629b5b6ddbbd49700190db01dfab48de4",
+      "rebased": false
+    },
+    "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026/mandatory-linux-test-matrix-lnx-t01-lnx-t16": {
+      "section": "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026/mandatory-linux-test-matrix-lnx-t01-lnx-t16",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "lines": [
+        53,
+        72
+      ],
+      "fetched": true,
+      "blob": "6c5cf58629b5b6ddbbd49700190db01dfab48de4",
+      "rebased": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "fetched": true,
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "rebased": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        7,
+        15
+      ],
+      "fetched": true,
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "rebased": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        16,
+        42
+      ],
+      "fetched": true,
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "rebased": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        43,
+        66
+      ],
+      "fetched": true,
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "rebased": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        67,
+        76
+      ],
+      "fetched": true,
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "rebased": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        77,
+        91
+      ],
+      "fetched": true,
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "rebased": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae/rounded-arm-reference-headline-values-comparator-sanity-only-not-fpga-thresholds": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae/rounded-arm-reference-headline-values-comparator-sanity-only-not-fpga-thresholds",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        92,
+        108
+      ],
+      "fetched": true,
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "fetched": true,
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        7,
+        18
+      ],
+      "fetched": true,
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        19,
+        52
+      ],
+      "fetched": true,
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        53,
+        73
+      ],
+      "fetched": true,
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        74,
+        86
+      ],
+      "fetched": true,
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        87,
+        98
+      ],
+      "fetched": true,
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        99,
+        115
+      ],
+      "fetched": true,
+      "blob": "d53d0871813651db274ff99bc975943cda16a3e5",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        7,
+        44
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        45,
+        61
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        62,
+        73
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        74,
+        92
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        93,
+        100
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    }
+  },
+  "integration": {
+    "selected": [],
+    "candidate": "9d4a05b5e4ebcc5a2cd305dc16f74ef9fb851075",
+    "failures": [],
+    "reruns": 0
+  },
+  "worker": "Phase2-Compiler-Kernels 3",
+  "task": {
+    "id": "TASK-16",
+    "summary": "Continue and finalize Phase2-Compiler-Kernels starting directly from Phase2-Compiler-Kernels 2's commit 6ed621f (build_…"
+  },
+  "engine": "claude-code/claude-opus-5-5",
+  "plan": {
+    "changes": [
+      "sw/**",
+      "tests/sw/**",
+      "scripts/check_sw.sh",
+      "Makefile",
+      "contracts/audit_isa_conflicts.py",
+      "contracts/cfcontracts/__init__.py",
+      "contracts/cfcontracts/audit.py",
+      "contracts/cfcontracts/csr.py",
+      "contracts/cfcontracts/fp16scan.py",
+      "contracts/cfcontracts/isa.py",
+      "contracts/cfcontracts/layout.py",
+      "contracts/cfcontracts/minischema.py",
+      "contracts/cfcontracts/receipt.py",
+      "contracts/cfcontracts/registry.py",
+      "contracts/cfcontracts/tolerance.py",
+      "contracts/conflict_audit.json",
+      "contracts/decision_log.md",
+      "contracts/domain_baseline.json",
+      "contracts/gen_contracts.py",
+      "contracts/generated/CacheFlexContracts.scala",
+      "contracts/generated/cacheflex_asm_table.json",
+      "contracts/generated/cacheflex_host_regs.h",
+      "contracts/generated/cacheflex_isa.h",
+      "contracts/generated/cacheflex_memmap.h",
+      "contracts/generated/cacheflex_profiles.h",
+      "contracts/generated/cacheflex_runtime.h",
+      "contracts/generated/cacheflex_uapi.h",
+      "contracts/generated/image_manifest.schema.json",
+      "contracts/generated/result_receipt.schema.json",
+      "contracts/host_tools.json",
+      "contracts/interface_registry.json",
+      "contracts/l2_topology_adr.md",
+      "contracts/readiness_matrix.json",
+      "contracts/source_lock.json",
+      "contracts/validate_receipt.py",
+      "scripts/check_contracts.sh",
+      "scripts/check_fpga.sh",
+      "scripts/check_host.sh",
+      "scripts/check_host_sw.sh",
+      "scripts/check_linux.sh",
+      "scripts/check_oracle.sh",
+      "scripts/check_rtl.sh",
+      "scripts/check_sources.sh",
+      "scripts/lib/common.sh",
+      "scripts/lib/domain_check.sh",
+      "scripts/lib/domain_state.py",
+      "scripts/lib/emit_receipt.py",
+      "scripts/lib/host_probe.py",
+      "scripts/lib/source_lock.py",
+      "scripts/run_arm_reference.sh",
+      "scripts/run_rtl.sh",
+      "scripts/run_u50.sh",
+      "tests/conftest.py",
+      "tests/preflight/blocked.py",
+      "tests/preflight/test_fpga_preflight.py",
+      "tests/preflight/test_host_sw_preflight.py",
+      "tests/preflight/test_linux_preflight.py",
+      "tests/preflight/test_rtl_preflight.py",
+      "tests/test_contracts.py",
+      "tests/test_generated_headers_compile.py",
+      "tests/test_receipt_schema.py"
+    ],
+    "reads": [
+      "spec:system",
+      "spec:isa_abi",
+      "spec:compiler_sw",
+      "spec:os_linux",
+      "spec:benchmark_perf",
+      "spec:verification",
+      "spec:build_repro",
+      "file:contracts/interface_registry.json",
+      "file:contracts/generated/**"
+    ],
+    "approved_by": "rules",
+    "widened": []
+  },
+  "read": [
+    {
+      "artifact": "spec:system",
+      "version": "1",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:isa_abi",
+      "version": "5",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:compiler_sw",
+      "version": "2",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:os_linux",
+      "version": "2",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:benchmark_perf",
+      "version": "2",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:verification",
+      "version": "1",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:build_repro",
+      "version": "1",
+      "seen": "plan"
+    },
+    {
+      "artifact": "file:contracts/interface_registry.json",
+      "version": "8b3c305fa050160a941bd70ee7e9c2061d615133",
+      "seen": "plan"
+    },
+    {
+      "artifact": "file:contracts/generated/**",
+      "version": null,
+      "seen": "plan"
+    },
+    {
+      "artifact": "file:specs_cacheflex/OS_LINUX_SPEC.md",
+      "version": "6c5cf58629b5b6ddbbd49700190db01dfab48de4",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/SPEC.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/ISA_ABI_SPEC.md",
+      "version": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "version": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/VERIFICATION_SPEC.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file::!sw",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file::!tests/sw",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.solace/coordination.json",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/compiler/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/domain_check.sh",
+      "version": "dd7adf64663a196891b2fcfb174a8f43ac8be20c",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/build/build_manifest.json",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/build/capability_report.json",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/build/config/guest.txt",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/build/config/host.txt",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/common.sh",
+      "version": "76bd7c1b95486943fd1393f92ce9feaa3d91c342",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/kernels/*.c",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/apps/*.c",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/runtime/*.c",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/hostemu/*.c",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/hostemu/*.h",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/firmware",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/hostemu",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/apps",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/runtime",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/generated/cacheflex_memmap.h",
+      "version": "35a4aa5beb4fb85896d152688336cc17163edb8b",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/test_contracts.py",
+      "version": "2416f074916976c673a1ae5b1e9eb270740971a7",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/*.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:README.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.gitignore",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/conftest.py",
+      "version": "7f02fb855663620f0a032a17b7efe311bd0f6a92",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:pytest.ini",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:setup.cfg",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:pyproject.toml",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.solace",
+      "version": null,
+      "seen": "observed"
+    }
+  ],
+  "wrote": [
+    "contracts/decision_log.md",
+    "scripts/check_fpga.sh",
+    "scripts/check_host_sw.sh",
+    "scripts/check_linux.sh",
+    "scripts/check_rtl.sh",
+    "scripts/check_sw.sh",
+    "specs_cacheflex/COMPILER_SW_SPEC.md",
+    "sw/.gitignore",
+    "sw/Makefile",
+    "sw/apps/attn_bench.c",
+    "sw/apps/cf_app.c",
+    "sw/apps/cf_app.h",
+    "sw/apps/cf_selftest.c",
+    "sw/apps/gemm_bench.c",
+    "sw/compiler/baremetal.ld",
+    "sw/compiler/build_report.py",
+    "sw/compiler/cacheflex_asm.py",
+    "sw/compiler/cacheflex_intrinsics.h",
+    "sw/compiler/order_probe.c",
+    "sw/firmware/abi_stamp.c",
+    "sw/firmware/cf_fp16.h",
+    "sw/firmware/cf_util.c",
+    "sw/firmware/cf_util.h",
+    "sw/firmware/crt0.S",
+    "sw/firmware/mailbox.h",
+    "sw/firmware/monitor.h",
+    "sw/firmware/monitor_abi.h",
+    "sw/firmware/monitor_svc.c",
+    "sw/firmware/perf_counters.h",
+    "sw/firmware/trap_monitor.c",
+    "sw/hostemu/cf_emu.c",
+    "sw/hostemu/cf_emu.h",
+    "sw/hostemu/host_platform.c",
+    "sw/kernels/attention_fp16.c",
+    "sw/kernels/cf_kernels.h",
+    "sw/kernels/cf_vec.c",
+    "sw/kernels/cf_verify.c",
+    "sw/kernels/cf_workloads.h",
+    "sw/kernels/gemm_fp16.c",
+    "sw/kernels/l2_microbench.c",
+    "sw/runtime/cacheflex_rt.c",
+    "sw/runtime/cacheflex_rt.h",
+    "tests/sw/golden/order_probe.trace",
+    "tests/sw/test_sw_compiler.py"
+  ],
+  "checks": [
+    {
+      "id": "contracts",
+      "status": "pass",
+      "log_sha256": "eb94960361714b50909eb77ce3efdc18023a61cd085f7af30b31e878a4f92768"
+    },
+    {
+      "id": "verif-oracle",
+      "status": "pass",
+      "log_sha256": "81f0bd3151ac91e28064b3bbb45f1d4adc2241c9aecb0419bf4eaee4ab2b541b"
+    },
+    {
+      "id": "sw-compiler",
+      "status": "pass",
+      "log_sha256": "f8fef5c601c93a5270da7bdb77b3456ff0ae791bec63b490e04ba167b405af8c"
+    },
+    {
+      "id": "host-sw",
+      "status": "pass",
+      "log_sha256": "52e2a6020a893d7dbe4a29981f7f2f8609bc9000af556841f6ef83f2d6ff3ed9"
+    },
+    {
+      "id": "linux-os",
+      "status": "pass",
+      "log_sha256": "d25d91630f49c13868dc0ead17c5089e7fab95cb030094361173b76ff82592ea"
+    },
+    {
+      "id": "rtl-sim",
+      "status": "pass",
+      "log_sha256": "65054f95984b8aaa6a28baf3d6b97e1d529d04ec6ee4402741569142b974862c"
+    },
+    {
+      "id": "fpga-u50",
+      "status": "pass",
+      "log_sha256": "e75892d3188777c82706a0c6598264adc24c9046c2eaafdfd5f148b1f015e8af"
+    }
+  ],
+  "guard": [
+    "contracts",
+    "verif-oracle",
+    "sw-compiler"
+  ],
+  "decisions": [
+    {
+      "kind": "spec-question",
+      "question": "Phase2-Compiler-Kernels 3 asks about the spec: The mapping '`*-gcc-*` -> gcc' also matches binutils wrapper drivers like riscv64-unknown-elf-gcc-ar / -gcc-nm / -gcc-ranlib, which are not the compiler driver. I map only version/variant suffixes that start with a digit (gcc-13.2.0) to gcc, and give gcc-ar etc. the role tool:<basename>. Is that the intent? (2. Compiler & Toolchain Requirements (`CC-001` – `CC-021`)) Does 'every toolchain executable actually invoked ... by that build' include binutils run on the build's products after linking (objdump/readelf for verify-elf, disassembly, round-trip)? I include them as tool:<basename>. (2. Compiler & Toolchain Requirements (`CC-001` – `CC-021`)) For 'every compiler/C++ runtime library linked': should --as-needed libraries the linker drops count, and does a GNU ld script (e.g. libgcc_s.so = GROUP(libgcc_s.so.1 libgcc.a)) count as itself or as the libraries it names? I count as-needed libraries as linked and record the files the script names, not the script. (2. Compiler & Toolchain Requirements (`CC-001` – `CC-021`))",
+      "option": "answered",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "COMPILER_SW_SPEC.md §2 (CC-001..005, CC-016..017) together with committed SPE-182 already establishes the intended provenance semantics for all three points, and your current implementation matches the intent on all three:\n1. Compiler driver vs binutils wrappers (`*-gcc-*` -> `gcc`): YES — map only the actual GCC compiler driver (`gcc`, `*-gcc`, and versioned compiler drivers such as `*-gcc-<version>` where the suffix begins with a digit, e.g. `gcc-13.2.0`) to role `gcc`. Binutils wrapper drivers such as `*-gcc-ar`, `*-gcc-nm`, and `*-gcc-ranlib` are archive/symbol utilities, not the compiler driver, so classify them as `tool:<escaped_basename>`.\n2. Post-link binutils invoked on build products: YES — \"every toolchain executable actually invoked ... by that build\" includes binutils invoked by the build/verification pipeline on its own products (such as `objdump` and `readelf` for ELF verification, disassembly, and round-trip checks), recorded as `tool:<escaped_basename>`.\n3. `--as-needed` libraries and GNU ld scripts: YES — count compiler/C++ runtime libraries named on the link line even under `--as-needed`, and when a library entry is a GNU ld linker script (e.g. `libgcc_s.so` containing `INPUT`/`GROUP`/`AS_NEEDED`), resolve and record the actual runtime library binary files it names (e.g. `libgcc_s.so.1`, `libgcc.a`) rather than the text script itself.\n\nKeep your existing implementation for all three points, run the full verification suite, and submit Phase2-Compiler-Kernels 3 cleanly.",
+      "reason": "COMPILER_SW_SPEC.md §2 (CC-001..005, CC-016..017) and committed SPE-182 already determine the intended provenance semantics for all three points (GCC driver vs binutils wrappers, post-link binutils like objdump/readelf, and link-line runtime libraries with GNU ld script resolution), matching Phase2-Compiler-Kernels 3's current implementation."
+    },
+    {
+      "kind": "change-approval",
+      "question": "Land Phase2-Compiler-Kernels 3's work: Continue and finalize Phase2-Compiler-Kernels starting directly from Phase2-Compiler-Kernels 2's commit 6ed621f (build_…?",
+      "option": "approve",
+      "by": "coordinator",
+      "note": null,
+      "reason": "Autonomous fallback (manager-unanswered): auto-applied \"approve\"."
+    },
+    {
+      "kind": "spec-question",
+      "question": "Phase2-Compiler-Kernels 3 asks about the spec: Should the gate accept a reused job whose cache key matches the one computed for the candidate, should reused validations record the candidate's tree, or should scoped caching be turned off? Should each domain check's cache key include its tests/<domain> folder?",
+      "option": "answered",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "Do NOT modify `.solace/coordination.json`, `validation.mjs`, or any harness/control-plane files — those are outside repository/task scope, and this is not a CacheFlex spec change.\n\nTo resolve the stale-tree cache-reuse gate refusal cleanly within the repository (the same manager-authorized method used by Phase4-U50-FPGA-Shell on CHG-34 and Phase0-Spec-Oracle-V2 on CHG-45):\n1. Make a minimal, zero-behavior-change single-line comment update in `scripts/lib/common.sh` (e.g., a concise comment near the top header noting the fresh verification run for Phase2-Compiler-Kernels 3; change zero executable logic and do not modify any other files outside your scope).\n2. Commit that minimal comment update.\n3. Run all seven checks (`contracts`, `verif-oracle`, `sw-compiler`, `host-sw`, `linux-os`, `rtl-sim`, `fpga-u50`) via `run_check` on the new committed HEAD and verify every check records a fresh PASS on the exact candidate tree SHA (no stale-tree cache reuse).\n4. Re-submit for integration. (If `rtl-sim` or `linux-os` fails in `run_check` due to an empty `3rdparty/chipyard` submodule rather than passing fresh, stop and report back so I can add `3rdparty/chipyard` via `change_plan` instead of editing check scripts.)",
+      "reason": "Harness/control-plane files (.solace/coordination.json, validation.mjs) must not be modified; authorizing a minimal, zero-behavior-change comment update in scripts/lib/common.sh forces fresh uncached execution of all seven checks on the exact candidate tree SHA to resolve the gate refusal without weakening any check."
+    },
+    {
+      "kind": "change-approval",
+      "question": "Land Phase2-Compiler-Kernels 3's work: Continue and finalize Phase2-Compiler-Kernels starting directly from Phase2-Compiler-Kernels 2's commit 6ed621f (build_…?",
+      "option": "approve",
+      "by": "coordinator",
+      "note": null,
+      "reason": "Autonomous fallback (manager-unanswered): auto-applied \"approve\"."
+    }
+  ],
+  "spend": {
+    "usd": 12.867491099999999,
+    "tokens": {
+      "input": 288,
+      "output": 182208,
+      "reasoning": 0,
+      "cache": {
+        "read": 25605643,
+        "write": 474551
+      }
+    },
+    "by_model": {
+      "claude-haiku-5-5": 0.0011913000000000002,
+      "claude-opus-5-5": 12.866299799999998
+    },
+    "by_source": {
+      "task": 10.189688099452892,
+      "rework": 0.21563513729036504,
+      "compact": 1.8155580627096362,
+      "manager": 0.6466098005471055
+    },
+    "inferred_usd": 0
+  },
+  "landed": {
+    "change": "CHG-47",
+    "candidate": "9d4a05b5e4ebcc5a2cd305dc16f74ef9fb851075",
+    "onto": "d66931ea3e066f293268825c2801d51ba748c3e0",
+    "at": "2026-12-20T07:07:18.154Z"
+  }
+}
