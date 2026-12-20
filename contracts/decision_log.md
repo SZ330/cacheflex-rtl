@@ -107,12 +107,19 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 * `MICROARCH_HW_SPEC` §4 used to propose MMIO `0x0200_0000`-`0x1FFF_FFFF`, which leaves out the Chipyard UART at
   `0x5400_0000`. With R10 it ratifies the DTB-verified window `0x0200_0000`-`0x5FFF_FFFF` and the registry's regions
   (`memory_map.spec_ratification`).
-* `host_registers.control_rules` START rule (TASK-13, owner answer to the U50 shell questions; SPE-132 / `HREG-01..13`)
-  used to say "ENTRY_PC / IMAGE / RESULT ranges are 4-byte aligned, non-overlapping (unless in-place is declared)". It now
-  states the HREG v1 rule that `host/src/u50_mock.c` and `fpga/u50/rtl/cf_u50_hreg_ctrl.sv` enforce: `ENTRY_PC` 4-byte
+* `host_registers.control_rules` START rule (TASK-13, owner answer to the U50 shell questions; SPE-132 / `HREG-01..13`,
+  spec text SPE-153 / SPE-154) used to say "ENTRY_PC / IMAGE / RESULT ranges are 4-byte aligned, non-overlapping (unless
+  in-place is declared)". It now states the HREG v1 rule that `host/src/u50_mock.c` and `fpga/u50/rtl/cf_u50_hreg_ctrl.sv`
+  enforce: START needs `BUSY == 0`, sticky `DONE == 0`, sticky `FAULT == 0` and `HBM_READY == 1`; a state rejection sets
+  `ERROR_CODE 0x01` for `BUSY`, `DONE` or `!HBM_READY`, while with `FAULT == 1` the already-latched fault code (and
+  `FAULT_PC`) is kept - as for every rejected command, until `CLEAR_DONE_ERROR` or `SOFT_RESET`; then `ENTRY_PC` 4-byte
   aligned inside `[IMAGE_ADDR, IMAGE_ADDR + IMAGE_SIZE)`, `IMAGE_ADDR` / `RESULT_ADDR` 4 KiB aligned, non-zero wrap-free
   sizes inside the DRAM window, and no IMAGE / RESULT overlap at all (ABI `0x00010000` has no in-place flag), else
-  `ERROR_CODE 0x02`. No constant, encoding or layout changed, so the generated artifacts differ only in the registry
-  SHA-256. `registry_version` stays `1.0.0` although `change_policy` asks for a PATCH bump: the receipt validator rejects
-  receipts whose `interface_registry_version` differs from the registry and the contract tests pin `1.0.0`, so a bump
-  would invalidate every committed receipt. Whether to bump is left to the owner.
+  `ERROR_CODE 0x02`. No constant, encoding, offset, field or layout changed; the generated artifacts differ only in the
+  registry SHA-256.
+* **Owner exception - `registry_version` stays `1.0.0` for the `HREG-MAP-1` reconciliation above** (granted by the SOLACE
+  Manager / owner under `SPEC.md` §2, TASK-13). `change_policy` would ask for a PATCH bump, but the change is prose-only
+  and reconciles the text with already-ratified SPE-132 behaviour, while `contracts/cfcontracts/receipt.py` rejects
+  receipts whose `spec_revisions.interface_registry_version` differs from the registry and `tests/test_contracts.py` pins
+  `1.0.0`: a bump would invalidate every committed receipt for no behavioural change. `change_policy` now names this
+  exception (prose-only reconciliations keep the version; an owner exception is recorded here).

@@ -7,10 +7,14 @@ downstream RTL takes constants from the registry, never by hand).
 
   gen_hreg_pkg.py --generate   rewrite the package
   gen_hreg_pkg.py --check      exit 1 when the committed package is stale
+
+The package carries no registry hash: it changes only when a value it renders changes (offsets, bits, codes,
+register names / descriptions, memory map, versions, profile code rule), so prose edits elsewhere in the
+registry - e.g. host_registers.control_rules - never make it, or the Vivado evidence built from it, stale.
+--check compares the full rendered text, so any drift of a consumed value still fails.
 """
 
 import argparse
-import hashlib
 import json
 import pathlib
 import sys
@@ -28,17 +32,6 @@ def _ident(name):
     return name.upper().replace("-", "_").replace(" ", "_")
 
 
-# registry sections the package is generated from; the header hashes only these, so edits elsewhere in
-# the registry (other domains' rules, prose) never make the package - and the Vivado evidence built from it -
-# stale
-INPUTS = ("host_registers", "memory_map", "versions", "hardware_profiles")
-
-
-def inputs_sha256(reg):
-    blob = json.dumps({k: reg[k] for k in INPUTS}, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
-
-
 def render(reg):
     hr = reg["host_registers"]
     mm = reg["memory_map"]
@@ -46,7 +39,6 @@ def render(reg):
     lines = [
         "// GENERATED FILE - DO NOT EDIT.",
         "// Source: contracts/interface_registry.json v%s" % ver,
-        "// Inputs SHA-256 (%s): %s" % (" ".join(INPUTS), inputs_sha256(reg)),
         "// Regenerate: python3 fpga/u50/scripts/gen_hreg_pkg.py --generate ; verify: --check",
         "//",
         "// %s host-to-card registers (U50_FPGA_HOST_SPEC.md section 3), %s guest DRAM window and" % (hr["id"], mm["id"]),

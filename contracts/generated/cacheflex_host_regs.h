@@ -1,7 +1,7 @@
 /*
  * GENERATED FILE - DO NOT EDIT.
  * Source: contracts/interface_registry.json v1.0.0
- * Registry SHA-256: 53a25705c37e5e97274fe079cb1ba05ed35c3ba997639d6d1b665a7835f7c090
+ * Registry SHA-256: d906de8de6c694a38d611fead3d5df34459c2e1d45718de62811c180fb25f0d4
  * Regenerate: python3 contracts/gen_contracts.py --generate ; verify: --check
  */
 #ifndef CACHEFLEX_HOST_REGS_H
