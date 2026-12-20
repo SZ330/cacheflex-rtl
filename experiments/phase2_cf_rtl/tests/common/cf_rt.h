@@ -47,6 +47,9 @@ typedef struct {
 extern volatile cf_trap_t cf_trap;
 extern volatile int cf_trap_fatal;    // 1: any trap other than the CF ecall is fatal
 extern volatile uint64_t cf_trap_resume;   // != 0: the next synchronous trap resumes here (squash tests)
+// Optional M-mode ecall service (f = trap frame: f[10..17] = a0..a7, f[32] = mepc); returns 1 if it served the
+// call (the handler then resumes after the ecall), 0 to treat the ecall as an ordinary trap.
+extern int (*cf_mcall_hook)(uint64_t *f);
 // Machine timer interrupts (CLINT): when cf_irq_period != 0 every MTI is counted and re-armed
 // mtimecmp = mtime + (cf_irq_period >> (cf_rand() & 3)) ; the interrupted instruction is re-executed.
 extern volatile uint64_t cf_irq_period, cf_irq_count;

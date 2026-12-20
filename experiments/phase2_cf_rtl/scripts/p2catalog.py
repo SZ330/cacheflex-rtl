@@ -33,6 +33,19 @@ TESTS = [
          defs=["-DCF_FUZZ_OPS=160", "-DCF_FUZZ_SEED0=0xC0FFEE01ull"], ids=["V-025", "V-024", "V-014"]),
 ]
 
+# Workload images (BENCHMARK_PERF_SPEC.md section 2, SIM-T11/T12, IT-113/114): the shared SW kernels on the rtl_sim
+# sampled ROI (scripts/p2workloads.py).  "<base>" is the CF build (RVV_BL + RVV_CF, CacheFlex simulator),
+# "<base>_bl" the BL build (RVV_BL only, Phase-1 BL simulator); scripts/p2numeric.py pairs them.
+WORKLOADS = [("gemm", "W%d" % i) for i in range(1, 8)] + [("attention", "A256")]
+for _n, (_kind, _wid) in enumerate(WORKLOADS):
+    _base = ("gemm_" if _kind == "gemm" else "attn_") + _wid.lower()
+    _src = "tests/cf_gemm.c" if _kind == "gemm" else "tests/cf_attn.c"
+    _ids = ["SIM-T12", "SIM-T11", "IT-113" if _kind == "gemm" else "IT-114"]
+    for _v, _sw, _sfx, _id0 in (("CF", 1, "", 20), ("BL", 0, "_bl", 40)):
+        TESTS.append(dict(name=_base + _sfx, id=_id0 + _n, srcs=["tests/common/cf_sw_platform.c", _src],
+                          variants=[_v], budget=200_000_000, stall=50_000_000, ids=_ids, sw=_sw,
+                          gen="%s:%s" % (_kind, _wid), kind=_kind, workload=_wid, pair=_base))
+
 
 def by_name(names):
     sel = [t for t in TESTS if not names or t["name"] in names]
@@ -53,7 +66,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.build_rows:
         for t in by_name(a.names):
-            print(" ".join([t["name"], str(t["id"])] + t.get("defs", []) + t["srcs"]))
+            extra = (["+sw=%d" % t["sw"]] if "sw" in t else []) + (["+gen=" + t["gen"]] if "gen" in t else [])
+            print(" ".join([t["name"], str(t["id"])] + t.get("defs", []) + extra + t["srcs"]))
         return 0
     if a.manifest:
         sha = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()  # noqa: E731

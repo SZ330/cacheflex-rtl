@@ -6,6 +6,7 @@ volatile cf_trap_t cf_trap;
 volatile int cf_trap_fatal;
 volatile uint64_t cf_trap_resume;
 volatile uint64_t cf_irq_period, cf_irq_count;
+int (*cf_mcall_hook)(uint64_t *f);
 int cf_log_on;
 uint8_t cf_vbuf[3][256] __attribute__((aligned(64)));
 static uint8_t cf_line_buf[64] __attribute__((aligned(64)));
@@ -31,6 +32,10 @@ void cf_trap_c(uint64_t *f, uint64_t to) {
   if (to == CF_PRIV_M && (cause == 8 || cause == 9) && f[17] == CF_ECALL_RETURN) {
     p1_csrs(mstatus, 3ull << 11);   // MPP = M
     f[32] = (uint64_t)(uintptr_t)cf_resume;
+    return;
+  }
+  if (to == CF_PRIV_M && cause == 11 && cf_mcall_hook && cf_mcall_hook(f)) {
+    f[32] = epc + 4;   // monitor call served (SW-stack images: tests/common/cf_sw_platform.c)
     return;
   }
   if (to == CF_PRIV_M && cause == ((1ull << 63) | 7) && cf_irq_period) {
