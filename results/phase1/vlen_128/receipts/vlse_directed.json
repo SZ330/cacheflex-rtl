@@ -1,0 +1,316 @@
+{
+ "schema_version": "1.0.0",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "architecture": "riscv64",
+ "backend_id": "riscv_rvv_baseline",
+ "build_profile": "OcelotReference128",
+ "variant": "BL",
+ "source_revisions": {
+  "parent": "1ea455f783f97a7386800d92c9fa4eeb59b93875",
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "patch_hash": null,
+  "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "phase1_scripts_dirty_at_run": false,
+  "receipts_generated_at_parent": "1ea455f783f97a7386800d92c9fa4eeb59b93875",
+  "patch_note": "no Chipyard/BOOM/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual (firtool shim, Verilator flags, harness)"
+ },
+ "spec_revisions": {
+  "interface_registry_version": "1.0.0",
+  "interface_registry_sha256": "ced0577937aeb09691b1af465594b4249e15dcd2ccd91c9a3f31ad85d537095c",
+  "specs_sha256": "261258f33d44f495bbc8786fe3f027a231af03a0565d3844512ad56fb1e29caf"
+ },
+ "tools": {
+  "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "firtool": "CIRCT firtool-1.99.1",
+  "chisel": "3.5.6 (3rdparty/chipyard/build.sbt)",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)"
+ },
+ "vector": {
+  "VLEN_bits": 128,
+  "vlenb": 16,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "per case (verdicts/<test>.json)",
+  "fp16": {
+   "vector_fp16": "executed as SEW=16 V encodings (vf*.vv/.vf, vfmacc family, vfredosum, vfdiv/vfsqrt)",
+   "zvfh_advertised": false,
+   "scalar_zfhmin": false
+  },
+  "isa_flags": "-march=rv64imafdv -mabi=lp64d",
+  "physical_lanes": null,
+  "bus_width_bits": null,
+  "dts_isa": "rv64imafdcvZicsr_Zifencei_Zihpm"
+ },
+ "config": {
+  "l2_ways": 8,
+  "spm_ways": 0,
+  "clock_hz": null,
+  "memory_map": "MEM-MAP-1",
+  "tiling": null,
+  "chipyard_config": "SmallBobcatV128Config",
+  "supplied_reference_config": "SmallBobcatV128Config",
+  "l2": {
+   "kind": "InclusiveCache (sifive-cache, Chipyard default)",
+   "ways": 8,
+   "sets": 1024,
+   "line_bytes": 64,
+   "bytes": 524288
+  },
+  "dram": "0x80000000 + 256 MiB (testchipip SimDRAM); test images use the first 16 MiB",
+  "profile_note": "build_profile OcelotReference128 is realized by the supplied SmallBobcatV128Config (no separate <id>Config class yet)"
+ },
+ "run_id": "p1-bl-128-vlse_directed-20261220T001004Z",
+ "test_id": "P1-BL-vlse_directed",
+ "cell_id": "OcelotReference128/BL/vlse_directed",
+ "timestamp_utc": "2026-12-20T00:10:23.574705Z",
+ "environment": "rtl_sim",
+ "runtime_mode": "bare_metal",
+ "status": "FAIL",
+ "gates": [
+  "TT-05"
+ ],
+ "qualification": {
+  "full_rvv_status": "FAIL",
+  "core_status": "PASS",
+  "tier_rule": "core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8, misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core (indexed, segment and fault-only-first loads included)",
+  "core": "23/23",
+  "ext": "7/15",
+  "diag": "n/a",
+  "outcome_counts": null,
+  "failures": [
+   {
+    "id": 17,
+    "tier": "ext",
+    "mode": "wrong_result",
+    "desc": "vlse8.v m1 stride=-64 base line+52 vl=16 (target)",
+    "error": "16 element(s) wrong [0..15]: 16 zero, 0 stale, 0 other"
+   },
+   {
+    "id": 25,
+    "tier": "ext",
+    "mode": "wrong_result",
+    "desc": "vlse8.v m1 stride=-32 base line+52 vl=16 (target)",
+    "error": "16 element(s) wrong [0..15]: 16 zero, 0 stale, 0 other"
+   },
+   {
+    "id": 27,
+    "tier": "ext",
+    "mode": "wrong_result",
+    "desc": "vlse8.v m1 stride=-63 base line+52 vl=16 (target)",
+    "error": "16 element(s) wrong [0..15]: 16 zero, 0 stale, 0 other"
+   },
+   {
+    "id": 29,
+    "tier": "ext",
+    "mode": "wrong_result",
+    "desc": "vlse8.v m1 stride=-65 base line+52 vl=16 (target)",
+    "error": "16 element(s) wrong [0..15]: 16 zero, 0 stale, 0 other"
+   },
+   {
+    "id": 31,
+    "tier": "ext",
+    "mode": "wrong_result",
+    "desc": "vlse8.v m1 stride=-128 base line+52 vl=16 (target)",
+    "error": "16 element(s) wrong [0..15]: 16 zero, 0 stale, 0 other"
+   },
+   {
+    "id": 33,
+    "tier": "ext",
+    "mode": "wrong_result",
+    "desc": "vlse16.v m1 stride=-64 base line+0 vl=8 (target)",
+    "error": "8 element(s) wrong [0..7]: 8 zero, 0 stale, 0 other"
+   },
+   {
+    "id": 35,
+    "tier": "ext",
+    "mode": "wrong_result",
+    "desc": "vlse32.v m1 stride=-64 base line+0 vl=4 (target)",
+    "error": "4 element(s) wrong [0..3]: 4 zero, 0 stale, 0 other"
+   },
+   {
+    "id": 37,
+    "tier": "ext",
+    "mode": "wrong_result",
+    "desc": "vlse64.v m1 stride=-64 base line+0 vl=2 (target)",
+    "error": "2 element(s) wrong [0..1]: 2 zero, 0 stale, 0 other"
+   }
+  ]
+ },
+ "workload": {
+  "shape": {
+   "op": "data_movement",
+   "dims": {
+    "cases": 38
+   }
+  },
+  "layout": "RVV register groups <-> flat little-endian memory",
+  "precision": "int8..int64",
+  "seed": "0xCAFEF1E5",
+  "description": "directed strided loads vlse8..64: strides +-1/2/4/64, -32/-63/-65/-128, vl sweep, each target after a stride-64 prime (stale-data attribution)",
+  "input_sha256": "b8bda26b55c1b33184fd32928e163ac82dd74853b756142b114112b20ad88c30",
+  "output_sha256": "ecf342391b8b03b2c83fc8b88f1a2b6fb52099c6bf189c24463f65a4ba04c733",
+  "binary_sha256": "42c04b4925397344befff4da3e73307af43cb10d7da2f7a5b83363b24f2d0e6a",
+  "loaded_image_sha256": "b8bda26b55c1b33184fd32928e163ac82dd74853b756142b114112b20ad88c30",
+  "flat_bin_sha256": "213227de4f58b9f38e5f785060650a1b50222652051e1e0d1d7abf92605021f9",
+  "image_provenance": "source ELF (riscv64-unknown-elf-gcc 13.2.0, two-step compile with fixed object paths: byte-reproducible) -> flat image of its PT_LOAD contents at 0x80000000 (objcopy -O binary) -> 64-bit hex words (scripts/elf2hex.py) -> +loadmem=<hex> +loadmem_addr=80000000 preloads the testchipip SimDRAM backing store before reset; the program is started by a TSI (SerialAdapter) write of the hart's CLINT MSIP and tohost/fromhost are polled over TSI (experiments/phase1_bl_qual/harness/p1_tsi.cc). workload.binary_sha256 = source ELF, workload.loaded_image_sha256 = the +loadmem hex actually loaded (measured at every launch). Every Phase-1 test is loaded with +loadmem, so every receipt carries both hashes and this conversion; no test transfers an ELF directly over TSI (that path would record the ELF SHA-256 only).",
+  "hash_source": "run record (results/phase1/vlen_N/run_results.json), re-checked against the current manifest, files, per-launch loaded-image hashes, dumps and verdict",
+  "binding_errors": [],
+  "cases": 38
+ },
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/simulator-SmallBobcatV128Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/vlse_directed.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=800001c0",
+   "+fromhost=80000240",
+   "+progress=80000200",
+   "+stall=2000000",
+   "+max-cycles=20000000",
+   "+dump=80001280:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/runs/vlse_directed.dump"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3",
+  "timeout_s": 21600,
+  "exit_code": 0,
+  "start_utc": "2026-12-20T00:10:04.682089Z",
+  "end_utc": "2026-12-20T00:10:23.574705Z",
+  "timeout_cycles": 20000000,
+  "stall_cycles": 2000000,
+  "timeout_policy": "deterministic cycle watchdogs, a timeout after launch is FAIL: +max-cycles per launch, +stall cycles without a progress-word change (HANG), BOOM's 8192-idle-cycle 'Pipeline has hung' assertion (core.scala:1479), plus a wall-clock guard per launch; a hung or asserting case is recorded FAIL and the image is relaunched past it (+poke gen_first / traps_skip)",
+  "sim_verdict": "PASS",
+  "launches": [
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/simulator-SmallBobcatV128Config",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/tests/vlse_directed.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=2000000",
+     "+max-cycles=20000000",
+     "+dump=80001280:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/runs/vlse_directed.dump"
+    ],
+    "start_utc": "2026-12-20T00:10:04.682089Z",
+    "end_utc": "2026-12-20T00:10:23.574705Z",
+    "verdict": "PASS",
+    "exit_code": 0,
+    "cycles": 57590,
+    "rtl_errors": 0,
+    "pokes": [],
+    "log": "../logs/vlse_directed.log"
+   }
+  ],
+  "hang_case_ids": [],
+  "rtl_assert_case_ids": []
+ },
+ "correctness": {
+  "oracle": "p1lib exact-rational RVV/IEEE754 model",
+  "tolerances": "exact_bitwise",
+  "atol": 0.0,
+  "rtol": 0.0,
+  "norm_error": 0.0,
+  "tolerance_detail": "bit-exact: every destination byte (active elements = source, tail = preload)",
+  "checksums": {
+   "dumps": {
+    "vlse_directed.dump": "ecf342391b8b03b2c83fc8b88f1a2b6fb52099c6bf189c24463f65a4ba04c733"
+   },
+   "verdict_sha256": "4e29e3cb7d6929e2212f060a73f3f3a28f57f6e7a7fc4cc8b03d987687373848",
+   "oracle_inputs": {
+    "dumps": [
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_128/runs/vlse_directed.dump",
+      "sha256": "ecf342391b8b03b2c83fc8b88f1a2b6fb52099c6bf189c24463f65a4ba04c733"
+     }
+    ],
+    "gen": {}
+   },
+   "oracle_exit_code": 0
+  },
+  "verdict": "FAIL",
+  "nan_inf_count": null,
+  "failing_elements": null,
+  "failing_checks": 8,
+  "fp_metrics": null,
+  "rtl_assertions": [],
+  "vlenb_check": {
+   "expected": 16,
+   "observed": 16
+  },
+  "nan_inf_note": "counted as bit-exact mismatches: NaN/Inf outputs are checked bit-exactly against the oracle (canonical NaN), none outside the oracle's"
+ },
+ "measurements": {
+  "cycles": 57590,
+  "duration_s": 18.9,
+  "clock_hz": null,
+  "gflops": null,
+  "bandwidth_gbps": null,
+  "counters": {
+   "spm_reads": 0,
+   "spm_writes": 0,
+   "spm_bridge_ops": 0,
+   "spm_lsq_ops": 0
+  },
+  "counters_note": "the supplied BL RTL has no CacheFlex SPM/LSQ hardware or counters: spm_reads, spm_writes and spm_bridge_ops are recorded as integer 0, as RESULT_SCHEMA requires for BL variants; the CF > 0 counter rule for CF variants is unaffected",
+  "sim_khz": [
+   3.056
+  ],
+  "repetition_index": 0,
+  "roi": "whole program (all launches)"
+ },
+ "artifacts": [
+  {
+   "path": "../verdicts/vlse_directed.json",
+   "sha256": "4e29e3cb7d6929e2212f060a73f3f3a28f57f6e7a7fc4cc8b03d987687373848",
+   "kind": "oracle_verdict",
+   "description": "oracle verdict (per case/probe)"
+  },
+  {
+   "path": "../logs/vlse_directed.assertions.log",
+   "sha256": "d1b4a71532b9c0a206661f49b8b847c8c4e023a747d6be25a09b5b43e1c206d2",
+   "kind": "assertion_log",
+   "description": "RTL assertion summary over all launches"
+  },
+  {
+   "path": "../coverage/vlse_directed.txt",
+   "sha256": "ff236337c825cf2cb764a9b39e7790e1f494efb41669919820e7177271365b97",
+   "kind": "coverage_log",
+   "description": "functional test-case coverage (no RTL code coverage)"
+  },
+  {
+   "path": "../logs/vlse_directed.oracle.log",
+   "sha256": "ab6b3b45295251b43ccb8a67d91a152e31604ce0f078be685f4b836df56d9394",
+   "kind": "oracle_log",
+   "description": "oracle invocation and summary"
+  },
+  {
+   "path": "../logs/vlse_directed.log",
+   "sha256": "697c0effa4fd9cbac28d09bf2114a0e3a85b5294b0aa40161c66901a40544957",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 0 (argv on line 1)"
+  }
+ ],
+ "blockers": [
+  {
+   "reason": "8 ext-tier check(s) wrong_result: #17 vlse8.v m1 stride=-64 base line+52 vl=16 (target); #25 vlse8.v m1 stride=-32 base line+52 vl=16 (target); #27 vlse8.v m1 stride=-63 base line+52 vl=16 (target); #29 vlse8.v m1 stride=-65 base line+52 vl=16 (target); #31 vlse8.v m1 stride=-128 base line+52 vl=16 (target); #33 vlse16.v m1 stride=-64 base line+0 vl=8 (target) ...",
+   "prerequisite": "supplied-BL RTL fix (Phase 2) or owner ruling",
+   "evidence": "../verdicts/vlse_directed.json",
+   "next_action": "root-cause in the Ocelot/BOOM RTL; rerun this test as the regression"
+  }
+ ]
+}

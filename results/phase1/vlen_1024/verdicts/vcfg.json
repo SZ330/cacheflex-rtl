@@ -1,0 +1,165 @@
+{
+ "test": "vcfg",
+ "vlen": 1024,
+ "oracle": "p1lib exact-rational RVV/IEEE754 model",
+ "tolerance": "bit-exact (0 ULP): single IEEE op, RNE, canonical NaN",
+ "cases": [
+  {
+   "id": "vlenb",
+   "tier": "core",
+   "desc": "vlenb == VLEN/8 = 128 B",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "vlenb": 128
+   }
+  },
+  {
+   "id": "misa_v",
+   "tier": "core",
+   "desc": "misa.V set",
+   "status": "PASS",
+   "errors": []
+  },
+  {
+   "id": "vsetvl",
+   "tier": "core",
+   "desc": "vsetvl: every SEW x LMUL x AVL class (VLMAX, ceil(AVL/2) rule, vta/vma kept)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "entries": 280,
+    "avl_between_vlmax_and_2vlmax": {
+     "e8mf8 avl=17": 16,
+     "e8mf8 avl=31": 16,
+     "e8mf4 avl=33": 32,
+     "e8mf4 avl=63": 32,
+     "e8mf2 avl=65": 64,
+     "e8mf2 avl=127": 64,
+     "e8m1 avl=129": 128,
+     "e8m1 avl=255": 128,
+     "e8m2 avl=257": 256,
+     "e8m2 avl=511": 256,
+     "e8m4 avl=513": 512,
+     "e8m4 avl=1023": 512,
+     "e8m8 avl=1025": 1024,
+     "e8m8 avl=2047": 1024,
+     "e16mf8 avl=9": 8,
+     "e16mf8 avl=15": 8,
+     "e16mf4 avl=17": 16,
+     "e16mf4 avl=31": 16,
+     "e16mf2 avl=33": 32,
+     "e16mf2 avl=63": 32,
+     "e16m1 avl=65": 64,
+     "e16m1 avl=127": 64,
+     "e16m2 avl=129": 128,
+     "e16m2 avl=255": 128,
+     "e16m4 avl=257": 256,
+     "e16m4 avl=511": 256,
+     "e16m8 avl=513": 512,
+     "e16m8 avl=1023": 512,
+     "e32mf8 avl=5": 4,
+     "e32mf8 avl=7": 4,
+     "e32mf4 avl=9": 8,
+     "e32mf4 avl=15": 8,
+     "e32mf2 avl=17": 16,
+     "e32mf2 avl=31": 16,
+     "e32m1 avl=33": 32,
+     "e32m1 avl=63": 32,
+     "e32m2 avl=65": 64,
+     "e32m2 avl=127": 64,
+     "e32m4 avl=129": 128,
+     "e32m4 avl=255": 128,
+     "e32m8 avl=257": 256,
+     "e32m8 avl=511": 256,
+     "e64mf8 avl=3": 2,
+     "e64mf4 avl=5": 4,
+     "e64mf4 avl=7": 4,
+     "e64mf2 avl=9": 8,
+     "e64mf2 avl=15": 8,
+     "e64m1 avl=17": 16,
+     "e64m1 avl=31": 16,
+     "e64m2 avl=33": 32,
+     "e64m2 avl=63": 32,
+     "e64m4 avl=65": 64,
+     "e64m4 avl=127": 64,
+     "e64m8 avl=129": 128,
+     "e64m8 avl=255": 128
+    }
+   }
+  },
+  {
+   "id": "vsetvl_optional",
+   "tier": "info",
+   "desc": "SEW > LMUL*ELEN (support optional)",
+   "status": "INFO",
+   "errors": [],
+   "observed": {
+    "results": {
+     "e16mf8": "legal",
+     "e32mf8": "legal",
+     "e32mf4": "legal",
+     "e64mf8": "legal",
+     "e64mf4": "legal",
+     "e64mf2": "legal"
+    },
+    "inconsistencies": []
+   }
+  },
+  {
+   "id": "vsetivli",
+   "tier": "core",
+   "desc": "vsetivli uimm 0..31 at e8m1 and e64m1",
+   "status": "PASS",
+   "errors": []
+  },
+  {
+   "id": "x0_forms",
+   "tier": "core",
+   "desc": "rd!=x0,rs1=x0 -> VLMAX; rd=rs1=x0 keeps vl",
+   "status": "PASS",
+   "errors": []
+  },
+  {
+   "id": "vill",
+   "tier": "core",
+   "desc": "reserved vlmul / vsew > ELEN set vill, vl=0",
+   "status": "PASS",
+   "errors": []
+  },
+  {
+   "id": "vill_reserved_bits",
+   "tier": "info",
+   "desc": "non-zero reserved vtype bits",
+   "status": "INFO",
+   "errors": [],
+   "observed": {
+    "0x100": "vill",
+    "0x4000000000000000": "vill"
+   }
+  },
+  {
+   "id": "smoke",
+   "tier": "core",
+   "desc": "vid.v + vadd.vi at VLMAX e32m1",
+   "status": "PASS",
+   "errors": []
+  }
+ ],
+ "core_total": 7,
+ "core_fail": 0,
+ "ext_total": 0,
+ "ext_fail": 0,
+ "core_status": "PASS",
+ "full_status": "PASS",
+ "status": "PASS",
+ "inputs": {
+  "dumps": [
+   {
+    "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/runs/vcfg.dump",
+    "sha256": "38073cf9e62525009dd146307cbf897a5bd6448b5665fd56e7ba2cf9e3dd6037"
+   }
+  ],
+  "gen": {}
+ }
+}

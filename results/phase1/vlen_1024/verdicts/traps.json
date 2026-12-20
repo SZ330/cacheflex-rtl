@@ -1,0 +1,308 @@
+{
+ "test": "traps",
+ "vlen": 1024,
+ "oracle": "p1lib exact-rational RVV/IEEE754 model",
+ "tolerance": "bit-exact (0 ULP): single IEEE op, RNE, canonical NaN",
+ "cases": [
+  {
+   "id": 1,
+   "tier": "core",
+   "desc": "vadd after vsetvl reserved vlmul (vill)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 1,
+    "mcause": 2,
+    "mepc_minus_pc": 0,
+    "mtval": "0x0",
+    "vstart_at_trap": 0,
+    "vl": 0
+   }
+  },
+  {
+   "id": 2,
+   "tier": "core",
+   "desc": "vadd after vsetvl e128 (vill)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 1,
+    "mcause": 2,
+    "mepc_minus_pc": 0,
+    "mtval": "0x0",
+    "vstart_at_trap": 0,
+    "vl": 0
+   }
+  },
+  {
+   "id": 3,
+   "tier": "core",
+   "desc": "vadd.vv v9,.. at LMUL=2 (misaligned register group)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 1,
+    "mcause": 2,
+    "mepc_minus_pc": 0,
+    "mtval": "0x0",
+    "vstart_at_trap": 0,
+    "vl": 4
+   }
+  },
+  {
+   "id": 4,
+   "tier": "core",
+   "desc": "vadd with mstatus.VS=Off",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 1,
+    "mcause": 2,
+    "mepc_minus_pc": 0,
+    "mtval": "0x0",
+    "vstart_at_trap": 18446744073709551615,
+    "vl": 4,
+    "mstatus_vs_during": 0
+   }
+  },
+  {
+   "id": 5,
+   "tier": "core",
+   "desc": "vredsum.vs with vstart=1",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 1,
+    "mcause": 2,
+    "mepc_minus_pc": 0,
+    "mtval": "0x0",
+    "vstart_at_trap": 1,
+    "vl": 4,
+    "vstart_after": 0
+   }
+  },
+  {
+   "id": 6,
+   "tier": "ext",
+   "desc": "vfadd.vv at SEW=8 (reserved FP width) [known supplied-BL gap BL-GAP-FP-SEW8]",
+   "status": "FAIL",
+   "errors": [
+    "0 traps (expected 1)"
+   ],
+   "observed": {
+    "traps": 0,
+    "mcause": 18446744073709551615,
+    "mepc_minus_pc": null,
+    "mtval": "0xffffffffffffffff",
+    "vstart_at_trap": null,
+    "vl": 4
+   }
+  },
+  {
+   "id": 7,
+   "tier": "core",
+   "desc": "vle with mew=1 (reserved EEW)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 1,
+    "mcause": 2,
+    "mepc_minus_pc": 0,
+    "mtval": "0x0",
+    "vstart_at_trap": 0,
+    "vl": 4
+   }
+  },
+  {
+   "id": 8,
+   "tier": "core",
+   "desc": "vle32 crossing into unmapped (fault at element 2)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 1,
+    "mcause": 5,
+    "mepc_minus_pc": 0,
+    "mtval": "0x90000000",
+    "vstart_at_trap": 2,
+    "vl": 4,
+    "v8": [
+     "0xa000000e",
+     "0xa000000f",
+     "0x5a5a5a5a",
+     "0x5a5a5a5a"
+    ]
+   }
+  },
+  {
+   "id": 9,
+   "tier": "core",
+   "desc": "vse32 crossing into unmapped (fault at element 2)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 1,
+    "mcause": 7,
+    "mepc_minus_pc": 0,
+    "mtval": "0x90000000",
+    "vstart_at_trap": 2,
+    "vl": 4
+   }
+  },
+  {
+   "id": 10,
+   "tier": "core",
+   "desc": "vlse32 stride 4096 (fault at element 1)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 1,
+    "mcause": 5,
+    "mepc_minus_pc": 0,
+    "mtval": "0x90000ffc",
+    "vstart_at_trap": 1,
+    "vl": 4,
+    "v8": [
+     "0xa000000f",
+     "0x5a5a5a5a",
+     "0x5a5a5a5a",
+     "0x5a5a5a5a"
+    ]
+   }
+  },
+  {
+   "id": 11,
+   "tier": "core",
+   "desc": "vsoxei32 (fault at element 3)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 1,
+    "mcause": 7,
+    "mepc_minus_pc": 0,
+    "mtval": "0x900000c0",
+    "vstart_at_trap": 3,
+    "vl": 4
+   }
+  },
+  {
+   "id": 12,
+   "tier": "core",
+   "desc": "vsuxei32 (fault at element 3)",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 1,
+    "mcause": 7,
+    "mepc_minus_pc": 0,
+    "mtval": "0x900000c0",
+    "vstart_at_trap": 3,
+    "vl": 4
+   }
+  },
+  {
+   "id": 13,
+   "tier": "core",
+   "desc": "masked-off element at unmapped address: no fault",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 0,
+    "mcause": 18446744073709551615,
+    "mepc_minus_pc": null,
+    "mtval": "0xffffffffffffffff",
+    "vstart_at_trap": null,
+    "vl": 4,
+    "v8": [
+     "0xa000000e",
+     "0xa000000f",
+     "0x5a5a5a5a",
+     "0x5a5a5a5a"
+    ]
+   }
+  },
+  {
+   "id": 14,
+   "tier": "core",
+   "desc": "vle32ff: element 2 faults -> vl trimmed, no trap",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 0,
+    "mcause": 18446744073709551615,
+    "mepc_minus_pc": null,
+    "mtval": "0xffffffffffffffff",
+    "vstart_at_trap": null,
+    "vl": 2,
+    "v8": [
+     "0xa000000e",
+     "0xa000000f",
+     "0x5a5a5a5a",
+     "0x5a5a5a5a"
+    ]
+   }
+  },
+  {
+   "id": 15,
+   "tier": "core",
+   "desc": "vle32ff: element 0 faults -> trap",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 1,
+    "mcause": 5,
+    "mepc_minus_pc": 0,
+    "mtval": "0x90000000",
+    "vstart_at_trap": 0,
+    "vl": 4
+   }
+  },
+  {
+   "id": 16,
+   "tier": "ext",
+   "desc": "misaligned vle32 (handle or trap mcause 4/5)",
+   "status": "FAIL",
+   "errors": [
+    "RTL assertion failed while this probe ran"
+   ],
+   "observed": {
+    "outcome": "RTL_ASSERT"
+   }
+  },
+  {
+   "id": 17,
+   "tier": "core",
+   "desc": "post-trap liveness: vid/vadd",
+   "status": "PASS",
+   "errors": [],
+   "observed": {
+    "traps": 0,
+    "mcause": 18446744073709551615,
+    "mepc_minus_pc": null,
+    "mtval": "0xffffffffffffffff",
+    "vstart_at_trap": null,
+    "vl": 0
+   }
+  }
+ ],
+ "core_total": 15,
+ "core_fail": 0,
+ "ext_total": 2,
+ "ext_fail": 2,
+ "core_status": "PASS",
+ "full_status": "FAIL",
+ "status": "PASS",
+ "inputs": {
+  "dumps": [
+   {
+    "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/runs/traps.dump",
+    "sha256": "3881a5d6559cac9000ad1d2568fe7a6a8cbf2ea849fcff2e42c47eac7c74d5f9"
+   },
+   {
+    "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/runs/traps.r1.dump",
+    "sha256": "1bcd2ef39b9219674d245b1ac258342b50a0fbe67529a7ada620b922a1d0bef9"
+   }
+  ],
+  "gen": {}
+ }
+}
