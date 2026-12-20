@@ -65,8 +65,16 @@ P1_RES = os.path.join(ROOT, "results", "phase1")
 FIRTOOL = "/workspace/local_tools/firtool-1.99.1/bin/firtool"
 WIDTH_AGG, WIDTH_DETAILS = "qualification.json", "qualification.details.json"
 SUMMARY, SUMMARY_DETAILS = "cf_qualification_summary.json", "cf_qualification_summary.details.json"
-WIDTH_GATES = ["G3", "TT-06", "TT-07", "TT-08", "BUILD-03", "BUILD-04", "SIM-002", "IT-102", "IT-106", "IT-107",
+WIDTH_GATES = ["TT-06", "TT-07", "BUILD-03", "BUILD-04", "SIM-002", "IT-102", "IT-106", "IT-107",
                "IT-108", "IT-113", "IT-114"]
+ORDERING_IDS = ["O-%02d" % i for i in range(1, 13)]
+O09_REASON = ("O-09 (bridge on (a, A) + unrelated (b, B): unrelated accesses progress without a false global stall) is "
+              "not met by this implementation: spm_cp / spm_wb are executed by the CfUnit as unique, flush-on-commit "
+              "uops (ROB and STQ drained before, younger instructions refetched after), i.e. every bridge is a global "
+              "pipeline serialization point; the other orderings hold through that serialization")
+O09_PREREQ = ("a non-serializing dual-LSQ bridge coordinator: bridges retire into a retained-bridge queue whose "
+              "(a, A) records hold only conflicting younger regular / SPM accesses (O-02/03/06/07/08) and fences / "
+              "context switches (O-10)")
 COUNTER_KEYS = ("spm_reads", "spm_writes", "spm_bridge_ops", "spm_lsq_ops")
 TIMEOUT_POLICY = ("deterministic cycle watchdogs; a timeout after launch is FAIL: +max-cycles (catalog budget), "
                   "+stall cycles without a progress-word change (HANG), BOOM's idle-pipeline assertion, plus a "
@@ -574,6 +582,9 @@ def identity(vlen, cell):
                     variant="CF")
     if cell == "width":
         return dict(test_id="TT-07", cell_id="%s/CF" % cf, environment="rtl_sim", vlen_bits=vlen, variant="CF")
+    if cell == "ordering":
+        return dict(test_id="TT-08", cell_id="%s/CF/ordering" % cf, environment="rtl_sim", vlen_bits=vlen,
+                    variant="CF")
     t = p2catalog.by_name([cell])[0]
     v = t["variants"][0]
     rv = t.get("receipt_variant", v)
@@ -582,7 +593,7 @@ def identity(vlen, cell):
 
 
 def cell_files():
-    return dict(build="build_receipt.json", width="manifest.json",
+    return dict(build="build_receipt.json", width="manifest.json", ordering="receipts/ordering.json",
                 **{t["name"]: "receipts/%s.json" % t["name"] for t in p2catalog.by_name([])})
 
 
@@ -699,6 +710,64 @@ def width_receipt(W, build, cells, order, errors):
     return dict(status=status, receipt=path)
 
 
+def ordering_receipt(W, cells, errors):
+    """TT-08 / O-01..O-12 cell of the width: the functional verdict of every O-xx case of the cf_bridge image (its
+    receipt and oracle verdict are the evidence) and O-09, which this implementation does not meet (BLOCKED on a
+    non-serializing bridge coordinator; FAIL if any functional ordering case fails)."""
+    path = os.path.join(W.res, "receipts", "ordering.json")
+    c = next(x for x in cells if x["name"] == "cf_bridge")
+    rb = load(c["receipt"])
+    ver = os.path.join(W.res, "verdicts", "cf_bridge.json")
+    cases = (load(ver).get("cases") if os.path.isfile(ver) else None) or {}
+    per = {}
+    for o in ORDERING_IDS:
+        cs = {k: v.get("verdict") for k, v in cases.items() if k.startswith(o + "/")}
+        ok = bool(cs) and all(v == "PASS" for v in cs.values()) and c["status"] == "PASS"
+        per[o] = dict(cases=cs, functional="PASS" if ok else ("NOT_RUN" if not cs else "FAIL"),
+                      status="PASS" if ok else ("NOT_RUN" if not cs else "FAIL"))
+    per["O-09"].update(status="BLOCKED", reason=O09_REASON)
+    failing = [o for o, v in per.items() if v["functional"] != "PASS"]
+    status = "FAIL" if failing else "BLOCKED"
+    blockers = [dict(reason=O09_REASON, prerequisite=O09_PREREQ,
+                     evidence="hw/cacheflex/overlay/generators/boom/src/main/scala/exu/decode.scala (CFDecode: "
+                              "uopCFX unique + flush_on_commit for spm_cp/spm_wb); cf_bridge.json case "
+                              "O-09/unrelated_progress (functional only)",
+                     next_action="implement the retained-bridge coordinator in CfUnit / LSU / SPM LSQ; rerun "
+                                 "cf_bridge with an O-09 progress measurement")]
+    if failing:
+        blockers.append(dict(reason="ordering cases not passing: %s" % ", ".join(failing),
+                             prerequisite="every O-xx case of cf_bridge PASS", evidence="cf_bridge.json",
+                             next_action="see the cf_bridge receipt blockers"))
+    base = common(W, "CF", classification(W.vlen, "directed"), (rb.get("execution") or {}).get("git") or
+                  dict(parent=W.prov.get("parent")))
+    arts = [W.art(os.path.dirname(path), c["receipt"], "receipt", "cf_bridge receipt (O-xx cases)")]
+    if os.path.isfile(ver):
+        arts.append(W.art(os.path.dirname(path), ver, "oracle_verdict", "cf_bridge oracle verdict (per case)"))
+    rec = dict(
+        base, run_id="p2-cf-%d-ordering-%s" % (W.vlen, compact(rb.get("timestamp_utc") or now())), test_id="TT-08",
+        cell_id="%s/CF/ordering" % W.cf["id"], timestamp_utc=rb.get("timestamp_utc") or now(),
+        environment="rtl_sim", runtime_mode="bare_metal", status=status, gates=["TT-08"] + ORDERING_IDS,
+        workload=dict(shape=dict(op="data_movement", dims={"orderings": len(ORDERING_IDS)}),
+                      layout="cf_bridge directed ordering cases", precision="raw bits", seed=None,
+                      input_sha256=rb["workload"].get("input_sha256"), output_sha256=rb["workload"].get("output_sha256"),
+                      binary_sha256=rb["workload"].get("binary_sha256")),
+        execution=dict({k: rb["execution"].get(k) for k in ("argv", "cwd", "timeout_s", "exit_code", "start_utc",
+                                                             "end_utc")} if rb.get("execution") else
+                       dict(argv=None, cwd=None, timeout_s=None, exit_code=None, start_utc=None, end_utc=None)),
+        correctness=dict(oracle=(rb.get("correctness") or {}).get("oracle"), tolerances=numerics.exact_policy(),
+                         atol=0.0, rtol=0.0, norm_error=0.0, checksums=(rb.get("correctness") or {}).get("checksums"),
+                         verdict="FAIL" if failing else "NOT_RUN", orderings=per,
+                         verdict_note="O-01..O-08 / O-10..O-12 functional verdicts from cf_bridge; O-09's progress "
+                                      "invariant is not demonstrable on serializing bridges"),
+        measurements=dict(cycles=None, duration_s=None, clock_hz=None, gflops=None, bandwidth_gbps=None,
+                          counters=(rb.get("measurements") or {}).get("counters"), repetition_index=0,
+                          roi="cf_bridge ordering cases"),
+        artifacts=arts, blockers=blockers)
+    rec["config"]["spm_ways"] = MAX_SPM_WAYS
+    write(path, rec, errors)
+    return dict(status=status, receipt=path, orderings={o: v["status"] for o, v in per.items()})
+
+
 def publish_width(vlen, errors):
     W = Width(vlen)
     for d in ("receipts", "logs", "verdicts", "dumps", "counters", "coverage"):
@@ -707,6 +776,7 @@ def publish_width(vlen, errors):
     cells = [test_receipt(W, t, errors) for t in W.tests]
     order = run_order(W, cells)
     width = width_receipt(W, build, cells, order, errors)
+    ordering = ordering_receipt(W, cells, errors)
     if errors:
         return W, None
     agg_path = os.path.join(W.res, WIDTH_AGG)
@@ -720,6 +790,8 @@ def publish_width(vlen, errors):
     details = dict(details_schema="phase2-cf-details/1", aggregate=binding(agg_path, W.res), vlen=vlen,
                    width_receipt=dict(path="manifest.json", sha256=sha256(width["receipt"]), status=width["status"]),
                    build=dict(path="build_receipt.json", sha256=sha256(build["receipt"]), status=build["status"]),
+                   ordering=dict(path="receipts/ordering.json", sha256=sha256(ordering["receipt"]),
+                                 status=ordering["status"], orderings=ordering["orderings"]),
                    run_order=order,
                    cells={c["name"]: {k: v for k, v in c.items() if k != "receipt"} for c in cells},
                    inputs=dict(simulator_sha256=W.sim_sha, bl_simulator_sha256=W.bl_sim_sha,
@@ -744,11 +816,15 @@ def publish_summary(errors):
     widths = {}
     for v in VLENS:
         m = os.path.join(RES_ROOT, "vlen_%d" % v, "manifest.json")
-        widths[v] = dict(status=load(m)["status"], manifest=dict(path=os.path.relpath(m, RES_ROOT), sha256=sha256(m))) \
-            if os.path.isfile(m) else dict(status="NOT_RUN", manifest=None)
+        o = os.path.join(RES_ROOT, "vlen_%d" % v, "receipts", "ordering.json")
+        widths[v] = dict(status=load(m)["status"], manifest=dict(path=os.path.relpath(m, RES_ROOT), sha256=sha256(m)),
+                         ordering_status=load(o)["status"] if os.path.isfile(o) else "NOT_RUN") \
+            if os.path.isfile(m) else dict(status="NOT_RUN", manifest=None, ordering_status="NOT_RUN")
+    g3 = all(w["status"] == "PASS" and w["ordering_status"] == "PASS" for w in widths.values())
     write_json(os.path.join(RES_ROOT, SUMMARY_DETAILS),
                dict(details_schema="phase2-cf-details/1", aggregate=binding(path, RES_ROOT), widths=widths,
-                    g3_status="PASS" if all(w["status"] == "PASS" for w in widths.values()) else "OPEN",
+                    g3_status="PASS" if g3 else "OPEN",
+                    g3_note="G3 needs every width receipt (TT-07) and every TT-08 ordering cell (O-01..O-12) PASS",
                     totals=doc["totals"], generated_utc=now()))
 
 
@@ -807,7 +883,8 @@ def print_status():
     d = load(det)
     for v in VLENS:
         w = d["widths"].get(str(v)) or d["widths"].get(v) or {}
-        print("[phase2] VLEN=%-4d %s width receipt %s" % (v, PROFILES[(v, "CF")]["id"], w.get("status", "NOT_RUN")))
+        print("[phase2] VLEN=%-4d %s width receipt (TT-07) %s, ordering (TT-08) %s" % (
+            v, PROFILES[(v, "CF")]["id"], w.get("status", "NOT_RUN"), w.get("ordering_status", "NOT_RUN")))
     print("[phase2] totals %s; G3 (RTL functional, 128 -> 2048) %s" % (d["totals"], d["g3_status"]))
     return 0
 

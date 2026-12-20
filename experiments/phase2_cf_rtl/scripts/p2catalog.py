@@ -21,7 +21,7 @@ TESTS = [
          ids=["V-002", "V-004", "V-005", "V-006", "V-007", "V-022", "SIM-T04", "SIM-T05"]),
     dict(name="cf_bridge", id=4, srcs=["tests/cf_bridge.c"], variants=["CF"], budget=40_000_000,
          stall=4_000_000, ids=["V-008", "V-009", "V-011", "V-012", "V-021", "SIM-T06"] +
-         ["O-%02d" % i for i in range(1, 13)],
+         ["O-%02d" % i for i in range(1, 13) if i != 9],   # O-09 not met (serializing bridges): TT-08 cell BLOCKED
          plusargs=["+cf_dram_watch=81900000", "+cf_dram_watch=81910040"]),   # tests/cf_bridge.c DW_X, DW_Y
     dict(name="cf_vm", id=5, srcs=["tests/cf_vm.c"], variants=["CF"], budget=40_000_000, stall=4_000_000,
          ids=["V-010", "V-011", "V-016", "V-019", "V-023", "V-002"]),
