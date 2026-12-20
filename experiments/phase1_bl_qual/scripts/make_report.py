@@ -13,8 +13,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from make_receipts import (KNOWN_BL_GAPS, PHASE1_G1, SYS22_EXCEPTION, TIER_RULE, IMAGE_PROVENANCE,  # noqa: E402
-                           TIMEOUT_POLICY)
+from make_receipts import (BASELINE_GAPS, COUNTERS_NOTE, G1_STATUS, KNOWN_BL_GAPS, SYS22_EXCEPTION,  # noqa: E402
+                           TIER_RULE, IMAGE_PROVENANCE, TIMEOUT_POLICY)
 from run_suite import ALL_TESTS, ROOT, WIDTHS  # noqa: E402
 
 RES = os.path.join(ROOT, "results", "phase1")
@@ -41,16 +41,21 @@ def main():
         if not q:
             continue
         s = q["sys22"]
-        order.append(dict(s["this_width"], **s["checks"]))
+        order.append(dict(s["this_width"], **s["checks"], run_mode=s.get("run_mode"),
+                          run_mode_reason=s.get("run_mode_reason")))
     summary = dict(
         task="Phase 1: independent qualification of the supplied SZ330 Ocelot BL RTL in Verilator",
         generated_utc=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        order=WIDTHS, tier_rule=TIER_RULE, phase1_g1=PHASE1_G1, sys22_diagnostic_exception=SYS22_EXCEPTION,
-        image_provenance=IMAGE_PROVENANCE, timeout_policy=TIMEOUT_POLICY, known_bl_gaps=KNOWN_BL_GAPS,
+        order=WIDTHS, g1_status=G1_STATUS, tier_rule=TIER_RULE, sys22_diagnostic_exception=SYS22_EXCEPTION,
+        image_provenance=IMAGE_PROVENANCE, timeout_policy=TIMEOUT_POLICY, counters_note=COUNTERS_NOTE,
+        known_bl_gaps=KNOWN_BL_GAPS, baseline_gaps=BASELINE_GAPS,
         sys22_ordering=order,
         widths={str(vl): (dict(full_rvv=W[vl]["q"]["full_rvv"], core_subset=W[vl]["q"]["core_subset"],
                                classification=W[vl]["q"]["classification"], build_profile=W[vl]["q"]["build_profile"],
                                config=W[vl]["q"]["config"], build_status=W[vl]["q"]["build_status"],
+                               g1_full_rvv_gate="OPEN" if W[vl]["q"]["full_rvv"] != "PASS" else "PASS",
+                               run_mode=W[vl]["q"]["sys22"].get("run_mode"),
+                               excluded_from_core=W[vl]["q"].get("excluded_from_core"),
                                receipt_validation_errors=W[vl]["q"]["receipt_validation_errors"],
                                simulator_sha256=W[vl]["b"]["build"]["simulator_sha256"],
                                lowering_determinism=(W[vl]["b"]["build"]["lowering"].get("determinism") or {}).get(
@@ -90,7 +95,11 @@ def readiness(W):
         all_full = per and all(v["full_rvv"] == "PASS" for v in per.values()) and len(per) == len(WIDTHS)
         return dict(id=rid, title=title, answer="YES" if all_full else ("NO" if per else "UNKNOWN"),
                     core_subset_answer="YES" if all_core else "NO",
-                    level="RTL_SIM_READY" if all_core else "NOT_EVALUATED", tests=ts, per_width=per,
+                    level="RTL_SIM_READY" if all_full else "NOT_EVALUATED",
+                    core_subset_level="RTL_SIM_READY" if all_core else "NOT_EVALUATED",
+                    level_note=None if all_full else "evaluated in RTL simulation at every width; the full-RVV "
+                                                     "answer is not YES (G1 open), so no readiness level is claimed",
+                    tests=ts, per_width=per,
                     evidence=[f"results/phase1/vlen_{vl}/manifest.json" for vl in WIDTHS if W[vl]["q"]],
                     notes=notes)
 
@@ -127,9 +136,9 @@ def readiness(W):
     return dict(matrix_version=1, phase="Phase 1 (supplied BL RTL simulation, Verilator 5.026)",
                 spec="MICROARCH_HW_SPEC.md section 5 rows CPU-01..04, CPU-14; SPEC.md G1",
                 answers=["YES", "NO", "UNKNOWN"],
-                rule="answer = full RVV at every width; core_subset_answer = 100% core at every width; level "
-                     "RTL_SIM_READY only when the core subset passes at all five widths",
-                items=rows, known_bl_gaps=KNOWN_BL_GAPS, tier_rule=TIER_RULE, phase1_g1=PHASE1_G1,
+                rule="answer = full RVV at every width (governs G1); level RTL_SIM_READY only when that answer is "
+                     "YES; core_subset_answer/core_subset_level = 100% core at every width (does not close G1)",
+                g1_status=G1_STATUS, items=rows, known_bl_gaps=KNOWN_BL_GAPS, tier_rule=TIER_RULE,
                 sys22_diagnostic_exception=SYS22_EXCEPTION)
 
 
@@ -145,12 +154,13 @@ def render(S, W, rm):
       f"(nested `generators/boom`) `{src.get('ocelot')}`. No Chipyard, BOOM or Ocelot source was modified.\n")
     a("## Verdicts\n")
     a("Each width has two verdicts:\n")
-    a("- **Full RVV (CPU-02 / TT-03|TT-04)**, in `vlen_N/manifest.json`. It passes only if every core "
-      "*and* ext check passes, so it stays **FAIL** while any ext gap is open. Ext gaps are fixed in Phase 2.")
+    a("- **Full RVV (G1 / CPU-02 / TT-03|TT-04)**, in `vlen_N/manifest.json`. It passes only if every core "
+      "*and* ext check passes. It is **FAIL at every width**, and the **G1 full-RVV qualification gate is OPEN**.")
     a("- **Core subset**, in `vlen_N/core_subset.json`. It passes only if 100% of the kernel-required core "
-      "checks pass; ext failures are documented. It is classified `FUNCTIONAL_SUBSET` at 512–2048 and "
-      "`DIAGNOSTIC_BRINGUP` at 128/256 (SYS-23).\n")
-    a(f"{PHASE1_G1}.\n")
+      "checks pass, and every excluded (ext) check is reconciled to a baseline gap with causal evidence "
+      "(`qualification.excluded_from_core`). It is classified `FUNCTIONAL_SUBSET` at 512–2048 and "
+      "`DIAGNOSTIC_BRINGUP` at 128/256. It does **not** close G1.\n")
+    a(f"**G1:** {G1_STATUS}.\n")
     a("| VLEN | vlenb | build profile (config) | build | full RVV | core subset | core checks | ext checks | "
       "vstart≠0 probe | suite run (UTC) |")
     a("|---:|---:|---|---|---|---|---|---|---|---|")
@@ -179,6 +189,26 @@ def render(S, W, rm):
     a("")
     a(f"Tiering: {TIER_RULE}.\n")
     a(f"**SYS-22 diagnostic exception.** {SYS22_EXCEPTION}\n")
+    a("Run mode per width: " + "; ".join(f"{o['vlen']}: `{o.get('run_mode')}`" for o in S["sys22_ordering"]) +
+      ". Every width after 128 ran after the previous width's full-RVV FAIL receipt was written "
+      "(`run_suite.py` refuses otherwise and records that receipt in `run_results.json`), so it is diagnostic "
+      "characterization only.\n")
+    a("### Baseline gaps excluded from the core subset (reconciliation)\n")
+    a("Failing / total ext-tier checks per gap and width. Every ext check maps to exactly one gap; "
+      "`qualification.excluded_from_core` in each `core_subset.json` lists the failing checks, evidence files "
+      "(with SHA-256) and the RTL assertions observed.\n")
+    a("| gap | excluded checks | " + " | ".join(str(vl) for vl in WIDTHS) + " | causal evidence | RTL site |")
+    a("|---|---|" + "---|" * len(WIDTHS) + "---|---|")
+    for g in BASELINE_GAPS:
+        cells = []
+        for vl in WIDTHS:
+            ex = (W[vl]["q"] or {}).get("excluded_from_core") or {}
+            row = next((x for x in ex.get("gaps", []) if x["id"] == g["id"]), None)
+            cells.append(f"{row['ext_failed']}/{row['ext_checks']}" if row else "—")
+        a(f"| {g['id']} | {g['excluded']} | " + " | ".join(cells) + f" | {g['trigger']} | {g['rtl_site']} |")
+    unc = {vl: (W[vl]["q"] or {}).get("excluded_from_core", {}).get("unclassified") for vl in WIDTHS}
+    a("\nUnclassified ext checks: " + ("none" if not any(unc.values()) else
+                                        "; ".join(f"{vl}: {len(u)}" for vl, u in unc.items() if u)) + ".\n")
     a("### Per-test verdicts (full RVV / core)\n")
     a("| test | " + " | ".join(str(vl) for vl in WIDTHS) + " |")
     a("|---|" + "---|" * len(WIDTHS))
@@ -240,17 +270,19 @@ def render(S, W, rm):
     a(VLSE_NOTE)
     a("## SYS-22 ordering evidence\n")
     a("| VLEN | build started | simulator compiled | last build change | suite run started | suite run finished | "
-      "build after previous build | run after previous run |")
-    a("|---:|---|---|---|---|---|---|---|")
+      "build after previous build | run after previous run | previous receipt captured first | run mode |")
+    a("|---:|---|---|---|---|---|---|---|---|---|")
     for o in S["sys22_ordering"]:
         a(f"| {o['vlen']} | {o['build_started_utc']} | {o['build_compiled_utc']} | {o['build_last_change_utc']} | "
           f"{(o['run_started_utc'] or '')[:19]} | {(o['run_finished_utc'] or '')[:19]} | "
-          f"{o.get('build_after_previous_build', '—')} | {o.get('run_after_previous_run', '—')} |")
+          f"{o.get('build_after_previous_build', '—')} | {o.get('run_after_previous_run', '—')} | "
+          f"{o.get('previous_width_receipt_captured_before_run', '—')} | {o.get('run_mode')} |")
     a("")
     a("The per-stage rule (owner ruling) is that width N+1 may be built once width N's build passes, and N+1's "
       "suite runs only after N's run has completed, with N's full failure receipt captured. `run_suite.py` "
       "refuses to start width N until width N−1's `run_results.json` records a finished run and a status for "
-      "every test.\n")
+      "every test and its `manifest.json` exists; it records that receipt's SHA-256 and status as "
+      "`previous_width_receipt`.\n")
     a(RUN_NOTES)
     a("## Build, lowering and determinism\n")
     a("| VLEN | elab s | verilog s | verilate s | compile s | simulator SHA-256 | firtool re-run deterministic | "
@@ -418,8 +450,14 @@ FP uses exact rational arithmetic with a single IEEE-754 RNE rounding, and resul
 - `receipts/<test>.json` (`rtl_sim`, `bare_metal`).
 
 Each is validated by `contracts/cfcontracts` (schema and registry rules, artifact hashes on disk). The
-supplied BL has no SPM/LSQ hardware, so its SPM counters are uninstrumented integer 0 with
-`measurements.spm_counters_instrumented: false`.
+supplied BL RTL has no CacheFlex SPM/LSQ hardware or counters; `spm_reads`, `spm_writes` and
+`spm_bridge_ops` are integer 0 as RESULT_SCHEMA requires for BL variants (note in
+`measurements.counters_note`).
+
+**Run/receipt binding.** Each launch records the SHA-256 of the image and ELF it loaded. The runner deletes any
+previous verdict before the oracle runs and treats a non-zero oracle exit, a missing verdict, or a verdict
+computed from other dumps as FAIL. Receipts take every hash from the run record and are FAIL if it no longer
+matches the current manifest, the files on disk, the dumps or the verdict (`workload.binding_errors`).
 
 Reproduce, in ascending order:
 `bash experiments/phase1_bl_qual/scripts/build_sim.sh N`, then

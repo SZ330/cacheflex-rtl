@@ -8,8 +8,15 @@ and writes a verdict JSON.
 
 usage: oracle.py --test T --gen GENDIR --vlen N --dump D [--dump D2 ...]
                  [--run-status S ...] --out VERDICT.json
+
+The verdict records the SHA-256 of every input it was derived from
+(`inputs`: the dumps in --dump order and the generated case/pool files), so the
+runner and the receipt writer can check that a verdict belongs to the run being
+reported. The verdict is written atomically. On any error the oracle exits
+non-zero and writes nothing.
 """
 import argparse
+import hashlib
 import json
 import os
 import struct
@@ -518,6 +525,25 @@ def case_desc(test, c):
            f"{'masked' if c['masked'] else ''} stride={c.get('stride', 0)}"
 
 
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def input_hashes(test, gen, dumps):
+    """SHA-256 of the dumps (in --dump order) and of the generated case/pool/blob files of `test`."""
+    files = {}
+    cj = os.path.join(gen, f"{test}_cases.json")
+    if os.path.exists(cj):
+        doc = json.load(open(cj))
+        names = [f"{test}_cases.json", doc.get("pool") or f"{test}_pool.bin", *(doc.get("blobs") or {}).values()]
+        files = {n: sha256(os.path.join(gen, n)) for n in names if os.path.exists(os.path.join(gen, n))}
+    return dict(dumps=[dict(path=d, sha256=sha256(d) if os.path.exists(d) else None) for d in dumps], gen=files)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--test", required=True)
@@ -629,7 +655,11 @@ def main():
         verdict["status"] = verdict["full_status"] = "FAIL"
         if verdict.get("core_status") == "PASS":
             verdict["core_status"] = "FAIL"
-    json.dump(verdict, open(a.out, "w"), indent=1)
+    verdict["inputs"] = input_hashes(a.test, a.gen, a.dump)
+    tmp = a.out + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(verdict, f, indent=1)
+    os.replace(tmp, a.out)
     print(json.dumps({k: verdict.get(k) for k in ("test", "status", "core_status", "full_status", "core_total",
                                                   "core_fail", "ext_total", "ext_fail", "outcome_counts")}))
 

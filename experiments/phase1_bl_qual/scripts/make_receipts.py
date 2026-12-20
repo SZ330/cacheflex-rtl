@@ -15,14 +15,17 @@ artifact paths relative to the receipt's directory, fail closed):
                         of that test; the core verdict is in `qualification`)
   logs/<test>.assertions.log, coverage/<test>.txt, logs/build_*.log.gz, ...
 
-Verdict levels (owner rulings SPE-113..116 and SPE-134..137, manager directive 1):
-  full RVV  - every core and ext check passes; this full-RVV verdict stays FAIL
-              while any ext gap is open.
-  core      - 100% of core checks pass (ext failures documented); reported
-              separately with classification FUNCTIONAL_SUBSET (512..2048) or
-              DIAGNOSTIC_BRINGUP (128/256, per SYS-23).
-  Documented ext failures are baseline Ocelot RTL gaps: they keep the full-RVV
-  verdict FAIL but do not block Phase-1 G1 (PHASE1_G1).
+Verdict levels (owner rulings SPE-113..116, manager directives):
+  full RVV  - every core and ext check passes (CPU-02/TT-03|TT-04). FAIL at every
+              width while any baseline gap is open; the G1 full-RVV qualification
+              gate stays OPEN (G1_STATUS).
+  core      - 100% of core checks pass; reported separately in core_subset.json,
+              classification FUNCTIONAL_SUBSET (512..2048) or DIAGNOSTIC_BRINGUP
+              (128/256), with every excluded (ext) check reconciled against a
+              baseline gap and its causal evidence (BASELINE_GAPS). It does not
+              close G1.
+  Widths run after a width whose full-RVV verdict is FAIL are diagnostic
+  characterization only (sys22.run_mode).
 """
 import argparse
 import collections
@@ -43,7 +46,7 @@ P1_DIR = os.path.dirname(HERE)
 ROOT = os.path.dirname(os.path.dirname(P1_DIR))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "contracts"))
-from run_suite import ALL_TESTS, CONFIGS, WIDTHS, sha256  # noqa: E402
+from run_suite import ALL_TESTS, CONFIGS, GEN_TESTS, WIDTHS, sha256  # noqa: E402
 from cfcontracts import minischema  # noqa: E402
 from cfcontracts.receipt import validate_receipt  # noqa: E402
 from cfcontracts.registry import GENERATED_DIR, REGISTRY_PATH, load_registry  # noqa: E402
@@ -82,19 +85,75 @@ TEST_INFO = {
                       "int8..int64"),
 }
 
-TIER_RULE = ("core/ext per owner rulings SPE-113..116 and SPE-134..137: ext = integer vdiv*/vrem* (arith_div), "
-             "SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 "
-             "(known BL gap), misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are "
-             "diagnostic; everything else is core, including indexed, segment and fault-only-first loads")
+# tests whose oracle reads generated case/pool files (<test>_cases.json)
+GEN_INPUT_TESTS = ("scalar",) + GEN_TESTS
 
-PHASE1_G1 = ("Phase-1 G1 (SPEC.md section 7, BL readiness): ext-tier failures are baseline supplied-Ocelot RTL "
-             "gaps, recorded FAIL with causal evidence per VERIFICATION_SPEC section 4 IT-007: directed trigger "
-             "isolation (failing addresses, strides, vl/element indices, expected-vs-actual zero/stale/other "
-             "classification), raw simulation logs, and the firing RTL assertion/watchdog site where there is one "
-             "(LoadGen.sv:870, core.scala:1479). Exact RTL line localization of the non-asserting gaps "
-             "(negative-stride vlse/vsse, LMUL=8 with vl > 256) is Phase-2 (G3) work. These gaps keep the "
-             "full-RVV verdict FAIL but do not block Phase-1 G1, which needs 100% core at every width plus "
-             "documented ext gaps (owner rulings SPE-113..116, SPE-134..137)")
+TIER_RULE = ("core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 "
+             "slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8, misaligned "
+             "vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core "
+             "(indexed, segment and fault-only-first loads included)")
+
+G1_STATUS = ("G1 (SPEC.md section 7) full-RVV qualification gate: OPEN at every width. The ext-tier failures are real "
+             "supplied-BL RTL failures (BASELINE_GAPS: negative-stride vlse/vsse, misaligned vle32, LMUL=8 loads with "
+             "vl > 256 corrupting data at 512/1024, integer divide, SEW=8 permutes past element 255, FP at SEW=8), "
+             "not waived. The core-subset receipt reports the kernel-required subset separately and does not close "
+             "G1")
+
+# Baseline gaps the core subset excludes, with their causal evidence (paths relative to results/phase1/vlen_N).
+BASELINE_GAPS = [
+    dict(id="BL-GAP-NEG-STRIDE", excluded="vlse*/vsse* with a negative stride (vmem stride<0 rows, vlse_directed "
+                                          "negative-stride targets)",
+         trigger="vlse with stride < 0: |stride| >= 32 B reads (nearly) all zeros at every width; smaller negative "
+                 "strides return zeros, the preceding load's data or other values for elements more than ~256 B "
+                 "below the base (per-element zero/stale/other classification in verdicts/vlse_directed.json); "
+                 "negative-stride vsse shares the strided address path and is excluded with it",
+         rtl_site="none fires (silent data corruption); RTL line localization in the Ocelot strided-load path is "
+                  "open (Phase 2, G3)",
+         tests=["vlse_directed", "vmem"],
+         evidence=["verdicts/vlse_directed.json", "logs/vlse_directed.log", "verdicts/vmem.json", "logs/vmem.log"]),
+    dict(id="BL-GAP-LMUL8-VL256", excluded="LMUL=8 accesses with vl > 256 (vmem m8 rows, vload_lmul8 vl > 256)",
+         trigger="unit-stride vle with LMUL=8, vl > 256 and a base not 8-byte aligned: the registers whose first "
+                 "element index is >= 320 keep their first 8 - (base mod 8) bytes stale (load side: vs8r and "
+                 "per-register vse8 readback agree); observed at VLEN 512 and 1024",
+         rtl_site="none fires (silent data corruption); RTL line localization in the Ocelot OVI load path is open "
+                  "(Phase 2, G3)",
+         tests=["vload_lmul8", "vmem"],
+         evidence=["verdicts/vload_lmul8.json", "logs/vload_lmul8.log", "verdicts/vmem.json", "logs/vmem.log"]),
+    dict(id="BL-GAP-MISALIGNED-VLE32", excluded="traps case 16: vle32.v from a 4-byte-misaligned address",
+         trigger="a misaligned vle32 neither completes nor raises a misaligned-access exception",
+         rtl_site="LoadGen.sv:870 assertion (loadgen.scala:298) fires",
+         tests=["traps"], evidence=["verdicts/traps.json", "logs/traps.assertions.log", "logs/traps.log"]),
+    dict(id="BL-GAP-VDIV", excluded="integer vdiv*/vrem* (the arith_div image)",
+         trigger="e8 signed results wrong at VLEN 128; pipeline hangs from 256 upward, more cases as VLEN grows "
+                 "(e64 included at 2048)",
+         rtl_site="hangs trip BOOM's 'Pipeline has hung' watchdog (core.scala:1479); wrong results fire none",
+         tests=["arith_div"],
+         evidence=["verdicts/arith_div.json", "logs/arith_div.log", "logs/arith_div.assertions.log"]),
+    dict(id="BL-GAP-SEW8-PERMUTE", excluded="SEW=8 vslideup/vslidedown/vrgather with vl > 256",
+         trigger="wrong results for destination element indices >= 256 (observed at VLEN 2048)",
+         rtl_site="none fires", tests=["arith_int"], evidence=["verdicts/arith_int.json", "logs/arith_int.log"]),
+    dict(id="BL-GAP-FP-SEW8", excluded="traps case 6: vfadd.vv at SEW=8",
+         trigger="a reserved FP element width (SEW=8, no Zvfbf*/Zvfofp8) executes without an illegal-instruction "
+                 "exception", rtl_site="none fires (no trap)",
+         tests=["traps"], evidence=["verdicts/traps.json", "logs/traps.log"]),
+]
+
+
+def gap_of(t, c):
+    """Baseline gap an ext-tier check belongs to (BASELINE_GAPS id)."""
+    d = c.get("desc") or ""
+    if t == "arith_div":
+        return "BL-GAP-VDIV"
+    if t == "traps":
+        return {6: "BL-GAP-FP-SEW8", 16: "BL-GAP-MISALIGNED-VLE32"}.get(c.get("id"), "UNCLASSIFIED")
+    if t == "arith_int":
+        return "BL-GAP-SEW8-PERMUTE"
+    if t == "vlse_directed" or (t == "vmem" and "stride=-" in d):
+        return "BL-GAP-NEG-STRIDE"
+    if t == "vload_lmul8" or (t == "vmem" and " m8 " in d):
+        return "BL-GAP-LMUL8-VL256"
+    return "UNCLASSIFIED"
+
 
 KNOWN_BL_GAPS = [
     dict(id="BL-GAP-ZVFH-DTS", tier="known_bl_gap",
@@ -108,7 +167,7 @@ KNOWN_BL_GAPS = [
     dict(id="BL-GAP-FP-SEW8", tier="ext",
          gap="vfadd.vv at SEW=8 (a reserved FP element width without Zvfbf*/Zvfofp8) executes without raising "
              "an illegal-instruction exception",
-         policy="documented supplied-BL RTL gap (owner ruling: ext known-BL-gap tier)",
+         policy="supplied-BL RTL gap, ext tier (owner ruling); see BASELINE_GAPS BL-GAP-FP-SEW8",
          evidence=["verdicts/traps.json case 6"]),
 ]
 
@@ -122,7 +181,14 @@ IMAGE_PROVENANCE = ("source ELF (riscv64-unknown-elf-gcc 13.2.0, two-step compil
                     "testchipip SimDRAM backing store before reset; the program is started by a TSI (SerialAdapter) "
                     "write of the hart's CLINT MSIP and tohost/fromhost are polled over TSI "
                     "(experiments/phase1_bl_qual/harness/p1_tsi.cc). workload.binary_sha256 = source ELF, "
-                    "workload.loaded_image_sha256 = the +loadmem hex actually loaded.")
+                    "workload.loaded_image_sha256 = the +loadmem hex actually loaded (measured at every launch). "
+                    "Every Phase-1 test is loaded with +loadmem, so every receipt carries both hashes and this "
+                    "conversion; no test transfers an ELF directly over TSI (that path would record the ELF "
+                    "SHA-256 only).")
+
+COUNTERS_NOTE = ("the supplied BL RTL has no CacheFlex SPM/LSQ hardware or counters: spm_reads, spm_writes and "
+                 "spm_bridge_ops are recorded as integer 0, as RESULT_SCHEMA requires for BL variants; the CF > 0 "
+                 "counter rule for CF variants is unaffected")
 
 TIMEOUT_POLICY = ("deterministic cycle watchdogs, a timeout after launch is FAIL: +max-cycles per launch, +stall "
                   "cycles without a progress-word change (HANG), BOOM's 8192-idle-cycle 'Pipeline has hung' "
@@ -298,8 +364,8 @@ def coverage_log(W, t, ver):
         st = c.get("status") or c.get("outcome")
         cnt[(c.get("tier", "diag"), key, st)] += 1
     lines = [f"# functional coverage: VLEN={W.vlen} test={t}; {len(rows)} oracle-checked items "
-             f"(case/probe rows of verdicts/{t}.json); this functional test-case coverage is the Phase-1 "
-             f"coverage_log; RTL code coverage (Verilator --coverage) is deferred to Phase-2 G3",
+             f"(case/probe rows of verdicts/{t}.json); functional test-case coverage only, no RTL code coverage "
+             f"(the simulators are built without Verilator --coverage)",
              "tier  status      n  form"]
     for (tier, key, st), n in sorted(cnt.items()):
         lines.append(f"{tier:5s} {st:10s} {n:3d}  {key}")
@@ -328,6 +394,53 @@ def failure_modes(t, ver, r):
     return out
 
 
+def binding_errors(W, t, r, mt, ver):
+    """Why this run record cannot back a PASS receipt for the current artifacts (empty: bound).
+
+    A receipt reports the execution in run_results.json, so its hashes come from
+    the run record, and the record must still match: the current test image and
+    ELF (manifest and file on disk), the image each launch measured when it
+    loaded it, the dumps it produced, the oracle exit code, the verdict file the
+    runner hashed, and the verdict's own record of the dumps and generated inputs
+    it was computed from (VERIFICATION_SPEC section 6: no PASS on a hash mismatch)."""
+    errs = list(r.get("stale") or [])
+    for k, f in (("elf_sha256", "elf"), ("image_sha256", "hex"), ("bin_sha256", "bin")):
+        if r.get(k) is None:
+            errs.append(f"run record has no {k}")
+        elif r[k] != mt.get(k):
+            errs.append(f"{k}: run used {r[k]}, the current manifest has {mt.get(k)} (image rebuilt after the run)")
+        elif not os.path.exists(mt[f]) or sha256(mt[f]) != r[k]:
+            errs.append(f"{os.path.basename(mt[f])} on disk does not match the run's {k}")
+    for i, a in enumerate(r.get("attempts") or []):
+        if (a.get("loaded_image_sha256"), a.get("elf_sha256")) != (r.get("image_sha256"), r.get("elf_sha256")):
+            errs.append(f"launch {i}: loaded image/ELF {a.get('loaded_image_sha256')}/{a.get('elf_sha256')} "
+                        f"!= run record {r.get('image_sha256')}/{r.get('elf_sha256')}")
+        if a.get("dump") and (not os.path.exists(a["dump"]) or sha256(a["dump"]) != a.get("dump_sha256")):
+            errs.append(f"launch {i}: dump {os.path.basename(a['dump'])} changed or missing since the run")
+    errs += list(r.get("image_errors") or [])
+    if r.get("oracle_exit_code") != 0:
+        errs.append(f"oracle exit code {r.get('oracle_exit_code')}: {r.get('oracle_error')}")
+    elif r.get("oracle_error"):
+        errs.append(f"oracle: {r['oracle_error']}")
+    vf = r.get("verdict_file")
+    if not vf or not os.path.exists(vf):
+        errs.append("oracle verdict file missing")
+    elif sha256(vf) != r.get("verdict_sha256"):
+        errs.append("oracle verdict file changed since the run (sha256 differs from the run record)")
+    inp = ver.get("inputs") or {}
+    bound = [d.get("sha256") for d in inp.get("dumps") or []]
+    ran = [a.get("dump_sha256") for a in r.get("attempts") or [] if a.get("dump")]
+    if bound != ran:
+        errs.append(f"oracle verdict was computed from dumps {bound}, the run produced {ran}")
+    gen = os.path.join(W.w, "tests", "gen")
+    for n, h in (inp.get("gen") or {}).items():
+        if not os.path.exists(os.path.join(gen, n)) or sha256(os.path.join(gen, n)) != h:
+            errs.append(f"generated input {n} changed since the oracle ran")
+    if t in GEN_INPUT_TESTS and not inp.get("gen"):
+        errs.append("oracle verdict does not record its generated case inputs")
+    return errs
+
+
 def test_receipt(W, base, t, r, build_sha, errors):
     rdir = os.path.join(W.res, "receipts")
     path = os.path.join(rdir, f"{t}.json")
@@ -346,22 +459,29 @@ def test_receipt(W, base, t, r, build_sha, errors):
                    artifacts=[], blockers=[])
         write(path, rec, errors)
         return dict(status="NOT_RUN", core_status="NOT_RUN", full_status="NOT_RUN")
-    ver = json.load(open(r["verdict_file"]))
+    vf = r.get("verdict_file")
+    ver = json.load(open(vf)) if vf and os.path.exists(vf) else {}
     att = r["attempts"]
+    bind = binding_errors(W, t, r, mt, ver)
     alog, cov = assertion_log(W, t, r), coverage_log(W, t, ver)
     arts = [W.art(rdir, r["verdict_file"], "oracle_verdict", "oracle verdict (per case/probe)"),
             W.art(rdir, alog, "assertion_log", "RTL assertion summary over all launches"),
-            W.art(rdir, cov, "coverage_log", "functional test-case coverage (Phase-1 coverage_log; "
-                  "Verilator --coverage deferred to Phase-2 G3)")]
+            W.art(rdir, cov, "coverage_log", "functional test-case coverage (no RTL code coverage)")]
     ol = os.path.join(W.res, "logs", f"{t}.oracle.log")
     if os.path.exists(ol):
         arts.append(W.art(rdir, ol, "oracle_log", "oracle invocation and summary"))
     arts += [W.art(rdir, a["log"], "sim_log", f"simulator stdout/stderr, launch {i} (argv on line 1)")
              for i, a in enumerate(att)]
-    dumps = [a["dump"] for a in att if a.get("dump") and os.path.exists(a["dump"])]
+    dumps = [a for a in att if a.get("dump")]
     core, full = r["core_status"], r["full_status"]
     status = "PASS" if full == "PASS" else "FAIL"
     blockers = []
+    if bind:
+        status, full = "FAIL", "FAIL"
+        core = "FAIL" if core != "N/A" else core
+        blockers.append(dict(reason="run record not bound to the reported artifacts: " + "; ".join(bind[:6]),
+                             prerequisite="matching executable, image, dump and verdict hashes",
+                             evidence="run_results.json", next_action="rerun this test on the current image"))
     vlenb_obs = vlenb_of(ver, att)
     if r.get("simulator_sha256") != build_sha:
         status, core = "FAIL", "FAIL"
@@ -402,9 +522,13 @@ def test_receipt(W, base, t, r, build_sha, errors):
         workload=dict(shape=dict(op=op, dims={"cases": max(1, len(ver.get("cases") or ver.get("probes") or []))}),
                       layout="RVV register groups <-> flat little-endian memory", precision=prec,
                       seed=W.man.get("seed"), description=desc,
-                      input_sha256=mt["image_sha256"], output_sha256=concat_sha(dumps) if dumps else None,
-                      binary_sha256=mt["elf_sha256"], loaded_image_sha256=mt["image_sha256"],
-                      flat_bin_sha256=mt["bin_sha256"], image_provenance=IMAGE_PROVENANCE,
+                      input_sha256=r.get("image_sha256"),
+                      output_sha256=concat_sha([a["dump"] for a in dumps]) if dumps and not bind else None,
+                      binary_sha256=r.get("elf_sha256"), loaded_image_sha256=r.get("image_sha256"),
+                      flat_bin_sha256=r.get("bin_sha256"), image_provenance=IMAGE_PROVENANCE,
+                      hash_source="run record (results/phase1/vlen_N/run_results.json), re-checked against the "
+                                  "current manifest, files, per-launch loaded-image hashes, dumps and verdict",
+                      binding_errors=bind,
                       cases=ver.get("core_total", 0) + ver.get("ext_total", 0) if "core_total" in ver else None),
         execution=dict(argv=att[0]["argv"], cwd=att[0]["cwd"], timeout_s=att[0]["timeout_s"],
                        exit_code=att[-1]["exit_code"], start_utc=r["start_utc"], end_utc=r["end_utc"],
@@ -418,7 +542,9 @@ def test_receipt(W, base, t, r, build_sha, errors):
         correctness=dict(oracle=ver.get("oracle", "independent RISC-V/RVV 1.0 architectural model"),
                          tolerances="exact_bitwise", atol=0.0, rtol=0.0, norm_error=0.0,
                          tolerance_detail=ver.get("tolerance", "exact"),
-                         checksums=dict(dumps={os.path.basename(d): sha256(d) for d in dumps}),
+                         checksums=dict(dumps={os.path.basename(a["dump"]): a.get("dump_sha256") for a in dumps},
+                                        verdict_sha256=r.get("verdict_sha256"),
+                                        oracle_inputs=ver.get("inputs"), oracle_exit_code=r.get("oracle_exit_code")),
                          verdict="PASS" if status == "PASS" else "FAIL",
                          nan_inf_count=0 if status == "PASS" else None,
                          failing_elements=0 if status == "PASS" else None, failing_checks=nfail,
@@ -427,10 +553,8 @@ def test_receipt(W, base, t, r, build_sha, errors):
                          nan_inf_note="counted as bit-exact mismatches: NaN/Inf outputs are checked bit-exactly "
                                       "against the oracle (canonical NaN), none outside the oracle's"),
         measurements=dict(cycles=r.get("cycles_total"), duration_s=r.get("wall_s_total"), clock_hz=None, gflops=None,
-                          bandwidth_gbps=None, counters=counters(), spm_counters_instrumented=False,
-                          spm_counters_applicable=False,
-                          counters_note="supplied BL has no SPM/LSQ hardware: SPM counters are uninstrumented "
-                                        "integer 0 (an instrumented CF-OFF run reports measured 0)",
+                          bandwidth_gbps=None, counters=counters(),
+                          counters_note=COUNTERS_NOTE,
                           sim_khz=[a.get("khz") for a in att], repetition_index=0,
                           roi="whole program (all launches)"),
         artifacts=arts, blockers=blockers if status != "PASS" else [])
@@ -441,7 +565,8 @@ def test_receipt(W, base, t, r, build_sha, errors):
                 sim_verdict=r["sim_verdict"], cycles=r.get("cycles_total"), wall_s=r.get("wall_s_total"),
                 start_utc=r["start_utc"], end_utc=r["end_utc"], launches=len(att),
                 rtl_asserts=r.get("rtl_asserts", []), outcome_counts=ver.get("outcome_counts"),
-                elf_sha256=mt["elf_sha256"], image_sha256=mt["image_sha256"])
+                elf_sha256=r.get("elf_sha256"), image_sha256=r.get("image_sha256"), bin_sha256=r.get("bin_sha256"),
+                binding_errors=bind)
 
 
 def vlenb_of(ver, attempts):
@@ -500,8 +625,8 @@ def build_receipt(W, base, git0, errors):
         determinism=det,
         synthesizability=dict(
             evidence_level="lint_elaboration_only",
-            note="Phase-1 synthesizability pre-check at lint/elaboration level only; this is not fpga_synthesis "
-                 "evidence (owner ruling SPE-134..137 point 5)",
+            note="lint/elaboration-level pre-check only, recorded in a build_only receipt; it is not "
+                 "fpga_synthesis evidence (VERIFICATION_SPEC section 4 SIM-001, section 6 environments)",
             evidence=["firtool lowering options target synthesizable SV (noAlwaysComb, disallowLocalVariables); "
                       "simulation-only constructs are guarded by `ifndef SYNTHESIS` in the emitted code",
                       "Verilator 5.026 elaborates and compiles the complete design (lint waivers only: "
@@ -569,11 +694,65 @@ def sys22(W):
                                                  and me["build_started_utc"] >= prev["build_compiled_utc"])
         chk["run_after_previous_run"] = bool(prev["run_finished_utc"] and me["run_started_utc"]
                                              and me["run_started_utc"] >= prev["run_finished_utc"])
+    # receipt of the previous width as the runner found it before this width's first run
+    inv = W.runs.get("invocations") or [{}]
+    pr = inv[0].get("previous_width_receipt")
+    if prev:
+        chk["previous_width_receipt_captured_before_run"] = bool(pr and pr.get("status"))
+    if not prev:
+        mode, why = "qualification", "first width of the ascending sequence"
+    elif pr and pr.get("status") == "PASS":
+        mode, why = "qualification", f"VLEN={prev['vlen']} width receipt was PASS before this run"
+    else:
+        mode = "diagnostic_characterization_only"
+        why = (f"VLEN={prev['vlen']} full-RVV receipt was {pr.get('status') if pr else 'missing'} when this width "
+               f"ran: its failure receipt and causal diagnosis were captured first, and its G1/TT-03/TT-04 "
+               f"qualification gates stay OPEN")
     return dict(order=WIDTHS, rule="SYS-22 per stage: build N+1 after N's build passed; run N+1's functional suite "
                                    "only after N's run completed (owner ruling)",
+                run_mode=mode, run_mode_reason=why, previous_width_receipt_at_run=pr,
                 diagnostic_exception=SYS22_EXCEPTION, this_width=me, previous_width=prev, checks=chk,
                 note="build_started_utc is the first recorded stage start; harness relinks after the initial "
                      "ascending builds are listed in build_receipt.json stage_history")
+
+
+def reconcile_excluded(W):
+    """Every ext-tier (excluded-from-core) check of this width, mapped to its baseline gap with evidence.
+
+    A gap with no failing check at this width is listed as not triggered here (it stays excluded). Ext checks
+    that map to no gap are listed under `unclassified`; any failing one makes the core subset FAIL."""
+    rows = collections.OrderedDict()
+    for g in BASELINE_GAPS:
+        rows[g["id"]] = dict(g, ext_checks=0, ext_failed=0, failing=[], rtl_asserts_observed={},
+                             evidence=[dict(path=e, sha256=sha256(os.path.join(W.res, e)))
+                                       for e in g["evidence"] if os.path.exists(os.path.join(W.res, e))])
+    unclassified = []
+    for t in ALL_TESTS:
+        r = W.runs["tests"].get(t) or {}
+        vf = r.get("verdict_file")
+        ver = json.load(open(vf)) if vf and os.path.exists(vf) else {}
+        for c in ver.get("cases") or []:
+            if c.get("tier") != "ext":
+                continue
+            g = gap_of(t, c)
+            if g not in rows:
+                unclassified.append(dict(test=t, id=c.get("id"), desc=c.get("desc"), status=c.get("status")))
+                continue
+            x = rows[g]
+            x["ext_checks"] += 1
+            if c.get("status") != "PASS":
+                x["ext_failed"] += 1
+                x["failing"].append(f"{t}#{c['id']} {c.get('desc')}: {(c.get('errors') or [''])[0]}"[:200])
+        for x in rows.values():
+            if t in x["tests"] and r.get("rtl_asserts"):
+                x["rtl_asserts_observed"][t] = r["rtl_asserts"]
+    for x in rows.values():
+        x["at_this_width"] = "FAIL" if x["ext_failed"] else ("not triggered" if x["ext_checks"] else "no checks")
+        x["failing"] = x["failing"][:24]
+    return dict(rule="core subset = all checks minus the ext tier (TIER_RULE); every ext check is assigned to one "
+                     "baseline gap below, the vstart != 0 probes are diagnostic and arith_div is ext-only",
+                gaps=list(rows.values()), unclassified=unclassified,
+                reconciled=not any(u["status"] != "PASS" for u in unclassified))
 
 
 def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
@@ -581,7 +760,9 @@ def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
     run = W.runs
     full_ok = build_rec["status"] == "PASS" and all(tests[t]["full_status"] == "PASS" for t in ALL_TESTS)
     core_tests = [t for t in ALL_TESTS if t not in ("vstart", "arith_div")]
-    core_ok = build_rec["status"] == "PASS" and all(tests[t]["core_status"] == "PASS" for t in core_tests)
+    excluded = reconcile_excluded(W)
+    core_ok = (build_rec["status"] == "PASS" and all(tests[t]["core_status"] == "PASS" for t in core_tests)
+               and excluded["reconciled"])
     ext_fail = {t: [f for f in tests[t].get("failures", []) if f["tier"] in ("ext", "diag")]
                 for t in ALL_TESTS if tests[t].get("failures")}
     agg_assert = os.path.join(W.res, "logs", "assertions.log")
@@ -600,8 +781,7 @@ def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
     arts = [W.art(rdir, os.path.join(rdir, "build_receipt.json"), "receipt", "build_only receipt"),
             W.art(rdir, os.path.join(rdir, "run_results.json"), "run_results", "per-launch run records"),
             W.art(rdir, agg_assert, "assertion_log", "RTL assertion summary, all tests"),
-            W.art(rdir, agg_cov, "coverage_log", "functional test-case coverage summary (Phase-1 coverage_log; "
-                  "Verilator --coverage deferred to Phase-2 G3)")]
+            W.art(rdir, agg_cov, "coverage_log", "functional test-case coverage summary (no RTL code coverage)")]
     for t in ALL_TESTS:
         if tests[t].get("receipt"):
             arts.append(W.art(rdir, tests[t]["receipt"], "receipt", f"rtl_sim receipt for {t}"))
@@ -633,6 +813,11 @@ def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
             if build_rec["status"] != "PASS":
                 blockers.append(dict(reason="simulator build failed", prerequisite="build",
                                      evidence="build_receipt.json", next_action="rebuild"))
+            if not excluded["reconciled"]:
+                blockers.append(dict(reason="failing ext-tier checks that map to no baseline gap: " + "; ".join(
+                    f"{u['test']}#{u['id']} {u['desc']}" for u in excluded["unclassified"][:6]),
+                    prerequisite="every excluded check reconciled to a baseline gap",
+                    evidence="qualification.excluded_from_core", next_action="classify or fix the check"))
         rec = dict(
             base, run_id=f"p1-bl-{W.vlen}-{scope}-{compact(run['started_utc'])}",
             test_id="TT-03" if W.vlen == 128 else "TT-04",
@@ -643,25 +828,27 @@ def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
             qualification=dict(
                 scope=scope,
                 definition=("full RVV: every core and ext check of every test passes (CPU-02 / TT-03|TT-04); FAIL "
-                            "records the open ext gaps" if scope == "full_rvv" else
-                            "kernel-required core subset: 100% of core checks pass in every core-bearing test; ext "
-                            "failures (arith_div, ext rows) and the vstart diagnostic are documented, not gating"),
+                            "while any baseline gap is open, and the G1 full-RVV gate stays OPEN"
+                            if scope == "full_rvv" else
+                            "kernel-required core subset: 100% of core checks pass in every core-bearing test; every "
+                            "excluded (ext) check is reconciled to a baseline gap in excluded_from_core; the vstart "
+                            "diagnostic is not part of it. This receipt does not close G1"),
                 full_rvv_status="PASS" if full_ok else "FAIL", core_subset_status="PASS" if core_ok else "FAIL",
                 tier_rule=TIER_RULE, tests=summary, ext_and_diagnostic_failures=ext_fail,
-                known_bl_gaps=KNOWN_BL_GAPS, phase1_g1=PHASE1_G1,
+                known_bl_gaps=KNOWN_BL_GAPS, g1_status=G1_STATUS, excluded_from_core=excluded,
                 sibling_receipt="core_subset.json" if scope == "full_rvv" else "manifest.json"),
             sys22=s22,
             workload=dict(shape=dict(op="data_movement", dims={"tests": len(ALL_TESTS)}),
                           layout="bare-metal suite", precision="int8..int64, fp16, fp32, fp64",
                           seed=W.man.get("seed"),
-                          input_sha256=hashlib.sha256("".join(W.man["tests"][t]["image_sha256"]
+                          input_sha256=hashlib.sha256("".join(tests[t].get("image_sha256") or ""
                                                               for t in ALL_TESTS).encode()).hexdigest(),
                           output_sha256=None,
-                          binary_sha256=hashlib.sha256("".join(W.man["tests"][t]["elf_sha256"]
+                          binary_sha256=hashlib.sha256("".join(tests[t].get("elf_sha256") or ""
                                                                for t in ALL_TESTS).encode()).hexdigest(),
-                          binaries={t: dict(elf_sha256=W.man["tests"][t]["elf_sha256"],
-                                            loaded_image_sha256=W.man["tests"][t]["image_sha256"],
-                                            flat_bin_sha256=W.man["tests"][t]["bin_sha256"]) for t in ALL_TESTS},
+                          binaries={t: dict(elf_sha256=tests[t].get("elf_sha256"),
+                                            loaded_image_sha256=tests[t].get("image_sha256"),
+                                            flat_bin_sha256=tests[t].get("bin_sha256")) for t in ALL_TESTS},
                           binary_sha256_note="sha256 over the concatenated per-test ELF SHA-256 hex strings in "
                                              "suite order (input_sha256: same over the loaded images)",
                           image_provenance=IMAGE_PROVENANCE, simulator_sha256=build_rec["build"]["simulator_sha256"]),
@@ -678,8 +865,8 @@ def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
                              vlenb_check=dict(expected=W.vlen // 8)),
             measurements=dict(cycles=sum(tests[t].get("cycles") or 0 for t in ALL_TESTS),
                               duration_s=sum(tests[t].get("wall_s") or 0 for t in ALL_TESTS), clock_hz=None,
-                              gflops=None, bandwidth_gbps=None, counters=counters(), spm_counters_instrumented=False,
-                              spm_counters_applicable=False, repetition_index=0, roi="all tests"),
+                              gflops=None, bandwidth_gbps=None, counters=counters(), counters_note=COUNTERS_NOTE,
+                              repetition_index=0, roi="all tests"),
             lowering=lowering, build=dict(simulator_sha256=build_rec["build"]["simulator_sha256"],
                                           stages=build_rec["execution"]["stages"]),
             artifacts=arts, blockers=blockers)
@@ -710,7 +897,8 @@ def main():
              classification=dict(full_rvv=cls_full, core_subset=cls_core), core_tests=core_tests,
              ext_only_tests=["arith_div"], diagnostic_tests=["vstart"],
              tests={t: {k: v for k, v in tests[t].items() if k not in ("receipt",)} for t in ALL_TESTS},
-             known_bl_gaps=KNOWN_BL_GAPS, sys22=sys22(W), receipt_validation_errors=errors, generated_utc=now())
+             known_bl_gaps=KNOWN_BL_GAPS, g1_status=G1_STATUS, excluded_from_core=reconcile_excluded(W),
+             sys22=sys22(W), receipt_validation_errors=errors, generated_utc=now())
     json.dump(q, open(os.path.join(W.res, "qualification.json"), "w"), indent=1)
     print(json.dumps(dict(vlen=a.vlen, full_rvv=verdicts["full_rvv"], core_subset=verdicts["core_subset"],
                           tests={t: f"{tests[t]['full_status']}/{tests[t]['core_status']}" for t in ALL_TESTS},

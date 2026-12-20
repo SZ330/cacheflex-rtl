@@ -14,7 +14,18 @@ own 8192-idle-cycle "Pipeline has hung" assertion, plus a wall-clock guard
 (WALL_TIMEOUT_S) per launch.
 
 SYS-22: width N runs only after width N-1's run completed (run_results.json
-finished_utc and a status for every test); --no-order-check overrides.
+finished_utc and a status for every test) and its width receipt was written
+(results/phase1/vlen_<N-1>/manifest.json, recorded here as
+previous_width_receipt). If that receipt is not PASS, this run is diagnostic
+characterization only. --no-order-check overrides.
+
+Run/verdict binding (VERIFICATION_SPEC section 6: no PASS on a hash mismatch or a
+failed numeric check): each launch records the SHA-256 of the image (+loadmem
+hex) and ELF it loaded; a previous verdict file is deleted before the oracle
+runs; a non-zero oracle exit, a missing verdict, or a verdict whose input dump
+hashes differ from this run's dumps is FAIL. On a partial rerun (--tests),
+records kept from an earlier invocation are flagged `stale` when their image or
+simulator no longer matches; make_receipts.py re-checks every binding.
 """
 import argparse
 import concurrent.futures as cf
@@ -99,6 +110,7 @@ def run_once(sim, test, t, syms, dump, log, pokes, gendir):
     args += [f"+poke={a:x}:{v:x}" for a, v in pokes]
     if os.path.exists(dump):
         os.remove(dump)
+    loaded = dict(loaded_image_sha256=sha256(t["hex"]), elf_sha256=sha256(t["elf"]))   # what this launch loads
     t0, start = time.time(), utc_now()
     wall_timeout = False
     with open(log, "w") as lf:
@@ -126,10 +138,42 @@ def run_once(sim, test, t, syms, dump, log, pokes, gendir):
                rtl_assert_insts=sorted({a["inst"] for a in asserts}),
                rtl_assert_progress=assert_prog,
                progress=int(pm[-1], 16) if pm else None,
-               dump=dump if os.path.exists(dump) and os.path.getsize(dump) >= 64 else None)
+               dump=dump if os.path.exists(dump) and os.path.getsize(dump) >= 64 else None, **loaded)
     if res["dump"]:
         res["dump_sha256"] = sha256(dump)
     return res
+
+
+def run_oracle(cmd, out, attempts, logpath):
+    """Run the oracle for this run's attempts and return (verdict, binding record).
+
+    Fails closed: the previous verdict file is deleted first, and a non-zero exit,
+    a missing/unreadable verdict, or a verdict whose input dump hashes are not
+    this run's dumps (in launch order) yields a FAIL verdict naming the reason."""
+    if os.path.exists(out):
+        os.remove(out)                    # never report a verdict left by an earlier run
+    oc = subprocess.run(cmd, capture_output=True, text=True)
+    with open(logpath, "w") as f:
+        f.write(" ".join(cmd) + "\n" + oc.stdout + oc.stderr + f"\n# oracle exit code {oc.returncode}\n")
+    verdict, err = None, None
+    if oc.returncode != 0:
+        err = f"oracle exited with code {oc.returncode}: {oc.stderr[-2000:]}"
+    else:
+        try:
+            verdict = json.load(open(out))
+        except Exception as e:  # noqa: BLE001
+            err = f"oracle verdict unreadable: {e}"
+    if verdict is not None:
+        bound = [d.get("sha256") for d in (verdict.get("inputs") or {}).get("dumps", [])]
+        ran = [r["dump_sha256"] for r in attempts if r.get("dump")]
+        if bound != ran:
+            err = f"oracle verdict input dumps {bound} are not this run's dumps {ran}"
+    if err:
+        verdict = dict(test=(verdict or {}).get("test"), status="FAIL", core_status="FAIL", full_status="FAIL",
+                       oracle_error=err, inputs=(verdict or {}).get("inputs"))
+        with open(out, "w") as f:
+            json.dump(verdict, f, indent=1)
+    return verdict, dict(oracle_exit_code=oc.returncode, oracle_error=err, verdict_sha256=sha256(out))
 
 
 def run_test(a, test, man, sim, logdir, rundir, verdir, gendir):
@@ -178,14 +222,7 @@ def run_test(a, test, man, sim, logdir, rundir, verdir, gendir):
         cmd += ["--hang-progress", str(h)]
     for h in assert_ids:
         cmd += ["--assert-probe", str(h)]
-    oc = subprocess.run(cmd, capture_output=True, text=True)
-    with open(os.path.join(logdir, f"{test}.oracle.log"), "w") as f:
-        f.write(" ".join(cmd) + "\n" + oc.stdout + oc.stderr)
-    try:
-        verdict = json.load(open(out))
-    except Exception as e:  # noqa: BLE001
-        verdict = dict(test=test, status="FAIL", oracle_error=f"{e}: {oc.stderr[-2000:]}")
-        json.dump(verdict, open(out, "w"), indent=1)
+    verdict, orc = run_oracle(cmd, out, attempts, os.path.join(logdir, f"{test}.oracle.log"))
     final = attempts[-1]
     ost = verdict.get("status")
     asserts = sorted({x for r in attempts for x in r["rtl_asserts"]})
@@ -194,10 +231,15 @@ def run_test(a, test, man, sim, logdir, rundir, verdir, gendir):
     # of RTL assertion errors. Ext-tier hangs/assertions were re-launched past
     # and are FAIL rows of their own cases.
     run_ok = final["verdict"] == "PASS" and (test == "traps" or not final["rtl_errors"])
+    # every launch must have loaded the image/ELF the manifest names
+    image_errors = [f"launch {i}: loaded image {r['loaded_image_sha256']} / ELF {r['elf_sha256']} != manifest "
+                    f"{t['image_sha256']} / {t['elf_sha256']}" for i, r in enumerate(attempts)
+                    if (r["loaded_image_sha256"], r["elf_sha256"]) != (t["image_sha256"], t["elf_sha256"])]
+    run_ok = run_ok and not image_errors
     if test == "vstart":
-        status = core = "DIAGNOSTIC" if ost == "DIAGNOSTIC" else "FAIL"
+        status = core = "DIAGNOSTIC" if ost == "DIAGNOSTIC" and not image_errors else "FAIL"
         oc = verdict.get("outcome_counts") or {}
-        full = "PASS" if ost == "DIAGNOSTIC" and set(oc) <= {"OK"} else "FAIL"
+        full = "PASS" if status == "DIAGNOSTIC" and set(oc) <= {"OK"} else "FAIL"
     else:
         core = verdict.get("core_status", "FAIL")
         if core == "PASS" and not run_ok:
@@ -209,7 +251,7 @@ def run_test(a, test, man, sim, logdir, rundir, verdir, gendir):
                 exit_code=final["exit_code"], attempts=attempts, hang_probe_ids=hang_ids,
                 rtl_assert_probe_ids=assert_ids, rtl_asserts=asserts,
                 verdict_file=out, elf_sha256=t["elf_sha256"], image_sha256=t["image_sha256"],
-                bin_sha256=t["bin_sha256"], start_utc=attempts[0]["start_utc"], end_utc=final["end_utc"],
+                bin_sha256=t["bin_sha256"], image_errors=image_errors, **orc, start_utc=attempts[0]["start_utc"], end_utc=final["end_utc"],
                 cycles_total=sum(r["cycles"] or 0 for r in attempts),
                 wall_s_total=round(sum(r["wall_s"] for r in attempts), 1),
                 summary={k: verdict.get(k) for k in ("core_total", "core_fail", "ext_total", "ext_fail",
@@ -226,6 +268,13 @@ def main():
     a = ap.parse_args()
     a.jobs = max(1, min(a.jobs, 8))   # server-safety cap
     prev_w = WIDTHS[WIDTHS.index(a.vlen) - 1] if a.vlen != WIDTHS[0] else None
+    prev_receipt = None
+    if prev_w:
+        pm = os.path.join(ROOT, "results", "phase1", f"vlen_{prev_w}", "manifest.json")
+        if os.path.exists(pm):
+            pmj = json.load(open(pm))
+            prev_receipt = dict(path=os.path.relpath(pm, ROOT), sha256=sha256(pm), status=pmj.get("status"),
+                                timestamp_utc=pmj.get("timestamp_utc"), checked_utc=utc_now())
     if prev_w and not a.no_order_check:
         pp = os.path.join(ROOT, "results", "phase1", f"vlen_{prev_w}", "run_results.json")
         pr = json.load(open(pp)) if os.path.exists(pp) else {}
@@ -233,6 +282,9 @@ def main():
         if not pr.get("finished_utc") or missing:
             sys.exit(f"[run_suite] SYS-22: VLEN={prev_w} run incomplete ({pp}: finished_utc="
                      f"{pr.get('finished_utc')}, tests without a status: {missing}); run it first")
+        if prev_receipt is None:
+            sys.exit(f"[run_suite] SYS-22: VLEN={prev_w} has no width receipt (manifest.json); write it with "
+                     f"make_receipts.py --vlen {prev_w} before running VLEN={a.vlen}")
     w = os.path.join(a.out, f"vlen_{a.vlen}")
     sim = os.path.join(w, f"simulator-{CONFIGS[a.vlen]}")
     man = json.load(open(os.path.join(w, "tests", "tests_manifest.json")))
@@ -265,9 +317,18 @@ def main():
     if "tests" not in prev:          # pre-timestamp layout: start over
         prev = {}
     allt = dict(prev.get("tests", {}))
+    for k, rec in allt.items():      # kept from an earlier invocation: flag it if its inputs changed since
+        why = []
+        if rec.get("image_sha256") != man["tests"].get(k, {}).get("image_sha256"):
+            why.append("test image rebuilt after this record was run")
+        if rec.get("simulator_sha256") != sim_sha:
+            why.append("simulator rebuilt after this record was run")
+        if why:
+            rec["stale"] = why
     allt.update({k: results[k] for k in tests})
     invocations = prev.get("invocations", []) + [dict(tests=tests, started_utc=started, finished_utc=utc_now(),
-                                                      argv=sys.argv, jobs=a.jobs, git=gs)]
+                                                      argv=sys.argv, jobs=a.jobs, git=gs,
+                                                      previous_width_receipt=prev_receipt)]
     doc = dict(vlen=a.vlen, config=CONFIGS[a.vlen], simulator=sim, simulator_sha256=sim_sha,
                tests_manifest=os.path.join(w, "tests", "tests_manifest.json"),
                started_utc=min(i["started_utc"] for i in invocations),
