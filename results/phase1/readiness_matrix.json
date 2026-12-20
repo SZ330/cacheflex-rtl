@@ -7,7 +7,9 @@
   "NO",
   "UNKNOWN"
  ],
- "rule": "answer = full RVV at every width; core_subset_answer = 100% core at every width; level RTL_SIM_READY only when the core subset passes at all five widths",
+ "rule": "answer = full RVV at every width (governs G1); level RTL_SIM_READY only when that answer is YES; core_subset_answer/core_subset_level = 100% core at every width (does not close G1)",
+ "g1_gate": "OPEN",
+ "g1_status": "G1 (SPEC.md section 7) full-RVV qualification gate: OPEN at every width. The ext-tier failures are real supplied-BL RTL failures (BASELINE_GAPS: negative-stride vlse/vsse, misaligned vle32, LMUL=8 loads with vl > 256 corrupting data at 512/1024, integer divide, SEW=8 permutes past element 255, FP at SEW=8), not waived. The core-subset receipt reports the kernel-required subset separately and does not close G1",
  "items": [
   {
    "id": "CPU-01",
@@ -15,6 +17,8 @@
    "answer": "YES",
    "core_subset_answer": "YES",
    "level": "RTL_SIM_READY",
+   "core_subset_level": "RTL_SIM_READY",
+   "level_note": null,
    "tests": [
     "scalar"
    ],
@@ -60,6 +64,8 @@
    "answer": "NO",
    "core_subset_answer": "NO",
    "level": "NOT_EVALUATED",
+   "core_subset_level": "NOT_EVALUATED",
+   "level_note": "evaluated in RTL simulation at every width; the full-RVV answer is not YES (G1 open), so no readiness level is claimed",
    "tests": [
     "vcfg",
     "traps",
@@ -142,6 +148,8 @@
    "answer": "YES",
    "core_subset_answer": "YES",
    "level": "RTL_SIM_READY",
+   "core_subset_level": "RTL_SIM_READY",
+   "level_note": null,
    "tests": [
     "vcfg"
    ],
@@ -186,7 +194,9 @@
    "title": "Tails/masks/stripmining at all widths",
    "answer": "NO",
    "core_subset_answer": "YES",
-   "level": "RTL_SIM_READY",
+   "level": "NOT_EVALUATED",
+   "core_subset_level": "RTL_SIM_READY",
+   "level_note": "evaluated in RTL simulation at every width; the full-RVV answer is not YES (G1 open), so no readiness level is claimed",
    "tests": [
     "arith_int",
     "arith_fp",
@@ -235,7 +245,9 @@
    "title": "Revalidated 128 -> 2048 end-to-end RVV/FP16/multi-beat execution",
    "answer": "NO",
    "core_subset_answer": "YES",
-   "level": "RTL_SIM_READY",
+   "level": "NOT_EVALUATED",
+   "core_subset_level": "RTL_SIM_READY",
+   "level_note": "evaluated in RTL simulation at every width; the full-RVV answer is not YES (G1 open), so no readiness level is claimed",
    "tests": [
     "arith_fp",
     "strip",
@@ -309,13 +321,12 @@
    "id": "BL-GAP-FP-SEW8",
    "tier": "ext",
    "gap": "vfadd.vv at SEW=8 (a reserved FP element width without Zvfbf*/Zvfofp8) executes without raising an illegal-instruction exception",
-   "policy": "documented supplied-BL RTL gap (owner ruling: ext known-BL-gap tier)",
+   "policy": "supplied-BL RTL gap, ext tier (owner ruling); see BASELINE_GAPS BL-GAP-FP-SEW8",
    "evidence": [
     "verdicts/traps.json case 6"
    ]
   }
  ],
- "tier_rule": "core/ext per owner rulings SPE-113..116 and SPE-134..137: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core, including indexed, segment and fault-only-first loads",
- "phase1_g1": "Phase-1 G1 (SPEC.md section 7, BL readiness): ext-tier failures are baseline supplied-Ocelot RTL gaps, recorded FAIL with causal evidence per VERIFICATION_SPEC section 4 IT-007: directed trigger isolation (failing addresses, strides, vl/element indices, expected-vs-actual zero/stale/other classification), raw simulation logs, and the firing RTL assertion/watchdog site where there is one (LoadGen.sv:870, core.scala:1479). Exact RTL line localization of the non-asserting gaps (negative-stride vlse/vsse, LMUL=8 with vl > 256) is Phase-2 (G3) work. These gaps keep the full-RVV verdict FAIL but do not block Phase-1 G1, which needs 100% core at every width plus documented ext gaps (owner rulings SPE-113..116, SPE-134..137)",
+ "tier_rule": "core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8, misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core (indexed, segment and fault-only-first loads included)",
  "sys22_diagnostic_exception": "Advancing to width N+1 after capturing width N's full failure receipt and root-cause diagnosis is a Phase-1 supplied-BL diagnostic characterization exception while width N's full-RVV G1/TT-03/TT-04 qualification gates remain open (FAIL)."
 }

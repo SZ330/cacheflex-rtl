@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Aggregate the per-width Phase-1 receipts into
 results/phase1/bl_qualification_summary.json, results/phase1/readiness_matrix.json
-and results/phase1/bl_qualification_report.md.
+and results/phase1/bl_qualification_report.md, then run check_results.py on the tree.
 
-  make_report.py
+  make_report.py [--allow-partial]
+
+The summary records the SHA-256 of every width receipt it was generated from
+(widths.N.receipts; the report repeats them), so a stale summary or report is
+detectable (check_results.py). Exit status is check_results.py's.
 """
+import argparse
 import collections
 import datetime
 import json
@@ -15,7 +20,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from make_receipts import (BASELINE_GAPS, COUNTERS_NOTE, G1_STATUS, KNOWN_BL_GAPS, SYS22_EXCEPTION,  # noqa: E402
                            TIER_RULE, IMAGE_PROVENANCE, TIMEOUT_POLICY)
-from run_suite import ALL_TESTS, ROOT, WIDTHS  # noqa: E402
+from run_suite import ALL_TESTS, ROOT, WIDTHS, sha256  # noqa: E402
+import check_results  # noqa: E402
 
 RES = os.path.join(ROOT, "results", "phase1")
 
@@ -29,12 +35,18 @@ def verdict(vl, t):
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--allow-partial", action="store_true", help="passed to check_results.py")
+    args = ap.parse_args()
     W = {}
     for vl in WIDTHS:
-        q = load(os.path.join(RES, f"vlen_{vl}", "qualification.json"))
-        m = load(os.path.join(RES, f"vlen_{vl}", "manifest.json"))
-        b = load(os.path.join(RES, f"vlen_{vl}", "build_receipt.json"))
-        W[vl] = dict(q=q, m=m, b=b)
+        d = os.path.join(RES, f"vlen_{vl}")
+        q = load(os.path.join(d, "qualification.json"))
+        m = load(os.path.join(d, "manifest.json"))
+        b = load(os.path.join(d, "build_receipt.json"))
+        W[vl] = dict(q=q, m=m, b=b, receipts={n: sha256(os.path.join(d, n)) if os.path.isfile(os.path.join(d, n))
+                                               else None for n in check_results.BOUND_FILES})
+    g1_open = any(not W[vl]["q"] or W[vl]["q"]["full_rvv"] != "PASS" for vl in WIDTHS)
     order = []
     for i, vl in enumerate(WIDTHS):
         q = W[vl]["q"]
@@ -46,7 +58,9 @@ def main():
     summary = dict(
         task="Phase 1: independent qualification of the supplied SZ330 Ocelot BL RTL in Verilator",
         generated_utc=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        order=WIDTHS, g1_status=G1_STATUS, tier_rule=TIER_RULE, sys22_diagnostic_exception=SYS22_EXCEPTION,
+        order=WIDTHS, g1_gate="OPEN" if g1_open else "PASS",
+        g1_status=G1_STATUS if g1_open else "G1 full-RVV qualification: PASS at every width",
+        tier_rule=TIER_RULE, sys22_diagnostic_exception=SYS22_EXCEPTION,
         image_provenance=IMAGE_PROVENANCE, timeout_policy=TIMEOUT_POLICY, counters_note=COUNTERS_NOTE,
         known_bl_gaps=KNOWN_BL_GAPS, baseline_gaps=BASELINE_GAPS,
         sys22_ordering=order,
@@ -54,6 +68,7 @@ def main():
                                classification=W[vl]["q"]["classification"], build_profile=W[vl]["q"]["build_profile"],
                                config=W[vl]["q"]["config"], build_status=W[vl]["q"]["build_status"],
                                g1_full_rvv_gate="OPEN" if W[vl]["q"]["full_rvv"] != "PASS" else "PASS",
+                               receipts=W[vl]["receipts"],
                                run_mode=W[vl]["q"]["sys22"].get("run_mode"),
                                excluded_from_core=W[vl]["q"].get("excluded_from_core"),
                                receipt_validation_errors=W[vl]["q"]["receipt_validation_errors"],
@@ -64,7 +79,8 @@ def main():
                                       for t in ALL_TESTS},
                                failures={t: W[vl]["q"]["tests"][t].get("failures") for t in ALL_TESTS
                                          if W[vl]["q"]["tests"][t].get("failures")})
-                          if W[vl]["q"] else dict(full_rvv="NOT_RUN", core_subset="NOT_RUN"))
+                          if W[vl]["q"] else dict(full_rvv="NOT_RUN", core_subset="NOT_RUN",
+                                                  receipts=W[vl]["receipts"]))
                 for vl in WIDTHS},
         source_revisions=next((W[vl]["m"]["source_revisions"] for vl in WIDTHS if W[vl]["m"]), None),
     )
@@ -74,6 +90,7 @@ def main():
     open(os.path.join(RES, "bl_qualification_report.md"), "w").write(render(summary, W, rm))
     print(json.dumps({vl: (summary["widths"][str(vl)]["full_rvv"], summary["widths"][str(vl)]["core_subset"])
                       for vl in WIDTHS}))
+    return check_results.main(["--res", RES] + (["--allow-partial"] if args.allow_partial else []))
 
 
 # ---------------------------------------------------------------------------
@@ -133,12 +150,13 @@ def readiness(W):
     for r in rows:
         if r["id"] == "CPU-02":
             r["answer"] = "NO" if any(v["full_rvv"] != "PASS" for v in r["per_width"].values()) else r["answer"]
+    g1_open = any(not W[vl]["q"] or W[vl]["q"]["full_rvv"] != "PASS" for vl in WIDTHS)
     return dict(matrix_version=1, phase="Phase 1 (supplied BL RTL simulation, Verilator 5.026)",
                 spec="MICROARCH_HW_SPEC.md section 5 rows CPU-01..04, CPU-14; SPEC.md G1",
                 answers=["YES", "NO", "UNKNOWN"],
                 rule="answer = full RVV at every width (governs G1); level RTL_SIM_READY only when that answer is "
                      "YES; core_subset_answer/core_subset_level = 100% core at every width (does not close G1)",
-                g1_status=G1_STATUS, items=rows, known_bl_gaps=KNOWN_BL_GAPS, tier_rule=TIER_RULE,
+                g1_gate="OPEN" if g1_open else "PASS", g1_status=G1_STATUS if g1_open else "PASS", items=rows, known_bl_gaps=KNOWN_BL_GAPS, tier_rule=TIER_RULE,
                 sys22_diagnostic_exception=SYS22_EXCEPTION)
 
 
@@ -154,13 +172,18 @@ def render(S, W, rm):
       f"(nested `generators/boom`) `{src.get('ocelot')}`. No Chipyard, BOOM or Ocelot source was modified.\n")
     a("## Verdicts\n")
     a("Each width has two verdicts:\n")
+    fails = [str(vl) for vl in WIDTHS if not W[vl]["q"] or W[vl]["q"]["full_rvv"] != "PASS"]
     a("- **Full RVV (G1 / CPU-02 / TT-03|TT-04)**, in `vlen_N/manifest.json`. It passes only if every core "
-      "*and* ext check passes. It is **FAIL at every width**, and the **G1 full-RVV qualification gate is OPEN**.")
+      "*and* ext check passes. " +
+      (f"It is **not PASS at VLEN {', '.join(fails)}** "
+       f"({'every width' if len(fails) == len(WIDTHS) else 'see the table'}), and the "
+       f"**G1 full-RVV qualification gate is {S['g1_gate']}**." if fails else
+       "It is PASS at every width."))
     a("- **Core subset**, in `vlen_N/core_subset.json`. It passes only if 100% of the kernel-required core "
       "checks pass, and every excluded (ext) check is reconciled to a baseline gap with causal evidence "
       "(`qualification.excluded_from_core`). It is classified `FUNCTIONAL_SUBSET` at 512–2048 and "
       "`DIAGNOSTIC_BRINGUP` at 128/256. It does **not** close G1.\n")
-    a(f"**G1:** {G1_STATUS}.\n")
+    a(f"**G1:** {S['g1_status']}.\n")
     a("| VLEN | vlenb | build profile (config) | build | full RVV | core subset | core checks | ext checks | "
       "vstart≠0 probe | suite run (UTC) |")
     a("|---:|---:|---|---|---|---|---|---|---|---|")
@@ -190,9 +213,18 @@ def render(S, W, rm):
     a(f"Tiering: {TIER_RULE}.\n")
     a(f"**SYS-22 diagnostic exception.** {SYS22_EXCEPTION}\n")
     a("Run mode per width: " + "; ".join(f"{o['vlen']}: `{o.get('run_mode')}`" for o in S["sys22_ordering"]) +
-      ". Every width after 128 ran after the previous width's full-RVV FAIL receipt was written "
-      "(`run_suite.py` refuses otherwise and records that receipt in `run_results.json`), so it is diagnostic "
-      "characterization only.\n")
+      ". A width runs only after the previous width's full-RVV receipt was written (`run_suite.py` refuses "
+      "otherwise and records that receipt in `run_results.json`); a width that follows a full-RVV FAIL is "
+      "diagnostic characterization only.\n")
+    a("Receipts this report and `bl_qualification_summary.json` were generated from (SHA-256; "
+      "`experiments/phase1_bl_qual/scripts/check_results.py` rejects the tree if any differs or any listed "
+      "artifact is missing):\n")
+    a("| VLEN | " + " | ".join(f"`{n}`" for n in check_results.BOUND_FILES) + " |")
+    a("|---:|" + "---|" * len(check_results.BOUND_FILES))
+    for vl in WIDTHS:
+        rc = S["widths"][str(vl)]["receipts"]
+        a(f"| {vl} | " + " | ".join(f"`{rc[n]}`" if rc.get(n) else "—" for n in check_results.BOUND_FILES) + " |")
+    a("")
     a("### Baseline gaps excluded from the core subset (reconciliation)\n")
     a("Failing / total ext-tier checks per gap and width. Every ext check maps to exactly one gap; "
       "`qualification.excluded_from_core` in each `core_subset.json` lists the failing checks, evidence files "
@@ -344,6 +376,13 @@ RUN_NOTES = """Run notes:
   per-launch image/ELF hashes, verdict-to-dump binding; parent commit in each `run_results.json`), because
   the earlier run records did not carry that evidence. `qualify_all.sh` ran 128 → 1024 in one job and 2048
   in a second job after 1024's receipts were written; each width cleared its previous outputs first.
+- Consistency: a snapshot of the tree taken while 1024 was being rerun held a stale 1024 `core_subset.json`
+  (whose build receipt, run record and test receipts had already been cleared) and the pre-rerun summary and
+  report. `qualify_width.sh N` now clears every receipt of width N and of all wider widths, plus this
+  summary/report, before it runs, so a partial tree claims nothing. `qualify_all.sh` regenerates the summary
+  and report at the end, and `check_results.py` rejects any receipt whose artifacts are missing or whose
+  hashes differ, any summary or report not generated from the current receipts, and any non-ascending set of
+  widths.
 - Chipyard pin: every build and run used `3rdparty/chipyard` at `0e7b0247` (`tools/cde` at `384c06b`),
   and the receipts record those revisions. The coordinator once auto-committed sbt build output under the
   read-only `tools/cde/target/` to the submodule task branches; that was reverted and the task branches
@@ -464,4 +503,4 @@ results/phase1/vlen_*/core_subset.json results/phase1/vlen_*/build_receipt.json 
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -1,29 +1,56 @@
 # Phase 1: BL (SZ330 Ocelot) RVV qualification in Verilator
 
-Generated 2026-12-19T09:32:51Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
+Generated 2026-12-20T01:57:06Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
 
-Sources: parent `cf5cd45bc537eaa47488754a65ae4b4b91be7ad1` (commit the runs used), Chipyard `0e7b02473accdf99ce06bf4e4b1036bcf86e6f78`, Ocelot (nested `generators/boom`) `419cb9491079f2362eb6d404791c2f588dc84243`. No Chipyard, BOOM or Ocelot source was modified.
+Sources: parent `1ea455f783f97a7386800d92c9fa4eeb59b93875` (commit the runs used), Chipyard `0e7b02473accdf99ce06bf4e4b1036bcf86e6f78`, Ocelot (nested `generators/boom`) `419cb9491079f2362eb6d404791c2f588dc84243`. No Chipyard, BOOM or Ocelot source was modified.
 
 ## Verdicts
 
 Each width has two verdicts:
 
-- **Full RVV (CPU-02 / TT-03|TT-04)**, in `vlen_N/manifest.json`. It passes only if every core *and* ext check passes, so it stays **FAIL** while any ext gap is open. Ext gaps are fixed in Phase 2.
-- **Core subset**, in `vlen_N/core_subset.json`. It passes only if 100% of the kernel-required core checks pass; ext failures are documented. It is classified `FUNCTIONAL_SUBSET` at 512–2048 and `DIAGNOSTIC_BRINGUP` at 128/256 (SYS-23).
+- **Full RVV (G1 / CPU-02 / TT-03|TT-04)**, in `vlen_N/manifest.json`. It passes only if every core *and* ext check passes. It is **not PASS at VLEN 128, 256, 512, 1024, 2048** (every width), and the **G1 full-RVV qualification gate is OPEN**.
+- **Core subset**, in `vlen_N/core_subset.json`. It passes only if 100% of the kernel-required core checks pass, and every excluded (ext) check is reconciled to a baseline gap with causal evidence (`qualification.excluded_from_core`). It is classified `FUNCTIONAL_SUBSET` at 512–2048 and `DIAGNOSTIC_BRINGUP` at 128/256. It does **not** close G1.
 
-Phase-1 G1 (SPEC.md section 7, BL readiness): ext-tier failures are baseline supplied-Ocelot RTL gaps, recorded FAIL with causal evidence per VERIFICATION_SPEC section 4 IT-007: directed trigger isolation (failing addresses, strides, vl/element indices, expected-vs-actual zero/stale/other classification), raw simulation logs, and the firing RTL assertion/watchdog site where there is one (LoadGen.sv:870, core.scala:1479). Exact RTL line localization of the non-asserting gaps (negative-stride vlse/vsse, LMUL=8 with vl > 256) is Phase-2 (G3) work. These gaps keep the full-RVV verdict FAIL but do not block Phase-1 G1, which needs 100% core at every width plus documented ext gaps (owner rulings SPE-113..116, SPE-134..137).
+**G1:** G1 (SPEC.md section 7) full-RVV qualification gate: OPEN at every width. The ext-tier failures are real supplied-BL RTL failures (BASELINE_GAPS: negative-stride vlse/vsse, misaligned vle32, LMUL=8 loads with vl > 256 corrupting data at 512/1024, integer divide, SEW=8 permutes past element 255, FP at SEW=8), not waived. The core-subset receipt reports the kernel-required subset separately and does not close G1.
 
 | VLEN | vlenb | build profile (config) | build | full RVV | core subset | core checks | ext checks | vstart≠0 probe | suite run (UTC) |
 |---:|---:|---|---|---|---|---|---|---|---|
-| 128 | 16 | `OcelotReference128` (`SmallBobcatV128Config`) | PASS | **FAIL** | **PASS** (DIAGNOSTIC_BRINGUP) | 772/772 | 31/47 | CORRUPT 21, HANG 24, OK 51 | 2026-12-19T06:47:21 → 06:54:16 |
-| 256 | 32 | `OcelotReference256` (`SmallBobcatConfig`) | PASS | **FAIL** | **PASS** (DIAGNOSTIC_BRINGUP) | 772/772 | 31/47 | HANG 48, OK 88 | 2026-12-19T06:54:59 → 07:02:50 |
-| 512 | 64 | `U50CacheBaselineVLEN512` (`SmallBobcatV512Config`) | PASS | **FAIL** | **PASS** (FUNCTIONAL_SUBSET) | 756/756 | 41/63 | HANG 88, OK 76 | 2026-12-19T07:02:56 → 07:16:49 |
-| 1024 | 128 | `U50CacheBaselineVLEN1024` (`SmallBobcatV1024Config`) | PASS | **FAIL** | **PASS** (FUNCTIONAL_SUBSET) | 737/737 | 50/84 | HANG 96, OK 80 | 2026-12-19T07:45:34 → 08:08:38 |
-| 2048 | 256 | `U50CacheBaselineVLEN2048` (`SmallBobcatV2048Config`) | PASS | **FAIL** | **PASS** (FUNCTIONAL_SUBSET) | 724/724 | 67/107 | HANG 96, OK 80 | 2026-12-19T08:08:47 → 09:09:18 |
+| 128 | 16 | `OcelotReference128` (`SmallBobcatV128Config`) | PASS | **FAIL** | **PASS** (DIAGNOSTIC_BRINGUP) | 772/772 | 31/47 | CORRUPT 21, HANG 24, OK 51 | 2026-12-20T00:10:04 → 00:16:59 |
+| 256 | 32 | `OcelotReference256` (`SmallBobcatConfig`) | PASS | **FAIL** | **PASS** (DIAGNOSTIC_BRINGUP) | 772/772 | 31/47 | HANG 48, OK 88 | 2026-12-20T00:17:06 → 00:25:40 |
+| 512 | 64 | `U50CacheBaselineVLEN512` (`SmallBobcatV512Config`) | PASS | **FAIL** | **PASS** (FUNCTIONAL_SUBSET) | 756/756 | 41/63 | HANG 88, OK 76 | 2026-12-20T00:25:48 → 00:40:05 |
+| 1024 | 128 | `U50CacheBaselineVLEN1024` (`SmallBobcatV1024Config`) | PASS | **FAIL** | **PASS** (FUNCTIONAL_SUBSET) | 737/737 | 50/84 | HANG 96, OK 80 | 2026-12-20T00:40:12 → 01:04:16 |
+| 2048 | 256 | `U50CacheBaselineVLEN2048` (`SmallBobcatV2048Config`) | PASS | **FAIL** | **PASS** (FUNCTIONAL_SUBSET) | 724/724 | 67/107 | HANG 96, OK 80 | 2026-12-20T01:05:33 → 01:57:05 |
 
-Tiering: core/ext per owner rulings SPE-113..116 and SPE-134..137: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core, including indexed, segment and fault-only-first loads.
+Tiering: core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8, misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core (indexed, segment and fault-only-first loads included).
 
 **SYS-22 diagnostic exception.** Advancing to width N+1 after capturing width N's full failure receipt and root-cause diagnosis is a Phase-1 supplied-BL diagnostic characterization exception while width N's full-RVV G1/TT-03/TT-04 qualification gates remain open (FAIL).
+
+Run mode per width: 128: `qualification`; 256: `diagnostic_characterization_only`; 512: `diagnostic_characterization_only`; 1024: `diagnostic_characterization_only`; 2048: `diagnostic_characterization_only`. A width runs only after the previous width's full-RVV receipt was written (`run_suite.py` refuses otherwise and records that receipt in `run_results.json`); a width that follows a full-RVV FAIL is diagnostic characterization only.
+
+Receipts this report and `bl_qualification_summary.json` were generated from (SHA-256; `experiments/phase1_bl_qual/scripts/check_results.py` rejects the tree if any differs or any listed artifact is missing):
+
+| VLEN | `manifest.json` | `core_subset.json` | `build_receipt.json` | `qualification.json` | `run_results.json` |
+|---:|---|---|---|---|---|
+| 128 | `3eba2086ef1ff61b03715b2874b9cf91560569e5e6988e49d3cca5683a5fbaee` | `b8f89c00be2a7152493acc9ca494bef7c0ef890131d95593590942fcb68738be` | `502c0412b400835c9450b471857354016d2456704c3bcc9529f3e3dc1e2d77d8` | `24f67404fb178a84d676f12371c226ca38b5371a771139383b2415a1f6f6b869` | `eac69a9361098a395a947d35af16a3e437c6001b7d8bcce13619db71c318a61e` |
+| 256 | `f0221af282bff10386be8afa2c012cbef8792222f3b5f277d347552cef063f8c` | `dc84810186e9507b2dfce35e9a3a559e7a97dbff79bf34a12f0ad3a45e992a7a` | `d3cb40cdb5c7a53c4ec719cb759f4b16721cbf38fb70274d4fce850e06db1cb5` | `2621b07dbb9f38c2548dc08298ae934c6a428817f71a362d95f183566b99d900` | `10bca9d4c4dfc207c1288851ced35d7de99b48b92dc98689b6ead52d81ac3810` |
+| 512 | `f90f7b07e33e4b154608ee9b4724e07546b92cb11f65b241ae27a729c57851fa` | `c0c33690d4d419cd7e85b4af3d1e97bcb8e3d1799f060258232a0c2ace99a73e` | `f9907c66a948a4ee3c0d9ca82bc35a8a5b3d44de5f6b8b86ba1b998320e97040` | `2fec32f9e0581002bdcfc35cc5115d8b18b395420b29fdf777737b8b349d7069` | `61c781bee3cef91a85a5652f1767fbdd1781398704e75993c4d17b3427a71284` |
+| 1024 | `1ad1a3b743543b1b77f142baf1e30759a1b37fd39d974cf7324ba7655a835f7a` | `e498a320dbc3c1c3c5b56bb869a05e34fbc812f11046efdd3bb08f839054561b` | `8c9794c6c41468b35aa61e7de10443021e507a9b64d85afd9174dc9f9ec06631` | `5298c8b7fd68065d52eaf0b1b2bb923b74392b33c0f482add612a6cbec29ca8c` | `6b0994bc4e558321de2807d370315f172bc7764a6442770861f1d7f2c0e62c83` |
+| 2048 | `306bfe34af834464be061978b95a8b7f6d7f0ce5fac2a84d770d30760e9e39f5` | `336fa48f877e7693abc13e924c840a5a9ec7415e8e868de9c11c38823b06b09b` | `545aaef45ada1935d8e0f0e4694093e6803ca4435b1fd1b6fc38f69f365e7e84` | `91b35374f31d8670e43f7e9e8e366ae16d694b744fb9295cfd1a2a91bab1a6f0` | `2269885d169ee8ee8e1bd80bafa016f434b4e7156db2036ca3f5d4aa505eebd6` |
+
+### Baseline gaps excluded from the core subset (reconciliation)
+
+Failing / total ext-tier checks per gap and width. Every ext check maps to exactly one gap; `qualification.excluded_from_core` in each `core_subset.json` lists the failing checks, evidence files (with SHA-256) and the RTL assertions observed.
+
+| gap | excluded checks | 128 | 256 | 512 | 1024 | 2048 | causal evidence | RTL site |
+|---|---|---|---|---|---|---|---|---|
+| BL-GAP-NEG-STRIDE | vlse*/vsse* with a negative stride (vmem stride<0 rows, vlse_directed negative-stride targets) | 8/21 | 8/21 | 8/21 | 9/22 | 16/27 | vlse with stride < 0: |stride| >= 32 B reads (nearly) all zeros at every width; smaller negative strides return zeros, the preceding load's data or other values for elements more than ~256 B below the base (per-element zero/stale/other classification in verdicts/vlse_directed.json); negative-stride vsse shares the strided address path and is excluded with it | none fires (silent data corruption); RTL line localization in the Ocelot strided-load path is open (Phase 2, G3) |
+| BL-GAP-LMUL8-VL256 | LMUL=8 accesses with vl > 256 (vmem m8 rows, vload_lmul8 vl > 256) | 0/0 | 0/0 | 4/16 | 11/36 | 0/50 | unit-stride vle with LMUL=8, vl > 256 and a base not 8-byte aligned: the registers whose first element index is >= 320 keep their first 8 - (base mod 8) bytes stale (load side: vs8r and per-register vse8 readback agree); observed at VLEN 512 and 1024 | none fires (silent data corruption); RTL line localization in the Ocelot OVI load path is open (Phase 2, G3) |
+| BL-GAP-MISALIGNED-VLE32 | traps case 16: vle32.v from a 4-byte-misaligned address | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 | a misaligned vle32 neither completes nor raises a misaligned-access exception | LoadGen.sv:870 assertion (loadgen.scala:298) fires |
+| BL-GAP-VDIV | integer vdiv*/vrem* (the arith_div image) | 6/24 | 6/24 | 8/24 | 12/24 | 18/24 | e8 signed results wrong at VLEN 128; pipeline hangs from 256 upward, more cases as VLEN grows (e64 included at 2048) | hangs trip BOOM's 'Pipeline has hung' watchdog (core.scala:1479); wrong results fire none |
+| BL-GAP-SEW8-PERMUTE | SEW=8 vslideup/vslidedown/vrgather with vl > 256 | 0/0 | 0/0 | 0/0 | 0/0 | 4/4 | wrong results for destination element indices >= 256 (observed at VLEN 2048) | none fires |
+| BL-GAP-FP-SEW8 | traps case 6: vfadd.vv at SEW=8 | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 | a reserved FP element width (SEW=8, no Zvfbf*/Zvfofp8) executes without an illegal-instruction exception | none fires (no trap) |
+
+Unclassified ext checks: none.
 
 ### Per-test verdicts (full RVV / core)
 
@@ -45,18 +72,18 @@ Tiering: core/ext per owner rulings SPE-113..116 and SPE-134..137: ext = integer
 
 This matrix covers the MICROARCH_HW_SPEC §5 rows Phase 1 owns (`results/phase1/readiness_matrix.json`). `contracts/readiness_matrix.json` is Phase-0 owned and is not edited here.
 
-| id | title | answer (full RVV) | core subset | level | open gaps (per width) |
-|---|---|---|---|---|---|
-| CPU-01 | RV64 base (scalar smoke, CSRs, precise scalar traps) | YES | YES | RTL_SIM_READY | none |
-| CPU-02 | Full RVV + FP16 arithmetic verified against oracle | NO | NO | NOT_EVALUATED | 128: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 6 ext:wrong_result / vlse_directed: 8 ext:wrong_result / vstart: 21 diag:corrupt, 24 diag:hang; 256: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 1 ext:hang, 5 ext:wrong_result / vlse_directed: 8 ext:wrong_result / vstart: 48 diag:hang; 512: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 6 ext:hang, 2 ext:wrong_result / vload_lmul8: 4 ext:wrong_result / vlse_directed: 8 ext:wrong_result / vstart: 88 diag:hang; 1024: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 12 ext:hang / vmem: 1 ext:wrong_result / vload_lmul8: 10 ext:wrong_result / vlse_directed: 9 ext:wrong_result / vstart: 96 diag:hang; 2048: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_int: 4 ext:wrong_result / arith_div: 18 ext:hang / vmem: 1 ext:wrong_result / vlse_directed: 15 ext:wrong_result / vstart: 96 diag:hang |
-| CPU-03 | Elaboration & datapath scaling across VLEN 128 -> 2048 | YES | YES | RTL_SIM_READY | none |
-| CPU-04 | Tails/masks/stripmining at all widths | NO | YES | RTL_SIM_READY | 2048: arith_int: 4 ext:wrong_result |
-| CPU-14 | Revalidated 128 -> 2048 end-to-end RVV/FP16/multi-beat execution | NO | YES | RTL_SIM_READY | 128: vlse_directed: 8 ext:wrong_result; 256: vlse_directed: 8 ext:wrong_result; 512: vload_lmul8: 4 ext:wrong_result / vlse_directed: 8 ext:wrong_result; 1024: vmem: 1 ext:wrong_result / vload_lmul8: 10 ext:wrong_result / vlse_directed: 9 ext:wrong_result; 2048: vmem: 1 ext:wrong_result / vlse_directed: 15 ext:wrong_result |
+| id | title | answer (full RVV, governs G1) | level | core subset | core-subset level | open gaps (per width) |
+|---|---|---|---|---|---|---|
+| CPU-01 | RV64 base (scalar smoke, CSRs, precise scalar traps) | YES | RTL_SIM_READY | YES | RTL_SIM_READY | none |
+| CPU-02 | Full RVV + FP16 arithmetic verified against oracle | NO | NOT_EVALUATED | NO | NOT_EVALUATED | 128: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 6 ext:wrong_result / vlse_directed: 8 ext:wrong_result / vstart: 21 diag:corrupt, 24 diag:hang; 256: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 1 ext:hang, 5 ext:wrong_result / vlse_directed: 8 ext:wrong_result / vstart: 48 diag:hang; 512: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 6 ext:hang, 2 ext:wrong_result / vload_lmul8: 4 ext:wrong_result / vlse_directed: 8 ext:wrong_result / vstart: 88 diag:hang; 1024: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 12 ext:hang / vmem: 1 ext:wrong_result / vload_lmul8: 10 ext:wrong_result / vlse_directed: 9 ext:wrong_result / vstart: 96 diag:hang; 2048: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_int: 4 ext:wrong_result / arith_div: 18 ext:hang / vmem: 1 ext:wrong_result / vlse_directed: 15 ext:wrong_result / vstart: 96 diag:hang |
+| CPU-03 | Elaboration & datapath scaling across VLEN 128 -> 2048 | YES | RTL_SIM_READY | YES | RTL_SIM_READY | none |
+| CPU-04 | Tails/masks/stripmining at all widths | NO | NOT_EVALUATED | YES | RTL_SIM_READY | 2048: arith_int: 4 ext:wrong_result |
+| CPU-14 | Revalidated 128 -> 2048 end-to-end RVV/FP16/multi-beat execution | NO | NOT_EVALUATED | YES | RTL_SIM_READY | 128: vlse_directed: 8 ext:wrong_result; 256: vlse_directed: 8 ext:wrong_result; 512: vload_lmul8: 4 ext:wrong_result / vlse_directed: 8 ext:wrong_result; 1024: vmem: 1 ext:wrong_result / vload_lmul8: 10 ext:wrong_result / vlse_directed: 9 ext:wrong_result; 2048: vmem: 1 ext:wrong_result / vlse_directed: 15 ext:wrong_result |
 
 ### Known supplied-BL baseline gaps (confirmed)
 
 - **BL-GAP-ZVFH-DTS** (tier `known_bl_gap`): the supplied SZ330 Ocelot BL advertises no Zvfh/Zfh/Zfhmin (DTS riscv,isa = rv64imafdcvZicsr_Zifencei_Zihpm) although the Ocelot VPU executes vector FP16; BOOM's scalar FPU lacks Zfhmin (flh and fcvt.s.h raise illegal instruction, mcause 2). per MICROARCH_HW_SPEC.md section 1 and OS_LINUX_SPEC.md section 3 (LNX-005..011) ISA strings, DTBs and -march must not advertise/target zvfh/zfhmin/zfh until Zfhmin is qualified: tests are built with -march=rv64imafdv and vector FP16 is issued as scoped SEW=16 V encodings. Evidence: logs/dts.txt, verdicts/scalar.json (Zfhmin probe).
-- **BL-GAP-FP-SEW8** (tier `ext`): vfadd.vv at SEW=8 (a reserved FP element width without Zvfbf*/Zvfofp8) executes without raising an illegal-instruction exception. documented supplied-BL RTL gap (owner ruling: ext known-BL-gap tier). Evidence: verdicts/traps.json case 6.
+- **BL-GAP-FP-SEW8** (tier `ext`): vfadd.vv at SEW=8 (a reserved FP element width without Zvfbf*/Zvfofp8) executes without raising an illegal-instruction exception. supplied-BL RTL gap, ext tier (owner ruling); see BASELINE_GAPS BL-GAP-FP-SEW8. Evidence: verdicts/traps.json case 6.
 
 ## Full-RVV gaps (ext tier and diagnostics) per width
 
@@ -260,37 +287,37 @@ This was found by vmem case 34 at VLEN=2048 (`vlse8.v` vl=256, stride −2). The
 
 ## SYS-22 ordering evidence
 
-| VLEN | build started | simulator compiled | last build change | suite run started | suite run finished | build after previous build | run after previous run |
-|---:|---|---|---|---|---|---|---|
-| 128 | 2026-12-19T01:47:42Z | 2026-12-19T01:53:37Z | 2026-12-19T02:24:15Z | 2026-12-19T06:47:21 | 2026-12-19T06:54:16 | — | — |
-| 256 | 2026-12-19T02:20:32Z | 2026-12-19T02:30:12Z | 2026-12-19T02:30:12Z | 2026-12-19T06:54:59 | 2026-12-19T07:02:50 | True | True |
-| 512 | 2026-12-19T02:32:29Z | 2026-12-19T02:47:47Z | 2026-12-19T02:47:47Z | 2026-12-19T07:02:56 | 2026-12-19T07:16:49 | True | True |
-| 1024 | 2026-12-19T03:21:10Z | 2026-12-19T03:29:05Z | 2026-12-19T03:29:05Z | 2026-12-19T07:45:34 | 2026-12-19T08:08:38 | True | True |
-| 2048 | 2026-12-19T03:29:54Z | 2026-12-19T03:40:51Z | 2026-12-19T03:40:51Z | 2026-12-19T08:08:47 | 2026-12-19T09:09:18 | True | True |
+| VLEN | build started | simulator compiled | last build change | suite run started | suite run finished | build after previous build | run after previous run | previous receipt captured first | run mode |
+|---:|---|---|---|---|---|---|---|---|---|
+| 128 | 2026-12-19T01:47:42Z | 2026-12-19T01:53:37Z | 2026-12-19T02:24:15Z | 2026-12-20T00:10:04 | 2026-12-20T00:16:59 | — | — | — | qualification |
+| 256 | 2026-12-19T02:20:32Z | 2026-12-19T02:30:12Z | 2026-12-19T02:30:12Z | 2026-12-20T00:17:06 | 2026-12-20T00:25:40 | True | True | True | diagnostic_characterization_only |
+| 512 | 2026-12-19T02:32:29Z | 2026-12-19T02:47:47Z | 2026-12-19T02:47:47Z | 2026-12-20T00:25:48 | 2026-12-20T00:40:05 | True | True | True | diagnostic_characterization_only |
+| 1024 | 2026-12-19T03:21:10Z | 2026-12-19T03:29:05Z | 2026-12-19T03:29:05Z | 2026-12-20T00:40:12 | 2026-12-20T01:04:16 | True | True | True | diagnostic_characterization_only |
+| 2048 | 2026-12-19T03:29:54Z | 2026-12-19T03:40:51Z | 2026-12-19T03:40:51Z | 2026-12-20T01:05:33 | 2026-12-20T01:57:05 | True | True | True | diagnostic_characterization_only |
 
-The per-stage rule (owner ruling) is that width N+1 may be built once width N's build passes, and N+1's suite runs only after N's run has completed, with N's full failure receipt captured. `run_suite.py` refuses to start width N until width N−1's `run_results.json` records a finished run and a status for every test.
+The per-stage rule (owner ruling) is that width N+1 may be built once width N's build passes, and N+1's suite runs only after N's run has completed, with N's full failure receipt captured. `run_suite.py` refuses to start width N until width N−1's `run_results.json` records a finished run and a status for every test and its `manifest.json` exists; it records that receipt's SHA-256 and status as `previous_width_receipt`.
 
-Run notes for this rerun:
+Run notes:
 
 - Builds: the simulators come from the original ascending-order builds. The timestamps above are taken
   from each width's `build_timing.json`; later harness relinks appear in `build_receipt.json` →
-  `build.stage_history`.
-- VLEN=256: `run_suite.py` started about one second before commit `3793a64`, so its run record says
-  `phase1_scripts_dirty: true` at parent `cf5cd45`. The only uncommitted files at that moment were the
-  post-run tools that commit added (`make_receipts.py`, `make_report.py`, `firtool_recheck.py`,
-  `qualify_all.sh`). Everything the run executes (generator, test sources, `build_tests.sh`,
-  `run_suite.py`, oracles, harness) is identical to `cf5cd45`.
-- VLEN=1024: a first attempt started at 07:16:51Z was killed by the agent's 30-minute background-task
-  limit before any `run_results.json` was written. Its partial outputs were discarded (`qualify_width.sh`
-  clears the width) and 1024 was rerun from scratch. The run timestamps above are from that rerun, which
-  started after 512's run had finished.
+  `build.stage_history`. The simulator hashes in the build receipts are the ones every run record names.
+- Runs: all five widths were rerun in ascending order with the binding-checked runner (oracle exit code,
+  per-launch image/ELF hashes, verdict-to-dump binding; parent commit in each `run_results.json`), because
+  the earlier run records did not carry that evidence. `qualify_all.sh` ran 128 → 1024 in one job and 2048
+  in a second job after 1024's receipts were written; each width cleared its previous outputs first.
+- Consistency: a snapshot of the tree taken while 1024 was being rerun held a stale 1024 `core_subset.json`
+  (whose build receipt, run record and test receipts had already been cleared) and the pre-rerun summary and
+  report. `qualify_width.sh N` now clears every receipt of width N and of all wider widths, plus this
+  summary/report, before it runs, so a partial tree claims nothing. `qualify_all.sh` regenerates the summary
+  and report at the end, and `check_results.py` rejects any receipt whose artifacts are missing or whose
+  hashes differ, any summary or report not generated from the current receipts, and any non-ascending set of
+  widths.
 - Chipyard pin: every build and run used `3rdparty/chipyard` at `0e7b0247` (`tools/cde` at `384c06b`),
-  and the receipts record those revisions. The coordinator later auto-committed the sbt build output under
-  the read-only `tools/cde/target/` to the submodule task branches (cde `1e0048c`, chipyard `869c9ba2`).
-  It was then reverted and re-pointed (cde `4bf5cf6`; chipyard `218c5aef`, `53dd163d`), and the end state
-  was tree-identical to the pins. Those task branches were moved back to the pins, like every other
-  submodule's task branch. The parent's chipyard gitlink is the `contracts/source_lock.json` pin
-  `0e7b0247` (BUILD_REPRO_SPEC section 1, TT-01), which is the revision that was qualified.
+  and the receipts record those revisions. The coordinator once auto-committed sbt build output under the
+  read-only `tools/cde/target/` to the submodule task branches; that was reverted and the task branches
+  were moved back to the pins (tree-identical), like every other submodule's task branch. The parent's
+  chipyard gitlink is the `contracts/source_lock.json` pin `0e7b0247` (BUILD_REPRO_SPEC section 1, TT-01).
 
 ## Build, lowering and determinism
 
@@ -359,7 +386,7 @@ SerialAdapter protocol) replaces the Chipyard TSI/DTM C++. It:
 
 RTL assertions are enabled (`--assert`) and each failure is attributed to the running case through the
 progress word.
-source ELF (riscv64-unknown-elf-gcc 13.2.0, two-step compile with fixed object paths: byte-reproducible) -> flat image of its PT_LOAD contents at 0x80000000 (objcopy -O binary) -> 64-bit hex words (scripts/elf2hex.py) -> +loadmem=<hex> +loadmem_addr=80000000 preloads the testchipip SimDRAM backing store before reset; the program is started by a TSI (SerialAdapter) write of the hart's CLINT MSIP and tohost/fromhost are polled over TSI (experiments/phase1_bl_qual/harness/p1_tsi.cc). workload.binary_sha256 = source ELF, workload.loaded_image_sha256 = the +loadmem hex actually loaded.
+source ELF (riscv64-unknown-elf-gcc 13.2.0, two-step compile with fixed object paths: byte-reproducible) -> flat image of its PT_LOAD contents at 0x80000000 (objcopy -O binary) -> 64-bit hex words (scripts/elf2hex.py) -> +loadmem=<hex> +loadmem_addr=80000000 preloads the testchipip SimDRAM backing store before reset; the program is started by a TSI (SerialAdapter) write of the hart's CLINT MSIP and tohost/fromhost are polled over TSI (experiments/phase1_bl_qual/harness/p1_tsi.cc). workload.binary_sha256 = source ELF, workload.loaded_image_sha256 = the +loadmem hex actually loaded (measured at every launch). Every Phase-1 test is loaded with +loadmem, so every receipt carries both hashes and this conversion; no test transfers an ELF directly over TSI (that path would record the ELF SHA-256 only).
 
 deterministic cycle watchdogs, a timeout after launch is FAIL: +max-cycles per launch, +stall cycles without a progress-word change (HANG), BOOM's 8192-idle-cycle 'Pipeline has hung' assertion (core.scala:1479), plus a wall-clock guard per launch; a hung or asserting case is recorded FAIL and the image is relaunched past it (+poke gen_first / traps_skip).
 
@@ -392,8 +419,14 @@ FP uses exact rational arithmetic with a single IEEE-754 RNE rounding, and resul
 - `receipts/<test>.json` (`rtl_sim`, `bare_metal`).
 
 Each is validated by `contracts/cfcontracts` (schema and registry rules, artifact hashes on disk). The
-supplied BL has no SPM/LSQ hardware, so its SPM counters are uninstrumented integer 0 with
-`measurements.spm_counters_instrumented: false`.
+supplied BL RTL has no CacheFlex SPM/LSQ hardware or counters; `spm_reads`, `spm_writes` and
+`spm_bridge_ops` are integer 0 as RESULT_SCHEMA requires for BL variants (note in
+`measurements.counters_note`).
+
+**Run/receipt binding.** Each launch records the SHA-256 of the image and ELF it loaded. The runner deletes any
+previous verdict before the oracle runs and treats a non-zero oracle exit, a missing verdict, or a verdict
+computed from other dumps as FAIL. Receipts take every hash from the run record and are FAIL if it no longer
+matches the current manifest, the files on disk, the dumps or the verdict (`workload.binding_errors`).
 
 Reproduce, in ascending order:
 `bash experiments/phase1_bl_qual/scripts/build_sim.sh N`, then
