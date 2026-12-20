@@ -52,7 +52,7 @@ Run both directed and seeded randomized variants; exercise at least `V-002/003/0
 
 ## 3. Cross-Domain Dual-LSQ Memory Ordering Suite (`O-01` – `O-12`)
 
-Mandatory for `CACHEFLEX_MECHANISM_EQUIVALENT` (mark `BLOCKED` if OoO dual-LSQ is unimplemented rather than substituting software-serial tests):
+Mandatory for `CACHEFLEX_MECHANISM_EQUIVALENT` (mark `BLOCKED` if OoO dual-LSQ is unimplemented rather than substituting software-serial tests). Transaction-level/scoreboard self-qualification of `O-01..O-12` (`environment = isa_model`) MUST use `test_id = "SIM-006"` with `cell_id = "O-xx/..."` (e.g., `"O-01/tlm/vlen512"`) and never claims `CACHEFLEX_MECHANISM_EQUIVALENT`; `test_id = "O-01".."O-12"` receipts are reserved strictly for the hardware RTL dual-LSQ:
 
 | ID | Older Event → Newer Event | Required Ordering Invariant |
 |---|---|---|
