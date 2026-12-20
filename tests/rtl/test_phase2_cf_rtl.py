@@ -195,6 +195,16 @@ def _load(p):
         return json.load(f)
 
 
+def _make_receipts():
+    """experiments/phase2_cf_rtl/scripts/make_receipts.py, loaded by path: tests/rtl/test_phase1_bl_qual.py imports
+    Phase 1's module of the same name, which a plain `import make_receipts` would return from sys.modules."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("p2_make_receipts", str(P2 / "scripts" / "make_receipts.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 @pytest.mark.skipif(not RES.is_dir(), reason="results/phase2 not published yet")
 def test_widths_published_in_ascending_order():
     ws = _widths()
@@ -208,7 +218,7 @@ def test_widths_published_in_ascending_order():
 
 @pytest.mark.skipif(not RES.is_dir(), reason="results/phase2 not published yet")
 def test_every_phase2_receipt_and_aggregate_is_accepted_by_the_landed_validator():
-    import make_receipts as MR
+    MR = _make_receipts()
     for v in _widths():
         d = RES / ("vlen_%d" % v)
         files = MR.cell_files()
@@ -233,7 +243,14 @@ def test_width_receipts_follow_their_cells():
     for v in _widths():
         d = RES / ("vlen_%d" % v)
         man = _load(d / "manifest.json")
-        cells = [_load(d / "build_receipt.json")] + [_load(p) for p in sorted(glob.glob(str(d / "receipts" / "*.json")))]
+        receipts = [_load(p) for p in sorted(glob.glob(str(d / "receipts" / "*.json")))]
+        # the TT-08 ordering cell is its own claim (BLOCKED while O-09 is unmet); the width receipt (TT-07) covers the
+        # build and the image cells
+        ordering = [c for c in receipts if c["test_id"] == "TT-08"]
+        assert len(ordering) == 1 and ordering[0]["status"] in ("PASS", "FAIL", "BLOCKED")
+        if ordering[0]["status"] == "BLOCKED":
+            assert any("O-09" in b["reason"] for b in ordering[0]["blockers"])
+        cells = [_load(d / "build_receipt.json")] + [c for c in receipts if c["test_id"] != "TT-08"]
         assert man["status"] == ("PASS" if all(c["status"] == "PASS" for c in cells) else "FAIL")
         for c in cells:
             if c["status"] != "PASS" or c["environment"] != "rtl_sim":
