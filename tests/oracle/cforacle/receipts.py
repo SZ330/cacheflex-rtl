@@ -16,6 +16,10 @@ deliberately strict about JSON: the receipt must be a strict JSON value tree (di
 bool/None, string keys, no NaN/Infinity anywhere), hashes must match the full string (no trailing newline),
 and ``timestamp_utc`` must be a real calendar instant written as ``YYYY-MM-DDTHH:MM:SS[.f]Z``.
 
+"Timeout after launch = FAIL" follows the SPE-183 ruling: optional ``execution.timeout_scope``
+(``run`` | ``per_launch``) and ``execution.launches`` (``[{start_utc, end_utc, timeout_s?, exit_code?}]``)
+choose whether ``execution.timeout_s`` bounds the whole run or each launch; see :func:`timeout_errors`.
+
 Aggregates (format ``cforacle-aggregate/1``)
 --------------------------------------------
 An aggregate qualification summary, readiness matrix or multi-test report is a JSON object::
@@ -542,43 +546,165 @@ def _artifact_files(r: Dict[str, Any], base_dir: str, errors: List[str]) -> None
             errors.append("artifacts[%d] SHA-256 mismatch: %s" % (i, a["path"]))
 
 
-PER_LAUNCH = "per_launch"
+# --------------------------------------------------------------------------------------------------
+# Execution timeout (section 6 "timeout after launch = FAIL"; SPE-183 timeout_scope / launches)
+# --------------------------------------------------------------------------------------------------
+
+RUN, PER_LAUNCH = TIMEOUT_SCOPES = ("run", "per_launch")
+_LAUNCH_SHAPE = "{start_utc, end_utc, timeout_s?, exit_code?}"
+_MAX_CHILD_DEPTH = 4
 
 
-def _timeout(r: Dict[str, Any], errors: List[str]) -> None:
-    """Section 6 'timeout after launch = FAIL', applied to the interval execution.timeout_s governs.
+def timeout_scope(exe: Dict[str, Any]) -> Any:
+    """Effective scope: execution.timeout_scope when set, "per_launch" when it is omitted and
+    execution.launches is present, else "run" (null counts as omitted)."""
+    if exe.get("timeout_scope") is not None:
+        return exe["timeout_scope"]
+    return PER_LAUNCH if exe.get("launches") is not None else RUN
 
-    Single-launch receipt: end_utc - start_utc <= timeout_s.  Multi-launch receipt (execution.launches is a
-    non-empty list of {start_utc, end_utc[, timeout_s]}, or execution.timeout_scope == "per_launch"): timeout_s
-    is a per-launch budget, so each recorded launch interval is checked against its own budget and the
-    whole-test start/end span is never compared with it.  Nothing is judged when timeout_s is absent, null or
-    <= 0, or an interval lacks valid ISO-8601 UTC bounds (other rules cover malformed timestamps)."""
+
+def _budget(v: Any) -> bool:
+    """A timeout that bounds an interval: null / absent / 0 declare no budget."""
+    return _num(v) and v > 0
+
+
+def _execution_fields(r: Dict[str, Any], errors: List[str]) -> None:
+    """Types of execution.timeout_s / timeout_scope / launches, on every receipt whatever its status."""
     exe = r.get("execution")
     if not isinstance(exe, dict):
         return
     budget = exe.get("timeout_s")
+    if budget is not None and not (_num(budget) and budget >= 0):
+        errors.append("execution.timeout_s must be a non-negative number of seconds or null (got %r)" % (budget,))
+    scope = exe.get("timeout_scope")
+    if scope is not None and scope not in TIMEOUT_SCOPES:
+        errors.append("execution.timeout_scope must be one of %s or null (got %r)" % (list(TIMEOUT_SCOPES), scope))
     launches = exe.get("launches")
-    per_launch = exe.get("timeout_scope") == PER_LAUNCH or (isinstance(launches, list) and len(launches) > 0)
-
-    def check(where: str, iv: Dict[str, Any], limit: Any) -> None:
-        if not (_num(limit) and limit > 0):
-            return
-        start, end = utc_instant(iv.get("start_utc")), utc_instant(iv.get("end_utc"))
-        if start is None or end is None:
-            return
-        took = (end - start).total_seconds()
-        if took > limit:
-            errors.append("PASS after a timeout: %s end_utc - start_utc = %.3f s exceeds timeout_s %r (timeout "
-                          "after launch = FAIL)" % (where, took, limit))
-
-    if not per_launch:
-        check("execution", exe, budget)
+    if launches is None:
         return
-    for i, launch in enumerate(launches if isinstance(launches, list) else []):
+    if not isinstance(launches, list):
+        errors.append("execution.launches must be an array of %s (got %r)" % (_LAUNCH_SHAPE, launches))
+        return
+    for i, launch in enumerate(launches):
+        where = "execution.launches[%d]" % i
         if not isinstance(launch, dict):
-            errors.append("execution.launches[%d] must be an object {start_utc, end_utc[, timeout_s]}" % i)
+            errors.append("%s must be an object %s" % (where, _LAUNCH_SHAPE))
             continue
-        check("execution.launches[%d]" % i, launch, launch.get("timeout_s", budget))
+        for k in ("start_utc", "end_utc"):
+            if k not in launch:
+                errors.append("%s missing %s" % (where, k))
+            elif launch[k] is not None and not is_iso_utc(launch[k]):
+                errors.append("%s.%s %r is not ISO-8601 UTC" % (where, k, launch[k]))
+        lt = launch.get("timeout_s")
+        if lt is not None and not (_num(lt) and lt >= 0):
+            errors.append("%s.timeout_s must be a non-negative number or null (got %r)" % (where, lt))
+        code = launch.get("exit_code")
+        if code is not None and not (isinstance(code, int) and not isinstance(code, bool)):
+            errors.append("%s.exit_code must be an integer or null (got %r)" % (where, code))
+
+
+def _launch_errors(launches: List[Any], start: Any, end: Any, budget: Any) -> List[str]:
+    """Every launch lies within [start_utc, end_utc] and took <= launch.timeout_s ?? execution.timeout_s."""
+    errs = []  # type: List[str]
+    for i, launch in enumerate(launches):
+        if not isinstance(launch, dict):
+            continue                                   # reported by _execution_fields
+        where = "execution.launches[%d]" % i
+        ls, le = utc_instant(launch.get("start_utc")), utc_instant(launch.get("end_utc"))
+        if ls is None or le is None:
+            errs.append("%s needs start_utc and end_utc as ISO-8601 UTC instants" % where)
+            continue
+        took = (le - ls).total_seconds()
+        if took < 0:
+            errs.append("%s.end_utc precedes its start_utc" % where)
+            continue
+        if start is None or end is None:
+            errs.append("%s cannot be placed within execution [start_utc, end_utc]: those are not ISO-8601 UTC "
+                        "instants" % where)
+        elif ls < start or le > end:
+            errs.append("%s [%s, %s] lies outside execution [start_utc, end_utc]"
+                        % (where, launch["start_utc"], launch["end_utc"]))
+        limit = launch.get("timeout_s")
+        limit = budget if limit is None else limit
+        if _budget(limit) and took > limit:
+            errs.append("PASS after a timeout: %s end_utc - start_utc = %.3f s exceeds timeout_s %r (timeout "
+                        "after launch = FAIL)" % (where, took, limit))
+    return errs
+
+
+def _child_receipt_errors(r: Dict[str, Any], base_dir: Optional[str], depth: int) -> List[str]:
+    """per_launch without launches: every artifact that is a receipt JSON with the recorded SHA-256 is a child
+    receipt and must pass its own timeout check; at least one is required."""
+    need = ("timeout scope 'per_launch' requires a non-empty execution.launches or verified child receipt "
+            "artifacts (by SHA-256)")
+    if base_dir is None:
+        return ["%s; child receipts can only be verified with base_dir" % need]
+    if depth >= _MAX_CHILD_DEPTH:
+        return ["child receipts nested deeper than %d levels" % _MAX_CHILD_DEPTH]
+    errs, children = [], 0  # type: List[str], int
+    for i, a in enumerate(r.get("artifacts") or []):
+        if not isinstance(a, dict) or not _nonempty_str(a.get("path")):
+            continue
+        full = os.path.join(base_dir, a["path"])
+        try:
+            if not os.path.isfile(full) or os.path.getsize(full) > _MAX_SCAN_BYTES:
+                continue
+            with open(full, "rb") as f:
+                data = f.read()
+        except OSError:
+            continue                                   # reported by _artifact_files
+        if hashlib.sha256(data).hexdigest() != a.get("sha256"):
+            continue                                   # unverified (reported by _artifact_files)
+        try:
+            child = loads_strict(data)
+        except (ValueError, RecursionError):
+            continue                                   # a log, not a receipt
+        if not is_receipt_json(child) or is_aggregate_json(child):
+            continue
+        children += 1
+        if not isinstance(child.get("execution"), dict):
+            errs.append("child receipt artifacts[%d] %s has no execution object" % (i, a["path"]))
+            continue
+        for e in timeout_errors(child, os.path.dirname(full), depth + 1):
+            errs.append("child receipt artifacts[%d] %s: %s" % (i, a["path"], e))
+    if children == 0:
+        errs.append("%s; found neither" % need)
+    return errs
+
+
+def timeout_errors(r: Dict[str, Any], base_dir: Optional[str] = None, _depth: int = 0) -> List[str]:
+    """SPE-183: the interval execution.timeout_s governs (r["execution"] must be an object).
+
+    run: 0 <= end_utc - start_utc <= timeout_s, and any recorded launch lies within [start_utc, end_utc] and
+    took <= launch.timeout_s ?? timeout_s.  per_launch: the whole span is never compared with timeout_s;
+    either a non-empty launches array obeys the per-launch rule, or (launches omitted) every verified child
+    receipt artifact passes this same check.  An empty launches array under per_launch is rejected.  A budget
+    of null / 0 bounds nothing.  Applied to PASS receipts, and to their child receipts whatever their status."""
+    exe = r["execution"]
+    budget, scope, launches = exe.get("timeout_s"), timeout_scope(exe), exe.get("launches")
+    start, end = utc_instant(exe.get("start_utc")), utc_instant(exe.get("end_utc"))
+    span = (end - start).total_seconds() if start is not None and end is not None else None
+    errs = []  # type: List[str]
+    if span is not None and span < 0:
+        errs.append("execution.end_utc precedes start_utc (need 0 <= end_utc - start_utc)")
+    if launches is not None and not isinstance(launches, list):
+        return errs                                    # reported by _execution_fields
+    if scope == RUN:
+        if span is None:
+            errs.append("timeout scope 'run' needs execution.start_utc and end_utc as ISO-8601 UTC instants to "
+                        "verify 0 <= end_utc - start_utc <= timeout_s")
+        elif _budget(budget) and span > budget:
+            errs.append("PASS after a timeout: execution end_utc - start_utc = %.3f s exceeds timeout_s %r "
+                        "(timeout after launch = FAIL)" % (span, budget))
+        errs += _launch_errors(launches or [], start, end, budget)
+    elif scope == PER_LAUNCH:
+        if launches:
+            errs += _launch_errors(launches, start, end, budget)
+        elif launches is not None:
+            errs.append("timeout scope 'per_launch' with an empty execution.launches records no launch")
+        else:
+            errs += _child_receipt_errors(r, base_dir, _depth)
+    return errs                                        # any other scope value is reported by _execution_fields
 
 
 def _pass(r: Dict[str, Any], t: _Tables, base_dir: Optional[str], lock_pins: Optional[Dict[str, str]],
@@ -668,7 +794,8 @@ def _pass(r: Dict[str, Any], t: _Tables, base_dir: Optional[str], lock_pins: Opt
                 errors.append("%s PASS requires %s == pinned %s %s (got %r)" % (env, path, pin, want, _shown(got)))
     if env in t.numeric["environments"]:
         _numeric(r, t, errors)
-    _timeout(r, errors)
+    if isinstance(r.get("execution"), dict):
+        errors.extend(timeout_errors(r, base_dir))
     mode_rule = rules["by_runtime_mode"].get(r.get("runtime_mode"))
     if mode_rule:
         mode = r.get("runtime_mode")
@@ -717,6 +844,7 @@ def validate_receipt(receipt: Any, reg: Optional[Dict[str, Any]] = None, base_di
     errors = []  # type: List[str]
     _json_tree_errors(receipt, "", errors)
     _structure(receipt, t, errors)
+    _execution_fields(receipt, errors)
     _consistency(receipt, t, expected_environment, errors)
     _status(receipt, t, errors)
     if receipt.get("status") == t.st_pass:

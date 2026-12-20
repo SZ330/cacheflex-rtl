@@ -417,10 +417,26 @@ STRICTER = {
     "single_launch_pass_after_timeout": mut("rtl_cf", ("execution.timeout_s", 30)),
     # SPE-157 / section 3: TLM self-qualification must not borrow the RTL-reserved O-xx test_ids.
     "isa_model_o_rule_test_id": mut("isa_cf", ("test_id", "O-05"), ("cell_id", "tlm/vlen512")),
+    # SPE-183 below; cfcontracts reads none of execution.timeout_scope / launches / the run interval.
     # a per-launch budget applies to every recorded launch: launch 1 took 45 s > 30 s.
     "per_launch_pass_after_timeout": mut("rtl_cf", ("execution.timeout_s", 30), ("execution.launches", [
         {"start_utc": "2026-12-19T08:00:00Z", "end_utc": "2026-12-19T08:00:10Z"},
         {"start_utc": "2026-12-19T08:00:15Z", "end_utc": "2026-12-19T08:01:00Z"}])),
+    # run scope: 0 <= end_utc - start_utc, and the interval must be verifiable at all.
+    "pass_end_before_start": mut("rtl_cf", ("execution.end_utc", "2026-12-19T07:59:59Z")),
+    "pass_without_run_interval": mut("rtl_cf", ("execution.start_utc", None)),
+    # per_launch with neither launches nor verified child receipts; per_launch with an empty launches array.
+    "per_launch_without_launches_or_children": mut("rtl_cf", ("execution.timeout_scope", "per_launch")),
+    "empty_launches_pass": mut("rtl_cf", ("execution.launches", [])),
+    # a launch outside the run interval (ends 08:01:05 > end_utc 08:01:00).
+    "launch_outside_run_interval": mut("rtl_cf", ("execution.launches", [
+        {"start_utc": "2026-12-19T08:00:30Z", "end_utc": "2026-12-19T08:01:05Z"}])),
+    # explicit run scope keeps the whole-span budget even when launches are recorded (60 s > 30 s).
+    "run_scope_whole_span_with_launches": mut("rtl_cf", ("execution.timeout_s", 30), ("execution.timeout_scope", "run"),
+                                              ("execution.launches", [{"start_utc": "2026-12-19T08:00:00Z",
+                                                                       "end_utc": "2026-12-19T08:00:20Z"}])),
+    "unknown_timeout_scope": mut("fail_rtl", ("execution.timeout_scope", "whole_test")),
+    "timeout_s_not_a_number": mut("not_run", ("execution.timeout_s", "600")),
 }
 
 
@@ -562,19 +578,86 @@ def test_fractional_seconds_count():
     assert receipts.validate_receipt(_timed(1, "2026-12-19T08:00:00.25Z", "2026-12-19T08:00:01.3Z"), REG)
 
 
+def _launch(start, end, **kw):
+    return dict({"start_utc": "2026-12-19T08:%sZ" % start, "end_utc": "2026-12-19T08:%sZ" % end}, **kw)
+
+
+L25, L30 = _launch("00:00", "00:25"), _launch("00:30", "01:00")     # inside the 08:00:00..08:01:00 run
+
+
+def _errs(r, **kw):
+    return " | ".join(receipts.validate_receipt(r, REG, **kw))
+
+
+def test_effective_timeout_scope_spe183():
+    assert receipts.timeout_scope({}) == "run"
+    assert receipts.timeout_scope({"timeout_scope": None, "launches": None}) == "run"
+    assert receipts.timeout_scope({"launches": [L25]}) == "per_launch"
+    assert receipts.timeout_scope({"launches": []}) == "per_launch"                   # present, even if empty
+    assert receipts.timeout_scope({"timeout_scope": "run", "launches": [L25]}) == "run"
+    assert receipts.timeout_scope({"timeout_scope": "per_launch"}) == "per_launch"
+
+
 def test_multi_launch_budget_is_per_launch_not_whole_span():
     # 60 s whole-test span, 30 s per-launch budget, every launch within budget: never a false reject.
-    launches = [{"start_utc": "2026-12-19T08:00:00Z", "end_utc": "2026-12-19T08:00:25Z"},
-                {"start_utc": "2026-12-19T08:00:30Z", "end_utc": "2026-12-19T08:01:00Z"}]
-    r = _timed(30, launches=launches)
-    assert receipts.validate_receipt(r, REG) == []
+    for scope in (None, "per_launch"):
+        r = _timed(30, launches=[L25, L30], timeout_scope=scope)
+        assert receipts.validate_receipt(r, REG) == []
+        assert cf_validate(r, REG) == []
+    # launch.timeout_s ?? execution.timeout_s: a per-launch value overrides the receipt-level budget ...
+    assert "launches[0]" in _errs(_timed(30, launches=[dict(L25, timeout_s=20), L30]))
+    assert _errs(_timed(30, launches=[L25, _launch("00:15", "01:00", timeout_s=50)])) == ""
+    # ... and null falls back to it (45 s > 30 s)
+    assert "launches[1]" in _errs(_timed(30, launches=[L25, _launch("00:15", "01:00", timeout_s=None)]))
+    # a launch budget of 0 / null with no receipt budget bounds nothing
+    assert _errs(_timed(None, launches=[_launch("00:00", "01:00", timeout_s=0)])) == ""
+    # every launch lies within [start_utc, end_utc] and is itself ordered
+    assert "outside execution" in _errs(_timed(30, launches=[_launch("00:40", "01:05")]))
+    assert "outside execution" in _errs(_timed(30, launches=[dict(L25, start_utc="2026-12-19T07:59:59Z")]))
+    assert "precedes its start_utc" in _errs(_timed(30, launches=[_launch("00:20", "00:10")]))
+    assert "placed within" in _errs(_timed(30, start=None, launches=[L25]))
+    assert "ISO-8601" in _errs(_timed(30, launches=[dict(L25, end_utc=None)]))
+
+
+def test_per_launch_requires_launches_or_child_receipts(tmp_path):
+    r = materialize(_timed(30, timeout_scope="per_launch"), tmp_path)
+    assert "found neither" in _errs(r, base_dir=str(tmp_path))
+    assert "base_dir" in _errs(_timed(30, timeout_scope="per_launch"))
+    assert "empty execution.launches" in _errs(_timed(30, launches=[]))
+    assert "empty execution.launches" in _errs(_timed(30, launches=[], timeout_scope="per_launch"))
+    # under the run scope the whole interval is judged and an empty launch record adds nothing
+    assert _errs(_timed(60, launches=[], timeout_scope="run")) == ""
+
+
+def test_run_scope_interval_rules():
+    # explicit run scope keeps the whole-span budget even when every launch is within its own
+    r = _timed(30, launches=[L25], timeout_scope="run")
+    assert "PASS after a timeout: execution" in _errs(r)
     assert cf_validate(r, REG) == []
-    # a per-launch timeout_s overrides the receipt-level budget for that launch
-    r = _timed(30, launches=[dict(launches[0], timeout_s=20), launches[1]])
-    assert any("launches[0]" in e for e in receipts.validate_receipt(r, REG))
-    # declared per-launch scope without launch records: the whole span is not compared with the budget
-    assert receipts.validate_receipt(_timed(30, timeout_scope="per_launch"), REG) == []
-    assert receipts.validate_receipt(_timed(30, launches=["08:00"]), REG)
+    assert _errs(_timed(60, launches=[L25, L30], timeout_scope="run")) == ""
+    assert "launches[0]" in _errs(_timed(60, launches=[dict(L25, timeout_s=10)], timeout_scope="run"))
+    # 0 <= end_utc - start_utc, and the interval must be verifiable even without a budget
+    assert "precedes start_utc" in _errs(_timed(None, end="2026-12-19T07:59:00Z"))
+    assert "needs execution.start_utc" in _errs(_timed(None, start=None))
+    assert "needs execution.start_utc" in _errs(_timed(600, end="19 Dec 2026 08:01"))
+    assert _errs(_timed(0, start="2026-12-19T08:00:00Z", end="2026-12-19T08:00:00Z")) == ""
+
+
+@pytest.mark.parametrize("field,value", [("timeout_scope", "whole_test"), ("timeout_scope", 1), ("launches", "x"),
+                                         ("launches", {"start_utc": "2026-12-19T08:00:00Z"}), ("launches", [3]),
+                                         ("launches", [{"start_utc": "2026-12-19T08:00:00Z"}]),
+                                         ("launches", [dict(L25, start_utc="08:00")]),
+                                         ("launches", [dict(L25, timeout_s=-1)]),
+                                         ("launches", [dict(L25, exit_code="0")]),
+                                         ("launches", [dict(L25, exit_code=True)]),
+                                         ("timeout_s", -1), ("timeout_s", "600"), ("timeout_s", True)])
+def test_execution_timeout_fields_are_typed_on_every_status(field, value):
+    for status in ("PASS", "FAIL"):
+        r = _timed(600, status=status)
+        r["execution"][field] = value
+        assert any(("execution." + field) in e for e in receipts.validate_receipt(r, REG)), (status, field, value)
+    ok = _timed(600, status="FAIL", timeout_scope=None, launches=[dict(L25, timeout_s=None, exit_code=None)])
+    assert receipts.validate_receipt(ok, REG) == []
 
 
 def test_timed_out_run_is_a_valid_fail_receipt():
@@ -582,6 +665,73 @@ def test_timed_out_run_is_a_valid_fail_receipt():
     r["execution"].update(start_utc="2026-12-19T08:00:00Z", end_utc="2026-12-19T08:10:00Z", timeout_s=60,
                           exit_code=124)
     assert receipts.validate_receipt(r, REG) == []
+    r["execution"]["launches"] = [_launch("00:00", "10:00", exit_code=124)]      # per-launch timeout, FAIL
+    assert receipts.validate_receipt(r, REG) == []
+
+
+# ---- per_launch evidence by child receipts (SPE-183) -------------------------------------------------------
+def _child(directory, name, start, end, timeout_s=30, status="PASS", **exe):
+    """A child receipt file (its own artifacts materialized beside it) and the parent's artifact for it."""
+    r = _timed(timeout_s, start="2026-12-19T08:%sZ" % start, end="2026-12-19T08:%sZ" % end, **exe)
+    r["status"] = r["correctness"]["verdict"] = status
+    sub = directory / name
+    sub.mkdir(parents=True, exist_ok=True)
+    materialize(r, sub)
+    data = json.dumps(r).encode()
+    (sub / "receipt.json").write_bytes(data)
+    return {"path": "%s/receipt.json" % name, "sha256": hashlib.sha256(data).hexdigest(), "kind": "child_receipt",
+            "description": "launch %s" % name}
+
+
+def _parent(tmp_path, *children):
+    r = materialize(_timed(30, timeout_scope="per_launch"), tmp_path)
+    r["artifacts"] += list(children)
+    return r
+
+
+def test_per_launch_child_receipts(tmp_path):
+    # two 25-30 s launches under a 30 s budget each; the parent's own 60 s span is never compared with it
+    r = _parent(tmp_path, _child(tmp_path, "l0", "00:00", "00:25"), _child(tmp_path, "l1", "00:30", "01:00"))
+    assert receipts.validate_receipt(r, REG, base_dir=str(tmp_path)) == []
+    assert cf_validate(r, REG, base_dir=str(tmp_path)) == []
+    assert receipts.validate_receipt_file(_write(tmp_path / "parent.json", r)) == []
+    # a nested per_launch child with its own launch records is checked recursively
+    nested = _child(tmp_path, "l2", "00:00", "01:00", launches=[L25, L30])
+    assert receipts.validate_receipt(_parent(tmp_path, nested), REG, base_dir=str(tmp_path)) == []
+    # without base_dir the children cannot be verified
+    assert "base_dir" in _errs(r)
+
+
+@pytest.mark.parametrize("damage", ["child_over_budget", "child_timed_out_fail", "child_tampered", "no_children",
+                                    "child_not_a_receipt", "child_end_before_start", "nested_child_over_budget"])
+def test_per_launch_child_receipt_damage_rejected(tmp_path, damage):
+    good = _child(tmp_path, "ok", "00:00", "00:20")
+    if damage == "child_over_budget":
+        kids = [good, _child(tmp_path, "bad", "00:00", "00:45")]
+    elif damage == "child_timed_out_fail":
+        kids = [_child(tmp_path, "bad", "00:00", "10:00", timeout_s=60, status="FAIL", exit_code=124)]
+    elif damage == "child_tampered":
+        kids = [dict(good, sha256=SHA64)]
+    elif damage == "no_children":
+        kids = []
+    elif damage == "child_not_a_receipt":
+        (tmp_path / "bad.json").write_text('{"status": "PASS"}')
+        kids = [{"path": "bad.json", "sha256": receipts.sha256_file(str(tmp_path / "bad.json")), "kind": "child_receipt"}]
+    elif damage == "child_end_before_start":
+        kids = [_child(tmp_path, "bad", "00:30", "00:10")]
+    else:
+        kids = [_child(tmp_path, "bad", "00:00", "01:00", launches=[_launch("00:00", "00:45")])]
+    errs = _errs(_parent(tmp_path, *kids), base_dir=str(tmp_path))
+    assert errs
+    if damage in ("child_over_budget", "child_timed_out_fail", "child_end_before_start", "nested_child_over_budget"):
+        assert "child receipt" in errs, errs
+    else:
+        assert "found neither" in errs, errs
+
+
+def _write(path, r):
+    path.write_text(json.dumps(r))
+    return str(path)
 
 
 def test_validate_receipt_file_strict_json(tmp_path):
