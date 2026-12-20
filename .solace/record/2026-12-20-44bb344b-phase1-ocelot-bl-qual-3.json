@@ -1,0 +1,2209 @@
+{
+  "version": 2,
+  "details": "Finalize Phase 1 Ocelot BL RVV qualification (ascending VLEN 128 -> 256 -> 512 -> 1024 -> 2048) starting directly from Phase1-Ocelot-BL-Qual 2's committed work (commit 13143e4: experiments/phase1_bl_qual/, results/phase1/, tests/rtl/, scripts/check_rtl.sh — import/merge from the prior branch rather than re-running Verilator builds/sims unnecessarily). Now that Phase0-Spec-Oracle-V2 has landed VERIFICATION_SPEC.md §6 (RESULT_SCHEMA 1.1.0) and sw/oracles/validate_receipt.py, apply the deterministic provenance-checked 1.0.0 -> 1.1.0 receipt migration to Phase 1 width/subset/test receipts (populating schema_version 1.1.0, timeout_scope='per_launch', identical execution.qualification_run_id across parent and child/excluded receipts, canonical cell_id declared_members/excluded_members matching the authoritative suite roster, typed child_receipt/excluded_receipt artifact kinds, execution.verdict_scope and correctness.scope_verdicts for scoped core views including 128/256 DIAGNOSTIC_BRINGUP and 512 traps core PASS / full FAIL, while preserving original raw logs and SHA-256s unchanged). Verify check_results consistency in worktree and HEAD export, 100% validate_receipt acceptance, all selftests + tests/rtl, clean 3rdparty/chipyard gitlink, and fresh passing run_check jobs on the exact submission HEAD (avoiding stale cached-job reuse). Address any independent review findings cleanly to land.",
+  "depends_on": [
+    "Phase0-Contracts-Checks 2",
+    "Phase0-Spec-Oracle-V2"
+  ],
+  "replaces": "Phase1-Ocelot-BL-Qual 2",
+  "implements": [
+    "spec:microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/1-current-user-ocelot-chipyard-baseline-architectural-reality",
+    "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+    "spec:build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01"
+  ],
+  "spec_edits": [],
+  "spec_reads": [
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "lines": null,
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "system",
+      "path": "specs_cacheflex/SPEC.md",
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "lines": null,
+      "sections": [
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "microarch_hw",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "lines": null,
+      "sections": [
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/1-current-user-ocelot-chipyard-baseline-architectural-reality",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/5-cpu-u50-readiness-checklist-cpu-01-cpu-18-u50-cpu-01-u50-cpu-07"
+      ],
+      "source": "observed",
+      "version": "3"
+    },
+    {
+      "spec": "build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "lines": null,
+      "sections": [
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive",
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "lines": null,
+      "sections": [
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "lines": [
+        [
+          99,
+          116
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "5"
+    }
+  ],
+  "summary_for_later": "Verify: python3 experiments/phase1_bl_qual/scripts/check_results.py --gates ; env -u PYTHONPATH -u PYTHONHOME PYTHONNOUSERSITE=1 /opt/eda_tools/cadence/IC251/tools.lnx86/atlas/python3.12/bin/python3 -m pytest -q -p no:cacheprovider experiments/phase1_bl_qual/selftest tests/rtl (168 pass, ~3 min). Key paths: experiments/phase1_bl_qual/scripts/{p1agg.py (cforacle aggregate builder), run_suite.py (invalidate/orphan_details; removal order AGGREGATES/WIDTH_RECEIPTS), make_receipts.py (--rebind-only), make_report.py, check_results.py}; results/phase1/{bl_qualification_summary.json, readiness_matrix.json, vlen_N/qualification.json} (strict cforacle-aggregate/1) + *.details.json companions bound by aggregate path+SHA-256. Landed validator: tests/oracle/cforacle/receipts.py (result_schema 1.0.0). run_check caches by a key that can miss tree changes: if it returns reused=cache, change the fresh-check comment line in scripts/check_*.sh.",
+  "provisional_goals": [],
+  "sign_off": {
+    "kind": "change-approval",
+    "by": "coordinator",
+    "option": "approve",
+    "note": null,
+    "review": null
+  },
+  "flags": [
+    "scripts/flows/rtl_bl.sh"
+  ],
+  "assigned_spec_snapshot": {
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/1-current-user-ocelot-chipyard-baseline-architectural-reality": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/1-current-user-ocelot-chipyard-baseline-architectural-reality",
+      "ref": "spec:microarch_hw",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        7,
+        13
+      ],
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "version": 3,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+      "ref": "spec:verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        74,
+        86
+      ],
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "version": 5,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        45,
+        61
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        1,
+        11
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        12,
+        27
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        28,
+        39
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        40,
+        57
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        58,
+        77
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        78,
+        91
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        92,
+        119
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6",
+      "ref": "spec:system",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        120,
+        134
+      ],
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "version": 1,
+      "implements": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles",
+      "ref": "spec:microarch_hw",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "version": 3,
+      "implements": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01",
+      "ref": "spec:microarch_hw",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        14,
+        34
+      ],
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "version": 3,
+      "implements": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+      "ref": "spec:microarch_hw",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        35,
+        67
+      ],
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "version": 3,
+      "implements": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01",
+      "ref": "spec:microarch_hw",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        68,
+        83
+      ],
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "version": 3,
+      "implements": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/5-cpu-u50-readiness-checklist-cpu-01-cpu-18-u50-cpu-01-u50-cpu-07": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/5-cpu-u50-readiness-checklist-cpu-01-cpu-18-u50-cpu-01-u50-cpu-07",
+      "ref": "spec:microarch_hw",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        84,
+        90
+      ],
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "version": 3,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema",
+      "ref": "spec:verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "version": 5,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+      "ref": "spec:verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        7,
+        18
+      ],
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "version": 5,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+      "ref": "spec:verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        19,
+        52
+      ],
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "version": 5,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+      "ref": "spec:verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        53,
+        73
+      ],
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "version": 5,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+      "ref": "spec:verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        87,
+        98
+      ],
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "version": 5,
+      "implements": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "ref": "spec:verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        99,
+        116
+      ],
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "version": 5,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        7,
+        44
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        62,
+        73
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        74,
+        92
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism",
+      "ref": "spec:build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        93,
+        100
+      ],
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "version": 1,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        1,
+        8
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        9,
+        22
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        23,
+        41
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        42,
+        52
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        53,
+        67
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        68,
+        87
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        88,
+        99
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests",
+      "ref": "spec:isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        100,
+        104
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    }
+  },
+  "spec_fetch_status": {
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/1-current-user-ocelot-chipyard-baseline-architectural-reality": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/1-current-user-ocelot-chipyard-baseline-architectural-reality",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        7,
+        13
+      ],
+      "fetched": true,
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        74,
+        86
+      ],
+      "fetched": true,
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/2-source-platform-readiness-gates-tt-01-tt-09-src-lnx-01",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        45,
+        61
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        1,
+        11
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        12,
+        27
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        28,
+        39
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        40,
+        57
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        58,
+        77
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        78,
+        91
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        92,
+        119
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        120,
+        134
+      ],
+      "fetched": true,
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "rebased": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "fetched": true,
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "rebased": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        14,
+        34
+      ],
+      "fetched": true,
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "rebased": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        35,
+        67
+      ],
+      "fetched": true,
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "rebased": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        68,
+        83
+      ],
+      "fetched": true,
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "rebased": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/5-cpu-u50-readiness-checklist-cpu-01-cpu-18-u50-cpu-01-u50-cpu-07": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/5-cpu-u50-readiness-checklist-cpu-01-cpu-18-u50-cpu-01-u50-cpu-07",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        84,
+        90
+      ],
+      "fetched": true,
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "fetched": true,
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        7,
+        18
+      ],
+      "fetched": true,
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        19,
+        52
+      ],
+      "fetched": true,
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        53,
+        73
+      ],
+      "fetched": true,
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        87,
+        98
+      ],
+      "fetched": true,
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        99,
+        116
+      ],
+      "fetched": true,
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        1,
+        6
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/1-authoritative-repository-submodule-layout-plat-01-plat-10",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        7,
+        44
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/3-five-build-products-build-gates-build-01-build-10-rep-lnx-01-02",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        62,
+        73
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        74,
+        92
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        93,
+        100
+      ],
+      "fetched": true,
+      "blob": "bed76396b372e62d9099120b4101dfa00a9fd541",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        1,
+        8
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        9,
+        22
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        23,
+        41
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        42,
+        52
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        53,
+        67
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        68,
+        87
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        88,
+        99
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        100,
+        104
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    }
+  },
+  "integration": {
+    "selected": [],
+    "candidate": "44bb344b6fa64b40f31f6c5570db8026ac5f47ef",
+    "failures": [],
+    "reruns": 0
+  },
+  "worker": "Phase1-Ocelot-BL-Qual 3",
+  "task": {
+    "id": "TASK-17",
+    "summary": "Finalize Phase 1 Ocelot BL RVV qualification (ascending VLEN 128 -> 256 -> 512 -> 1024 -> 2048) starting directly from …"
+  },
+  "engine": "claude-code/claude-opus-5-5",
+  "plan": {
+    "changes": [
+      "experiments/phase1_bl_qual/**",
+      "results/phase1/**",
+      "tests/rtl/**",
+      "scripts/check_rtl.sh",
+      "Makefile",
+      "contracts/audit_isa_conflicts.py",
+      "contracts/cfcontracts/__init__.py",
+      "contracts/cfcontracts/audit.py",
+      "contracts/cfcontracts/csr.py",
+      "contracts/cfcontracts/fp16scan.py",
+      "contracts/cfcontracts/isa.py",
+      "contracts/cfcontracts/layout.py",
+      "contracts/cfcontracts/minischema.py",
+      "contracts/cfcontracts/receipt.py",
+      "contracts/cfcontracts/registry.py",
+      "contracts/cfcontracts/tolerance.py",
+      "contracts/conflict_audit.json",
+      "contracts/decision_log.md",
+      "contracts/domain_baseline.json",
+      "contracts/gen_contracts.py",
+      "contracts/generated/CacheFlexContracts.scala",
+      "contracts/generated/cacheflex_asm_table.json",
+      "contracts/generated/cacheflex_host_regs.h",
+      "contracts/generated/cacheflex_isa.h",
+      "contracts/generated/cacheflex_memmap.h",
+      "contracts/generated/cacheflex_profiles.h",
+      "contracts/generated/cacheflex_runtime.h",
+      "contracts/generated/cacheflex_uapi.h",
+      "contracts/generated/image_manifest.schema.json",
+      "contracts/generated/result_receipt.schema.json",
+      "contracts/host_tools.json",
+      "contracts/interface_registry.json",
+      "contracts/l2_topology_adr.md",
+      "contracts/readiness_matrix.json",
+      "contracts/source_lock.json",
+      "contracts/validate_receipt.py",
+      "scripts/check_contracts.sh",
+      "scripts/check_fpga.sh",
+      "scripts/check_host.sh",
+      "scripts/check_host_sw.sh",
+      "scripts/check_linux.sh",
+      "scripts/check_oracle.sh",
+      "scripts/check_sources.sh",
+      "scripts/check_sw.sh",
+      "scripts/lib/common.sh",
+      "scripts/lib/domain_check.sh",
+      "scripts/lib/domain_state.py",
+      "scripts/lib/emit_receipt.py",
+      "scripts/lib/host_probe.py",
+      "scripts/lib/source_lock.py",
+      "scripts/run_arm_reference.sh",
+      "scripts/run_rtl.sh",
+      "scripts/run_u50.sh",
+      "tests/conftest.py",
+      "tests/preflight/blocked.py",
+      "tests/preflight/test_fpga_preflight.py",
+      "tests/preflight/test_host_sw_preflight.py",
+      "tests/preflight/test_linux_preflight.py",
+      "tests/preflight/test_rtl_preflight.py",
+      "tests/test_contracts.py",
+      "tests/test_generated_headers_compile.py",
+      "tests/test_receipt_schema.py"
+    ],
+    "reads": [
+      "spec:system",
+      "spec:microarch_hw",
+      "spec:verification",
+      "spec:build_repro",
+      "spec:isa_abi",
+      "file:contracts/interface_registry.json",
+      "file:contracts/generated/**",
+      "file:sw/oracles/**"
+    ],
+    "approved_by": "rules",
+    "widened": []
+  },
+  "read": [
+    {
+      "artifact": "spec:system",
+      "version": "1",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:microarch_hw",
+      "version": "3",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:verification",
+      "version": "5",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:build_repro",
+      "version": "1",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:isa_abi",
+      "version": "5",
+      "seen": "plan"
+    },
+    {
+      "artifact": "file:contracts/interface_registry.json",
+      "version": "8b3c305fa050160a941bd70ee7e9c2061d615133",
+      "seen": "plan"
+    },
+    {
+      "artifact": "file:contracts/generated/**",
+      "version": null,
+      "seen": "plan"
+    },
+    {
+      "artifact": "file:sw/oracles/**",
+      "version": null,
+      "seen": "plan"
+    },
+    {
+      "artifact": "file:specs_cacheflex/VERIFICATION_SPEC.md",
+      "version": "47809fb972a173d585dba600cdb4f886aa543427",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/SPEC.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "version": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/ISA_ABI_SPEC.md",
+      "version": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/oracle/cforacle/receipts.py",
+      "version": "af39ae13d204e5355c50db669c4b6c5b4c12196e",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/validate_receipt.py",
+      "version": "fec68fb1b58cf184eaa57ae648240623c024e2f7",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/receipt.py",
+      "version": "741660066415d0b7e217e1d1f9076a08e3bb5b26",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/generated/result_receipt.schema.json",
+      "version": "40d742e20d71a439b9c529f958ebb3b40ccb1d0b",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/oracle/test_oracle_receipts.py",
+      "version": "dcdfceafc20e8ba630784ba69b9c2ee0dfb2d52a",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.solace/record/2026-12-20-16ae009f-phase0-spec-oracle-v2.json",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:Makefile",
+      "version": "2684e132493b9540704e40b8b37513823130b38c",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/source_lock.json",
+      "version": "5441c9273007c064d016e3dfc43d68cd6d2e0d46",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/phase1_bl_qual/scripts/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/phase1_bl_qual/selftest/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/rtl/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/common.sh",
+      "version": "76bd7c1b95486943fd1393f92ce9feaa3d91c342",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file::!results",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file::!experiments/phase1_bl_qual",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/oracle/cforacle/registry.py",
+      "version": "c6d2e3e8ef1d1539f4082b3ad940188792f9a707",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/oracle/cforacle/__init__.py",
+      "version": "997149e55c678ea79a70acc6c3de9fb45ac894ae",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.gitignore",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/phase1_bl_qual/scripts/*.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/make_report.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/check_results.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:test_chg42.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:test_results_consistency.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:test_review_findings.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:test_self_audit.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:test_chg37.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:test_binding.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.solace/coordination.json",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/check_*.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/check_{contracts,oracle,sw,rtl,linux,host_sw,fpga}.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty/chipyard",
+      "version": null,
+      "seen": "observed"
+    }
+  ],
+  "wrote": [
+    "experiments/phase1_bl_qual/env.sh",
+    "experiments/phase1_bl_qual/harness/p1_dram.cc",
+    "experiments/phase1_bl_qual/harness/p1_harness.h",
+    "experiments/phase1_bl_qual/harness/p1_main.cc",
+    "experiments/phase1_bl_qual/harness/p1_stubs.cc",
+    "experiments/phase1_bl_qual/harness/p1_tsi.cc",
+    "experiments/phase1_bl_qual/scripts/archive_run.py",
+    "experiments/phase1_bl_qual/scripts/bin/firtool",
+    "experiments/phase1_bl_qual/scripts/bin/p1_fix_annos.py",
+    "experiments/phase1_bl_qual/scripts/build_sim.sh",
+    "experiments/phase1_bl_qual/scripts/build_tests.sh",
+    "experiments/phase1_bl_qual/scripts/check_results.py",
+    "experiments/phase1_bl_qual/scripts/diag_lmul8.py",
+    "experiments/phase1_bl_qual/scripts/diag_vlse.py",
+    "experiments/phase1_bl_qual/scripts/elf2hex.py",
+    "experiments/phase1_bl_qual/scripts/firtool_recheck.py",
+    "experiments/phase1_bl_qual/scripts/gen_tests.py",
+    "experiments/phase1_bl_qual/scripts/make_receipts.py",
+    "experiments/phase1_bl_qual/scripts/make_report.py",
+    "experiments/phase1_bl_qual/scripts/oracle.py",
+    "experiments/phase1_bl_qual/scripts/oracle_hand.py",
+    "experiments/phase1_bl_qual/scripts/p1agg.py",
+    "experiments/phase1_bl_qual/scripts/p1lib.py",
+    "experiments/phase1_bl_qual/scripts/qualify_all.sh",
+    "experiments/phase1_bl_qual/scripts/qualify_width.sh",
+    "experiments/phase1_bl_qual/scripts/run_suite.py",
+    "experiments/phase1_bl_qual/selftest/test_binding.py",
+    "experiments/phase1_bl_qual/selftest/test_cforacle_conformance.py",
+    "experiments/phase1_bl_qual/selftest/test_chg37.py",
+    "experiments/phase1_bl_qual/selftest/test_chg39.py",
+    "experiments/phase1_bl_qual/selftest/test_chg42.py",
+    "experiments/phase1_bl_qual/selftest/test_results_consistency.py",
+    "experiments/phase1_bl_qual/selftest/test_review_findings.py",
+    "experiments/phase1_bl_qual/selftest/test_self_audit.py",
+    "experiments/phase1_bl_qual/tests/common/crt.S",
+    "experiments/phase1_bl_qual/tests/common/link.ld",
+    "experiments/phase1_bl_qual/tests/common/p1_rt.c",
+    "experiments/phase1_bl_qual/tests/common/p1_rt.h",
+    "experiments/phase1_bl_qual/tests/diag_lmul8.c",
+    "experiments/phase1_bl_qual/tests/diag_vlse.c",
+    "experiments/phase1_bl_qual/tests/gen_main.c",
+    "experiments/phase1_bl_qual/tests/scalar.c",
+    "experiments/phase1_bl_qual/tests/traps.c",
+    "experiments/phase1_bl_qual/tests/vcfg.c",
+    "experiments/phase1_bl_qual/tests/vmem_stress.inc",
+    "results/phase1/bl_qualification_report.md",
+    "results/phase1/bl_qualification_summary.details.json",
+    "results/phase1/bl_qualification_summary.json",
+    "results/phase1/readiness_matrix.details.json",
+    "results/phase1/readiness_matrix.json",
+    "results/phase1/vlen_1024/build_receipt.json",
+    "results/phase1/vlen_1024/core_subset.json",
+    "results/phase1/vlen_1024/coverage/arith_div.txt",
+    "results/phase1/vlen_1024/coverage/arith_fp.txt",
+    "results/phase1/vlen_1024/coverage/arith_int.txt",
+    "results/phase1/vlen_1024/coverage/scalar.txt",
+    "results/phase1/vlen_1024/coverage/strip.txt",
+    "results/phase1/vlen_1024/coverage/summary.txt",
+    "results/phase1/vlen_1024/coverage/traps.txt",
+    "results/phase1/vlen_1024/coverage/vcfg.txt",
+    "results/phase1/vlen_1024/coverage/vload_lmul8.txt",
+    "results/phase1/vlen_1024/coverage/vlse_directed.txt",
+    "results/phase1/vlen_1024/coverage/vmem.txt",
+    "results/phase1/vlen_1024/coverage/vstart.txt",
+    "results/phase1/vlen_1024/firtool_determinism.json",
+    "results/phase1/vlen_1024/logs/arith_div.assertions.log",
+    "results/phase1/vlen_1024/logs/arith_div.log",
+    "results/phase1/vlen_1024/logs/arith_div.oracle.log",
+    "results/phase1/vlen_1024/logs/arith_div.r1.log",
+    "results/phase1/vlen_1024/logs/arith_div.r10.log",
+    "results/phase1/vlen_1024/logs/arith_div.r11.log",
+    "results/phase1/vlen_1024/logs/arith_div.r12.log",
+    "results/phase1/vlen_1024/logs/arith_div.r2.log",
+    "results/phase1/vlen_1024/logs/arith_div.r3.log",
+    "results/phase1/vlen_1024/logs/arith_div.r4.log",
+    "results/phase1/vlen_1024/logs/arith_div.r5.log",
+    "results/phase1/vlen_1024/logs/arith_div.r6.log",
+    "results/phase1/vlen_1024/logs/arith_div.r7.log",
+    "results/phase1/vlen_1024/logs/arith_div.r8.log",
+    "results/phase1/vlen_1024/logs/arith_div.r9.log",
+    "results/phase1/vlen_1024/logs/arith_fp.assertions.log",
+    "results/phase1/vlen_1024/logs/arith_fp.log",
+    "results/phase1/vlen_1024/logs/arith_fp.oracle.log",
+    "results/phase1/vlen_1024/logs/arith_int.assertions.log",
+    "results/phase1/vlen_1024/logs/arith_int.log",
+    "results/phase1/vlen_1024/logs/arith_int.oracle.log",
+    "results/phase1/vlen_1024/logs/assertions.log",
+    "results/phase1/vlen_1024/logs/build_compile.log.gz",
+    "results/phase1/vlen_1024/logs/build_elab.log.gz",
+    "results/phase1/vlen_1024/logs/build_verilate.log.gz",
+    "results/phase1/vlen_1024/logs/build_verilog.log.gz",
+    "results/phase1/vlen_1024/logs/dts.txt",
+    "results/phase1/vlen_1024/logs/firtool_argv.log.gz",
+    "results/phase1/vlen_1024/logs/firtool_donttouch_remap_report.txt",
+    "results/phase1/vlen_1024/logs/scalar.assertions.log",
+    "results/phase1/vlen_1024/logs/scalar.log",
+    "results/phase1/vlen_1024/logs/scalar.oracle.log",
+    "results/phase1/vlen_1024/logs/strip.assertions.log",
+    "results/phase1/vlen_1024/logs/strip.log",
+    "results/phase1/vlen_1024/logs/strip.oracle.log",
+    "results/phase1/vlen_1024/logs/traps.assertions.log",
+    "results/phase1/vlen_1024/logs/traps.log",
+    "results/phase1/vlen_1024/logs/traps.oracle.log",
+    "results/phase1/vlen_1024/logs/traps.r1.log",
+    "results/phase1/vlen_1024/logs/vcfg.assertions.log",
+    "results/phase1/vlen_1024/logs/vcfg.log",
+    "results/phase1/vlen_1024/logs/vcfg.oracle.log",
+    "results/phase1/vlen_1024/logs/vload_lmul8.assertions.log",
+    "results/phase1/vlen_1024/logs/vload_lmul8.log",
+    "results/phase1/vlen_1024/logs/vload_lmul8.oracle.log",
+    "results/phase1/vlen_1024/logs/vlse_directed.assertions.log",
+    "results/phase1/vlen_1024/logs/vlse_directed.log",
+    "results/phase1/vlen_1024/logs/vlse_directed.oracle.log",
+    "results/phase1/vlen_1024/logs/vmem.assertions.log",
+    "results/phase1/vlen_1024/logs/vmem.log",
+    "results/phase1/vlen_1024/logs/vmem.oracle.log",
+    "results/phase1/vlen_1024/logs/vstart.assertions.log",
+    "results/phase1/vlen_1024/logs/vstart.log",
+    "results/phase1/vlen_1024/logs/vstart.oracle.log",
+    "results/phase1/vlen_1024/logs/vstart.r1.log",
+    "results/phase1/vlen_1024/logs/vstart.r10.log",
+    "results/phase1/vlen_1024/logs/vstart.r11.log",
+    "results/phase1/vlen_1024/logs/vstart.r12.log",
+    "results/phase1/vlen_1024/logs/vstart.r13.log",
+    "results/phase1/vlen_1024/logs/vstart.r14.log",
+    "results/phase1/vlen_1024/logs/vstart.r15.log",
+    "results/phase1/vlen_1024/logs/vstart.r16.log",
+    "results/phase1/vlen_1024/logs/vstart.r17.log",
+    "results/phase1/vlen_1024/logs/vstart.r18.log",
+    "results/phase1/vlen_1024/logs/vstart.r19.log",
+    "results/phase1/vlen_1024/logs/vstart.r2.log",
+    "results/phase1/vlen_1024/logs/vstart.r20.log",
+    "results/phase1/vlen_1024/logs/vstart.r21.log",
+    "results/phase1/vlen_1024/logs/vstart.r22.log",
+    "results/phase1/vlen_1024/logs/vstart.r23.log",
+    "results/phase1/vlen_1024/logs/vstart.r24.log",
+    "results/phase1/vlen_1024/logs/vstart.r25.log",
+    "results/phase1/vlen_1024/logs/vstart.r26.log",
+    "results/phase1/vlen_1024/logs/vstart.r27.log",
+    "results/phase1/vlen_1024/logs/vstart.r28.log",
+    "results/phase1/vlen_1024/logs/vstart.r29.log",
+    "results/phase1/vlen_1024/logs/vstart.r3.log",
+    "results/phase1/vlen_1024/logs/vstart.r30.log",
+    "results/phase1/vlen_1024/logs/vstart.r31.log",
+    "results/phase1/vlen_1024/logs/vstart.r32.log",
+    "results/phase1/vlen_1024/logs/vstart.r33.log",
+    "results/phase1/vlen_1024/logs/vstart.r34.log",
+    "results/phase1/vlen_1024/logs/vstart.r35.log",
+    "results/phase1/vlen_1024/logs/vstart.r36.log",
+    "results/phase1/vlen_1024/logs/vstart.r37.log",
+    "results/phase1/vlen_1024/logs/vstart.r38.log",
+    "results/phase1/vlen_1024/logs/vstart.r39.log",
+    "results/phase1/vlen_1024/logs/vstart.r4.log",
+    "results/phase1/vlen_1024/logs/vstart.r40.log",
+    "results/phase1/vlen_1024/logs/vstart.r41.log",
+    "results/phase1/vlen_1024/logs/vstart.r42.log",
+    "results/phase1/vlen_1024/logs/vstart.r43.log",
+    "results/phase1/vlen_1024/logs/vstart.r44.log",
+    "results/phase1/vlen_1024/logs/vstart.r45.log",
+    "results/phase1/vlen_1024/logs/vstart.r46.log",
+    "results/phase1/vlen_1024/logs/vstart.r47.log",
+    "results/phase1/vlen_1024/logs/vstart.r48.log",
+    "results/phase1/vlen_1024/logs/vstart.r49.log",
+    "results/phase1/vlen_1024/logs/vstart.r5.log",
+    "results/phase1/vlen_1024/logs/vstart.r50.log",
+    "results/phase1/vlen_1024/logs/vstart.r51.log",
+    "results/phase1/vlen_1024/logs/vstart.r52.log",
+    "results/phase1/vlen_1024/logs/vstart.r53.log",
+    "results/phase1/vlen_1024/logs/vstart.r54.log",
+    "results/phase1/vlen_1024/logs/vstart.r55.log",
+    "results/phase1/vlen_1024/logs/vstart.r56.log",
+    "results/phase1/vlen_1024/logs/vstart.r57.log",
+    "results/phase1/vlen_1024/logs/vstart.r58.log",
+    "results/phase1/vlen_1024/logs/vstart.r59.log",
+    "results/phase1/vlen_1024/logs/vstart.r6.log",
+    "results/phase1/vlen_1024/logs/vstart.r60.log",
+    "results/phase1/vlen_1024/logs/vstart.r61.log",
+    "results/phase1/vlen_1024/logs/vstart.r62.log",
+    "results/phase1/vlen_1024/logs/vstart.r63.log",
+    "results/phase1/vlen_1024/logs/vstart.r64.log",
+    "results/phase1/vlen_1024/logs/vstart.r65.log",
+    "results/phase1/vlen_1024/logs/vstart.r66.log",
+    "results/phase1/vlen_1024/logs/vstart.r67.log",
+    "results/phase1/vlen_1024/logs/vstart.r68.log",
+    "results/phase1/vlen_1024/logs/vstart.r69.log",
+    "results/phase1/vlen_1024/logs/vstart.r7.log",
+    "results/phase1/vlen_1024/logs/vstart.r70.log",
+    "results/phase1/vlen_1024/logs/vstart.r71.log",
+    "results/phase1/vlen_1024/logs/vstart.r72.log",
+    "results/phase1/vlen_1024/logs/vstart.r73.log",
+    "results/phase1/vlen_1024/logs/vstart.r74.log",
+    "results/phase1/vlen_1024/logs/vstart.r75.log",
+    "results/phase1/vlen_1024/logs/vstart.r76.log",
+    "results/phase1/vlen_1024/logs/vstart.r77.log",
+    "results/phase1/vlen_1024/logs/vstart.r78.log",
+    "results/phase1/vlen_1024/logs/vstart.r79.log",
+    "results/phase1/vlen_1024/logs/vstart.r8.log",
+    "results/phase1/vlen_1024/logs/vstart.r80.log",
+    "results/phase1/vlen_1024/logs/vstart.r81.log",
+    "results/phase1/vlen_1024/logs/vstart.r82.log",
+    "results/phase1/vlen_1024/logs/vstart.r83.log",
+    "results/phase1/vlen_1024/logs/vstart.r84.log",
+    "results/phase1/vlen_1024/logs/vstart.r85.log",
+    "results/phase1/vlen_1024/logs/vstart.r86.log",
+    "results/phase1/vlen_1024/logs/vstart.r87.log",
+    "results/phase1/vlen_1024/logs/vstart.r88.log",
+    "results/phase1/vlen_1024/logs/vstart.r89.log",
+    "results/phase1/vlen_1024/logs/vstart.r9.log",
+    "results/phase1/vlen_1024/logs/vstart.r90.log",
+    "results/phase1/vlen_1024/logs/vstart.r91.log",
+    "results/phase1/vlen_1024/logs/vstart.r92.log",
+    "results/phase1/vlen_1024/logs/vstart.r93.log",
+    "results/phase1/vlen_1024/logs/vstart.r94.log",
+    "results/phase1/vlen_1024/logs/vstart.r95.log",
+    "results/phase1/vlen_1024/logs/vstart.r96.log",
+    "results/phase1/vlen_1024/manifest.json",
+    "results/phase1/vlen_1024/qualification.details.json",
+    "results/phase1/vlen_1024/qualification.json",
+    "results/phase1/vlen_1024/receipts/arith_div.json",
+    "results/phase1/vlen_1024/receipts/arith_fp.json",
+    "results/phase1/vlen_1024/receipts/arith_int.json",
+    "results/phase1/vlen_1024/receipts/scalar.json",
+    "results/phase1/vlen_1024/receipts/strip.json",
+    "results/phase1/vlen_1024/receipts/traps.json",
+    "results/phase1/vlen_1024/receipts/vcfg.json",
+    "results/phase1/vlen_1024/receipts/vload_lmul8.json",
+    "results/phase1/vlen_1024/receipts/vlse_directed.json",
+    "results/phase1/vlen_1024/receipts/vmem.json",
+    "results/phase1/vlen_1024/receipts/vstart.json",
+    "results/phase1/vlen_1024/run_results.json",
+    "results/phase1/vlen_1024/verdicts/arith_div.json",
+    "results/phase1/vlen_1024/verdicts/arith_fp.json",
+    "results/phase1/vlen_1024/verdicts/arith_int.json",
+    "results/phase1/vlen_1024/verdicts/scalar.json",
+    "results/phase1/vlen_1024/verdicts/strip.json",
+    "results/phase1/vlen_1024/verdicts/traps.json",
+    "results/phase1/vlen_1024/verdicts/vcfg.json",
+    "results/phase1/vlen_1024/verdicts/vload_lmul8.json",
+    "results/phase1/vlen_1024/verdicts/vlse_directed.json",
+    "results/phase1/vlen_1024/verdicts/vmem.json",
+    "results/phase1/vlen_1024/verdicts/vstart.json",
+    "results/phase1/vlen_128/build_receipt.json",
+    "results/phase1/vlen_128/core_subset.json",
+    "results/phase1/vlen_128/coverage/arith_div.txt",
+    "results/phase1/vlen_128/coverage/arith_fp.txt",
+    "results/phase1/vlen_128/coverage/arith_int.txt",
+    "results/phase1/vlen_128/coverage/scalar.txt",
+    "results/phase1/vlen_128/coverage/strip.txt",
+    "results/phase1/vlen_128/coverage/summary.txt",
+    "results/phase1/vlen_128/coverage/traps.txt",
+    "results/phase1/vlen_128/coverage/vcfg.txt",
+    "results/phase1/vlen_128/coverage/vload_lmul8.txt",
+    "results/phase1/vlen_128/coverage/vlse_directed.txt",
+    "results/phase1/vlen_128/coverage/vmem.txt",
+    "results/phase1/vlen_128/coverage/vstart.txt",
+    "results/phase1/vlen_128/firtool_determinism.json",
+    "results/phase1/vlen_128/logs/arith_div.assertions.log",
+    "results/phase1/vlen_128/logs/arith_div.log",
+    "results/phase1/vlen_128/logs/arith_div.oracle.log",
+    "results/phase1/vlen_128/logs/arith_fp.assertions.log",
+    "results/phase1/vlen_128/logs/arith_fp.log",
+    "results/phase1/vlen_128/logs/arith_fp.oracle.log",
+    "results/phase1/vlen_128/logs/arith_int.assertions.log",
+    "results/phase1/vlen_128/logs/arith_int.log",
+    "results/phase1/vlen_128/logs/arith_int.oracle.log",
+    "results/phase1/vlen_128/logs/assertions.log",
+    "results/phase1/vlen_128/logs/build_compile.log.gz",
+    "results/phase1/vlen_128/logs/build_elab.log.gz",
+    "results/phase1/vlen_128/logs/build_relink.log.gz",
+    "results/phase1/vlen_128/logs/build_relink_harness.log.gz",
+    "results/phase1/vlen_128/logs/build_verilate.log.gz",
+    "results/phase1/vlen_128/logs/build_verilog.log.gz",
+    "results/phase1/vlen_128/logs/dts.txt",
+    "results/phase1/vlen_128/logs/firtool_donttouch_remap_report.txt",
+    "results/phase1/vlen_128/logs/scalar.assertions.log",
+    "results/phase1/vlen_128/logs/scalar.log",
+    "results/phase1/vlen_128/logs/scalar.oracle.log",
+    "results/phase1/vlen_128/logs/strip.assertions.log",
+    "results/phase1/vlen_128/logs/strip.log",
+    "results/phase1/vlen_128/logs/strip.oracle.log",
+    "results/phase1/vlen_128/logs/traps.assertions.log",
+    "results/phase1/vlen_128/logs/traps.log",
+    "results/phase1/vlen_128/logs/traps.oracle.log",
+    "results/phase1/vlen_128/logs/traps.r1.log",
+    "results/phase1/vlen_128/logs/vcfg.assertions.log",
+    "results/phase1/vlen_128/logs/vcfg.log",
+    "results/phase1/vlen_128/logs/vcfg.oracle.log",
+    "results/phase1/vlen_128/logs/vload_lmul8.assertions.log",
+    "results/phase1/vlen_128/logs/vload_lmul8.log",
+    "results/phase1/vlen_128/logs/vload_lmul8.oracle.log",
+    "results/phase1/vlen_128/logs/vlse_directed.assertions.log",
+    "results/phase1/vlen_128/logs/vlse_directed.log",
+    "results/phase1/vlen_128/logs/vlse_directed.oracle.log",
+    "results/phase1/vlen_128/logs/vmem.assertions.log",
+    "results/phase1/vlen_128/logs/vmem.log",
+    "results/phase1/vlen_128/logs/vmem.oracle.log",
+    "results/phase1/vlen_128/logs/vstart.assertions.log",
+    "results/phase1/vlen_128/logs/vstart.log",
+    "results/phase1/vlen_128/logs/vstart.oracle.log",
+    "results/phase1/vlen_128/logs/vstart.r1.log",
+    "results/phase1/vlen_128/logs/vstart.r10.log",
+    "results/phase1/vlen_128/logs/vstart.r11.log",
+    "results/phase1/vlen_128/logs/vstart.r12.log",
+    "results/phase1/vlen_128/logs/vstart.r13.log",
+    "results/phase1/vlen_128/logs/vstart.r14.log",
+    "results/phase1/vlen_128/logs/vstart.r15.log",
+    "results/phase1/vlen_128/logs/vstart.r16.log",
+    "results/phase1/vlen_128/logs/vstart.r17.log",
+    "results/phase1/vlen_128/logs/vstart.r18.log",
+    "results/phase1/vlen_128/logs/vstart.r19.log",
+    "results/phase1/vlen_128/logs/vstart.r2.log",
+    "results/phase1/vlen_128/logs/vstart.r20.log",
+    "results/phase1/vlen_128/logs/vstart.r21.log",
+    "results/phase1/vlen_128/logs/vstart.r22.log",
+    "results/phase1/vlen_128/logs/vstart.r23.log",
+    "results/phase1/vlen_128/logs/vstart.r24.log",
+    "results/phase1/vlen_128/logs/vstart.r3.log",
+    "results/phase1/vlen_128/logs/vstart.r4.log",
+    "results/phase1/vlen_128/logs/vstart.r5.log",
+    "results/phase1/vlen_128/logs/vstart.r6.log",
+    "results/phase1/vlen_128/logs/vstart.r7.log",
+    "results/phase1/vlen_128/logs/vstart.r8.log",
+    "results/phase1/vlen_128/logs/vstart.r9.log",
+    "results/phase1/vlen_128/manifest.json",
+    "results/phase1/vlen_128/qualification.details.json",
+    "results/phase1/vlen_128/qualification.json",
+    "results/phase1/vlen_128/receipts/arith_div.json",
+    "results/phase1/vlen_128/receipts/arith_fp.json",
+    "results/phase1/vlen_128/receipts/arith_int.json",
+    "results/phase1/vlen_128/receipts/scalar.json",
+    "results/phase1/vlen_128/receipts/strip.json",
+    "results/phase1/vlen_128/receipts/traps.json",
+    "results/phase1/vlen_128/receipts/vcfg.json",
+    "results/phase1/vlen_128/receipts/vload_lmul8.json",
+    "results/phase1/vlen_128/receipts/vlse_directed.json",
+    "results/phase1/vlen_128/receipts/vmem.json",
+    "results/phase1/vlen_128/receipts/vstart.json",
+    "results/phase1/vlen_128/run_results.json",
+    "results/phase1/vlen_128/verdicts/arith_div.json",
+    "results/phase1/vlen_128/verdicts/arith_fp.json",
+    "results/phase1/vlen_128/verdicts/arith_int.json",
+    "results/phase1/vlen_128/verdicts/scalar.json",
+    "results/phase1/vlen_128/verdicts/strip.json",
+    "results/phase1/vlen_128/verdicts/traps.json",
+    "results/phase1/vlen_128/verdicts/vcfg.json",
+    "results/phase1/vlen_128/verdicts/vload_lmul8.json",
+    "results/phase1/vlen_128/verdicts/vlse_directed.json",
+    "results/phase1/vlen_128/verdicts/vmem.json",
+    "results/phase1/vlen_128/verdicts/vstart.json",
+    "results/phase1/vlen_2048/build_receipt.json",
+    "results/phase1/vlen_2048/core_subset.json",
+    "results/phase1/vlen_2048/coverage/arith_div.txt",
+    "results/phase1/vlen_2048/coverage/arith_fp.txt",
+    "results/phase1/vlen_2048/coverage/arith_int.txt",
+    "results/phase1/vlen_2048/coverage/scalar.txt",
+    "results/phase1/vlen_2048/coverage/strip.txt",
+    "results/phase1/vlen_2048/coverage/summary.txt",
+    "results/phase1/vlen_2048/coverage/traps.txt",
+    "results/phase1/vlen_2048/coverage/vcfg.txt",
+    "results/phase1/vlen_2048/coverage/vload_lmul8.txt",
+    "results/phase1/vlen_2048/coverage/vlse_directed.txt",
+    "results/phase1/vlen_2048/coverage/vmem.txt",
+    "results/phase1/vlen_2048/coverage/vstart.txt",
+    "results/phase1/vlen_2048/firtool_determinism.json",
+    "results/phase1/vlen_2048/logs/arith_div.assertions.log",
+    "results/phase1/vlen_2048/logs/arith_div.log",
+    "results/phase1/vlen_2048/logs/arith_div.oracle.log",
+    "results/phase1/vlen_2048/logs/arith_div.r1.log",
+    "results/phase1/vlen_2048/logs/arith_div.r10.log",
+    "results/phase1/vlen_2048/logs/arith_div.r11.log",
+    "results/phase1/vlen_2048/logs/arith_div.r12.log",
+    "results/phase1/vlen_2048/logs/arith_div.r13.log",
+    "results/phase1/vlen_2048/logs/arith_div.r14.log",
+    "results/phase1/vlen_2048/logs/arith_div.r15.log",
+    "results/phase1/vlen_2048/logs/arith_div.r16.log",
+    "results/phase1/vlen_2048/logs/arith_div.r17.log",
+    "results/phase1/vlen_2048/logs/arith_div.r18.log",
+    "results/phase1/vlen_2048/logs/arith_div.r2.log",
+    "results/phase1/vlen_2048/logs/arith_div.r3.log",
+    "results/phase1/vlen_2048/logs/arith_div.r4.log",
+    "results/phase1/vlen_2048/logs/arith_div.r5.log",
+    "results/phase1/vlen_2048/logs/arith_div.r6.log",
+    "results/phase1/vlen_2048/logs/arith_div.r7.log",
+    "results/phase1/vlen_2048/logs/arith_div.r8.log",
+    "results/phase1/vlen_2048/logs/arith_div.r9.log",
+    "results/phase1/vlen_2048/logs/arith_fp.assertions.log",
+    "results/phase1/vlen_2048/logs/arith_fp.log",
+    "results/phase1/vlen_2048/logs/arith_fp.oracle.log",
+    "results/phase1/vlen_2048/logs/arith_int.assertions.log",
+    "results/phase1/vlen_2048/logs/arith_int.log",
+    "results/phase1/vlen_2048/logs/arith_int.oracle.log",
+    "results/phase1/vlen_2048/logs/assertions.log",
+    "results/phase1/vlen_2048/logs/build_compile.log.gz",
+    "results/phase1/vlen_2048/logs/build_elab.log.gz",
+    "results/phase1/vlen_2048/logs/build_verilate.log.gz",
+    "results/phase1/vlen_2048/logs/build_verilog.log.gz",
+    "results/phase1/vlen_2048/logs/dts.txt",
+    "results/phase1/vlen_2048/logs/firtool_argv.log.gz",
+    "results/phase1/vlen_2048/logs/firtool_donttouch_remap_report.txt",
+    "results/phase1/vlen_2048/logs/scalar.assertions.log",
+    "results/phase1/vlen_2048/logs/scalar.log",
+    "results/phase1/vlen_2048/logs/scalar.oracle.log",
+    "results/phase1/vlen_2048/logs/strip.assertions.log",
+    "results/phase1/vlen_2048/logs/strip.log",
+    "results/phase1/vlen_2048/logs/strip.oracle.log",
+    "results/phase1/vlen_2048/logs/traps.assertions.log",
+    "results/phase1/vlen_2048/logs/traps.log",
+    "results/phase1/vlen_2048/logs/traps.oracle.log",
+    "results/phase1/vlen_2048/logs/traps.r1.log",
+    "results/phase1/vlen_2048/logs/vcfg.assertions.log",
+    "results/phase1/vlen_2048/logs/vcfg.log",
+    "results/phase1/vlen_2048/logs/vcfg.oracle.log",
+    "results/phase1/vlen_2048/logs/vload_lmul8.assertions.log",
+    "results/phase1/vlen_2048/logs/vload_lmul8.log",
+    "results/phase1/vlen_2048/logs/vload_lmul8.oracle.log",
+    "results/phase1/vlen_2048/logs/vlse_directed.assertions.log",
+    "results/phase1/vlen_2048/logs/vlse_directed.log",
+    "results/phase1/vlen_2048/logs/vlse_directed.oracle.log",
+    "results/phase1/vlen_2048/logs/vmem.assertions.log",
+    "results/phase1/vlen_2048/logs/vmem.log",
+    "results/phase1/vlen_2048/logs/vmem.oracle.log",
+    "results/phase1/vlen_2048/logs/vstart.assertions.log",
+    "results/phase1/vlen_2048/logs/vstart.log",
+    "results/phase1/vlen_2048/logs/vstart.oracle.log",
+    "results/phase1/vlen_2048/logs/vstart.r1.log",
+    "results/phase1/vlen_2048/logs/vstart.r10.log",
+    "results/phase1/vlen_2048/logs/vstart.r11.log",
+    "results/phase1/vlen_2048/logs/vstart.r12.log",
+    "results/phase1/vlen_2048/logs/vstart.r13.log",
+    "results/phase1/vlen_2048/logs/vstart.r14.log",
+    "results/phase1/vlen_2048/logs/vstart.r15.log",
+    "results/phase1/vlen_2048/logs/vstart.r16.log",
+    "results/phase1/vlen_2048/logs/vstart.r17.log",
+    "results/phase1/vlen_2048/logs/vstart.r18.log",
+    "results/phase1/vlen_2048/logs/vstart.r19.log",
+    "results/phase1/vlen_2048/logs/vstart.r2.log",
+    "results/phase1/vlen_2048/logs/vstart.r20.log",
+    "results/phase1/vlen_2048/logs/vstart.r21.log",
+    "results/phase1/vlen_2048/logs/vstart.r22.log",
+    "results/phase1/vlen_2048/logs/vstart.r23.log",
+    "results/phase1/vlen_2048/logs/vstart.r24.log",
+    "results/phase1/vlen_2048/logs/vstart.r25.log",
+    "results/phase1/vlen_2048/logs/vstart.r26.log",
+    "results/phase1/vlen_2048/logs/vstart.r27.log",
+    "results/phase1/vlen_2048/logs/vstart.r28.log",
+    "results/phase1/vlen_2048/logs/vstart.r29.log",
+    "results/phase1/vlen_2048/logs/vstart.r3.log",
+    "results/phase1/vlen_2048/logs/vstart.r30.log",
+    "results/phase1/vlen_2048/logs/vstart.r31.log",
+    "results/phase1/vlen_2048/logs/vstart.r32.log",
+    "results/phase1/vlen_2048/logs/vstart.r33.log",
+    "results/phase1/vlen_2048/logs/vstart.r34.log",
+    "results/phase1/vlen_2048/logs/vstart.r35.log",
+    "results/phase1/vlen_2048/logs/vstart.r36.log",
+    "results/phase1/vlen_2048/logs/vstart.r37.log",
+    "results/phase1/vlen_2048/logs/vstart.r38.log",
+    "results/phase1/vlen_2048/logs/vstart.r39.log",
+    "results/phase1/vlen_2048/logs/vstart.r4.log",
+    "results/phase1/vlen_2048/logs/vstart.r40.log",
+    "results/phase1/vlen_2048/logs/vstart.r41.log",
+    "results/phase1/vlen_2048/logs/vstart.r42.log",
+    "results/phase1/vlen_2048/logs/vstart.r43.log",
+    "results/phase1/vlen_2048/logs/vstart.r44.log",
+    "results/phase1/vlen_2048/logs/vstart.r45.log",
+    "results/phase1/vlen_2048/logs/vstart.r46.log",
+    "results/phase1/vlen_2048/logs/vstart.r47.log",
+    "results/phase1/vlen_2048/logs/vstart.r48.log",
+    "results/phase1/vlen_2048/logs/vstart.r49.log",
+    "results/phase1/vlen_2048/logs/vstart.r5.log",
+    "results/phase1/vlen_2048/logs/vstart.r50.log",
+    "results/phase1/vlen_2048/logs/vstart.r51.log",
+    "results/phase1/vlen_2048/logs/vstart.r52.log",
+    "results/phase1/vlen_2048/logs/vstart.r53.log",
+    "results/phase1/vlen_2048/logs/vstart.r54.log",
+    "results/phase1/vlen_2048/logs/vstart.r55.log",
+    "results/phase1/vlen_2048/logs/vstart.r56.log",
+    "results/phase1/vlen_2048/logs/vstart.r57.log",
+    "results/phase1/vlen_2048/logs/vstart.r58.log",
+    "results/phase1/vlen_2048/logs/vstart.r59.log",
+    "results/phase1/vlen_2048/logs/vstart.r6.log",
+    "results/phase1/vlen_2048/logs/vstart.r60.log",
+    "results/phase1/vlen_2048/logs/vstart.r61.log",
+    "results/phase1/vlen_2048/logs/vstart.r62.log",
+    "results/phase1/vlen_2048/logs/vstart.r63.log",
+    "results/phase1/vlen_2048/logs/vstart.r64.log",
+    "results/phase1/vlen_2048/logs/vstart.r65.log",
+    "results/phase1/vlen_2048/logs/vstart.r66.log",
+    "results/phase1/vlen_2048/logs/vstart.r67.log",
+    "results/phase1/vlen_2048/logs/vstart.r68.log",
+    "results/phase1/vlen_2048/logs/vstart.r69.log",
+    "results/phase1/vlen_2048/logs/vstart.r7.log",
+    "results/phase1/vlen_2048/logs/vstart.r70.log",
+    "results/phase1/vlen_2048/logs/vstart.r71.log",
+    "results/phase1/vlen_2048/logs/vstart.r72.log",
+    "results/phase1/vlen_2048/logs/vstart.r73.log",
+    "results/phase1/vlen_2048/logs/vstart.r74.log",
+    "results/phase1/vlen_2048/logs/vstart.r75.log",
+    "results/phase1/vlen_2048/logs/vstart.r76.log",
+    "results/phase1/vlen_2048/logs/vstart.r77.log",
+    "results/phase1/vlen_2048/logs/vstart.r78.log",
+    "results/phase1/vlen_2048/logs/vstart.r79.log",
+    "results/phase1/vlen_2048/logs/vstart.r8.log",
+    "results/phase1/vlen_2048/logs/vstart.r80.log",
+    "results/phase1/vlen_2048/logs/vstart.r81.log",
+    "results/phase1/vlen_2048/logs/vstart.r82.log",
+    "results/phase1/vlen_2048/logs/vstart.r83.log",
+    "results/phase1/vlen_2048/logs/vstart.r84.log",
+    "results/phase1/vlen_2048/logs/vstart.r85.log",
+    "results/phase1/vlen_2048/logs/vstart.r86.log",
+    "results/phase1/vlen_2048/logs/vstart.r87.log",
+    "results/phase1/vlen_2048/logs/vstart.r88.log",
+    "results/phase1/vlen_2048/logs/vstart.r89.log",
+    "results/phase1/vlen_2048/logs/vstart.r9.log",
+    "results/phase1/vlen_2048/logs/vstart.r90.log",
+    "results/phase1/vlen_2048/logs/vstart.r91.log",
+    "results/phase1/vlen_2048/logs/vstart.r92.log",
+    "results/phase1/vlen_2048/logs/vstart.r93.log",
+    "results/phase1/vlen_2048/logs/vstart.r94.log",
+    "results/phase1/vlen_2048/logs/vstart.r95.log",
+    "results/phase1/vlen_2048/logs/vstart.r96.log",
+    "results/phase1/vlen_2048/manifest.json",
+    "results/phase1/vlen_2048/qualification.details.json",
+    "results/phase1/vlen_2048/qualification.json",
+    "results/phase1/vlen_2048/receipts/arith_div.json",
+    "results/phase1/vlen_2048/receipts/arith_fp.json",
+    "results/phase1/vlen_2048/receipts/arith_int.json",
+    "results/phase1/vlen_2048/receipts/scalar.json",
+    "results/phase1/vlen_2048/receipts/strip.json",
+    "results/phase1/vlen_2048/receipts/traps.json",
+    "results/phase1/vlen_2048/receipts/vcfg.json",
+    "results/phase1/vlen_2048/receipts/vload_lmul8.json",
+    "results/phase1/vlen_2048/receipts/vlse_directed.json",
+    "results/phase1/vlen_2048/receipts/vmem.json",
+    "results/phase1/vlen_2048/receipts/vstart.json",
+    "results/phase1/vlen_2048/run_results.json",
+    "results/phase1/vlen_2048/verdicts/arith_div.json",
+    "results/phase1/vlen_2048/verdicts/arith_fp.json",
+    "results/phase1/vlen_2048/verdicts/arith_int.json",
+    "results/phase1/vlen_2048/verdicts/scalar.json",
+    "results/phase1/vlen_2048/verdicts/strip.json",
+    "results/phase1/vlen_2048/verdicts/traps.json",
+    "results/phase1/vlen_2048/verdicts/vcfg.json",
+    "results/phase1/vlen_2048/verdicts/vload_lmul8.json",
+    "results/phase1/vlen_2048/verdicts/vlse_directed.json",
+    "results/phase1/vlen_2048/verdicts/vmem.json",
+    "results/phase1/vlen_2048/verdicts/vstart.json",
+    "results/phase1/vlen_256/build_receipt.json",
+    "results/phase1/vlen_256/core_subset.json",
+    "results/phase1/vlen_256/coverage/arith_div.txt",
+    "results/phase1/vlen_256/coverage/arith_fp.txt",
+    "results/phase1/vlen_256/coverage/arith_int.txt",
+    "results/phase1/vlen_256/coverage/scalar.txt",
+    "results/phase1/vlen_256/coverage/strip.txt",
+    "results/phase1/vlen_256/coverage/summary.txt",
+    "results/phase1/vlen_256/coverage/traps.txt",
+    "results/phase1/vlen_256/coverage/vcfg.txt",
+    "results/phase1/vlen_256/coverage/vload_lmul8.txt",
+    "results/phase1/vlen_256/coverage/vlse_directed.txt",
+    "results/phase1/vlen_256/coverage/vmem.txt",
+    "results/phase1/vlen_256/coverage/vstart.txt",
+    "results/phase1/vlen_256/firtool_determinism.json",
+    "results/phase1/vlen_256/logs/arith_div.assertions.log",
+    "results/phase1/vlen_256/logs/arith_div.log",
+    "results/phase1/vlen_256/logs/arith_div.oracle.log",
+    "results/phase1/vlen_256/logs/arith_div.r1.log",
+    "results/phase1/vlen_256/logs/arith_fp.assertions.log",
+    "results/phase1/vlen_256/logs/arith_fp.log",
+    "results/phase1/vlen_256/logs/arith_fp.oracle.log",
+    "results/phase1/vlen_256/logs/arith_int.assertions.log",
+    "results/phase1/vlen_256/logs/arith_int.log",
+    "results/phase1/vlen_256/logs/arith_int.oracle.log",
+    "results/phase1/vlen_256/logs/assertions.log",
+    "results/phase1/vlen_256/logs/build_compile.log.gz",
+    "results/phase1/vlen_256/logs/build_elab.log.gz",
+    "results/phase1/vlen_256/logs/build_verilate.log.gz",
+    "results/phase1/vlen_256/logs/build_verilog.log.gz",
+    "results/phase1/vlen_256/logs/dts.txt",
+    "results/phase1/vlen_256/logs/firtool_donttouch_remap_report.txt",
+    "results/phase1/vlen_256/logs/scalar.assertions.log",
+    "results/phase1/vlen_256/logs/scalar.log",
+    "results/phase1/vlen_256/logs/scalar.oracle.log",
+    "results/phase1/vlen_256/logs/strip.assertions.log",
+    "results/phase1/vlen_256/logs/strip.log",
+    "results/phase1/vlen_256/logs/strip.oracle.log",
+    "results/phase1/vlen_256/logs/traps.assertions.log",
+    "results/phase1/vlen_256/logs/traps.log",
+    "results/phase1/vlen_256/logs/traps.oracle.log",
+    "results/phase1/vlen_256/logs/traps.r1.log",
+    "results/phase1/vlen_256/logs/vcfg.assertions.log",
+    "results/phase1/vlen_256/logs/vcfg.log",
+    "results/phase1/vlen_256/logs/vcfg.oracle.log",
+    "results/phase1/vlen_256/logs/vload_lmul8.assertions.log",
+    "results/phase1/vlen_256/logs/vload_lmul8.log",
+    "results/phase1/vlen_256/logs/vload_lmul8.oracle.log",
+    "results/phase1/vlen_256/logs/vlse_directed.assertions.log",
+    "results/phase1/vlen_256/logs/vlse_directed.log",
+    "results/phase1/vlen_256/logs/vlse_directed.oracle.log",
+    "results/phase1/vlen_256/logs/vmem.assertions.log",
+    "results/phase1/vlen_256/logs/vmem.log",
+    "results/phase1/vlen_256/logs/vmem.oracle.log",
+    "results/phase1/vlen_256/logs/vstart.assertions.log",
+    "results/phase1/vlen_256/logs/vstart.log",
+    "results/phase1/vlen_256/logs/vstart.oracle.log",
+    "results/phase1/vlen_256/logs/vstart.r1.log",
+    "results/phase1/vlen_256/logs/vstart.r10.log",
+    "results/phase1/vlen_256/logs/vstart.r11.log",
+    "results/phase1/vlen_256/logs/vstart.r12.log",
+    "results/phase1/vlen_256/logs/vstart.r13.log",
+    "results/phase1/vlen_256/logs/vstart.r14.log",
+    "results/phase1/vlen_256/logs/vstart.r15.log",
+    "results/phase1/vlen_256/logs/vstart.r16.log",
+    "results/phase1/vlen_256/logs/vstart.r17.log",
+    "results/phase1/vlen_256/logs/vstart.r18.log",
+    "results/phase1/vlen_256/logs/vstart.r19.log",
+    "results/phase1/vlen_256/logs/vstart.r2.log",
+    "results/phase1/vlen_256/logs/vstart.r20.log",
+    "results/phase1/vlen_256/logs/vstart.r21.log",
+    "results/phase1/vlen_256/logs/vstart.r22.log",
+    "results/phase1/vlen_256/logs/vstart.r23.log",
+    "results/phase1/vlen_256/logs/vstart.r24.log",
+    "results/phase1/vlen_256/logs/vstart.r25.log",
+    "results/phase1/vlen_256/logs/vstart.r26.log",
+    "results/phase1/vlen_256/logs/vstart.r27.log",
+    "results/phase1/vlen_256/logs/vstart.r28.log",
+    "results/phase1/vlen_256/logs/vstart.r29.log",
+    "results/phase1/vlen_256/logs/vstart.r3.log",
+    "results/phase1/vlen_256/logs/vstart.r30.log",
+    "results/phase1/vlen_256/logs/vstart.r31.log",
+    "results/phase1/vlen_256/logs/vstart.r32.log",
+    "results/phase1/vlen_256/logs/vstart.r33.log",
+    "results/phase1/vlen_256/logs/vstart.r34.log",
+    "results/phase1/vlen_256/logs/vstart.r35.log",
+    "results/phase1/vlen_256/logs/vstart.r36.log",
+    "results/phase1/vlen_256/logs/vstart.r37.log",
+    "results/phase1/vlen_256/logs/vstart.r38.log",
+    "results/phase1/vlen_256/logs/vstart.r39.log",
+    "results/phase1/vlen_256/logs/vstart.r4.log",
+    "results/phase1/vlen_256/logs/vstart.r40.log",
+    "results/phase1/vlen_256/logs/vstart.r41.log",
+    "results/phase1/vlen_256/logs/vstart.r42.log",
+    "results/phase1/vlen_256/logs/vstart.r43.log",
+    "results/phase1/vlen_256/logs/vstart.r44.log",
+    "results/phase1/vlen_256/logs/vstart.r45.log",
+    "results/phase1/vlen_256/logs/vstart.r46.log",
+    "results/phase1/vlen_256/logs/vstart.r47.log",
+    "results/phase1/vlen_256/logs/vstart.r48.log",
+    "results/phase1/vlen_256/logs/vstart.r5.log",
+    "results/phase1/vlen_256/logs/vstart.r6.log",
+    "results/phase1/vlen_256/logs/vstart.r7.log",
+    "results/phase1/vlen_256/logs/vstart.r8.log",
+    "results/phase1/vlen_256/logs/vstart.r9.log",
+    "results/phase1/vlen_256/manifest.json",
+    "results/phase1/vlen_256/qualification.details.json",
+    "results/phase1/vlen_256/qualification.json",
+    "results/phase1/vlen_256/receipts/arith_div.json",
+    "results/phase1/vlen_256/receipts/arith_fp.json",
+    "results/phase1/vlen_256/receipts/arith_int.json",
+    "results/phase1/vlen_256/receipts/scalar.json",
+    "results/phase1/vlen_256/receipts/strip.json",
+    "results/phase1/vlen_256/receipts/traps.json",
+    "results/phase1/vlen_256/receipts/vcfg.json",
+    "results/phase1/vlen_256/receipts/vload_lmul8.json",
+    "results/phase1/vlen_256/receipts/vlse_directed.json",
+    "results/phase1/vlen_256/receipts/vmem.json",
+    "results/phase1/vlen_256/receipts/vstart.json",
+    "results/phase1/vlen_256/run_results.json",
+    "results/phase1/vlen_256/verdicts/arith_div.json",
+    "results/phase1/vlen_256/verdicts/arith_fp.json",
+    "results/phase1/vlen_256/verdicts/arith_int.json",
+    "results/phase1/vlen_256/verdicts/scalar.json",
+    "results/phase1/vlen_256/verdicts/strip.json",
+    "results/phase1/vlen_256/verdicts/traps.json",
+    "results/phase1/vlen_256/verdicts/vcfg.json",
+    "results/phase1/vlen_256/verdicts/vload_lmul8.json",
+    "results/phase1/vlen_256/verdicts/vlse_directed.json",
+    "results/phase1/vlen_256/verdicts/vmem.json",
+    "results/phase1/vlen_256/verdicts/vstart.json",
+    "results/phase1/vlen_512/build_receipt.json",
+    "results/phase1/vlen_512/core_subset.json",
+    "results/phase1/vlen_512/coverage/arith_div.txt",
+    "results/phase1/vlen_512/coverage/arith_fp.txt",
+    "results/phase1/vlen_512/coverage/arith_int.txt",
+    "results/phase1/vlen_512/coverage/scalar.txt",
+    "results/phase1/vlen_512/coverage/strip.txt",
+    "results/phase1/vlen_512/coverage/summary.txt",
+    "results/phase1/vlen_512/coverage/traps.txt",
+    "results/phase1/vlen_512/coverage/vcfg.txt",
+    "results/phase1/vlen_512/coverage/vload_lmul8.txt",
+    "results/phase1/vlen_512/coverage/vlse_directed.txt",
+    "results/phase1/vlen_512/coverage/vmem.txt",
+    "results/phase1/vlen_512/coverage/vstart.txt",
+    "results/phase1/vlen_512/firtool_determinism.json",
+    "results/phase1/vlen_512/logs/arith_div.assertions.log",
+    "results/phase1/vlen_512/logs/arith_div.log",
+    "results/phase1/vlen_512/logs/arith_div.oracle.log",
+    "results/phase1/vlen_512/logs/arith_div.r1.log",
+    "results/phase1/vlen_512/logs/arith_div.r2.log",
+    "results/phase1/vlen_512/logs/arith_div.r3.log",
+    "results/phase1/vlen_512/logs/arith_div.r4.log",
+    "results/phase1/vlen_512/logs/arith_div.r5.log",
+    "results/phase1/vlen_512/logs/arith_div.r6.log",
+    "results/phase1/vlen_512/logs/arith_fp.assertions.log",
+    "results/phase1/vlen_512/logs/arith_fp.log",
+    "results/phase1/vlen_512/logs/arith_fp.oracle.log",
+    "results/phase1/vlen_512/logs/arith_int.assertions.log",
+    "results/phase1/vlen_512/logs/arith_int.log",
+    "results/phase1/vlen_512/logs/arith_int.oracle.log",
+    "results/phase1/vlen_512/logs/assertions.log",
+    "results/phase1/vlen_512/logs/build_compile.log.gz",
+    "results/phase1/vlen_512/logs/build_elab.log.gz",
+    "results/phase1/vlen_512/logs/build_verilate.log.gz",
+    "results/phase1/vlen_512/logs/build_verilog.log.gz",
+    "results/phase1/vlen_512/logs/dts.txt",
+    "results/phase1/vlen_512/logs/firtool_donttouch_remap_report.txt",
+    "results/phase1/vlen_512/logs/scalar.assertions.log",
+    "results/phase1/vlen_512/logs/scalar.log",
+    "results/phase1/vlen_512/logs/scalar.oracle.log",
+    "results/phase1/vlen_512/logs/strip.assertions.log",
+    "results/phase1/vlen_512/logs/strip.log",
+    "results/phase1/vlen_512/logs/strip.oracle.log",
+    "results/phase1/vlen_512/logs/traps.assertions.log",
+    "results/phase1/vlen_512/logs/traps.log",
+    "results/phase1/vlen_512/logs/traps.oracle.log",
+    "results/phase1/vlen_512/logs/traps.r1.log",
+    "results/phase1/vlen_512/logs/vcfg.assertions.log",
+    "results/phase1/vlen_512/logs/vcfg.log",
+    "results/phase1/vlen_512/logs/vcfg.oracle.log",
+    "results/phase1/vlen_512/logs/vload_lmul8.assertions.log",
+    "results/phase1/vlen_512/logs/vload_lmul8.log",
+    "results/phase1/vlen_512/logs/vload_lmul8.oracle.log",
+    "results/phase1/vlen_512/logs/vlse_directed.assertions.log",
+    "results/phase1/vlen_512/logs/vlse_directed.log",
+    "results/phase1/vlen_512/logs/vlse_directed.oracle.log",
+    "results/phase1/vlen_512/logs/vmem.assertions.log",
+    "results/phase1/vlen_512/logs/vmem.log",
+    "results/phase1/vlen_512/logs/vmem.oracle.log",
+    "results/phase1/vlen_512/logs/vstart.assertions.log",
+    "results/phase1/vlen_512/logs/vstart.log",
+    "results/phase1/vlen_512/logs/vstart.oracle.log",
+    "results/phase1/vlen_512/logs/vstart.r1.log",
+    "results/phase1/vlen_512/logs/vstart.r10.log",
+    "results/phase1/vlen_512/logs/vstart.r11.log",
+    "results/phase1/vlen_512/logs/vstart.r12.log",
+    "results/phase1/vlen_512/logs/vstart.r13.log",
+    "results/phase1/vlen_512/logs/vstart.r14.log",
+    "results/phase1/vlen_512/logs/vstart.r15.log",
+    "results/phase1/vlen_512/logs/vstart.r16.log",
+    "results/phase1/vlen_512/logs/vstart.r17.log",
+    "results/phase1/vlen_512/logs/vstart.r18.log",
+    "results/phase1/vlen_512/logs/vstart.r19.log",
+    "results/phase1/vlen_512/logs/vstart.r2.log",
+    "results/phase1/vlen_512/logs/vstart.r20.log",
+    "results/phase1/vlen_512/logs/vstart.r21.log",
+    "results/phase1/vlen_512/logs/vstart.r22.log",
+    "results/phase1/vlen_512/logs/vstart.r23.log",
+    "results/phase1/vlen_512/logs/vstart.r24.log",
+    "results/phase1/vlen_512/logs/vstart.r25.log",
+    "results/phase1/vlen_512/logs/vstart.r26.log",
+    "results/phase1/vlen_512/logs/vstart.r27.log",
+    "results/phase1/vlen_512/logs/vstart.r28.log",
+    "results/phase1/vlen_512/logs/vstart.r29.log",
+    "results/phase1/vlen_512/logs/vstart.r3.log",
+    "results/phase1/vlen_512/logs/vstart.r30.log",
+    "results/phase1/vlen_512/logs/vstart.r31.log",
+    "results/phase1/vlen_512/logs/vstart.r32.log",
+    "results/phase1/vlen_512/logs/vstart.r33.log",
+    "results/phase1/vlen_512/logs/vstart.r34.log",
+    "results/phase1/vlen_512/logs/vstart.r35.log",
+    "results/phase1/vlen_512/logs/vstart.r36.log",
+    "results/phase1/vlen_512/logs/vstart.r37.log",
+    "results/phase1/vlen_512/logs/vstart.r38.log",
+    "results/phase1/vlen_512/logs/vstart.r39.log",
+    "results/phase1/vlen_512/logs/vstart.r4.log",
+    "results/phase1/vlen_512/logs/vstart.r40.log",
+    "results/phase1/vlen_512/logs/vstart.r41.log",
+    "results/phase1/vlen_512/logs/vstart.r42.log",
+    "results/phase1/vlen_512/logs/vstart.r43.log",
+    "results/phase1/vlen_512/logs/vstart.r44.log",
+    "results/phase1/vlen_512/logs/vstart.r45.log",
+    "results/phase1/vlen_512/logs/vstart.r46.log",
+    "results/phase1/vlen_512/logs/vstart.r47.log",
+    "results/phase1/vlen_512/logs/vstart.r48.log",
+    "results/phase1/vlen_512/logs/vstart.r49.log",
+    "results/phase1/vlen_512/logs/vstart.r5.log",
+    "results/phase1/vlen_512/logs/vstart.r50.log",
+    "results/phase1/vlen_512/logs/vstart.r51.log",
+    "results/phase1/vlen_512/logs/vstart.r52.log",
+    "results/phase1/vlen_512/logs/vstart.r53.log",
+    "results/phase1/vlen_512/logs/vstart.r54.log",
+    "results/phase1/vlen_512/logs/vstart.r55.log",
+    "results/phase1/vlen_512/logs/vstart.r56.log",
+    "results/phase1/vlen_512/logs/vstart.r57.log",
+    "results/phase1/vlen_512/logs/vstart.r58.log",
+    "results/phase1/vlen_512/logs/vstart.r59.log",
+    "results/phase1/vlen_512/logs/vstart.r6.log",
+    "results/phase1/vlen_512/logs/vstart.r60.log",
+    "results/phase1/vlen_512/logs/vstart.r61.log",
+    "results/phase1/vlen_512/logs/vstart.r62.log",
+    "results/phase1/vlen_512/logs/vstart.r63.log",
+    "results/phase1/vlen_512/logs/vstart.r64.log",
+    "results/phase1/vlen_512/logs/vstart.r65.log",
+    "results/phase1/vlen_512/logs/vstart.r66.log",
+    "results/phase1/vlen_512/logs/vstart.r67.log",
+    "results/phase1/vlen_512/logs/vstart.r68.log",
+    "results/phase1/vlen_512/logs/vstart.r69.log",
+    "results/phase1/vlen_512/logs/vstart.r7.log",
+    "results/phase1/vlen_512/logs/vstart.r70.log",
+    "results/phase1/vlen_512/logs/vstart.r71.log",
+    "results/phase1/vlen_512/logs/vstart.r72.log",
+    "results/phase1/vlen_512/logs/vstart.r73.log",
+    "results/phase1/vlen_512/logs/vstart.r74.log",
+    "results/phase1/vlen_512/logs/vstart.r75.log",
+    "results/phase1/vlen_512/logs/vstart.r76.log",
+    "results/phase1/vlen_512/logs/vstart.r77.log",
+    "results/phase1/vlen_512/logs/vstart.r78.log",
+    "results/phase1/vlen_512/logs/vstart.r79.log",
+    "results/phase1/vlen_512/logs/vstart.r8.log",
+    "results/phase1/vlen_512/logs/vstart.r80.log",
+    "results/phase1/vlen_512/logs/vstart.r81.log",
+    "results/phase1/vlen_512/logs/vstart.r82.log",
+    "results/phase1/vlen_512/logs/vstart.r83.log",
+    "results/phase1/vlen_512/logs/vstart.r84.log",
+    "results/phase1/vlen_512/logs/vstart.r85.log",
+    "results/phase1/vlen_512/logs/vstart.r86.log",
+    "results/phase1/vlen_512/logs/vstart.r87.log",
+    "results/phase1/vlen_512/logs/vstart.r88.log",
+    "results/phase1/vlen_512/logs/vstart.r9.log",
+    "results/phase1/vlen_512/manifest.json",
+    "results/phase1/vlen_512/qualification.details.json",
+    "results/phase1/vlen_512/qualification.json",
+    "results/phase1/vlen_512/receipts/arith_div.json",
+    "results/phase1/vlen_512/receipts/arith_fp.json",
+    "results/phase1/vlen_512/receipts/arith_int.json",
+    "results/phase1/vlen_512/receipts/scalar.json",
+    "results/phase1/vlen_512/receipts/strip.json",
+    "results/phase1/vlen_512/receipts/traps.json",
+    "results/phase1/vlen_512/receipts/vcfg.json",
+    "results/phase1/vlen_512/receipts/vload_lmul8.json",
+    "results/phase1/vlen_512/receipts/vlse_directed.json",
+    "results/phase1/vlen_512/receipts/vmem.json",
+    "results/phase1/vlen_512/receipts/vstart.json",
+    "results/phase1/vlen_512/run_results.json",
+    "results/phase1/vlen_512/verdicts/arith_div.json",
+    "results/phase1/vlen_512/verdicts/arith_fp.json",
+    "results/phase1/vlen_512/verdicts/arith_int.json",
+    "results/phase1/vlen_512/verdicts/scalar.json",
+    "results/phase1/vlen_512/verdicts/strip.json",
+    "results/phase1/vlen_512/verdicts/traps.json",
+    "results/phase1/vlen_512/verdicts/vcfg.json",
+    "results/phase1/vlen_512/verdicts/vload_lmul8.json",
+    "results/phase1/vlen_512/verdicts/vlse_directed.json",
+    "results/phase1/vlen_512/verdicts/vmem.json",
+    "results/phase1/vlen_512/verdicts/vstart.json",
+    "scripts/check_contracts.sh",
+    "scripts/check_fpga.sh",
+    "scripts/check_host_sw.sh",
+    "scripts/check_linux.sh",
+    "scripts/check_oracle.sh",
+    "scripts/check_rtl.sh",
+    "scripts/check_sw.sh",
+    "scripts/flows/rtl_bl.sh",
+    "tests/rtl/test_phase1_bl_qual.py"
+  ],
+  "checks": [
+    {
+      "id": "contracts",
+      "status": "pass",
+      "log_sha256": "35ba40bde4c2aeef9bd867875d99672949e415e94dbb552c93923208781d1271"
+    },
+    {
+      "id": "verif-oracle",
+      "status": "pass",
+      "log_sha256": "265feac668c598799a366c35c8a47cc46baa84c4bdbfe4913b66fa853bd418e0"
+    },
+    {
+      "id": "sw-compiler",
+      "status": "pass",
+      "log_sha256": "fafc847f1e9e3722f3fe00654c35e7a16a8476424009a91ebd3545de8584124f"
+    },
+    {
+      "id": "host-sw",
+      "status": "pass",
+      "log_sha256": "21c007c3f5a96fa6952d618ba575ec3c7e20be95880c604cb1d6fa50661fb9d1"
+    },
+    {
+      "id": "linux-os",
+      "status": "pass",
+      "log_sha256": "b35c22c0e010dd63a784cebcd89cafd13a84bc1dca47bd80316ec0a90d5a45ed"
+    },
+    {
+      "id": "rtl-sim",
+      "status": "pass",
+      "log_sha256": "e863ad4bc9d99394d4baa299a1ab5f484cb5e80a2aa4fcf4edd6d85c86405fb6"
+    },
+    {
+      "id": "fpga-u50",
+      "status": "pass",
+      "log_sha256": "b5a981bc875cf60b86db70a9cfdb7e1cc8b01808f275731104e6613247ae19e5"
+    }
+  ],
+  "guard": [
+    "contracts",
+    "verif-oracle"
+  ],
+  "decisions": [
+    {
+      "kind": "spec-question",
+      "question": "Phase1-Ocelot-BL-Qual 3 asks about the spec: Is 1.0.0 conformance (as done) the intended target now that SPE-189 is declined? Is a SHA-bound companion details document the accepted pattern? Should the landed rerun rule cover companion details documents?",
+      "option": "answered",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "VERIFICATION_SPEC.md §6 (as landed with SPE-150), SPEC.md §6 (SYS-09), and BUILD_REPRO_SPEC.md §4 already resolve all three points without editing VERIFICATION_SPEC.md §6:\n1. Target schema version: YES — `result_schema 1.0.0` and `cforacle-aggregate/1` validated by the landed `tests/oracle/cforacle/receipts.py` (per VERIFICATION_SPEC.md §6 / SPE-150) IS the authoritative target now that SPE-189 is declined. Disregard stale `1.1.0` / `sw/oracles` references from earlier Phase-1 task text.\n2. Companion details document: YES — a SHA-256-bound companion `<aggregate>.details.json` (recording the parent aggregate's path and SHA-256) is the accepted pattern for extra Phase-1 diagnostic/provenance metadata while keeping the aggregate JSON itself strictly compliant with `cforacle-aggregate/1` (consistent with SPEC.md §6 SYS-09 separation of summaries/details and immutable raw artifacts). Do not edit `VERIFICATION_SPEC.md §6` or weaken `cforacle-aggregate/1`.\n3. In-place rerun invalidation of companion details: YES — per SPE-150 in VERIFICATION_SPEC.md §6 (\"in-place reruns to invalidate/remove stale dependent mutable aggregates wherever they are published... while keeping immutable `out/<date>/<run_id>/` archives intact\"), your Phase-1 rerun/invalidation code MUST also remove stale `*.details.json` siblings whenever an in-place rerun removes/invalidates their parent mutable aggregates (while keeping immutable `out/<date>/<run_id>/` archives intact). Handle this inside Phase-1's own rerun/invalidation wrapper so `tests/oracle/` does not need out-of-scope edits.\n\nProceed to finalize Phase1-Ocelot-BL-Qual 3, ensure all seven project checks record fresh PASS jobs on your exact submission tree SHA (using the pre-authorized single zero-behavior-change comment line in any stale-cached `scripts/check_*.sh` if needed), and submit for integration.",
+      "reason": "VERIFICATION_SPEC.md §6 (landed SPE-150), SPEC.md §6 (SYS-09), and BUILD_REPRO_SPEC.md §4 already confirm result_schema 1.0.0 conformance via tests/oracle/cforacle/receipts.py, SHA-256-bound companion <aggregate>.details.json files, and invalidating stale mutable *.details.json siblings on in-place reruns inside Phase-1's rerun handler without reopening §6."
+    },
+    {
+      "kind": "policy",
+      "question": "How should the coordination system resolve this? Phase1-Ocelot-BL-Qual 3 changed files outside its usual files (experiments/phase1_bl_qual/**, results/phase1/**, tests/rtl/**, scripts/check_rtl.sh, Makefile, contracts/audit_isa_conflicts.py, contracts/cfcontracts/__init__.py, contracts/cfcontracts/audit.py, contracts/cfcontracts/csr.py, contracts/cfcontracts/fp16scan.py, contracts/cfcontracts/isa.py, contracts/cfcontracts/layout.py, contracts/cfcontracts/minischema.py, contracts/cfcontracts/receipt.py, contracts/cfcontracts/registry.py, contracts/cfcontracts/tolerance.py, contracts/conflict_audit.json, contracts/decision_log.md, contracts/domain_baseline.json, contracts/gen_contracts.py, contracts/generated/CacheFlexContracts.scala, contracts/generated/cacheflex_asm_table.json, contracts/generated/cacheflex_host_regs.h, contracts/generated/cacheflex_isa.h, contracts/generated/cacheflex_memmap.h, contracts/generated/cacheflex_profiles.h, contracts/generated/cacheflex_runtime.h, contracts/generated/cacheflex_uapi.h, contracts/generated/image_manifest.schema.json, contracts/generated/result_receipt.schema.json, contracts/host_tools.json, contracts/interface_registry.json, contracts/l2_topology_adr.md, contracts/readiness_matrix.json, contracts/source_lock.json, contracts/validate_receipt.py, scripts/check_contracts.sh, scripts/check_fpga.sh, scripts/check_host.sh, scripts/check_host_sw.sh, scripts/check_linux.sh, scripts/check_oracle.sh, scripts/check_sources.sh, scripts/check_sw.sh, scripts/lib/common.sh, scripts/lib/domain_check.sh, scripts/lib/domain_state.py, scripts/lib/emit_receipt.py, scripts/lib/host_probe.py, scripts/lib/source_lock.py, scripts/run_arm_reference.sh, scripts/run_rtl.sh, scripts/run_u50.sh, tests/conftest.py, tests/preflight/blocked.py, tests/preflight/test_fpga_preflight.py, tests/preflight/test_host_sw_preflight.py, tests/preflight/test_linux_preflight.py, tests/preflight/test_rtl_preflight.py, tests/test_contracts.py, tests/test_generated_headers_compile.py, tests/test_receipt_schema.py): scripts/flows/rtl_bl.sh.",
+      "option": "accept",
+      "by": "agent:ses_mxvjybvwit9aa0232336",
+      "note": "scripts/flows/rtl_bl.sh is a new 34-line Phase-1 BL flow wrapper explicitly required by the existing scripts/run_rtl.sh delegation contract (which names it as the Phase-1 prerequisite to implement in the owning phase) and tested by tests/rtl/test_phase1_bl_qual.py; it does not touch other phases' flows. Accepting keeps the work correct at the lowest cost ($0.00 agent_usd, 35.0 validation_minutes, 0 human_questions) versus send_back ($2.50, 42.0 min, which would break the rtl-bl entry point and tests) or ask ($1.25, 35.0 min, 1 human question)."
+    },
+    {
+      "kind": "change-approval",
+      "question": "Land Phase1-Ocelot-BL-Qual 3's work: Finalize Phase 1 Ocelot BL RVV qualification (ascending VLEN 128 -> 256 -> 512 -> 1024 -> 2048) starting directly from …?",
+      "option": "approve",
+      "by": "coordinator",
+      "note": null,
+      "reason": "Autonomous fallback (manager-unanswered): auto-applied \"approve\"."
+    }
+  ],
+  "spend": {
+    "usd": 10.958231000000003,
+    "tokens": {
+      "input": 238,
+      "output": 129368,
+      "reasoning": 0,
+      "cache": {
+        "read": 22998465,
+        "write": 439509
+      }
+    },
+    "by_model": {
+      "claude-haiku-5-5": 0.0010354000000000001,
+      "claude-opus-5-5": 10.957195600000004
+    },
+    "by_source": {
+      "compact": 0.23198230604398232,
+      "task": 1.5555856398447783,
+      "manager": 9.170663054111243
+    },
+    "inferred_usd": 0
+  },
+  "landed": {
+    "change": "CHG-49",
+    "candidate": "44bb344b6fa64b40f31f6c5570db8026ac5f47ef",
+    "onto": "491989ee23b0a4806065fb4584a404787565a5b7",
+    "at": "2026-12-20T07:59:13.220Z"
+  }
+}
