@@ -175,11 +175,11 @@ def test_a5_archive_is_immutable_validated_and_untouched_by_reruns(res, tmp_path
 
 # --- A6 -------------------------------------------------------------------------------
 def test_a6_cell_receipt_path_and_source_paths_are_checked(res):
-    s = jload(res, "bl_qualification_summary.json")
+    s = jload(res, "bl_qualification_summary.details.json")
     c = next(c for c in s["cells"] if (c["vlen"], c["cell"]) == (1024, "arith_fp"))
     c["receipt"]["path"] = "results/phase1/vlen_512/receipts/arith_fp.json"
-    s["source_receipts"].append(dict(path="results/phase1/../../contracts/interface_registry.json", sha256="0"))
-    jsave(s, res, "bl_qualification_summary.json")
+    s["inputs"].append(dict(path="results/phase1/../../contracts/interface_registry.json", sha256="0"))
+    jsave(s, res, "bl_qualification_summary.details.json")
     problems = check_results.check(res)
     assert any("summary cell vlen_1024/arith_fp: receipt path" in p for p in problems)
     assert any("is not inside results/phase1" in p for p in problems)
@@ -189,12 +189,12 @@ def test_a6_cell_receipt_path_and_source_paths_are_checked(res):
 
 
 def test_a6_readiness_rows_answers_and_levels_are_checked(res):
-    rm = jload(res, "readiness_matrix.json")
+    rm = jload(res, "readiness_matrix.details.json")
     rm["items"] = [i for i in rm["items"] if i["id"] != "CPU-14"]
     cpu02 = next(i for i in rm["items"] if i["id"] == "CPU-02")
     cpu02["answer"], cpu02["level"] = "YES", "RTL_SIM_READY"
     cpu02["per_width"]["2048"]["full_rvv"] = "PASS"
-    jsave(rm, res, "readiness_matrix.json")
+    jsave(rm, res, "readiness_matrix.details.json")
     problems = check_results.check(res)
     assert any("are not the Phase-1 rows" in p for p in problems)
     assert any("CPU-02 VLEN=2048: (full_rvv, core)" in p for p in problems)
@@ -203,9 +203,9 @@ def test_a6_readiness_rows_answers_and_levels_are_checked(res):
 
 
 def test_a6_summary_per_test_statuses_are_checked(res):
-    s = jload(res, "bl_qualification_summary.json")
+    s = jload(res, "bl_qualification_summary.details.json")
     s["widths"]["512"]["tests"]["vload_lmul8"]["full_status"] = "PASS"
-    jsave(s, res, "bl_qualification_summary.json")
+    jsave(s, res, "bl_qualification_summary.details.json")
     assert any("summary vlen_512 test vload_lmul8 (full, core) ('PASS', 'PASS')" in p for p in check_results.check(res))
 
 
@@ -254,7 +254,7 @@ def test_a6_stale_determinism_report_is_checked(res):
 
 @pytest.mark.parametrize("damage", ["tests_not_a_dict", "no_sys22", "not_json"])
 def test_a6_malformed_documents_are_reported_not_raised(res, damage):
-    qp = os.path.join(res, "vlen_1024", "qualification.json")
+    qp = os.path.join(res, "vlen_1024", "qualification.details.json")
     q = jload(qp)
     if damage == "tests_not_a_dict":
         q["tests"] = 5
@@ -271,7 +271,7 @@ def test_a6_malformed_documents_are_reported_not_raised(res, damage):
 
 def test_a6_gate_lines_repeat_the_receipts():
     lines = check_results.gate_lines(RES)
-    s = jload(RES, "bl_qualification_summary.json")
+    s = jload(RES, "bl_qualification_summary.details.json")
     assert lines[0].startswith("G1 BL RVV 128 -> 2048: " + ("OPEN" if s["g1_gate"] == "OPEN" else "full RVV PASS"))
     for vl, line in zip(check_results.WIDTHS, lines[1:]):
         assert f"full RVV {s['widths'][str(vl)]['full_rvv']} ({check_results.CLASSIFICATION['full'][vl]})" in line

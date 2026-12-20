@@ -43,7 +43,7 @@ def fresh(tree, tmp_path):
 
 
 def summary(res):
-    return os.path.join(res, "bl_qualification_summary.json")
+    return os.path.join(res, "bl_qualification_summary.details.json")
 
 
 def test_committed_results_are_consistent():
@@ -65,15 +65,19 @@ def test_pass_receipt_with_cleared_artifacts_is_reported(tree, tmp_path):
 
 def test_stale_summary_and_not_blocking_wording_are_reported(tree, tmp_path):
     res = fresh(tree, tmp_path)
-    with open(os.path.join(res, "vlen_128", "qualification.json"), "a") as f:
-        f.write(" ")
+    for n in ("qualification.json", "qualification.details.json"):
+        with open(os.path.join(res, "vlen_128", n), "a") as f:
+            f.write(" ")
     s = json.load(open(summary(res)))
     s["phase1_g1"] = "These gaps keep the full-RVV verdict FAIL but do not block Phase-1 G1"
     json.dump(s, open(summary(res), "w"))
     problems = check_results.check(res)
-    assert any("vlen_128/qualification.json SHA-256 differs (stale bl_qualification_summary.json)" in p
+    assert any("vlen_128/qualification.details.json SHA-256 differs (stale bl_qualification_summary.details.json)"
+               in p for p in problems)
+    assert any("vlen_128/qualification.details.json SHA-256 differs (stale readiness_matrix.details.json)" in p
                for p in problems)
-    assert any("vlen_128/qualification.json SHA-256 differs (stale readiness_matrix.json)" in p for p in problems)
+    assert any(p.startswith("vlen_128/qualification.details.json: aggregate binding") and "(stale details)" in p
+               for p in problems)
     assert any("G1 is OPEN but the text says" in p for p in problems)
 
 

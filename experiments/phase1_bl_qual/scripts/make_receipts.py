@@ -13,6 +13,13 @@ artifact paths relative to the receipt's directory, fail closed):
   build_receipt.json    build_only receipt (elaboration -> simulator)
   receipts/<test>.json  one rtl_sim receipt per test (status = full-RVV verdict
                         of that test; the core verdict is in `qualification`)
+  qualification.json    cforacle-aggregate/1 qualification summary of the width's
+                        14 cells (p1agg.py; built and checked by the landed
+                        validator tests/oracle/cforacle/receipts.py)
+  qualification.details.json  the width's per-test detail, gaps and SYS-22
+                        record; binds qualification.json (aggregate) and lists
+                        the path and SHA-256 of every receipt and the run record
+                        it was derived from (inputs)
   logs/<test>.assertions.log, coverage/<test>.txt, logs/build_*.log.gz, ...
 
 Verdict levels (owner rulings SPE-113..116, manager directives):
@@ -37,10 +44,13 @@ killed at any point leaves no receipt bound to a removed one. An aborted reissue
 removes its partial receipt set and publishes nothing; otherwise the aggregates are
 regenerated (make_report.py) and the exit status is non-zero if check_results.py
 rejects the tree. A test without a run record (left out of a --tests run) gets a
-NOT_RUN receipt that credits no execution. qualification.json records
-the path and SHA-256 of every receipt it summarizes (source_receipts);
+NOT_RUN receipt that credits no execution. qualification.json records the path
+and SHA-256 of every receipt it summarizes (source_receipts) and
+qualification.details.json those of its inputs;
   make_receipts.py --vlen N --rebind-only
-records them without rewriting any receipt.
+republishes both from the receipts present without rewriting any receipt (it also
+converts a width published in the pre-cforacle layout, where qualification.json was
+the single detailed document, keeping its content as the details).
 """
 import argparse
 import collections
@@ -63,6 +73,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "contracts"))
 from run_suite import (ALL_TESTS, CONFIGS, GEN_TESTS, RES_ROOT, WIDTHS, invalidate,  # noqa: E402
                        publish_aggregates, remove_aggregates, sha256)
+import p1agg  # noqa: E402
 from cfcontracts import minischema  # noqa: E402
 from cfcontracts.receipt import validate_receipt  # noqa: E402
 from cfcontracts.registry import GENERATED_DIR, REGISTRY_PATH, load_registry  # noqa: E402
@@ -933,8 +944,8 @@ def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
     return out, core_tests
 
 
-def source_receipts(res):
-    """Path + SHA-256 of every receipt/run record qualification.json is built from (SPE-149/150);
+def inputs(res):
+    """Path + SHA-256 of every receipt/run record qualification.details.json is derived from (SPE-149/150);
     sha256 None = missing, which check_results.py rejects."""
     names = (["build_receipt.json"] + [f"receipts/{t}.json" for t in ALL_TESTS] +
              ["manifest.json", "core_subset.json", "run_results.json"])
@@ -943,23 +954,55 @@ def source_receipts(res):
             for n in names]
 
 
+def publish_width_aggregate(res, details):
+    """Write width res's cforacle-aggregate/1 qualification.json from the receipts present, then
+    qualification.details.json (details + its aggregate binding and inputs), in that order so that no
+    document names one not yet written. A receipt the landed validator rejects leaves no aggregate (an
+    incomplete width for check_results.py) and is recorded in the details' receipt_validation_errors.
+    -> problems."""
+    qa = os.path.join(res, p1agg.WIDTH_AGGREGATE)
+    vl = int(os.path.basename(os.path.normpath(res)).split("_")[1])
+    try:
+        p1agg.write_json(qa, p1agg.width_aggregate(os.path.dirname(os.path.normpath(res)), vl, now()))
+        problems, bound = [], dict(aggregate=p1agg.binding(qa, res))
+    except (OSError, ValueError) as e:
+        problems, bound = [f"{os.path.relpath(qa, ROOT)} not built: {e}"], {}
+        details = dict(details, receipt_validation_errors=list(details.get("receipt_validation_errors") or []) +
+                       problems)
+    p1agg.write_json(os.path.join(res, p1agg.WIDTH_DETAILS), dict(details, inputs=inputs(res), **bound))
+    return problems
+
+
+def rebind(res):
+    """--rebind-only: republish width res's aggregate and details from the receipts present (receipts
+    unchanged). The detail content is the current qualification.details.json, or for a width published in
+    the pre-cforacle layout the single detailed qualification.json (its own source binding dropped)."""
+    dp, qp = os.path.join(res, p1agg.WIDTH_DETAILS), os.path.join(res, p1agg.WIDTH_AGGREGATE)
+    details = json.load(open(dp if os.path.isfile(dp) else qp))
+    if "aggregate_schema" in details:
+        return [f"{os.path.relpath(dp, ROOT)} is missing (qualification.json is already an aggregate): reissue "
+                f"the width with make_receipts.py"]
+    for k in ("aggregate", "inputs", "source_receipts", "sources_bound_utc"):
+        details.pop(k, None)
+    return publish_width_aggregate(res, details)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--vlen", type=int, required=True, choices=WIDTHS)
     ap.add_argument("--out", default=os.environ.get("P1_OUT"))
     ap.add_argument("--res", default=RES_ROOT, help="results tree (default results/phase1)")
     ap.add_argument("--rebind-only", action="store_true",
-                    help="only record qualification.json's source receipts (receipts unchanged) and republish "
-                         "the aggregates")
+                    help="only republish qualification.json and qualification.details.json from the receipts "
+                         "present (receipts unchanged) and the aggregates")
     a = ap.parse_args(argv)
     res = os.path.join(a.res, f"vlen_{a.vlen}")
     if a.rebind_only:
         remove_aggregates(a.res)
-        qp = os.path.join(res, "qualification.json")
-        q = json.load(open(qp))
-        q.update(source_receipts=source_receipts(res), sources_bound_utc=now())
-        json.dump(q, open(qp, "w"), indent=1)
-        return publish_aggregates("make_receipts", a.res)
+        problems = rebind(res)
+        for p in problems:
+            print("INVALID", p, file=sys.stderr)
+        return publish_aggregates("make_receipts", a.res) or (1 if problems else 0)
     # open the build cache and the run record before anything is removed: a missing input, or a run record
     # made against another previous-width receipt, refuses the reissue with every receipt left in place
     try:
@@ -1025,9 +1068,8 @@ def reissue(W, a):
              ext_only_tests=["arith_div"], diagnostic_tests=["vstart"],
              tests={t: {k: v for k, v in tests[t].items() if k not in ("receipt",)} for t in ALL_TESTS},
              known_bl_gaps=KNOWN_BL_GAPS, g1_status=G1_STATUS, excluded_from_core=reconcile_excluded(W),
-             sys22=sys22(W), receipt_validation_errors=errors, generated_utc=now(),
-             source_receipts=source_receipts(W.res))
-    json.dump(q, open(os.path.join(W.res, "qualification.json"), "w"), indent=1)
+             sys22=sys22(W), receipt_validation_errors=list(errors), generated_utc=now())
+    errors += publish_width_aggregate(W.res, q)
     print(json.dumps(dict(vlen=a.vlen, full_rvv=verdicts["full_rvv"], core_subset=verdicts["core_subset"],
                           tests={t: f"{tests[t]['full_status']}/{tests[t]['core_status']}" for t in ALL_TESTS},
                           validation_errors=len(errors))))

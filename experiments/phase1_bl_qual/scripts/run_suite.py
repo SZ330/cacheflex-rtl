@@ -318,12 +318,16 @@ def merge_run_records(prev_tests, results, man, sim_sha):
 
 
 RES_ROOT = os.path.join(ROOT, "results", "phase1")
-AGGREGATES = ("bl_qualification_summary.json", "readiness_matrix.json", "bl_qualification_report.md")
-# in removal order: each entry is named (path / SHA-256) only by entries before it -- qualification.json binds
-# every receipt; manifest.json / core_subset.json bind the test and build receipts and run_results.json; the test
-# and build receipts bind coverage/, logs/ and verdicts/ files
-WIDTH_RECEIPTS = ("qualification.json", "manifest*.json", "core_subset.json", "receipts", "build_receipt.json",
-                  "coverage")
+# in removal order (p1agg.py): the report lists every source; each *.details.json binds its cforacle-aggregate/1
+# document, which binds the receipts
+AGGREGATES = ("bl_qualification_report.md", "bl_qualification_summary.details.json", "readiness_matrix.details.json",
+              "bl_qualification_summary.json", "readiness_matrix.json")
+# in removal order: each entry is named (path / SHA-256) only by entries before it -- qualification.details.json
+# binds qualification.json and the receipts; qualification.json binds every cell receipt; manifest.json /
+# core_subset.json bind the test and build receipts and run_results.json; the test and build receipts bind
+# coverage/, logs/ and verdicts/ files
+WIDTH_RECEIPTS = ("qualification.details.json", "qualification.json", "manifest*.json", "core_subset.json", "receipts",
+                  "build_receipt.json", "coverage")
 RUN_RECORDS = ("run_results.json", "verdicts", "logs")
 # files under logs/ that make_receipts.py derives from the run records (receipt artifacts, incl. the
 # width-wide assertion summary): stale with the receipts even when the run logs are kept (--tests rerun)

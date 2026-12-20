@@ -251,8 +251,8 @@ def test_chg42_2_receipts_of_a_partial_run_pass_the_checker_end_to_end(res, kept
     assert make_receipts.main(["--vlen", "128", "--out", build_cache(), "--res", res]) == 0
     assert check_results.check(res, allow_partial=True) == []
     nr = [t for t in run_suite.ALL_TESTS if t not in kept]
-    q = jload(res, "vlen_128", "qualification.json")
-    q0 = jload(RES, "vlen_128", "qualification.json")                  # the run tests keep their verdicts
+    q = jload(res, "vlen_128", "qualification.details.json")
+    q0 = jload(RES, "vlen_128", "qualification.details.json")                  # the run tests keep their verdicts
     assert {t: q["tests"][t]["status"] for t in kept} == {t: q0["tests"][t]["status"] for t in kept}
     assert {q["tests"][t]["status"] for t in nr} == {"NOT_RUN"}
     assert (q["full_rvv"], q["core_subset"]) == ("FAIL", "FAIL")
@@ -264,7 +264,7 @@ def test_chg42_2_receipts_of_a_partial_run_pass_the_checker_end_to_end(res, kept
     assert all(jload(res, "vlen_128", "receipts", f"{t}.json")["blockers"] == [] for t in nr)
     report = open(os.path.join(res, "bl_qualification_report.md")).read()
     assert "Incomplete qualification at VLEN 128: " + ", ".join(f"`{t}`" for t in nr) + " NOT_RUN" in report
-    cpu = {i["id"]: i for i in jload(res, "readiness_matrix.json")["items"]}
+    cpu = {i["id"]: i for i in jload(res, "readiness_matrix.details.json")["items"]}
     assert cpu["CPU-01"]["per_width"]["128"]["full_rvv"] == "PASS"
     if "vcfg" not in kept:
         assert cpu["CPU-03"]["per_width"]["128"]["full_rvv"] == "NOT_RUN"   # vcfg not run: no FAIL, no PASS
@@ -288,7 +288,7 @@ def test_chg42_2_width_receipt_must_fail_and_name_its_not_run_tests(res, n):
 
 # --- CHG-42.3 -------------------------------------------------------------------------
 def cpu03(res):
-    return next(i for i in jload(res, "readiness_matrix.json")["items"] if i["id"] == "CPU-03")
+    return next(i for i in jload(res, "readiness_matrix.details.json")["items"] if i["id"] == "CPU-03")
 
 
 @pytest.mark.parametrize("vlen", [128, 512])
@@ -302,7 +302,7 @@ def test_chg42_3_invalidated_widths_get_no_scaling_evidence_or_full_run_narrativ
         assert (e["build_status"], e["vlenb_observed"]) == want
     assert "all five" not in item["notes"]
     assert (f"vlenb == VLEN/8 at VLEN {', '.join(map(str, kept))}" in item["notes"]) == bool(kept)
-    S = jload(res, "bl_qualification_summary.json")
+    S = jload(res, "bl_qualification_summary.details.json")
     assert make_report.G1_STATUS not in S["g1_status"] and S["known_bl_gaps"] == []
     report = open(os.path.join(res, "bl_qualification_report.md")).read()
     assert "Run notes: published with the complete five-width receipt set" in report
@@ -310,13 +310,13 @@ def test_chg42_3_invalidated_widths_get_no_scaling_evidence_or_full_run_narrativ
 
 
 def set_notes(res, notes=None, **evidence):
-    rm = jload(res, "readiness_matrix.json")
+    rm = jload(res, "readiness_matrix.details.json")
     item = next(i for i in rm["items"] if i["id"] == "CPU-03")
     if notes is not None:
         item["notes"] = notes
     for vl, e in evidence.items():
         item["per_width"][vl.lstrip("v")].update(e)
-    jsave(rm, res, "readiness_matrix.json")
+    jsave(rm, res, "readiness_matrix.details.json")
 
 
 def test_chg42_3_scaling_claim_for_not_run_widths_is_reported(res):
@@ -333,7 +333,7 @@ def test_chg42_3_scaling_claim_for_not_run_widths_is_reported(res):
 def test_chg42_3_scaling_evidence_differing_from_the_receipt_files_is_reported(res, evidence):
     set_notes(res, **evidence)
     vl = next(iter(evidence)).lstrip("v")
-    assert any(p.startswith(f"readiness_matrix.json CPU-03 VLEN={vl}: evidence") and "but its receipts give" in p
+    assert any(p.startswith(f"readiness_matrix.details.json CPU-03 VLEN={vl}: evidence") and "but its receipts give" in p
                for p in check_results.check(res)), check_results.check(res)
 
 
@@ -349,14 +349,14 @@ def test_chg42_3_full_run_narrative_without_the_complete_receipt_set_is_reported
     run_suite.invalidate(1024, res=res)
     assert make_report.generate(res, allow_partial=True) == 0
     assert check_results.check(res, allow_partial=True) == []
-    S = jload(res, "bl_qualification_summary.json")
+    S = jload(res, "bl_qualification_summary.details.json")
     if edit == "g1_status":
         S["g1_status"] = make_report.G1_STATUS
     elif edit == "known_bl_gaps":
         S["known_bl_gaps"] = make_report.KNOWN_BL_GAPS
     elif edit == "baseline_trigger":
         S["baseline_gaps"] = make_report.BASELINE_GAPS
-    jsave(S, res, "bl_qualification_summary.json")
+    jsave(S, res, "bl_qualification_summary.details.json")
     if edit == "report_run_notes":
         with open(os.path.join(res, "bl_qualification_report.md"), "a") as f:
             f.write(make_report.RUN_NOTES)

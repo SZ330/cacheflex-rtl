@@ -91,7 +91,8 @@ def test_chg37_1_aborted_reissue_leaves_no_receipt_bound_to_the_removed_manifest
     assert not any(has(res, 128, n) for n in ("manifest.json", "core_subset.json", "build_receipt.json", "receipts"))
     assert has(res, 128, "run_results.json")                          # run records kept for the reissue
     for vl in WIDER:                                                   # nothing still names the removed manifest
-        assert not any(has(res, vl, n) for n in ("manifest.json", "receipts", "qualification.json", "run_results.json"))
+        assert not any(has(res, vl, n) for n in ("manifest.json", "receipts", "qualification.json",
+                                                 "qualification.details.json", "run_results.json"))
     assert not any(os.path.exists(os.path.join(res, n)) for n in run_suite.AGGREGATES) and published == []
     assert check_results.check(res, allow_partial=True) == [
         f"aggregates missing: {list(run_suite.AGGREGATES)} (rerun make_report.py)"]
@@ -118,7 +119,8 @@ def fake_cache(tmp_path, monkeypatch):
 
 def dependents_left(res):
     return sorted([f"vlen_128/{n}" for n in ("build_receipt.json", "manifest.json", "core_subset.json",
-                                              "qualification.json") if has(res, 128, n)] +
+                                              "qualification.json", "qualification.details.json")
+                   if has(res, 128, n)] +
                   [f"vlen_{vl}/{n}" for vl in WIDER for n in ("manifest.json", "run_results.json") if has(res, vl, n)] +
                   [n for n in run_suite.AGGREGATES if os.path.exists(os.path.join(res, n))])
 

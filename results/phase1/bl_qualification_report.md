@@ -1,6 +1,6 @@
 # Phase 1: BL (SZ330 Ocelot) RVV qualification in Verilator
 
-Generated 2026-12-20T05:56:07Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
+Generated 2026-12-20T07:28:41Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
 
 Sources: parent `1ea455f783f97a7386800d92c9fa4eeb59b93875` (commit the runs used), Chipyard `0e7b02473accdf99ce06bf4e4b1036bcf86e6f78`, Ocelot (nested `generators/boom`) `419cb9491079f2362eb6d404791c2f588dc84243`. No Chipyard, BOOM or Ocelot source was modified.
 
@@ -64,7 +64,7 @@ Unclassified ext checks: none.
 
 ## Phase-1 readiness matrix
 
-This matrix covers the MICROARCH_HW_SPEC §5 rows Phase 1 owns (`results/phase1/readiness_matrix.json`). `contracts/readiness_matrix.json` is Phase-0 owned and is not edited here.
+This matrix covers the MICROARCH_HW_SPEC §5 rows Phase 1 owns (rows in `results/phase1/readiness_matrix.details.json`; the cells they are derived from, with receipt SHA-256, in the `cforacle-aggregate/1` document `results/phase1/readiness_matrix.json`). `contracts/readiness_matrix.json` is Phase-0 owned and is not edited here.
 
 | id | title | answer (full RVV, governs G1) | level | core subset | core-subset level | open gaps (per width) |
 |---|---|---|---|---|---|---|
@@ -315,7 +315,11 @@ Run notes:
   receipt whose artifacts are missing or whose hashes differ, any aggregate that omits a required cell,
   misreports a cell's status, or records a source receipt that is missing or changed, and any non-ascending
   set of widths. `qualification.json` was bound to its source receipts in place
-  (`make_receipts.py --rebind-only`), without rewriting any receipt.
+  (`make_receipts.py --rebind-only`), without rewriting any receipt; the same step later republished it,
+  the summary and the readiness matrix as `cforacle-aggregate/1` documents built and checked by the landed
+  RESULT_SCHEMA validator (`tests/oracle/cforacle/receipts.py`), with their detail moved to the companion
+  `*.details.json` documents that bind them by SHA-256. Every receipt, raw log and recorded SHA-256 is
+  unchanged.
 - Rebuilds and refused reruns: `build_sim.sh` and `build_tests.sh` invalidate the same way before they
   rebuild a width's simulator or test images (a simulator rebuild also drops that width's firtool
   determinism report), and `qualify_width.sh` runs the SYS-22 order check (`run_suite.py
@@ -399,7 +403,7 @@ Elaboration at 256 and above reuses the Chipyard classes that sbt compiled durin
 | 2048 | vle | 4 / 0 / 0 | 12 / 0 / 0 |
 | 2048 | vadd | 4 / 0 / 0 | 12 / 0 / 0 |
 
-Full probe lists are in `bl_qualification_summary.json` → `widths.N.failures.vstart` and in `vlen_N/verdicts/vstart.json`.
+Full probe lists are in `bl_qualification_summary.details.json` → `widths.N.failures.vstart` and in `vlen_N/verdicts/vstart.json`.
 
 ## Method
 
@@ -468,6 +472,8 @@ Re-validate with `python3 contracts/validate_receipt.py results/phase1/vlen_*/ma
 results/phase1/vlen_*/core_subset.json results/phase1/vlen_*/build_receipt.json results/phase1/vlen_*/receipts/*.json`.
 
 ## Cells and source receipts
+
+The same cells, as `cforacle-aggregate/1` entries validated by `tests/oracle/cforacle/receipts.py`, are `results/phase1/bl_qualification_summary.json`, `results/phase1/readiness_matrix.json` and per width `results/phase1/vlen_N/qualification.json`; their details documents (`*.details.json`) bind them by SHA-256.
 
 Every required cell with its explicit status (`NOT_RUN` = no receipt) and the receipt it was read from:
 
@@ -546,13 +552,13 @@ Every required cell with its explicit status (`NOT_RUN` = no receipt) and the re
 
 Other sources:
 
-- `results/phase1/vlen_1024/qualification.json` `7355b27ba41978c409385340d15d6769ac1887103e58cf0bf5130bdaf8a26049`
+- `results/phase1/vlen_1024/qualification.details.json` `97a4705e6085adbb108c35d079818b7a52fe00cb82bdbcfd69a4925e67a0ea84`
 - `results/phase1/vlen_1024/verdicts/vstart.json` `61e9682a87a8ecf0da866d066e95837575b0285ebe6495a8cc501be6515bf9e3`
-- `results/phase1/vlen_128/qualification.json` `458cfaabaf157c97bb281c65d69d3beff56cb8ce8c5ce1d13e02384061ca004a`
+- `results/phase1/vlen_128/qualification.details.json` `58ee5a69e780fec711f7cb63a1dc4494a998dd88afdafc9872a0f27a803e4fc8`
 - `results/phase1/vlen_128/verdicts/vstart.json` `7d49b8486cb5a335036fb0bcbdb97dd4dfff4198d86407f7c386b865ac3ddefd`
-- `results/phase1/vlen_2048/qualification.json` `e1dce19f82ecb98b34b6cad97f0844999e81a798d0a4a69769e235cdf4b7b3cb`
+- `results/phase1/vlen_2048/qualification.details.json` `87fa4d75ed5bc99768747d3fb66a009063ccafdb9540b300c073bc8557e48fb8`
 - `results/phase1/vlen_2048/verdicts/vstart.json` `894b3deccf9d8f80a5acfc229183e87e6c2abdf2979c8817f859126a4385dde4`
-- `results/phase1/vlen_256/qualification.json` `ccfa67d170376f063ae702a37aff95d6e2116f35dfe38211665de0cba113d3bf`
+- `results/phase1/vlen_256/qualification.details.json` `c67ec49a5ae2d598ffa0064245196fbb56c19956c48c8c90beddcbddbdc8d322`
 - `results/phase1/vlen_256/verdicts/vstart.json` `113f196fe7931e74b5a232bcee726bd7a847ee928ea8e76eef472c833ddd3b6b`
-- `results/phase1/vlen_512/qualification.json` `89da9a99c1245c2836fa92f344b1c88434c1785749360fba7dce36dc1c4ffb1c`
+- `results/phase1/vlen_512/qualification.details.json` `dc69dad0af0991886792ad9903f27c7fdca04a6ac9f42db237612f18bd11e169`
 - `results/phase1/vlen_512/verdicts/vstart.json` `f232df228eb864075c48428eb17c6b788e9df1233ad16a5c500c02d36bd2c893`

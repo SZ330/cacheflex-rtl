@@ -4,13 +4,16 @@ The committed evidence under results/phase1 is checked, not re-simulated (each w
 Verilator run of up to an hour; the rtl-bl-<w> flow below reruns it):
   * check_results.py: every receipt and aggregate consistent, all five widths present in
     ascending SYS-22 order, binding classification rulings, G1 OPEN while full RVV fails;
-  * every receipt validates against RESULT_SCHEMA (contracts/validate_receipt.py);
+  * every receipt validates against RESULT_SCHEMA (contracts/validate_receipt.py), and every receipt and
+    aggregate is accepted by the landed independent validator tests/oracle/cforacle/receipts.py (the
+    aggregates are cforacle-aggregate/1 documents accounting for every required cell);
   * the experiments/phase1_bl_qual/selftest regression suite passes;
   * make rtl-bl-<w> runs the Phase-1 flow (scripts/flows/rtl_bl.sh) in fail-closed order.
 """
 import glob
 import json
 import os
+import pathlib
 import subprocess
 import sys
 
@@ -24,6 +27,7 @@ FLOW = REPO_ROOT / "scripts" / "flows" / "rtl_bl.sh"
 sys.path.insert(0, str(P1 / "scripts"))
 
 import check_results  # noqa: E402
+import p1agg  # noqa: E402
 
 WIDTHS = check_results.WIDTHS
 
@@ -42,8 +46,21 @@ def test_every_receipt_validates():
     assert r.stdout.count(": ACCEPTED") == len(paths)
 
 
+def test_every_receipt_and_aggregate_is_accepted_by_the_landed_validator():
+    cells = [(vl, c) for vl in WIDTHS for c in p1agg.CELLS]
+    for vl, c in cells:
+        assert p1agg.CR.validate_receipt_file(str(RES / f"vlen_{vl}" / p1agg.CELL_FILES[c])) == [], (vl, c)
+    aggregates = {RES / f"vlen_{vl}" / "qualification.json": p1agg.width_cells(vl) for vl in WIDTHS}
+    aggregates.update({RES / "bl_qualification_summary.json": cells, RES / "readiness_matrix.json": cells})
+    for path, scope in aggregates.items():
+        assert p1agg.CR.validate_aggregate_file(str(path), required_scope=p1agg.scope(scope)) == [], path
+    found = {pathlib.Path(p) for p in glob.glob(str(RES / "**" / "*.json"), recursive=True)
+             if p1agg.CR.is_aggregate_json(p1agg.CR.load_json_strict(p))}
+    assert found == set(aggregates)
+
+
 def test_width_receipts_follow_the_binding_rulings():
-    summary = json.loads((RES / "bl_qualification_summary.json").read_text())
+    summary = json.loads((RES / "bl_qualification_summary.details.json").read_text())
     full = []
     for vl in WIDTHS:
         m = json.loads((RES / f"vlen_{vl}" / "manifest.json").read_text())

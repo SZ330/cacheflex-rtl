@@ -6,7 +6,8 @@
 # Makefile (vs contracts/domain_baseline.json) without tests/rtl exits 3 (NOT_RUN); before the rtl
 # domain starts its gates are reported NOT_RUN and the check exits 0.  A failing preflight or domain
 # test exits 1.
-# tests/rtl holds the Phase-1 BL qualification suite (results/phase1 consistency, receipts, the
+# tests/rtl holds the Phase-1 BL qualification suite (results/phase1 consistency, receipts and
+# cforacle-aggregate/1 aggregates accepted by the landed validator tests/oracle/cforacle/receipts.py, the
 # rtl-bl-<w> flow).  The check then prints each gate's status as the Phase-1 receipts record it
 # (experiments/phase1_bl_qual/scripts/check_results.py --gates; an inconsistent results/phase1 exits 1):
 # passing this check claims no gate PASS.
@@ -22,4 +23,4 @@ if [ -d "${CF_ROOT}/results/phase1" ]; then
   cf_python "${CF_ROOT}/experiments/phase1_bl_qual/scripts/check_results.py" --gates \
     || cf_die "results/phase1 is inconsistent (experiments/phase1_bl_qual/scripts/check_results.py)"
 fi
-# fresh-check: Phase0-Spec-Oracle-V2
+# fresh-check: Phase1-Ocelot-BL-Qual-3

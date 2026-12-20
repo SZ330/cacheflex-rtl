@@ -1,20 +1,28 @@
 #!/usr/bin/env python3
-"""Aggregate the per-width Phase-1 receipts into
-results/phase1/bl_qualification_summary.json, results/phase1/readiness_matrix.json
-and results/phase1/bl_qualification_report.md, then run check_results.py on the tree.
+"""Aggregate the per-width Phase-1 receipts into results/phase1/:
+
+  bl_qualification_summary.json          cforacle-aggregate/1 qualification summary of all 70 cells
+  readiness_matrix.json                  cforacle-aggregate/1 readiness matrix (the cells its rows read)
+  bl_qualification_summary.details.json  per-width verdicts, gaps, SYS-22 ordering, cell table
+  readiness_matrix.details.json          the MICROARCH_HW_SPEC section 5 rows CPU-01..04, CPU-14
+  bl_qualification_report.md             the human-readable report
+
+then run check_results.py on the tree.
 
   make_report.py [--allow-partial] [--res DIR]
 
 Completeness and receipt binding (VERIFICATION_SPEC section 6, owner rulings
-SPE-149/150): the summary, readiness matrix and report account for every
-required cell (check_results.CELLS: build, full RVV, core subset and every test,
-at every width) with an explicit status, NOT_RUN where no receipt exists (e.g. a
-width invalidated for a rerun), and record the path and SHA-256 of every source
-receipt they were generated from (source_receipts; the report lists them all).
+SPE-149/150): the two aggregates are built by the landed validator
+(tests/oracle/cforacle/receipts.py build_aggregate, via p1agg.py) and account for
+every required cell (p1agg.CELLS: build, full RVV, core subset and every test, at
+every width) with an explicit status, NOT_RUN with receipt null where no receipt
+exists (e.g. a width invalidated for a rerun), recording the path and SHA-256 of
+every source receipt; each details document binds its aggregate (path, SHA-256)
+and lists every file it was derived from (inputs; the report lists them all).
 check_results.py rejects them if a cell is missing or a source is missing or
-differs; it rebuilds the summary and matrix from the receipts (aggregates) and
-compares every field, and re-renders the report (render) from the checked summary,
-matrix and receipts: any edited status, field or line is a problem. Exit status is
+differs; it rebuilds the aggregates and details from the receipts and compares
+every field, and re-renders the report (render) from the checked details and
+receipts: any edited status, field or line is a problem. Exit status is
 check_results.py's.
 """
 import argparse
@@ -31,6 +39,46 @@ from make_receipts import (BASELINE_GAPS, COUNTERS_NOTE, G1_STATUS, KNOWN_BL_GAP
 from run_suite import ALL_TESTS, RES_ROOT, ROOT, WIDTHS, remove_aggregates, sha256  # noqa: E402
 import check_results  # noqa: E402
 from check_results import CELL_FILES, CELLS, RES_REL, STATUSES  # noqa: E402
+import p1agg  # noqa: E402
+
+# Phase-1 readiness rows: id -> (title, tests whose statuses give the row, tests whose failures are its gaps)
+ROWS = {
+    "CPU-01": ("RV64 base (scalar smoke, CSRs, precise scalar traps)", ["scalar"], ["scalar"]),
+    "CPU-02": ("Full RVV + FP16 arithmetic verified against oracle",
+               ["vcfg", "traps", "arith_int", "arith_div", "arith_fp", "vmem", "vload_lmul8", "vlse_directed"],
+               ["traps", "arith_int", "arith_div", "arith_fp", "vmem", "vload_lmul8", "vlse_directed", "vstart"]),
+    "CPU-03": ("Elaboration & datapath scaling across VLEN 128 -> 2048", ["vcfg"], ["vcfg"]),
+    "CPU-04": ("Tails/masks/stripmining at all widths", ["arith_int", "arith_fp", "strip"],
+               ["arith_int", "arith_fp", "strip"]),
+    "CPU-14": ("Revalidated 128 -> 2048 end-to-end RVV/FP16/multi-beat execution",
+               ["arith_fp", "strip", "vmem", "vload_lmul8", "vlse_directed"],
+               ["arith_fp", "strip", "vmem", "vload_lmul8", "vlse_directed"]),
+}
+SUMMARY_SCOPE = ("Phase-1 BL RVV qualification of the supplied SZ330 Ocelot in Verilator, ascending VLEN 128 -> 256 "
+                 "-> 512 -> 1024 -> 2048 (SYS-22): every required cell (build_only, full-RVV width receipt, core "
+                 "subset, each of the 11 tests) at every width; NOT_RUN with receipt null = no receipt (not run, or "
+                 "invalidated for a rerun). Verdict narrative, gaps and SYS-22 ordering in " + p1agg.SUMMARY_DETAILS)
+MATRIX_SCOPE = ("Phase-1 readiness matrix (MICROARCH_HW_SPEC.md section 5 rows " + ", ".join(ROWS) + "): the receipt "
+                "cells its rows are derived from, each noting the rows it feeds; row answers and levels in " +
+                p1agg.MATRIX_DETAILS)
+
+
+def readiness_note(vl, cell, rec):
+    """Rows of the readiness matrix a cell feeds (its entry note in readiness_matrix.json)."""
+    if cell == "full_rvv":
+        return "listed as evidence of every row (" + ", ".join(ROWS) + ")"
+    if cell == "core_subset":
+        return "no row input (core_subset_answer comes from the per-test core statuses)"
+    rows = [r for r, (_, ts, gs) in ROWS.items() if cell in ts or cell in gs or (cell == "build_only" and r == "CPU-03")]
+    return "feeds " + ", ".join(rows)
+
+
+def strict_aggregates(res, generated_utc):
+    """-> (summary, readiness matrix) cforacle-aggregate/1 documents over every required cell, from the
+    receipts under res (ValueError: a receipt the landed validator rejects)."""
+    cells = p1agg.all_cells()
+    return (p1agg.build(res, res, cells, "qualification_summary", SUMMARY_SCOPE, generated_utc),
+            p1agg.build(res, res, cells, "readiness_matrix", MATRIX_SCOPE, generated_utc, note=readiness_note))
 
 
 class Sources(dict):
@@ -83,7 +131,7 @@ def load_widths(res, src=None):
     W = {}
     for vl in WIDTHS:
         d = os.path.join(res, f"vlen_{vl}")
-        q = src.load(os.path.join(d, "qualification.json"))
+        q = src.load(os.path.join(d, p1agg.WIDTH_DETAILS))
         W[vl] = dict(q=q, m=src.load(os.path.join(d, "manifest.json")),
                      b=src.load(os.path.join(d, "build_receipt.json")),
                      vcfg=src.load(os.path.join(d, "receipts", "vcfg.json")) if q else None,
@@ -126,10 +174,19 @@ def baseline_gaps(W):
 
 
 def generate(res, allow_partial=False):
-    summary, rm, W = aggregates(res, datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    gen = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    summary, rm, W = aggregates(res, gen)
     remove_aggregates(res)      # no mix of old and new aggregates if this process dies while writing
-    json.dump(summary, open(os.path.join(res, "bl_qualification_summary.json"), "w"), indent=1)
-    json.dump(rm, open(os.path.join(res, "readiness_matrix.json"), "w"), indent=1)
+    try:
+        strict = dict(zip((p1agg.SUMMARY, p1agg.MATRIX), strict_aggregates(res, gen)))
+    except (OSError, ValueError) as e:
+        print(f"[make_report] cforacle aggregates not built (a receipt is rejected): {e}", file=sys.stderr)
+        return 1
+    # each document is written after the documents it names: aggregates, details, report
+    for name, doc in strict.items():
+        p1agg.write_json(os.path.join(res, name), doc)
+    for name, doc, agg in ((p1agg.SUMMARY_DETAILS, summary, p1agg.SUMMARY), (p1agg.MATRIX_DETAILS, rm, p1agg.MATRIX)):
+        p1agg.write_json(os.path.join(res, name), dict(doc, aggregate=p1agg.binding(os.path.join(res, agg), res)))
     open(os.path.join(res, "bl_qualification_report.md"), "w").write(render(summary, W, rm))
     print(json.dumps({vl: (summary["widths"][str(vl)]["full_rvv"], summary["widths"][str(vl)]["core_subset"])
                       for vl in WIDTHS}))
@@ -137,8 +194,9 @@ def generate(res, allow_partial=False):
 
 
 def aggregates(res, generated_utc):
-    """-> (summary, readiness matrix, per-width documents), built only from the receipts under res
-    (check_results.py rebuilds them to check the published ones field for field)."""
+    """-> (summary details, readiness matrix details, per-width documents), built only from the receipts and
+    per-width details under res (check_results.py rebuilds them to check the published ones field for field;
+    the published details also carry their aggregate binding)."""
     src = Sources(res)
     W = load_widths(res, src)
     cells = cell_table(res, W, src)
@@ -184,10 +242,10 @@ def aggregates(res, generated_utc):
                                                          for t in ALL_TESTS}))
                 for vl in WIDTHS},
         source_revisions=next((W[vl]["m"]["source_revisions"] for vl in WIDTHS if W[vl]["m"]), None),
-        source_receipts=src.listing(),
+        inputs=src.listing(),
     )
     rm = readiness(W)
-    rm["source_receipts"] = src.listing()
+    rm["inputs"] = src.listing()
     return summary, rm, W
 
 
@@ -264,22 +322,13 @@ def readiness(W):
             return out
         return f
 
-    rows = [
-        row("CPU-01", "RV64 base (scalar smoke, CSRs, precise scalar traps)", ["scalar"], gaps(["scalar"]),
-            "S-mode/Sv39 not exercised in Phase 1 (bare-metal M-mode)"),
-        row("CPU-02", "Full RVV + FP16 arithmetic verified against oracle",
-            ["vcfg", "traps", "arith_int", "arith_div", "arith_fp", "vmem", "vload_lmul8", "vlse_directed"],
-            gaps(["traps", "arith_int", "arith_div", "arith_fp", "vmem", "vload_lmul8", "vlse_directed", "vstart"]),
-            "answer = full RVV; core_subset_answer = kernel-required subset (FUNCTIONAL_SUBSET); vstart != 0 "
-            "store restart is a full-RVV gap (diagnostic probe)"),
-        row("CPU-03", "Elaboration & datapath scaling across VLEN 128 -> 2048", ["vcfg"], gaps(["vcfg"]),
-            scaling_note, lambda vl: scaling_evidence(W, vl)),
-        row("CPU-04", "Tails/masks/stripmining at all widths", ["arith_int", "arith_fp", "strip"],
-            gaps(["arith_int", "arith_fp", "strip"])),
-        row("CPU-14", "Revalidated 128 -> 2048 end-to-end RVV/FP16/multi-beat execution",
-            ["arith_fp", "strip", "vmem", "vload_lmul8", "vlse_directed"],
-            gaps(["arith_fp", "strip", "vmem", "vload_lmul8", "vlse_directed"])),
-    ]
+    notes = {"CPU-01": "S-mode/Sv39 not exercised in Phase 1 (bare-metal M-mode)",
+             "CPU-02": "answer = full RVV; core_subset_answer = kernel-required subset (FUNCTIONAL_SUBSET); vstart != 0 "
+                       "store restart is a full-RVV gap (diagnostic probe)",
+             "CPU-03": scaling_note}
+    rows = [row(rid, title, ts, gaps(gs), notes.get(rid, ""),
+                (lambda vl: scaling_evidence(W, vl)) if rid == "CPU-03" else None)
+            for rid, (title, ts, gs) in ROWS.items()]
     g1_open = any(not W[vl]["q"] or W[vl]["q"]["full_rvv"] != "PASS" for vl in WIDTHS)
     return dict(matrix_version=1, phase="Phase 1 (supplied BL RTL simulation, Verilator 5.026)",
                 spec="MICROARCH_HW_SPEC.md section 5 rows CPU-01..04, CPU-14; SPEC.md G1",
@@ -408,7 +457,9 @@ def render(S, W, rm):
         a(f"| `{t}` | " + " | ".join(cells) + " |")
     a("")
     a("## Phase-1 readiness matrix\n")
-    a("This matrix covers the MICROARCH_HW_SPEC §5 rows Phase 1 owns (`results/phase1/readiness_matrix.json`). "
+    a("This matrix covers the MICROARCH_HW_SPEC §5 rows Phase 1 owns (rows in "
+      "`results/phase1/readiness_matrix.details.json`; the cells they are derived from, with receipt SHA-256, in "
+      "the `cforacle-aggregate/1` document `results/phase1/readiness_matrix.json`). "
       "`contracts/readiness_matrix.json` is Phase-0 owned and is not edited here.\n")
     a("| id | title | answer (full RVV, governs G1) | level | core subset | core-subset level | "
       "open gaps (per width) |")
@@ -514,10 +565,14 @@ def render(S, W, rm):
             cell = lambda ge: " / ".join(str(c[(kind, ge, o)]) for o in ("OK", "CORRUPT", "HANG"))  # noqa: E731
             a(f"| {vl} | {kind} | {cell(False)} | {cell(True)} |")
     a("")
-    a("Full probe lists are in `bl_qualification_summary.json` → `widths.N.failures.vstart` and in "
+    a("Full probe lists are in `bl_qualification_summary.details.json` → `widths.N.failures.vstart` and in "
       "`vlen_N/verdicts/vstart.json`.\n")
     a(METHOD)
     a("## Cells and source receipts\n")
+    a("The same cells, as `cforacle-aggregate/1` entries validated by `tests/oracle/cforacle/receipts.py`, are "
+      "`results/phase1/bl_qualification_summary.json`, `results/phase1/readiness_matrix.json` and per width "
+      "`results/phase1/vlen_N/qualification.json`; their details documents (`*.details.json`) bind them by "
+      "SHA-256.\n")
     a("Every required cell with its explicit status (`NOT_RUN` = no receipt) and the receipt it was read from:\n")
     a("| VLEN | cell | status | core | receipt | SHA-256 |")
     a("|---:|---|---|---|---|---|")
@@ -526,7 +581,7 @@ def render(S, W, rm):
           f"`{c['receipt']['sha256'] or '—'}` |")
     cell_paths = {c["receipt"]["path"] for c in S["cells"]}
     a("\nOther sources:\n")
-    for s in S["source_receipts"]:
+    for s in S["inputs"]:
         if s["path"] not in cell_paths:
             a(f"- `{s['path']}` `{s['sha256']}`")
     return "\n".join(L) + "\n"
@@ -561,7 +616,11 @@ RUN_NOTES = """Run notes:
   receipt whose artifacts are missing or whose hashes differ, any aggregate that omits a required cell,
   misreports a cell's status, or records a source receipt that is missing or changed, and any non-ascending
   set of widths. `qualification.json` was bound to its source receipts in place
-  (`make_receipts.py --rebind-only`), without rewriting any receipt.
+  (`make_receipts.py --rebind-only`), without rewriting any receipt; the same step later republished it,
+  the summary and the readiness matrix as `cforacle-aggregate/1` documents built and checked by the landed
+  RESULT_SCHEMA validator (`tests/oracle/cforacle/receipts.py`), with their detail moved to the companion
+  `*.details.json` documents that bind them by SHA-256. Every receipt, raw log and recorded SHA-256 is
+  unchanged.
 - Rebuilds and refused reruns: `build_sim.sh` and `build_tests.sh` invalidate the same way before they
   rebuild a width's simulator or test images (a simulator rebuild also drops that width's firtool
   determinism report), and `qualify_width.sh` runs the SYS-22 order check (`run_suite.py

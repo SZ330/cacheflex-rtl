@@ -49,3 +49,4 @@ if [ "$fail" -ne 0 ]; then
   cf_die "contracts gate FAILED"
 fi
 cf_log "PASS: contracts gate (zero drift, audit consistent, tests green)"
+# fresh-check: Phase1-Ocelot-BL-Qual-3

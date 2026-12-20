@@ -12,4 +12,4 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 # shellcheck source=lib/domain_check.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/domain_check.sh"
 cf_domain_check sw tests/test_generated_headers_compile.py tests/sw "CC-001..005, BE-01..07" sw
-# fresh-check: Phase0-Spec-Oracle-V2
+# fresh-check: Phase1-Ocelot-BL-Qual-3

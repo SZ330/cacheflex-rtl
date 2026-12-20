@@ -124,7 +124,7 @@ def test_chg27_1_rerun_never_leaves_a_pass_receipt_without_its_artifacts(res):
 
 # --- CHG-27.2 -------------------------------------------------------------------------
 def test_chg27_2_committed_aggregates_keep_g1_open():
-    s, rm = jload(RES, "bl_qualification_summary.json"), jload(RES, "readiness_matrix.json")
+    s, rm = jload(RES, "bl_qualification_summary.details.json"), jload(RES, "readiness_matrix.details.json")
     report = open(os.path.join(RES, "bl_qualification_report.md")).read()
     assert all(s["widths"][str(v)]["full_rvv"] == "FAIL" for v in check_results.WIDTHS)
     assert s["g1_gate"] == rm["g1_gate"] == "OPEN"
@@ -137,8 +137,8 @@ def test_chg27_2_committed_aggregates_keep_g1_open():
 WORDING = "These gaps keep the full-RVV verdict FAIL but do not block Phase-1 G1"
 
 
-@pytest.mark.parametrize("name", ["bl_qualification_report.md", "bl_qualification_summary.json",
-                                  "readiness_matrix.json"])
+@pytest.mark.parametrize("name", ["bl_qualification_report.md", "bl_qualification_summary.details.json",
+                                  "readiness_matrix.details.json", "bl_qualification_summary.json"])
 def test_chg27_2_not_blocking_wording_is_reported(res, name):
     if name.endswith(".json"):                   # in a field, as summary.json:12 `phase1_g1` had it
         doc = jload(res, name)
@@ -160,14 +160,18 @@ def test_chg27_2_wording_is_reported_even_when_the_aggregate_does_not_parse(res)
 
 # --- SPE-150.1 ------------------------------------------------------------------------
 def test_spe150_1_every_cell_and_source_receipt_is_recorded():
-    s = jload(RES, "bl_qualification_summary.json")
+    s = jload(RES, "bl_qualification_summary.details.json")
     assert sorted((c["vlen"], c["cell"]) for c in s["cells"]) == \
         sorted((v, c) for v in check_results.WIDTHS for c in check_results.CELLS)
     assert all(c["status"] in check_results.STATUSES and c["receipt"]["sha256"] for c in s["cells"])
-    paths = {x["path"] for x in s["source_receipts"]}
+    paths = {x["path"] for x in s["inputs"]}
     assert {c["receipt"]["path"] for c in s["cells"]} <= paths
-    assert {f"results/phase1/vlen_{v}/qualification.json" for v in check_results.WIDTHS} <= paths
-    assert jload(RES, "readiness_matrix.json")["source_receipts"] == s["source_receipts"]
+    assert {f"results/phase1/vlen_{v}/qualification.details.json" for v in check_results.WIDTHS} <= paths
+    assert jload(RES, "readiness_matrix.details.json")["inputs"] == s["inputs"]
+    # the cforacle-aggregate/1 summary binds the same cell receipts (paths relative to results/phase1)
+    agg = jload(RES, "bl_qualification_summary.json")
+    assert {os.path.join("results", "phase1", x["path"]) for x in agg["source_receipts"]} == \
+        {c["receipt"]["path"] for c in s["cells"]}
 
 
 def test_spe150_1_changed_source_receipt_is_reported(res):
@@ -175,8 +179,11 @@ def test_spe150_1_changed_source_receipt_is_reported(res):
     with open(p, "a") as f:
         f.write(" ")
     problems = check_results.check(res)
-    assert any("vlen_2048/receipts/vstart.json SHA-256 differs (stale bl_qualification_summary.json)" in p
+    assert any("vlen_2048/receipts/vstart.json SHA-256 differs (stale bl_qualification_summary.details.json)" in p
                for p in problems)
+    for name in ("bl_qualification_summary.json", "readiness_matrix.json", "vlen_2048/qualification.json"):
+        assert any(p.startswith(f"{name}: ") and "source receipt SHA-256 differs" in p and "receipts/vstart.json" in p
+                   for p in problems), name
     assert any("summary cell vlen_2048/vstart: receipt SHA-256 differs" in p for p in problems)
 
 

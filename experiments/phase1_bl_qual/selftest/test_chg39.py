@@ -227,22 +227,22 @@ def test_chg39_2_receipt_whose_full_status_contradicts_its_status_is_reported(re
     assert rec["status"] == "PASS"
     rec["status"], rec["correctness"]["verdict"] = "FAIL", "FAIL"     # FAIL receipt, full_rvv_status still PASS
     jsave(rec, res, "vlen_512", "receipts", "vcfg.json")
-    q = jload(res, "vlen_512", "qualification.json")
+    q = jload(res, "vlen_512", "qualification.details.json")
     q["tests"]["vcfg"]["status"] = "FAIL"                              # aggregate copy: status FAIL, full PASS
-    jsave(q, res, "vlen_512", "qualification.json")
+    jsave(q, res, "vlen_512", "qualification.details.json")
     problems = check_results.check(res)
     assert any("vlen_512: receipts/vcfg.json status FAIL but full_rvv_status PASS" in p for p in problems), problems
 
 
 # --- CHG-39.3 -------------------------------------------------------------------------
 @pytest.mark.parametrize("doc,path,value", [
-    ("bl_qualification_summary.json", ("widths", "128", "build_status"), "FAIL"),     # the cited counterexample
-    ("bl_qualification_summary.json", ("widths", "512", "classification", "core_subset"), "PROJECT_EXTENSION"),
-    ("bl_qualification_summary.json", ("widths", "1024", "g1_full_rvv_gate"), "PASS"),
-    ("bl_qualification_summary.json", ("widths", "2048", "tests", "vmem", "core"), "88/88"),
-    ("bl_qualification_summary.json", ("widths", "256", "run_mode"), "qualification"),
-    ("bl_qualification_summary.json", ("sys22_ordering", 1, "run_after_previous_run"), False),
-    ("readiness_matrix.json", ("items", 1, "per_width", "128", "core"), "FAIL"),
+    ("bl_qualification_summary.details.json", ("widths", "128", "build_status"), "FAIL"),     # the cited counterexample
+    ("bl_qualification_summary.details.json", ("widths", "512", "classification", "core_subset"), "PROJECT_EXTENSION"),
+    ("bl_qualification_summary.details.json", ("widths", "1024", "g1_full_rvv_gate"), "PASS"),
+    ("bl_qualification_summary.details.json", ("widths", "2048", "tests", "vmem", "core"), "88/88"),
+    ("bl_qualification_summary.details.json", ("widths", "256", "run_mode"), "qualification"),
+    ("bl_qualification_summary.details.json", ("sys22_ordering", 1, "run_after_previous_run"), False),
+    ("readiness_matrix.details.json", ("items", 1, "per_width", "128", "core"), "FAIL"),
 ])
 def test_chg39_3_any_summary_or_matrix_field_contradicting_the_receipts_is_reported(res, doc, path, value):
     d = jload(res, doc)
@@ -259,8 +259,8 @@ def test_chg39_3_any_summary_or_matrix_field_contradicting_the_receipts_is_repor
 
 
 def test_chg39_3_qualification_build_status_must_be_its_build_receipts(res):
-    q = jload(res, "vlen_128", "qualification.json")
+    q = jload(res, "vlen_128", "qualification.details.json")
     q["build_status"] = "FAIL"
-    jsave(q, res, "vlen_128", "qualification.json")
-    assert any("vlen_128: build_receipt.json status differs from qualification.json build_status=FAIL" in p
+    jsave(q, res, "vlen_128", "qualification.details.json")
+    assert any("vlen_128: build_receipt.json status differs from qualification.details.json build_status=FAIL" in p
                for p in check_results.check(res))
