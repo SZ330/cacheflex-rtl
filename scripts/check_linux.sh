@@ -3,7 +3,7 @@
 # FireMarshal Linux/OpenSBI sources and fail-closed rtl-linux targets; then the tests/linux domain
 # suite, which must pass once it exists.  linux/ or a FireMarshal change (vs contracts/domain_baseline.json)
 # without tests/linux exits 3 (NOT_RUN); before the linux domain starts its gates are reported NOT_RUN
-# and the check exits 0.
+# and the check exits 0.  A failing preflight or domain test exits 1.
 set -uo pipefail
 CF_CHECK_NAME=check_linux
 # shellcheck source=lib/common.sh
