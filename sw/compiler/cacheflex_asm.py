@@ -286,21 +286,47 @@ def arch_attribute(path: str) -> str:
     return m.group(1) if m else ""
 
 
-def base_extensions(isa: str) -> Optional[frozenset]:
-    """Single-letter extensions of an -march string ("rv64imafdv", "rv64gv_zicsr") or an ELF
-    Tag_RISCV_arch attribute ("rv64i2p1_m2p0_..._v1p0_zicsr2p0"); None if it is not RV64.  Multi-letter
-    (z*/s*/x*) extensions are not compared: the attribute lists the ones the base letters imply."""
+# Owner ruling on FW-T03 / CC-T10 (ISA_ABI_SPEC §6 IC-001, COMPILER_SW_SPEC §2 CC-006..011): GCC/binutils
+# record these multi-letter extensions in Tag_RISCV_arch as implied by the declared base letters, so an
+# ISA string need not repeat them.  Any other multi-letter extension in an ELF (zfh, zfhmin, zvfh, zvfhmin,
+# zba, zbb, zvl256b, ...) is rejected unless the ISA string declares it.
+IMPLIED_MULTI_LETTER = frozenset(("zicsr", "zifencei", "zmmul", "zve32x", "zve32f", "zve64x", "zve64f", "zve64d",
+                                  "zvl32b", "zvl64b", "zvl128b"))
+
+
+def isa_extensions(isa: str) -> Optional[Tuple[frozenset, frozenset]]:
+    """(single-letter, multi-letter) extensions of an -march string ("rv64imafdv", "rv64gv_zba") or an ELF
+    Tag_RISCV_arch attribute ("rv64i2p1_m2p0_..._v1p0_zicsr2p0"), versions dropped and g -> imafd; None if
+    it is not an RV64 ISA string."""
     m = re.fullmatch(r"rv64([a-z0-9]*)((?:_[a-z0-9]+)*)", isa.lower())
     if not m:
         return None
-    exts = set(re.findall(r"([a-z])(?:\d+(?:p\d+)?)?", m.group(1)))
+    single = set(re.findall(r"([a-z])(?:\d+(?:p\d+)?)?", m.group(1)))
+    multi = set()
     for tok in m.group(2).split("_")[1:]:
         name = re.sub(r"\d+p\d+$", "", tok)
-        if len(name) == 1:
-            exts.add(name)
-    if "g" in exts:
-        exts = (exts - {"g"}) | set("imafd")
-    return frozenset(exts)
+        (single if len(name) == 1 else multi).add(name)
+    if "g" in single:
+        single = (single - {"g"}) | set("imafd")
+    return frozenset(single), frozenset(multi)
+
+
+def isa_errors(declared: str, arch: str, what: str = "isa_string") -> List[str]:
+    """FW-T03 / CC-T10: an ELF's Tag_RISCV_arch against a declared ISA string - identical single-letter
+    extensions, and every multi-letter extension of the ELF not in IMPLIED_MULTI_LETTER declared."""
+    have, want = isa_extensions(declared), isa_extensions(arch)
+    if want is None:
+        return ["ELF Tag_RISCV_arch %r is not an RV64 ISA string" % arch]
+    if have is None:
+        return ["%s %r is not an RV64 ISA string" % (what, declared)]
+    errs = []
+    if have[0] != want[0]:
+        errs.append("%s %r != ELF Tag_RISCV_arch %r (base extensions %s vs %s)" % (
+            what, declared, arch, "".join(sorted(have[0])), "".join(sorted(want[0]))))
+    undeclared = sorted(want[1] - IMPLIED_MULTI_LETTER - have[1])
+    if undeclared:
+        errs.append("ELF Tag_RISCV_arch %r uses %s not declared in %s %r" % (arch, ", ".join(undeclared), what, declared))
+    return errs
 
 
 # --------------------------------------------------------------------------------------------------
@@ -372,8 +398,10 @@ def verify(path: str, variant: str, vlen: Optional[int]) -> Dict[str, Any]:
         errors.append("CF image lacks one of %s" % (user_ops,))
     arch = arch_attribute(path)
     rep["arch_attribute"] = arch
-    if re.search(r"(^|_)(zvfh|zfhmin|zfh)\d", arch):
+    if re.search(r"(^|_)(zvfhmin|zvfh|zfhmin|zfh)\d", arch):
         errors.append("FP16 extension in ELF arch attribute: %s" % arch)
+    # FW-T03 / CC-T10: the image targets exactly the ratified guest ISA (registry guest_abi.march)
+    errors.extend(isa_errors(reg["guest_abi"]["march"], arch, "guest_abi.march"))
     elf = Elf(path)
     st = abi_stamp(elf)
     rep["abi_stamp"] = st
@@ -631,13 +659,8 @@ def manifest_errors(man: Dict[str, Any], elf_path: Optional[str] = None) -> List
         if prof is not None:
             ver = verify(elf_path, prof["mode"], prof["vlen_bits"])
             errs.extend("verify-elf: %s" % e for e in ver["errors"] if e not in errs)
-            # FW-T03 ISA: the manifest states exactly the base ISA the ELF was built for
-            want, have = base_extensions(ver["arch_attribute"]), base_extensions(str(man.get("isa_string", "")))
-            if want is None:
-                errs.append("ELF Tag_RISCV_arch %r is not an RV64 ISA string" % ver["arch_attribute"])
-            elif have != want:
-                errs.append("isa_string %r != ELF Tag_RISCV_arch %r (base extensions %s vs %s)" % (
-                    man.get("isa_string"), ver["arch_attribute"], "".join(sorted(have or ())), "".join(sorted(want))))
+            # FW-T03 ISA: the manifest declares the ISA the ELF was built for
+            errs.extend(isa_errors(str(man.get("isa_string", "")), ver["arch_attribute"]))
     return errs
 
 

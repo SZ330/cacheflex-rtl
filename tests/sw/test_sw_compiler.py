@@ -378,6 +378,49 @@ def test_abi_stamp_mismatch_fails_closed(built, reg, tmp_path):
     assert not rep["pass"] and any("build_id" in x for x in rep["errors"]), rep["errors"]
 
 
+def _arch_patched(src, dst, old, new):
+    """copy of src whose Tag_RISCV_arch has token `old` replaced by the same-length token `new`"""
+    assert len(old) == len(new)
+    e = cfasm.Elf(str(src))
+    sec = e.section(".riscv.attributes")
+    data = bytearray(e.data)
+    i = bytes(data[sec["offset"]:sec["offset"] + sec["size"]]).index(old.encode()) + sec["offset"]
+    data[i:i + len(new)] = new.encode()
+    dst.write_bytes(bytes(data))
+    return dst
+
+
+def test_isa_string_rule_implied_and_undeclared_extensions(built, reg):
+    """FW-T03 / CC-T10 (owner ruling under ISA_ABI_SPEC §6 IC-001 and COMPILER_SW_SPEC §2): the single-letter
+    extensions of an isa_string (g = imafd) equal the ELF Tag_RISCV_arch's; the multi-letter extensions GCC
+    records as implied by them need not be repeated; every other multi-letter extension in the ELF (zfh,
+    zfhmin, zvfh, zvfhmin, zba, zbb, ...) is rejected unless the isa_string declares it."""
+    assert cfasm.IMPLIED_MULTI_LETTER == {"zicsr", "zifencei", "zmmul", "zve32x", "zve32f", "zve64x", "zve64f",
+                                          "zve64d", "zvl32b", "zvl64b", "zvl128b"}
+    march = reg["guest_abi"]["march"]
+    assert march == "rv64imafdv"
+    arch = cfasm.arch_attribute(str(BUILD / "elf" / "cf-512" / "O3" / "gemm_bench.elf"))
+    single, multi = cfasm.isa_extensions(arch)
+    assert single == frozenset("imafdv") and multi and multi <= cfasm.IMPLIED_MULTI_LETTER, arch
+    full = "rv64i2p1_m2p0_a2p1_f2p2_d2p2_v1p0_" + "_".join(t + "1p0" for t in sorted(cfasm.IMPLIED_MULTI_LETTER))
+    for a in (arch, full):  # every implied token accepted, with or without g
+        assert cfasm.isa_errors(march, a) == [] and cfasm.isa_errors("rv64gv", a) == [], a
+        assert cfasm.isa_errors("rv64imafdv_zicsr_zifencei", a) == [], a
+    for ext in ("zfh", "zfhmin", "zvfh", "zvfhmin", "zba", "zbb", "zbc", "zbs", "zvl256b", "zicond"):
+        a = arch + "_%s1p0" % ext
+        for what in ("isa_string", "guest_abi.march"):
+            errs = cfasm.isa_errors(march, a, what)
+            assert len(errs) == 1 and ext in errs[0] and "not declared in %s" % what in errs[0], (ext, errs)
+        assert cfasm.isa_errors(march + "_" + ext, a) == [], ext  # explicitly declared: accepted
+    errs = cfasm.isa_errors(march + "_zba", arch + "_zba1p0_zbb1p0_zfh1p0")
+    assert len(errs) == 1 and "zbb, zfh" in errs[0] and "zba," not in errs[0], errs
+    for declared in ("rv64imafd", "rv64imafdcv", "rv64imav", "rv64gcv", "rv64iv"):
+        errs = cfasm.isa_errors(declared, arch)
+        assert len(errs) == 1 and "base extensions" in errs[0], (declared, errs)
+    assert "not an RV64" in cfasm.isa_errors("rv32imafdv", arch)[0]
+    assert "not an RV64" in cfasm.isa_errors(march, "")[0]  # an ELF without Tag_RISCV_arch fails closed
+
+
 def _package_cli(elf, profile_id, source_sha, build_id, out, march="rv64imafdv"):
     out.write_text("{}")  # a stale manifest must not survive a rejected packaging run
     return subprocess.run([sys.executable, str(SW / "compiler" / "cacheflex_asm.py"), "manifest", str(elf),
@@ -437,9 +480,9 @@ def test_packaging_refuses_what_verify_elf_rejects(built, reg, table, tmp_path):
         out = tmp_path / ("bad_%d.manifest.json" % n)
         r = _package_cli(bad, pid[variant], st["source_sha"], st["build_id"], out)
         assert r.returncode != 0 and needle in r.stdout and not out.exists(), (name, r.stdout, r.stderr)
-    # FW-T03 ISA: the manifest's isa_string must state the ELF's base ISA (rv64imafdv here)
+    # FW-T03 ISA: the manifest's isa_string states the ELF's base letters exactly (rv64imafdv here)
     st = cfasm.abi_stamp(cfasm.Elf(str(cf)))
-    assert cfasm.base_extensions(cfasm.arch_attribute(str(cf))) == frozenset("imafdv")
+    assert cfasm.isa_extensions(cfasm.arch_attribute(str(cf)))[0] == frozenset("imafdv")
     for n, march in enumerate(("rv64imafd", "rv64imafdcv", "rv64imav", "rv32imafdv")):
         out = tmp_path / ("isa_%d.manifest.json" % n)
         r = _package_cli(cf, pid["CF"], st["source_sha"], st["build_id"], out, march=march)
@@ -448,6 +491,18 @@ def test_packaging_refuses_what_verify_elf_rejects(built, reg, table, tmp_path):
     assert not cfasm.manifest_errors(man, str(cf))
     errs = cfasm.manifest_errors(dict(man, isa_string="rv64imafd"), str(cf))
     assert any("isa_string" in e and "Tag_RISCV_arch" in e for e in errs), errs
+    # ... and an ELF whose Tag_RISCV_arch carries a non-implied multi-letter extension that neither the
+    # manifest nor the guest ISA declares is refused (same-length token swaps in .riscv.attributes)
+    for n, (old, ext) in enumerate((("zve32f1p0", "zfhmin1p0"), ("zvl128b1p0", "zvfhmin1p0"), ("zmmul1p0", "zawrs1p0"))):
+        bad = _arch_patched(cf, tmp_path / ("arch_%d.elf" % n), old, ext)
+        name = re.sub(r"\d+p\d+$", "", ext)
+        assert name in cfasm.isa_extensions(cfasm.arch_attribute(str(bad)))[1]
+        rep = cfasm.verify(str(bad), "CF", 512)
+        assert not rep["pass"] and any(name in e and "guest_abi.march" in e for e in rep["errors"]), rep["errors"]
+        out = tmp_path / ("arch_%d.manifest.json" % n)
+        r = _package_cli(bad, pid["CF"], st["source_sha"], st["build_id"], out)
+        assert r.returncode != 0 and "not declared in isa_string" in r.stdout and name in r.stdout \
+            and not out.exists(), (ext, r.stdout, r.stderr)
     # an unreadable image or an unknown profile also fails closed, removing any stale manifest
     junk = tmp_path / "junk.elf"
     junk.write_bytes(b"\x7fELF" + b"\0" * 60)
@@ -483,11 +538,47 @@ def test_make_verifies_before_packaging(built, tmp_path):
     t = elf.stat().st_mtime - 10
     for f in (ver, man):
         os.utime(f, (t, t))
+    aggregates = [b / "build_manifest.json", b / "capability_report.json"]
+    for f in aggregates:  # published aggregates of the earlier run
+        f.write_text("{}")
     r = mk()
     assert r.returncode != 0, r.stdout
     assert "scalar FP16" in r.stderr and "FAIL" in r.stderr, r.stderr[-3000:]
     assert not any("cacheflex_asm.py manifest" in ln for ln in r.stdout.splitlines()), r.stdout
     assert not man.exists() and not ver.exists()
+    # VERIFICATION_SPEC §6 rerun invalidation: no aggregate of the earlier run survives the rerun
+    assert not any(f.exists() for f in aggregates)
+    # relinking an image likewise drops its receipts and the aggregates before the link runs
+    for f in aggregates + [ver, man]:
+        f.write_text("{}")
+    elf.unlink()
+    r = subprocess.run(["make", "-C", str(SW), "B=%s" % b, str(elf)], env=_env(), capture_output=True, text=True)
+    assert r.returncode == 0 and elf.exists(), (r.stdout + r.stderr)[-3000:]
+    assert not any(f.exists() for f in aggregates + [ver, man])
+
+
+def test_make_rejects_undeclared_isa_extension(built, reg, tmp_path):
+    """FW-T03 / CC-T10: an image built with a global -march carrying an extension the guest ISA does not
+    declare (Zba) links, fails verify-elf in the build and is never packaged; declaring it in a manifest
+    isa_string matches the ELF but still not the profile's guest ISA, so packaging refuses it too."""
+    b = tmp_path / "build"
+    elf = b / "elf" / "cf-512" / "O3" / "gemm_bench.elf"
+    ver, man = elf.with_suffix(".verify.json"), elf.with_suffix(".manifest.json")
+    r = subprocess.run(["make", "-C", str(SW), "-j%d" % JOBS, "B=%s" % b, "MARCH=rv64imafdv_zba", str(man)],
+                       env=_env(), capture_output=True, text=True)
+    assert r.returncode != 0 and elf.exists(), (r.stdout + r.stderr)[-4000:]
+    arch = cfasm.arch_attribute(str(elf))
+    assert "zba" in cfasm.isa_extensions(arch)[1], arch
+    assert "zba not declared in guest_abi.march" in r.stderr, r.stderr[-3000:]
+    assert not man.exists() and not ver.exists()
+    assert cfasm.isa_errors("rv64imafdv_zba", arch) == []
+    pid = next(p["id"] for p in reg["hardware_profiles"]["profiles"] if p["mode"] == "CF" and p["vlen_bits"] == 512)
+    st = cfasm.abi_stamp(cfasm.Elf(str(elf)))
+    for march in ("rv64imafdv", "rv64imafdv_zba"):
+        errs = cfasm.manifest_errors(cfasm.build_manifest(str(elf), pid, "bare_metal", march, st["source_sha"],
+                                                          st["build_id"]), str(elf))
+        assert errs and any("zba not declared in guest_abi.march" in e for e in errs), (march, errs)
+        assert ("not declared in isa_string" in " ".join(errs)) == (march == "rv64imafdv"), (march, errs)
 
 
 def test_build_report_provenance_fails_closed(built, reg, tmp_path):
@@ -549,6 +640,76 @@ def test_build_report_provenance_fails_closed(built, reg, tmp_path):
     r, rep = report(built["source_sha"], built["build_id"])
     assert r.returncode == 1 and not rep["images"][0]["verify_pass"] and rep["images"][0]["provenance_pass"]
     assert any("verify-elf result image_sha256" in f for f in rep["failures"]), rep["failures"]
+
+
+def _check_report(report, build, images):
+    return subprocess.run([sys.executable, str(SW / "compiler" / "build_report.py"), "--check", str(report),
+                           "--build", str(build)] + [str(i) for i in images], env=_env(), capture_output=True, text=True)
+
+
+def test_build_report_accounts_for_every_image_and_receipt(built, tmp_path):
+    """VERIFICATION_SPEC §6 aggregates (approved edit): build_manifest.json gives every image of the build's
+    list an explicit status and records path + SHA-256 of each receipt it was built from (ELF, verify-elf
+    result, CFIM manifest); --check rejects an incomplete scope or a missing / changed receipt, and an image
+    whose receipts are missing is reported NOT_RUN instead of being dropped."""
+    elfs = sorted(BUILD / im["path"] for im in built["images"])
+    assert built["status"] == "PASS" and built["scope"]["count"] == len(elfs) == 80
+    assert built["scope"]["images"] == sorted(im["path"] for im in built["images"])
+    for im in built["images"]:
+        assert im["status"] == "PASS", im["path"]
+        assert {r["kind"] for r in im["receipts"]} == {"image", "verify_elf", "cfim_manifest"}, im["path"]
+        for rc in im["receipts"]:
+            assert hashlib.sha256((BUILD / rc["path"]).read_bytes()).hexdigest() == rc["sha256"], rc["path"]
+    r = _check_report(BUILD / "build_manifest.json", BUILD, elfs)
+    assert r.returncode == 0 and "valid (report status PASS)" in r.stdout, r.stdout + r.stderr
+    # a scratch build directory with two images
+    rel = pathlib.Path("elf") / "cf-512" / "O3"
+    d = tmp_path / rel
+    d.mkdir(parents=True)
+    (tmp_path / "gen").mkdir()
+    shutil.copy(BUILD / "gen" / "cf_memmap.ld", tmp_path / "gen")
+    for prog in ("gemm_bench", "attn_bench"):
+        for suffix in (".elf", ".verify.json", ".manifest.json"):
+            shutil.copy(BUILD / rel / (prog + suffix), d)
+    imgs = [d / "attn_bench.elf", d / "gemm_bench.elf"]
+    out = tmp_path / "build_manifest.json"
+
+    def report():
+        r = subprocess.run([sys.executable, str(SW / "compiler" / "build_report.py"), "--build", str(tmp_path),
+                            "--cc", tool("gcc"), "--cflags", "", "--ldflags", "", "--opts", "O3", "--env", "rtl_sim",
+                            "--source-sha", built["source_sha"], "--build-id", built["build_id"], "--out", str(out)]
+                           + [str(i) for i in imgs], env=_env(), capture_output=True, text=True)
+        return r, json.loads(out.read_text())
+
+    r, rep = report()
+    assert r.returncode == 0 and rep["status"] == "PASS" and rep["scope"]["count"] == 2, r.stdout + r.stderr
+    assert _check_report(out, tmp_path, imgs).returncode == 0
+    # scope: an image of the build's list missing from the report, or one outside it, is rejected
+    r = _check_report(out, tmp_path, imgs + [d / "l2_microbench.elf"])
+    assert r.returncode == 1 and "l2_microbench.elf has 0 entries" in r.stdout, r.stdout
+    dropped = tmp_path / "dropped.json"
+    dropped.write_text(json.dumps(dict(rep, images=rep["images"][1:])))
+    r = _check_report(dropped, tmp_path, imgs)
+    assert r.returncode == 1 and "has 0 entries" in r.stdout, r.stdout
+    # a receipt changed or removed after the report was written
+    ver = d / "gemm_bench.verify.json"
+    ver.write_text(ver.read_text() + "\n")
+    r = _check_report(out, tmp_path, imgs)
+    assert r.returncode == 1 and "gemm_bench.verify.json SHA-256 differs" in r.stdout, r.stdout
+    (d / "attn_bench.manifest.json").unlink()
+    r = _check_report(out, tmp_path, imgs)
+    assert r.returncode == 1 and "attn_bench.manifest.json is missing" in r.stdout, r.stdout
+    # an image whose receipts are missing stays in scope as NOT_RUN, and the aggregate fails
+    r, rep = report()
+    st = {i["path"]: i["status"] for i in rep["images"]}
+    assert r.returncode == 1 and rep["status"] == "FAIL" and not rep["pass"], r.stdout
+    assert st == {str(rel / "attn_bench.elf"): "NOT_RUN", str(rel / "gemm_bench.elf"): "PASS"}, st
+    assert any("NOT_RUN: missing" in f and "attn_bench.manifest.json" in f for f in rep["failures"]), rep["failures"]
+    assert _check_report(out, tmp_path, imgs).returncode == 0  # a consistent FAIL aggregate
+    forged = tmp_path / "forged.json"
+    forged.write_text(json.dumps(dict(rep, failures=[], status="PASS", **{"pass": True})))
+    r = _check_report(forged, tmp_path, imgs)
+    assert r.returncode == 1 and "inconsistent" in r.stdout, r.stdout
 
 
 # --------------------------------------------------------------------------------------------------

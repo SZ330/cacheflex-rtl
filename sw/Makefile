@@ -43,6 +43,7 @@ OPTS      := O0 O3
 PROGS     := cf_selftest gemm_bench attn_bench l2_microbench
 
 GEN       := $(B)/gen
+AGGREGATES := $(B)/build_manifest.json $(B)/capability_report.json
 -include $(GEN)/profiles.mk
 
 SOURCE_SHA := $(shell git -C $(ROOT) rev-parse HEAD 2>/dev/null || echo 0000000000000000000000000000000000000000)
@@ -164,19 +165,23 @@ define ELF_RULES
 ELF_$(1)_$(4)_$(5) := $(B)/elf/$(1)/$(4)/$(5).elf
 ALL_ELFS += $(B)/elf/$(1)/$(4)/$(5).elf
 ALL_CHECKS += $(B)/elf/$(1)/$(4)/$(5).verify.json $(B)/elf/$(1)/$(4)/$(5).manifest.json $(B)/elf/$(1)/$(4)/$(5).dis
+# rerun invalidation (VERIFICATION_SPEC §6): relinking, re-verifying or re-packaging an image first
+# removes its dependent receipts and the build's aggregates, so neither survives a failed rerun
 $(B)/elf/$(1)/$(4)/$(5).elf: $(call common_objs,$(2),$(4)) $(B)/obj/$(2)/$(4)/$(call objname,$(PROG_SRC_$(5))).o \
                              $(B)/obj/stamp/abi_stamp-$(1).o $(SW)/compiler/baremetal.ld $(GEN)/cf_memmap.ld $(CFG_GUEST)
 	@mkdir -p $$(@D)
+	@rm -f $(AGGREGATES) $(B)/elf/$(1)/$(4)/$(5).verify.json $(B)/elf/$(1)/$(4)/$(5).manifest.json
 	$(CC) $(LDFLAGS_G) -Wl,-Map=$$(basename $$@).map -o $$@ $(call common_objs,$(2),$(4)) \
 	  $(B)/obj/$(2)/$(4)/$(call objname,$(PROG_SRC_$(5))).o $(B)/obj/stamp/abi_stamp-$(1).o -lgcc
 # verification precedes packaging: the manifest of an image is built only after (and again checks)
 # its verify-elf pass, and a stale manifest never outlives a failed verification of a newer image
 $(B)/elf/$(1)/$(4)/$(5).verify.json: $(B)/elf/$(1)/$(4)/$(5).elf $(SW)/compiler/cacheflex_asm.py
-	@rm -f $(B)/elf/$(1)/$(4)/$(5).manifest.json
+	@rm -f $(AGGREGATES) $(B)/elf/$(1)/$(4)/$(5).manifest.json
 	$(ASM_PY) verify-elf $$< --variant $(if $(filter cf,$(2)),CF,BL) --vlen $(3) --json $$@ \
 	  --hist $(B)/elf/$(1)/$(4)/$(5).hist > /dev/null
 $(B)/elf/$(1)/$(4)/$(5).manifest.json: $(B)/elf/$(1)/$(4)/$(5).elf $(B)/elf/$(1)/$(4)/$(5).verify.json \
                                        $(SW)/compiler/cacheflex_asm.py $(CFG_GUEST) $(CFG_PROV)
+	@rm -f $(AGGREGATES)
 	$(ASM_PY) manifest $$< --profile $(CF_PROFILE_ID_$(1)) --march $(MARCH) --source-sha $(SOURCE_SHA) \
 	  --build-id $(BUILD_ID) --out $$@
 $(B)/elf/$(1)/$(4)/$(5).dis: $(B)/elf/$(1)/$(4)/$(5).elf $(SW)/compiler/cacheflex_asm.py
@@ -231,12 +236,14 @@ $(foreach v,$(VARIANTS),$(foreach p,$(PROGS),$(eval $(call HOST_PROG_RULE,$(v),$
 
 # ---- aggregate reports ----------------------------------------------------------------------------
 # exactly this build's images (never a glob of $(B)/elf: leftovers of another configuration are not
-# this build); every image's stamp and manifest must carry this build's provenance (IC-001)
+# this build); every image's stamp and manifest must carry this build's provenance (IC-001), and the
+# report must account for every image and still match its receipts before anything consumes it
 $(B)/build_manifest.json: $(ALL_CHECKS) $(SW)/compiler/build_report.py $(SW)/compiler/cacheflex_asm.py $(CFG_GUEST) $(CFG_PROV)
 	$(PYTHON) $(SW)/compiler/build_report.py --build $(B) --cc $(CC) --cflags "$(GUEST_CFLAGS)" \
 	  --ldflags "$(LDFLAGS_G)" --opts "$(OPTS)" --env $(ENV) --source-sha $(SOURCE_SHA) --build-id $(BUILD_ID) \
 	  --out $@ $(ALL_ELFS)
 $(B)/capability_report.json: $(B)/build_manifest.json $(CFG_GUEST)
+	$(PYTHON) $(SW)/compiler/build_report.py --check $< --build $(B) $(ALL_ELFS)
 	$(ASM_PY) capability-report --march $(MARCH) --mabi $(MABI) --cflags "$(GUEST_CFLAGS)" \
 	  --receipt $(B)/build_manifest.json --out $@
 
