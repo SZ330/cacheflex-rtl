@@ -53,7 +53,7 @@ def wall_timeout_s(vlen):
 def cost(t, variant):
     """Scheduling rank (longest images first, so a width's wall time is bounded by its longest image)."""
     return (t.get("kind") == "attention") * 4 + (t.get("kind") == "gemm") * (2 if variant == "CF" else 1) + \
-        ("cf_fuzz" in t["name"]) * 2
+        ("cf_fuzz" in t["name"] or t["name"] == "cf_bank") * 2
 
 
 def main(argv=None):
