@@ -1,6 +1,6 @@
 # Phase 1: BL (SZ330 Ocelot) RVV qualification in Verilator
 
-Generated 2026-12-20T02:09:39Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
+Generated 2026-12-20T02:39:56Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
 
 Sources: parent `1ea455f783f97a7386800d92c9fa4eeb59b93875` (commit the runs used), Chipyard `0e7b02473accdf99ce06bf4e4b1036bcf86e6f78`, Ocelot (nested `generators/boom`) `419cb9491079f2362eb6d404791c2f588dc84243`. No Chipyard, BOOM or Ocelot source was modified.
 
@@ -312,6 +312,15 @@ Run notes:
   misreports a cell's status, or records a source receipt that is missing or changed, and any non-ascending
   set of widths. `qualification.json` was bound to its source receipts in place
   (`make_receipts.py --rebind-only`), without rewriting any receipt.
+- Rebuilds and refused reruns: `build_sim.sh` and `build_tests.sh` invalidate the same way before they
+  rebuild a width's simulator or test images (a simulator rebuild also drops that width's firtool
+  determinism report), and `qualify_width.sh` runs the SYS-22 order check (`run_suite.py
+  --order-check-only`) before it invalidates anything, so a refused rerun leaves the tree as it was.
+- Immutable archives: each width's completed run (its receipts, run records, verdicts, logs and the raw
+  result dumps) is copied once into `out/<date>/<run_id>/<profile>/` with `SHA256SUMS`
+  (`archive_run.py`, called by `qualify_width.sh`; files read-only, never modified or removed by a
+  rerun). The archives of the runs reported here were written from these receipts after the runs;
+  `out/` is git-ignored and host-local.
 - Chipyard pin: every build and run used `3rdparty/chipyard` at `0e7b0247` (`tools/cde` at `384c06b`),
   and the receipts record those revisions. The coordinator once auto-committed sbt build output under the
   read-only `tools/cde/target/` to the submodule task branches; that was reverted and the task branches
@@ -427,10 +436,11 @@ previous verdict before the oracle runs and treats a non-zero oracle exit, a mis
 computed from other dumps as FAIL. Receipts take every hash from the run record and are FAIL if it no longer
 matches the current manifest, the files on disk, the dumps or the verdict (`workload.binding_errors`).
 
-Reproduce, in ascending order:
-`bash experiments/phase1_bl_qual/scripts/build_sim.sh N`, then
-`bash experiments/phase1_bl_qual/scripts/qualify_width.sh N` for N = 128 256 512 1024 2048, then
-`python3 experiments/phase1_bl_qual/scripts/make_report.py`.
+Reproduce, in ascending order, with the standard entry point `make rtl-bl-N` for N = 128 256 512 1024 2048
+(`scripts/run_rtl.sh bl N` → `scripts/flows/rtl_bl.sh N <profile>`: SYS-22 order check, then
+`experiments/phase1_bl_qual/scripts/build_sim.sh N`, then `qualify_width.sh N`, which writes the receipts,
+republishes this report and archives the run; exit 0 only for a full-RVV PASS). Check the tree with
+`python3 experiments/phase1_bl_qual/scripts/check_results.py --gates` (also run by `scripts/check_rtl.sh`).
 Re-validate with `python3 contracts/validate_receipt.py results/phase1/vlen_*/manifest.json
 results/phase1/vlen_*/core_subset.json results/phase1/vlen_*/build_receipt.json results/phase1/vlen_*/receipts/*.json`.
 

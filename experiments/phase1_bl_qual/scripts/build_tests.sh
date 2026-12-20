@@ -19,6 +19,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/../env.sh"
 VLEN="${1:?usage: build_tests.sh <vlen> [seed]}"
 SEED="${2:-0xCAFEF1E5}"
 T="$P1_OUT/vlen_$VLEN/tests"
+# SPE-150: rebuilt images make this width's receipts and run records, every wider
+# width's, and the parent aggregates stale: invalidate them first (archives untouched).
+python3 "$P1_DIR/scripts/run_suite.py" --vlen "$VLEN" --invalidate-only --clear-runs
 GEN="$T/gen"
 rm -rf "$T"
 mkdir -p "$GEN"

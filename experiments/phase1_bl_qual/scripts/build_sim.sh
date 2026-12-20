@@ -28,6 +28,15 @@ case "$VLEN" in
 esac
 STAGES=("$@")
 [ ${#STAGES[@]} -eq 0 ] && STAGES=(elab verilog verilate compile)
+for s in "${STAGES[@]}"; do
+  case "$s" in elab|verilog|verilate|compile|relink) ;; *) echo "unknown stage $s" >&2; exit 2 ;; esac
+done
+
+# SPE-150: rebuilding in place makes this width's receipts, run records and firtool
+# determinism report, every wider width's receipts and run records (SYS-22) and the
+# parent aggregates stale: invalidate them before any stage runs. Immutable
+# out/<date>/<run_id>/ archives are not touched.
+python3 "$P1_DIR/scripts/run_suite.py" --vlen "$VLEN" --invalidate-only --build
 
 W="$P1_OUT/vlen_$VLEN"
 GEN="$W/generated-src"

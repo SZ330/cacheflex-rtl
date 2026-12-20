@@ -455,19 +455,30 @@ def test_receipt(W, base, t, r, build_sha, errors):
     path = os.path.join(rdir, f"{t}.json")
     gates, desc, op, prec = TEST_INFO[t]
     mt = W.man["tests"][t]
-    if r is None:
-        rec = dict(base, run_id=f"p1-bl-{W.vlen}-{t}-notrun", test_id=f"P1-BL-{t}", cell_id=f"{W.prof['id']}/BL/{t}",
-                   timestamp_utc=now(), environment="rtl_sim", runtime_mode="bare_metal", status="NOT_RUN",
+    if r is None or not r.get("attempts"):
+        # not run, or the runner raised before any launch completed (run_suite.runner_error_record):
+        # no execution is credited; a runner error is a FAIL cell, never a dropped one
+        st = "NOT_RUN" if r is None else "FAIL"
+        rec = dict(base, run_id=f"p1-bl-{W.vlen}-{t}-" + ("notrun" if r is None else "runner-error"),
+                   test_id=f"P1-BL-{t}", cell_id=f"{W.prof['id']}/BL/{t}",
+                   timestamp_utc=now() if r is None else r.get("end_utc") or now(), environment="rtl_sim",
+                   runtime_mode="bare_metal", status=st,
                    workload=dict(shape=dict(op=op, dims={}), layout=None, precision=prec, seed=None,
-                                 input_sha256=None, output_sha256=None, binary_sha256=mt["elf_sha256"]),
+                                 input_sha256=None, output_sha256=None, binary_sha256=None, loaded_image_sha256=None),
                    execution=dict(argv=None, cwd=None, timeout_s=None, exit_code=None, start_utc=None, end_utc=None),
                    correctness=dict(oracle=None, tolerances=None, atol=None, rtol=None, norm_error=None,
-                                    checksums=None, verdict="NOT_RUN"),
+                                    checksums=None, verdict=st),
                    measurements=dict(cycles=None, duration_s=None, clock_hz=None, gflops=None, bandwidth_gbps=None,
                                      counters=counters(), repetition_index=0, roi=None),
-                   artifacts=[], blockers=[])
+                   artifacts=[], blockers=[] if r is None else [dict(
+                       reason=f"the runner raised before a launch completed: {r.get('error') or r.get('oracle_error')}",
+                       prerequisite="a completed launch and a clean oracle run", evidence="run_results.json",
+                       next_action="fix the runner error and rerun this test")])
         write(path, rec, errors)
-        return dict(status="NOT_RUN", core_status="NOT_RUN", full_status="NOT_RUN")
+        return dict(status=st, core_status=st if r is None else r.get("core_status") or "FAIL", full_status=st,
+                    receipt=path, failures=[],
+                    sim_verdict=None if r is None else r.get("sim_verdict"), elf_sha256=None, image_sha256=None,
+                    bin_sha256=None, binding_errors=[])
     vf = r.get("verdict_file")
     ver = json.load(open(vf)) if vf and os.path.exists(vf) else {}
     att = r["attempts"]
@@ -794,8 +805,8 @@ def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
     for t in ALL_TESTS:
         if tests[t].get("receipt"):
             arts.append(W.art(rdir, tests[t]["receipt"], "receipt", f"rtl_sim receipt for {t}"))
-    first = min(tests[t]["start_utc"] for t in ALL_TESTS if tests[t].get("start_utc"))
-    last = max(tests[t]["end_utc"] for t in ALL_TESTS if tests[t].get("end_utc"))
+    first = min((tests[t]["start_utc"] for t in ALL_TESTS if tests[t].get("start_utc")), default=run["started_utc"])
+    last = max((tests[t]["end_utc"] for t in ALL_TESTS if tests[t].get("end_utc")), default=run["finished_utc"])
     s22 = sys22(W)
     summary = {t: {k: tests[t].get(k) for k in ("full_status", "core_status", "core", "ext", "sim_verdict",
                                                 "launches", "cycles", "wall_s", "start_utc", "end_utc")}
@@ -896,7 +907,7 @@ def source_receipts(res):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--vlen", type=int, required=True)
+    ap.add_argument("--vlen", type=int, required=True, choices=WIDTHS)
     ap.add_argument("--out", default=os.environ.get("P1_OUT"))
     ap.add_argument("--rebind-only", action="store_true",
                     help="only record qualification.json's source receipts (receipts unchanged) and republish "

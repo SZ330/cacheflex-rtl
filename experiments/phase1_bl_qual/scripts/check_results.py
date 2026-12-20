@@ -28,7 +28,20 @@ owner rulings SPE-149/150 on aggregates):
    unchanged, and the report lists them all; the G1 full-RVV gate is OPEN, with no
    "does not block G1" wording, unless every width's full-RVV verdict is PASS;
 5. the widths with receipts are an ascending prefix of 128 256 512 1024 2048, and each
-   ran after, and against, the current receipt of the width before it (SYS-22).
+   ran after, and against, the current receipt of the width before it (SYS-22);
+6. binding rulings: classifications (128/256 DIAGNOSTIC_BRINGUP; 512..2048 full RVV
+   and test/build receipts PROJECT_EXTENSION, core subset FUNCTIONAL_SUBSET); a test
+   receipt is never better than its run record (PASS needs a run record that PASSed
+   with at least one launch); a core-subset PASS reconciles every excluded check to
+   the six SPE-113..116 ext gaps (EXT_GAPS); a firtool determinism report belongs to
+   the build it is attached to;
+7. the readiness matrix holds every Phase-1 row (READINESS_ROWS), each answer/level
+   follows from its per-width statuses, and a width is NOT_RUN there iff it has no
+   receipts; the summary's per-test statuses match qualification.json;
+8. every recorded path (cell receipt, source receipt) is the expected one inside the
+   results tree; a malformed document is a reported problem, never a crash.
+
+  check_results.py --gates   also prints the Phase-1 gate status derived from the receipts
 
 exit 0: consistent; 1: problems (listed on stdout).
 """
@@ -55,6 +68,15 @@ QUAL_SOURCES = ["build_receipt.json"] + [f"receipts/{t}.json" for t in ALL_TESTS
                ["manifest.json", "core_subset.json", "run_results.json"]
 NOT_BLOCKING = re.compile(r"(do(es)? not|don't|doesn't|never|not) block[^.]{0,60}\bG1\b|non-?blocking[^.]{0,60}\bG1\b",
                           re.I)
+DIAG_WIDTHS = (128, 256)
+# binding rulings: SYS-23 / contracts/cfcontracts/receipt.py (128/256), owner rulings on 512..2048
+CLASSIFICATION = dict(full={vl: "DIAGNOSTIC_BRINGUP" if vl in DIAG_WIDTHS else "PROJECT_EXTENSION" for vl in WIDTHS},
+                      core={vl: "DIAGNOSTIC_BRINGUP" if vl in DIAG_WIDTHS else "FUNCTIONAL_SUBSET" for vl in WIDTHS})
+# the six ext-tier gaps of SPE-113..116 the core subset may exclude (make_receipts.BASELINE_GAPS)
+EXT_GAPS = ("BL-GAP-NEG-STRIDE", "BL-GAP-LMUL8-VL256", "BL-GAP-MISALIGNED-VLE32", "BL-GAP-VDIV",
+            "BL-GAP-SEW8-PERMUTE", "BL-GAP-FP-SEW8")
+READINESS_ROWS = ("CPU-01", "CPU-02", "CPU-03", "CPU-04", "CPU-14")
+MALFORMED = (KeyError, TypeError, AttributeError, ValueError, IndexError)
 
 
 def load(p, problems):
@@ -80,15 +102,25 @@ def receipt_problems(path, reg, schema):
 
 
 def res_path(path, res):
-    """Recorded source paths read results/phase1/<...>; resolve them in the tree being checked."""
-    return os.path.normpath(os.path.join(res, os.path.relpath(path or "", RES_REL)))
+    """Recorded source paths read results/phase1/<...>; resolve them in the tree being checked.
+    None for a path that is absolute or leaves results/phase1."""
+    if not isinstance(path, str) or not path or os.path.isabs(path):
+        return None
+    rel = os.path.relpath(os.path.normpath(path), RES_REL)
+    if rel in (os.curdir, os.pardir) or rel.startswith(os.pardir + os.sep):
+        return None
+    return os.path.normpath(os.path.join(res, rel))
 
 
 def check_sources(name, sources, required, res, problems):
-    """Every recorded source exists with its SHA-256; every required path is recorded."""
+    """Every recorded source exists inside the results tree with its SHA-256; every required path
+    is recorded."""
     seen = set()
     for s in sources or []:
         p = res_path(s.get("path"), res)
+        if p is None:
+            problems.append(f"{name}: source receipt path {s.get('path')!r} is not inside {RES_REL}")
+            continue
         seen.add(p)
         if not os.path.isfile(p):
             problems.append(f"{name}: source receipt {s.get('path')} is missing")
@@ -103,7 +135,9 @@ def run_binding_problems(d, name, runs):
     """Each test receipt names the ELF/image its run record says was run (not the current
     test manifest), every launch loaded exactly that image and ELF on the build receipt's
     simulator, the record is not stale (partial rerun), and a non-FAIL receipt comes from
-    an oracle that exited 0 without error (CHG-26)."""
+    an oracle that exited 0 without error (CHG-26). A receipt is never better than its run
+    record: PASS needs a record whose full-RVV status is PASS with at least one launch, a
+    core PASS needs the record's core PASS, and NOT_RUN means no record."""
     out = []
     bp = os.path.join(d, "build_receipt.json")
     sim = json.load(open(bp))["build"]["simulator_sha256"] if os.path.isfile(bp) else None
@@ -112,10 +146,12 @@ def run_binding_problems(d, name, runs):
         r = (runs.get("tests") or {}).get(t)
         if not os.path.isfile(p):
             continue
+        rec = json.load(open(p))
         if not r:
-            out.append(f"{name}/receipts/{t}.json: no run record in run_results.json")
+            out.append(f"{name}/receipts/{t}.json: no run record in run_results.json "
+                       f"({rec.get('status')} receipt; the width's run is incomplete)")
             continue
-        rec, wl = json.load(open(p)), json.load(open(p)).get("workload") or {}
+        wl = rec.get("workload") or {}
         if (wl.get("binary_sha256"), wl.get("loaded_image_sha256")) != (r.get("elf_sha256"), r.get("image_sha256")):
             out.append(f"{name}/receipts/{t}.json: ELF/image SHA-256 differ from the run record (not what ran)")
         for i, a in enumerate(r.get("attempts") or []):
@@ -128,6 +164,45 @@ def run_binding_problems(d, name, runs):
         if rec.get("status") != "FAIL" and (r.get("oracle_exit_code") != 0 or r.get("oracle_error")):
             out.append(f"{name}/receipts/{t}.json: {rec.get('status')} without a clean oracle run "
                        f"(exit {r.get('oracle_exit_code')}, {r.get('oracle_error')})")
+        n = len(r.get("attempts") or [])
+        if rec.get("status") == "PASS" and (r.get("full_status") != "PASS" or not n):
+            out.append(f"{name}/receipts/{t}.json: PASS but its run record is {r.get('full_status')} "
+                       f"with {n} launch(es)")
+        if rec.get("status") == "NOT_RUN":
+            out.append(f"{name}/receipts/{t}.json: NOT_RUN although run_results.json has a run record for it")
+        if (rec.get("qualification") or {}).get("core_status") == "PASS" and r.get("core_status") != "PASS":
+            out.append(f"{name}/receipts/{t}.json: core PASS but its run record's core status is "
+                       f"{r.get('core_status')}")
+    return out
+
+
+def ruling_problems(d, vl, present):
+    """Classifications, the core-subset ext-gap reconciliation and the build's determinism report
+    against the binding rulings (module docstring item 6)."""
+    out = []
+    for n in present:
+        if n == "qualification.json":
+            continue
+        want = CLASSIFICATION["core" if n == "core_subset.json" else "full"][vl]
+        got = json.load(open(os.path.join(d, n))).get("classification")
+        if got != want:
+            out.append(f"vlen_{vl}/{n}: classification {got} (binding ruling: {want} at VLEN={vl})")
+    if "core_subset.json" in present:
+        cs = json.load(open(os.path.join(d, "core_subset.json")))
+        ex = (cs.get("qualification") or {}).get("excluded_from_core") or {}
+        ids = [g.get("id") for g in ex.get("gaps") or []]
+        if sorted(ids) != sorted(EXT_GAPS):
+            out.append(f"vlen_{vl}/core_subset.json: excluded gaps {ids} are not the SPE-113..116 ext tier "
+                       f"{list(EXT_GAPS)}")
+        unrec = [u for u in ex.get("unclassified") or [] if u.get("status") != "PASS"]
+        if cs.get("status") == "PASS" and (ex.get("reconciled") is not True or unrec):
+            out.append(f"vlen_{vl}/core_subset.json: PASS with unreconciled excluded checks {unrec[:4]}")
+    if "build_receipt.json" in present:
+        b = json.load(open(os.path.join(d, "build_receipt.json")))["build"]
+        det = (b.get("lowering") or {}).get("determinism")
+        if det and (det.get("inputs") or {}).get("sfc_fir_sha256") != b.get("sfc_lowfirrtl_sha256"):
+            out.append(f"vlen_{vl}/build_receipt.json: its firtool determinism report was computed on another "
+                       f"build's Low-FIRRTL input (stale after a rebuild)")
     return out
 
 
@@ -144,18 +219,27 @@ def check_width(res, vl, reg, schema, problems):
     for n in present:
         if n != "qualification.json":
             problems += receipt_problems(os.path.join(d, n), reg, schema)
+    problems += ruling_problems(d, vl, present)
     q = load(os.path.join(d, "qualification.json"), problems) if "qualification.json" in present else None
     if q is None:
         return None
     if q.get("receipt_validation_errors"):
         problems.append(f"vlen_{vl}: qualification.json records receipt validation errors")
+    if q.get("classification") != dict(full_rvv=CLASSIFICATION["full"][vl], core_subset=CLASSIFICATION["core"][vl]):
+        problems.append(f"vlen_{vl}: qualification.json classification {q.get('classification')} differs from "
+                        f"the binding rulings")
     for n, key in (("manifest.json", "full_rvv"), ("core_subset.json", "core_subset")):
         if n in present and json.load(open(os.path.join(d, n))).get("status") != q.get(key):
             problems.append(f"vlen_{vl}: {n} status differs from qualification.json {key}={q.get(key)}")
     for t in ALL_TESTS:
         p = os.path.join(d, "receipts", f"{t}.json")
-        if os.path.isfile(p) and json.load(open(p)).get("status") != q["tests"][t].get("full_status"):
-            problems.append(f"vlen_{vl}: receipts/{t}.json status differs from qualification.json")
+        if not os.path.isfile(p):
+            continue
+        rec, qt = json.load(open(p)), q["tests"][t]
+        core = (rec.get("qualification") or {}).get("core_status", qt.get("core_status"))
+        if (rec.get("status"), core) != (qt.get("full_status"), qt.get("core_status")):
+            problems.append(f"vlen_{vl}: receipts/{t}.json status/core {(rec.get('status'), core)} differs from "
+                            f"qualification.json {(qt.get('full_status'), qt.get('core_status'))}")
     rp = os.path.join(d, "run_results.json")
     if os.path.isfile(rp):
         problems += run_binding_problems(d, f"vlen_{vl}", json.load(open(rp)))
@@ -182,6 +266,9 @@ def check_cells(res, S, problems):
             problems.append(f"{name}: status {c.get('status')!r} not one of {STATUSES}")
         p = os.path.join(res, f"vlen_{c['vlen']}", CELL_FILES[c["cell"]])
         rec = (c.get("receipt") or {})
+        own = os.path.join(RES_REL, f"vlen_{c['vlen']}", CELL_FILES[c["cell"]])
+        if rec.get("path") != own:
+            problems.append(f"{name}: receipt path {rec.get('path')!r} is not its cell's receipt {own}")
         if os.path.isfile(p):
             if json.load(open(p)).get("status") != c.get("status"):
                 problems.append(f"{name}: status {c.get('status')} differs from its receipt (stale summary)")
@@ -191,11 +278,61 @@ def check_cells(res, S, problems):
             problems.append(f"{name}: claims {c.get('status')} but its receipt {CELL_FILES[c['cell']]} is missing")
 
 
+def answer_of(vals):
+    """Readiness answer from per-width statuses (make_report.readiness rule)."""
+    return "YES" if all(x == "PASS" for x in vals) else ("NO" if "FAIL" in vals else "UNKNOWN")
+
+
+def check_readiness(RM, Q, problems):
+    """Every Phase-1 row; per-width statuses derived from qualification.json (NOT_RUN iff the width
+    has no receipts); answer and level follow from them (no readiness level without a YES)."""
+    items = RM.get("items") or []
+    ids = [i.get("id") for i in items]
+    if sorted(ids, key=str) != sorted(READINESS_ROWS):
+        problems.append(f"readiness_matrix.json rows {ids} are not the Phase-1 rows {list(READINESS_ROWS)}")
+    for item in items:
+        rid, pw = item.get("id"), item.get("per_width") or {}
+        if set(pw) != {str(vl) for vl in WIDTHS} or any(
+                v.get("full_rvv") not in STATUSES or v.get("core") not in STATUSES for v in pw.values()):
+            problems.append(f"readiness_matrix.json {rid}: per_width must give every width an explicit status")
+            continue
+        for vl in WIDTHS:
+            q, v, ts = Q[vl], pw[str(vl)], item.get("tests") or []
+            want = ("NOT_RUN", "NOT_RUN") if q is None else (
+                "PASS" if all(q["tests"][t]["full_status"] == "PASS" for t in ts) else "FAIL",
+                "PASS" if all(q["tests"][t]["core_status"] in ("PASS", "N/A") for t in ts) else "FAIL")
+            if (v["full_rvv"], v["core"]) != want:
+                problems.append(f"readiness_matrix.json {rid} VLEN={vl}: (full_rvv, core) "
+                                f"{(v['full_rvv'], v['core'])} != {want} from qualification.json")
+        for key, akey, lkey in (("full_rvv", "answer", "level"), ("core", "core_subset_answer", "core_subset_level")):
+            ans = answer_of([pw[str(vl)][key] for vl in WIDTHS])
+            if item.get(akey) != ans:
+                problems.append(f"readiness_matrix.json {rid}: {akey}={item.get(akey)} but its per-width "
+                                f"statuses give {ans}")
+            if item.get(lkey) == "RTL_SIM_READY" and ans != "YES":
+                problems.append(f"readiness_matrix.json {rid}: {lkey} RTL_SIM_READY without a YES {akey}")
+
+
 def check(res, allow_partial=False):
+    """-> problems (empty: consistent). A malformed document is reported, never raised."""
     problems = []
+    try:
+        _check(res, allow_partial, problems)
+    except MALFORMED + (OSError,) as e:
+        problems.append(f"malformed results tree ({type(e).__name__}: {e})")
+    return problems
+
+
+def _check(res, allow_partial, problems):
     reg = vr.load_registry()
     schema = json.load(open(vr.SCHEMA_PATH))
-    Q = {vl: check_width(res, vl, reg, schema, problems) for vl in WIDTHS}
+    Q = {}
+    for vl in WIDTHS:
+        try:
+            Q[vl] = check_width(res, vl, reg, schema, problems)
+        except MALFORMED as e:
+            problems.append(f"vlen_{vl}: malformed receipt, qualification or run record ({type(e).__name__}: {e})")
+            Q[vl] = None
     done = [vl for vl in WIDTHS if Q[vl] is not None]
     if done != WIDTHS[:len(done)]:
         problems.append(f"widths with receipts {done} are not an ascending prefix of {WIDTHS} (SYS-22)")
@@ -217,7 +354,7 @@ def check(res, allow_partial=False):
     missing = [n for n, p in top.items() if not os.path.isfile(p)]
     if missing:
         problems.append(f"aggregates missing: {missing} (rerun make_report.py)")
-        return problems
+        return
     g1_open = any(Q[vl] is None or Q[vl]["full_rvv"] != "PASS" for vl in WIDTHS)
     if g1_open:     # raw text, so it is checked even when an aggregate does not parse (CHG-27)
         for n in AGGREGATES:
@@ -227,7 +364,7 @@ def check(res, allow_partial=False):
     RM = load(top["readiness_matrix.json"], problems)
     report = open(top["bl_qualification_report.md"]).read()
     if S is None or RM is None:
-        return problems
+        return
     if f"Generated {S.get('generated_utc')}" not in report:
         problems.append("bl_qualification_report.md was not generated with bl_qualification_summary.json")
     check_cells(res, S, problems)
@@ -245,28 +382,53 @@ def check(res, allow_partial=False):
             problems.append(f"summary vlen_{vl} verdicts {(sw.get('full_rvv'), sw.get('core_subset'))} != {want}")
         if set(sw.get("tests") or {}) != set(ALL_TESTS):
             problems.append(f"summary vlen_{vl} does not list every test")
-    for item in RM.get("items") or []:
-        pw = item.get("per_width") or {}
-        if set(pw) != {str(vl) for vl in WIDTHS} or any(
-                v.get("full_rvv") not in STATUSES or v.get("core") not in STATUSES for v in pw.values()):
-            problems.append(f"readiness_matrix.json {item.get('id')}: per_width must give every width an "
-                            f"explicit status")
+            continue
+        for t in ALL_TESTS:
+            got = ((sw["tests"][t] or {}).get("full_status"), (sw["tests"][t] or {}).get("core_status"))
+            exp = ((Q[vl]["tests"][t]["full_status"], Q[vl]["tests"][t]["core_status"]) if Q[vl]
+                   else ("NOT_RUN", "NOT_RUN"))
+            if got != exp:
+                problems.append(f"summary vlen_{vl} test {t} (full, core) {got} != qualification.json {exp}")
+    check_readiness(RM, Q, problems)
     for name, doc in (("bl_qualification_summary.json", S), ("readiness_matrix.json", RM)):
         if doc.get("g1_gate") != ("OPEN" if g1_open else "PASS"):
             problems.append(f"{name} g1_gate={doc.get('g1_gate')} but full-RVV verdicts say "
                             f"{'OPEN' if g1_open else 'PASS'}")
-    return problems
+
+
+def gate_lines(res):
+    """Phase-1 gate status read from the per-width receipts (printed by check_rtl.sh). A consistent
+    tree makes no gate PASS by itself: each line repeats what the receipts say."""
+    rows, open_at = [], []
+    for vl in WIDTHS:
+        d = os.path.join(res, f"vlen_{vl}")
+        st = {n: (json.load(open(os.path.join(d, n))).get("status") if os.path.isfile(os.path.join(d, n))
+                  else "NOT_RUN") for n in ("build_receipt.json", "receipts/scalar.json", "manifest.json",
+                                            "core_subset.json")}
+        if st["manifest.json"] != "PASS":
+            open_at.append(str(vl))
+        rows.append(f"VLEN={vl}: BUILD-03 build_only {st['build_receipt.json']}; TT-02 scalar "
+                    f"{st['receipts/scalar.json']}; {'TT-03' if vl == 128 else 'TT-04'} full RVV "
+                    f"{st['manifest.json']} ({CLASSIFICATION['full'][vl]}); core subset {st['core_subset.json']} "
+                    f"({CLASSIFICATION['core'][vl]}; does not close G1)")
+    g1 = (f"G1 BL RVV 128 -> 2048: OPEN (full RVV not PASS at VLEN {', '.join(open_at)})" if open_at else
+          "G1 BL RVV 128 -> 2048: full RVV PASS at every width")
+    return [g1] + rows + ["TT-06, TT-07, BUILD-04 (CacheFlex RTL): NOT_RUN (Phase 2)"]
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--res", default=os.path.join(ROOT, "results", "phase1"))
     ap.add_argument("--allow-partial", action="store_true", help="do not require all five widths")
+    ap.add_argument("--gates", action="store_true", help="also print the Phase-1 gate status of a consistent tree")
     a = ap.parse_args(argv)
     problems = check(a.res, a.allow_partial)
     for p in problems:
         print("PROBLEM", p)
     print(f"[check_results] {a.res}: {'consistent' if not problems else f'{len(problems)} problem(s)'}")
+    if a.gates and not problems:
+        for line in gate_lines(a.res):
+            print(f"[check_results] {line}")
     return 1 if problems else 0
 
 

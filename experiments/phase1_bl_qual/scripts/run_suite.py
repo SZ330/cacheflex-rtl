@@ -18,6 +18,9 @@ finished_utc and a status for every test) and its width receipt was written
 (results/phase1/vlen_<N-1>/manifest.json, recorded here as
 previous_width_receipt). If that receipt is not PASS, this run is diagnostic
 characterization only. --no-order-check overrides.
+  run_suite.py --vlen N --order-check-only   (only that check, nothing is touched;
+                                              qualify_width.sh runs it before it
+                                              invalidates anything)
 
 Run/verdict binding (VERIFICATION_SPEC section 6: no PASS on a hash mismatch or a
 failed numeric check): each launch records the SHA-256 of the image (+loadmem
@@ -32,7 +35,10 @@ anything is run, invalidate() removes what this rerun makes stale in the mutable
 results/phase1 tree (the parent summary/readiness matrix/report, this width's
 receipts, and every wider width's receipts and run records), then
 publish_aggregates() regenerates the parent aggregates with those cells NOT_RUN.
-  run_suite.py --vlen N --invalidate-only [--clear-runs]   (only that step)
+  run_suite.py --vlen N --invalidate-only [--clear-runs] [--build]   (only that step;
+      --clear-runs: also N's run records, as before a full rerun or a rebuild of N's
+      test images (build_tests.sh); --build: a rebuild of N's simulator (build_sim.sh),
+      which also makes N's firtool_determinism.json stale)
 """
 import argparse
 import concurrent.futures as cf
@@ -185,6 +191,28 @@ def run_oracle(cmd, out, attempts, logpath):
     return verdict, dict(oracle_exit_code=oc.returncode, oracle_error=err, verdict_sha256=sha256(out))
 
 
+def vstart_status(oracle_status, outcome_counts, image_errors, final_verdict, asserts):
+    """-> (status, core, full) of the vstart != 0 diagnostic. Full RVV passes only if at least one probe
+    ran, every probe is OK, the final launch completed without RTL assertions and every launch loaded the
+    manifest's image: an empty probe list is FAIL, never a vacuous PASS."""
+    status = "DIAGNOSTIC" if oracle_status == "DIAGNOSTIC" and not image_errors else "FAIL"
+    oc = outcome_counts or {}
+    ok = status == "DIAGNOSTIC" and bool(oc) and set(oc) <= {"OK"} and final_verdict == "PASS" and not asserts
+    return status, status, "PASS" if ok else "FAIL"
+
+
+def runner_error_record(test, man, err):
+    """Run record of a test whose runner raised before it finished: FAIL, with no launch credited, so
+    make_receipts.py writes a FAIL receipt for it instead of dropping the cell."""
+    t = man.get("tests", {}).get(test, {})
+    return dict(test=test, test_id=t.get("test_id"), status="FAIL", core_status="FAIL", full_status="FAIL",
+                oracle_status=None, sim_verdict="RUNNER_ERROR", exit_code=None, attempts=[], hang_probe_ids=[],
+                rtl_assert_probe_ids=[], rtl_asserts=[], verdict_file=None, elf_sha256=None, image_sha256=None,
+                bin_sha256=None, image_errors=[], oracle_exit_code=None, oracle_error=f"runner error: {err!r}",
+                verdict_sha256=None, start_utc=None, end_utc=utc_now(), cycles_total=0, wall_s_total=0.0,
+                summary={}, error=repr(err))
+
+
 def run_test(a, test, man, sim, logdir, rundir, verdir, gendir):
     t = man["tests"][test]
     syms = t["syms"]
@@ -246,9 +274,8 @@ def run_test(a, test, man, sim, logdir, rundir, verdir, gendir):
                     if (r["loaded_image_sha256"], r["elf_sha256"]) != (t["image_sha256"], t["elf_sha256"])]
     run_ok = run_ok and not image_errors
     if test == "vstart":
-        status = core = "DIAGNOSTIC" if ost == "DIAGNOSTIC" and not image_errors else "FAIL"
-        oc = verdict.get("outcome_counts") or {}
-        full = "PASS" if status == "DIAGNOSTIC" and set(oc) <= {"OK"} else "FAIL"
+        status, core, full = vstart_status(ost, verdict.get("outcome_counts"), image_errors, final["verdict"],
+                                           asserts)
     else:
         core = verdict.get("core_status", "FAIL")
         if core == "PASS" and not run_ok:
@@ -308,14 +335,17 @@ def remove_aggregates(res=RES_ROOT):
     return removed
 
 
-def invalidate(vlen, receipts=True, runs=False, wider=True, res=RES_ROOT):
+def invalidate(vlen, receipts=True, runs=False, wider=True, res=RES_ROOT, build=False):
     """Remove the outputs a rerun or receipt rewrite of width `vlen` makes stale, in the
     mutable results tree, before anything new is written: always the parent aggregates
     (summary, readiness matrix, report); with receipts, width `vlen`'s receipts (and its
     run records with runs; kept for a partial --tests rerun); with wider, the receipts and
-    run records of every wider width (their SYS-22 record names this width's receipt).
-    Receipts go before the run records they cite. Build products, firtool_determinism.json
-    and immutable out/<date>/<run_id>/ archives are never touched. -> removed paths."""
+    run records of every wider width (their SYS-22 record names this width's receipt);
+    with build (a rebuild of width `vlen`'s simulator), also width `vlen`'s
+    firtool_determinism.json, which was computed on the previous build's input.
+    Receipts go before the run records they cite. Build products, the other widths'
+    firtool_determinism.json and immutable out/<date>/<run_id>/ archives
+    (archive_run.py) are never touched. -> removed paths."""
     removed = remove_aggregates(res)
     for v in WIDTHS:
         if v < vlen or (v == vlen and not receipts) or (v > vlen and not wider):
@@ -323,10 +353,37 @@ def invalidate(vlen, receipts=True, runs=False, wider=True, res=RES_ROOT):
         d = os.path.join(res, f"vlen_{v}")
         for p in [os.path.join(d, n) for n in WIDTH_RECEIPTS] + glob.glob(os.path.join(d, "manifest*.json")):
             _rm(p, removed)
-        if runs or v > vlen:
+        if runs or build or v > vlen:
             for p in [os.path.join(d, n) for n in RUN_RECORDS] + glob.glob(os.path.join(d, "diag_*.json")):
                 _rm(p, removed)
+        if build and v == vlen:
+            _rm(os.path.join(d, "firtool_determinism.json"), removed)
     return removed
+
+
+def order_check(vlen, res=RES_ROOT):
+    """SYS-22 precondition for running width `vlen`: width N-1's run completed (run_results.json
+    finished_utc and a status for every test) and its width receipt (manifest.json) exists.
+    Read-only. -> (record of N-1's receipt as found now or None, refusal reason or None)."""
+    if vlen == WIDTHS[0]:
+        return None, None
+    prev_w = WIDTHS[WIDTHS.index(vlen) - 1]
+    d = os.path.join(res, f"vlen_{prev_w}")
+    pm, pp = os.path.join(d, "manifest.json"), os.path.join(d, "run_results.json")
+    prev_receipt = None
+    if os.path.isfile(pm):
+        pmj = json.load(open(pm))
+        prev_receipt = dict(path=os.path.relpath(pm, ROOT), sha256=sha256(pm), status=pmj.get("status"),
+                            timestamp_utc=pmj.get("timestamp_utc"), checked_utc=utc_now())
+    pr = json.load(open(pp)) if os.path.isfile(pp) else {}
+    missing = [x for x in ALL_TESTS if (pr.get("tests") or {}).get(x, {}).get("status") is None]
+    if not pr.get("finished_utc") or missing:
+        return prev_receipt, (f"SYS-22: VLEN={prev_w} run incomplete ({pp}: finished_utc={pr.get('finished_utc')}, "
+                              f"tests without a status: {missing}); run it first")
+    if prev_receipt is None:
+        return None, (f"SYS-22: VLEN={prev_w} has no width receipt (manifest.json); write it with "
+                      f"make_receipts.py --vlen {prev_w} before running VLEN={vlen}")
+    return prev_receipt, None
 
 
 def publish_aggregates(tag="run_suite"):
@@ -340,38 +397,34 @@ def publish_aggregates(tag="run_suite"):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--vlen", type=int, required=True)
+    ap.add_argument("--vlen", type=int, required=True, choices=WIDTHS)
     ap.add_argument("--tests", default=",".join(ALL_TESTS))
     ap.add_argument("--jobs", type=int, default=int(os.environ.get("OCELOT_JOBS", "8")))
     ap.add_argument("--out", default=os.environ.get("P1_OUT"))
     ap.add_argument("--no-order-check", action="store_true", help="skip the SYS-22 previous-width check")
+    ap.add_argument("--order-check-only", action="store_true",
+                    help="only the SYS-22 previous-width check (exit 0: may run, 2: refused); nothing is touched")
     ap.add_argument("--invalidate-only", action="store_true",
                     help="only invalidate this width's dependents and republish the aggregates")
     ap.add_argument("--clear-runs", action="store_true", help="with --invalidate-only: also this width's run records")
+    ap.add_argument("--build", action="store_true",
+                    help="with --invalidate-only: a simulator rebuild (also run records and firtool_determinism.json)")
     a = ap.parse_args()
     a.jobs = max(1, min(a.jobs, 8))   # server-safety cap
+    unknown = [x for x in a.tests.split(",") if x and x not in ALL_TESTS]
+    if unknown or not any(a.tests.split(",")):
+        ap.error(f"--tests must name at least one of {ALL_TESTS} (unknown: {unknown})")
     if a.invalidate_only:
-        gone = invalidate(a.vlen, runs=a.clear_runs)
+        gone = invalidate(a.vlen, runs=a.clear_runs, build=a.build)
         print(f"[run_suite] VLEN={a.vlen} invalidated {len(gone)} stale outputs", flush=True)
         return publish_aggregates()
-    prev_w = WIDTHS[WIDTHS.index(a.vlen) - 1] if a.vlen != WIDTHS[0] else None
-    prev_receipt = None
-    if prev_w:
-        pm = os.path.join(ROOT, "results", "phase1", f"vlen_{prev_w}", "manifest.json")
-        if os.path.exists(pm):
-            pmj = json.load(open(pm))
-            prev_receipt = dict(path=os.path.relpath(pm, ROOT), sha256=sha256(pm), status=pmj.get("status"),
-                                timestamp_utc=pmj.get("timestamp_utc"), checked_utc=utc_now())
-    if prev_w and not a.no_order_check:
-        pp = os.path.join(ROOT, "results", "phase1", f"vlen_{prev_w}", "run_results.json")
-        pr = json.load(open(pp)) if os.path.exists(pp) else {}
-        missing = [x for x in ALL_TESTS if (pr.get("tests") or {}).get(x, {}).get("status") is None]
-        if not pr.get("finished_utc") or missing:
-            sys.exit(f"[run_suite] SYS-22: VLEN={prev_w} run incomplete ({pp}: finished_utc="
-                     f"{pr.get('finished_utc')}, tests without a status: {missing}); run it first")
-        if prev_receipt is None:
-            sys.exit(f"[run_suite] SYS-22: VLEN={prev_w} has no width receipt (manifest.json); write it with "
-                     f"make_receipts.py --vlen {prev_w} before running VLEN={a.vlen}")
+    prev_receipt, refused = order_check(a.vlen)
+    if a.order_check_only:
+        print(f"[run_suite] VLEN={a.vlen} SYS-22 order check: {refused or 'ok'}", flush=True)
+        return 2 if refused else 0
+    if refused and not a.no_order_check:
+        print(f"[run_suite] {refused}", file=sys.stderr, flush=True)
+        return 2
     gone = invalidate(a.vlen)
     print(f"[run_suite] VLEN={a.vlen} invalidated {len(gone)} stale outputs before running", flush=True)
     publish_aggregates()
@@ -398,7 +451,7 @@ def main():
             try:
                 results[x] = f.result()
             except Exception as e:  # noqa: BLE001
-                results[x] = dict(test=x, status="FAIL", error=repr(e))
+                results[x] = runner_error_record(x, man, e)
             results[x]["simulator_sha256"] = sim_sha
             print(f"[run_suite] VLEN={a.vlen} {x}: {results[x]['status']} "
                   f"{json.dumps(results[x].get('summary', {}))}", flush=True)
