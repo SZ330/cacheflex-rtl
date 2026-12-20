@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Phase-2 CacheFlex RTL test catalog (single source for build_tests.sh, run_tests.py and the receipts).
+
+Each image: name, numeric id, sources (relative to experiments/phase2_cf_rtl), extra -D flags, the simulator
+variants it runs on ("CF" = U50CacheFlexVLEN<N>Config, "BL" = Phase-1 supplied BL simulator), the cycle budget
+(+max-cycles), the stall watchdog, harness plusargs (DRAM bus-fault injection) and the VERIFICATION_SPEC ids
+whose cases it carries (case names in the image are "<ID>/<detail>")."""
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+
+BUSFAULT_PA = 0x80F00000          # tests/cf_faults.c CF_BUSFAULT_PA (line used by the injected-fault cases)
+
+TESTS = [
+    dict(name="cf_smoke", id=1, srcs=["tests/cf_smoke.c"], variants=["CF"], budget=4_000_000, stall=1_000_000,
+         ids=["SIM-T04"]),
+    dict(name="cf_isa", id=2, srcs=["tests/cf_isa.c"], variants=["CF"], budget=40_000_000, stall=4_000_000,
+         ids=["V-001", "V-003", "V-013", "V-017", "V-020", "V-022", "V-023", "SIM-T07", "SIM-T08"]),
+    dict(name="cf_vec", id=3, srcs=["tests/cf_vec.c"], variants=["CF"], budget=60_000_000, stall=4_000_000,
+         ids=["V-002", "V-004", "V-005", "V-006", "V-007", "V-022", "SIM-T04", "SIM-T05"]),
+    dict(name="cf_bridge", id=4, srcs=["tests/cf_bridge.c"], variants=["CF"], budget=40_000_000,
+         stall=4_000_000, ids=["V-008", "V-009", "V-011", "V-012", "V-021", "SIM-T06"] +
+         ["O-%02d" % i for i in range(1, 13)]),
+    dict(name="cf_vm", id=5, srcs=["tests/cf_vm.c"], variants=["CF"], budget=40_000_000, stall=4_000_000,
+         ids=["V-010", "V-011", "V-016", "V-019", "V-023", "V-002"]),
+    dict(name="cf_faults", id=6, srcs=["tests/cf_faults.c"], variants=["CF"], budget=40_000_000, stall=4_000_000,
+         ids=["V-020"],
+         plusargs=["+cf_bus_fault=81800000:denied:get+put", "+cf_bus_fault=81800040:corrupt:get+put",
+                   "+cf_bus_fault=81810000:denied:probe", "+cf_bus_fault=81820080:denied:put:1"]),
+    dict(name="cf_fuzz", id=7, srcs=["tests/cf_fuzz.c"], variants=["CF"], budget=120_000_000, stall=4_000_000,
+         defs=["-DCF_FUZZ_OPS=160", "-DCF_FUZZ_SEED0=0xC0FFEE01ull"], ids=["V-025", "V-024", "V-014"]),
+]
+
+
+def by_name(names):
+    sel = [t for t in TESTS if not names or t["name"] in names]
+    missing = set(names or []) - {t["name"] for t in sel}
+    if missing:
+        sys.exit("unknown tests %s" % sorted(missing))
+    return sel
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--build-rows", action="store_true")
+    ap.add_argument("--manifest")
+    ap.add_argument("--vlen", type=int)
+    ap.add_argument("--gcc")
+    ap.add_argument("--march")
+    ap.add_argument("names", nargs="*")
+    a = ap.parse_args(argv)
+    if a.build_rows:
+        for t in by_name(a.names):
+            print(" ".join([t["name"], str(t["id"])] + t.get("defs", []) + t["srcs"]))
+        return 0
+    if a.manifest:
+        sha = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()  # noqa: E731
+        ver = subprocess.run([a.gcc, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
+        tests = {}
+        for t in TESTS:
+            base = os.path.join(a.manifest, t["name"])
+            if not os.path.exists(base + ".elf"):
+                continue
+            tests[t["name"]] = dict(test_id=t["id"], elf=base + ".elf", bin=base + ".bin", hex=base + ".hex",
+                                    elf_sha256=sha(base + ".elf"), bin_sha256=sha(base + ".bin"),
+                                    image_sha256=sha(base + ".hex"),
+                                    syms=json.load(open(base + ".syms.json")))
+        json.dump(dict(vlen=a.vlen, gcc=ver, march=a.march, mabi="lp64d", tests=tests),
+                  open(os.path.join(a.manifest, "tests_manifest.json"), "w"), indent=1, sort_keys=True)
+        return 0
+    ap.print_help()
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

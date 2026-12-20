@@ -85,6 +85,7 @@ class CfUnitIO(implicit p: Parameters) extends BoomBundle {
   val ptw       = new TLBPTWIO
 
   val vec       = Flipped(new SpmVecIO)
+  val busy      = Output(Bool())                           // CF op or SPM sideband transaction in flight
 }
 
 class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
@@ -168,7 +169,6 @@ class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
   when (io.vec.ldDone) { cnt_spm_ld := cnt_spm_ld + 1.U }
   when (io.vec.stDone) { cnt_spm_st := cnt_spm_st + 1.U }
   when (io.trap.valid) { cnt_spm_faults := cnt_spm_faults + 1.U }
-  cnt_spm_lsq_ops := cnt_spm_lsq_ops + io.vec.ldDone.asUInt + io.vec.stDone.asUInt
 
   // hardware-set sticky FAULTS bit for every spm_fault trap taken (bit k-1 for subcode k)
   when (io.trap.valid) {
@@ -282,6 +282,12 @@ class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
   }
 
   io.wb.valid := st === Sc.done
+  io.busy := st =/= Sc.idle || sbBusy
+  // spm_cp/spm_wb count completed (committed, non-faulting) bridges; the SPM LSQ counter covers every
+  // completed SPM load/store/bridge (the oracle's spm_lsq_ops)
+  val bridgeDone = io.wb.fire && !isMgmt
+  when (bridgeDone) { when (isCp) { cnt_spm_cp := cnt_spm_cp + 1.U } .otherwise { cnt_spm_wb := cnt_spm_wb + 1.U } }
+  cnt_spm_lsq_ops := cnt_spm_lsq_ops + io.vec.ldDone.asUInt + io.vec.stDone.asUInt + bridgeDone.asUInt
   io.wb.bits := DontCare
   io.wb.bits.uop := uop
   io.wb.bits.data := rd
@@ -338,7 +344,6 @@ class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
           st := Sc.page
         }
       } .otherwise { // spm_cp / spm_wb: enable, align off, align va, bounds, owner, translate, PMA/PMP, bus
-        when (isCp) { cnt_spm_cp := cnt_spm_cp + 1.U } .otherwise { cnt_spm_wb := cnt_spm_wb + 1.U }
         when (!enable) { fault(Fault.OWNER_DISABLED, bOff) }
         .elsewhen (bOff(lgLine - 1, 0) =/= 0.U) { fault(Fault.ALIGN, bOff) }
         .elsewhen (bVa(lgLine - 1, 0) =/= 0.U) { fault(Fault.ALIGN, bVa) }

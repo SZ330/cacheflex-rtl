@@ -1519,6 +1519,7 @@ class BoomCore(cfEdge: Option[freechips.rocketchip.tilelink.TLEdgeOut] = None)(i
   when (rob.io.commit.valids.asUInt.orR ||
         csr.io.csr_stall ||
         io.rocc.busy ||
+        cfunit.map(_.io.busy).getOrElse(false.B) || // CacheFlex: long spill/bypass transactions commit nothing
         reset.asBool) {
     idle_cycles := 0.U
   }
