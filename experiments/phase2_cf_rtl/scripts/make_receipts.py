@@ -7,7 +7,7 @@ CacheFlex RTL qualification of one VLEN.
                                           aggregate it makes stale (width N and wider, the summary)
   make_receipts.py --summary-only         republish the cross-width summary from the receipts present
   make_receipts.py --vlen N --archive     also copy the published width into out/<date>/<run_id>/<profile>/
-  make_receipts.py --status               print the published gate status (read-only)
+  make_receipts.py --status               print the published gate status (read-only; exit 1 if not published)
 
 Inputs: $P2_OUT/vlen_N (CF build products, build timing and provenance, test manifest, run records, logs, dumps,
 counters, oracle verdicts) and, for the BL halves of the workload pairs, the Phase-1 BL simulator and its build
@@ -889,11 +889,13 @@ def archive(W, out_root):
 
 
 def print_status():
-    """Read-only gate report of the published results/phase2 tree (scripts/check_rtl.sh)."""
+    """Read-only gate report of the published results/phase2 tree (scripts/check_rtl.sh); exit 1 when the summary is
+    not published (an empty / invalidated results/phase2 never reads as a clean status)."""
     det = os.path.join(RES_ROOT, SUMMARY_DETAILS)
     if not os.path.isfile(det):
-        print("[phase2] results/phase2 not published: G3 / TT-06..08 / BUILD-03..04 (CF) NOT_RUN")
-        return 0
+        print("[phase2] results/phase2 not published (no %s): G3 / TT-06..08 / BUILD-03..04 (CF) NOT_RUN" %
+              SUMMARY_DETAILS)
+        return 1
     d = load(det)
     for v in VLENS:
         w = d["widths"].get(str(v)) or d["widths"].get(v) or {}

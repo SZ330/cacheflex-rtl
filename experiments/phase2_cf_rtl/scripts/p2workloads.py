@@ -34,9 +34,10 @@ MASK64 = (1 << 64) - 1
 ROI_MACS = 1 << 18                    # rtl_sim sampled-ROI MAC budget (gemm_bench CF_GEMM_ROI_MACS)
 ROI_MACS_MIN = 1 << 16                # gemm_bench CF_GEMM_ROI_MACS_MIN
 GEMM_SPM_WAYS = 2                     # gemm_bench CF_SPM_WAYS (the CF/2 profile)
-# rtl_sim sampling of the canonical attention configurations: br = 16 query rows per block (the kernel's query tile
-# at rtl_sim; CF_ATTN_BR_DEFAULT = 64 on the board), qblocks = 2 blocks (K/V reused once)
-ATTN_RTL = {"A2048": dict(br=16, qblocks=2)}
+# rtl_sim sampling of the canonical attention configurations: br = 8 query rows per block (the kernel's query tile
+# at rtl_sim: the smallest legal tile, attention_fp16.c geometry() needs br % CF_UKR_MR == 0 with CF_UKR_MR = 8;
+# CF_ATTN_BR_DEFAULT = 64 on the board), qblocks = 2 blocks (the full 512 KiB K/V of the head reused once)
+ATTN_RTL = {"A2048": dict(br=8, qblocks=2)}
 
 
 def _sw(path):

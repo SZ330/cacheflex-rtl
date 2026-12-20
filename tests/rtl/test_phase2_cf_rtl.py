@@ -7,9 +7,10 @@
 * the catalog covers V-001..V-025, O-01..O-12 and the RTL SIM-T* ids;
 * the rtl-cf-<w> flow runs order check -> build -> invalidate -> images -> runs -> receipts and refuses bad
   arguments without touching results/phase2;
-* results/phase2 (once published): every receipt and aggregate is accepted by the landed validator, the details
-  documents bind their aggregates, widths are published in ascending order, a width receipt is PASS only when every
-  cell is PASS, and a PASS CF workload receipt carries a passing BL-simulator pairing.
+* results/phase2 (must be published; an empty / invalidated tree fails): all five widths and the summary are present
+  with G3 PASS, every receipt and aggregate is accepted by the landed validator, the details documents bind their
+  aggregates, widths are published in ascending order, a width receipt is PASS only when every cell is PASS, and a
+  PASS CF workload receipt carries a passing BL-simulator pairing.
 """
 import glob
 import json
@@ -275,7 +276,22 @@ def _make_receipts():
     return mod
 
 
-@pytest.mark.skipif(not RES.is_dir(), reason="results/phase2 not published yet")
+def test_every_width_and_the_summary_are_published():
+    """No silent pass on an empty / invalidated results/phase2: the five width receipts (TT-07), their TT-08 ordering
+    cells and the cross-width summary must be published, and G3 must hold (every width and ordering cell PASS)."""
+    assert _widths() == list(p2lib.VLENS), "published widths %s" % _widths()
+    for v in p2lib.VLENS:
+        d = RES / ("vlen_%d" % v)
+        assert (d / "qualification.json").is_file() and (d / "receipts" / "ordering.json").is_file(), d
+        assert _load(d / "manifest.json")["status"] == "PASS", v
+        assert _load(d / "receipts" / "ordering.json")["status"] == "PASS", v
+    assert (RES / "cf_qualification_summary.json").is_file()
+    det = _load(RES / "cf_qualification_summary.details.json")
+    assert det["g3_status"] == "PASS", det["totals"]
+    assert subprocess.run([sys.executable, str(P2 / "scripts" / "make_receipts.py"), "--status"],
+                          capture_output=True).returncode == 0
+
+
 def test_widths_published_in_ascending_order():
     ws = _widths()
     assert ws == list(p2lib.VLENS[:len(ws)]), ws
@@ -286,7 +302,6 @@ def test_widths_published_in_ascending_order():
             assert det["run_order"]["problems"] == [], det["run_order"]
 
 
-@pytest.mark.skipif(not RES.is_dir(), reason="results/phase2 not published yet")
 def test_every_phase2_receipt_and_aggregate_is_accepted_by_the_landed_validator():
     MR = _make_receipts()
     for v in _widths():
@@ -301,25 +316,22 @@ def test_every_phase2_receipt_and_aggregate_is_accepted_by_the_landed_validator(
         det = _load(d / "qualification.details.json")
         assert det["aggregate"]["sha256"] == p2lib.sha256(str(d / det["aggregate"]["path"]))
     summ = RES / "cf_qualification_summary.json"
-    if summ.is_file():
-        scope = [MR.identity(v, c) for v in p2lib.VLENS for c in MR.cell_files()]
-        assert CR.validate_aggregate_file(str(summ), required_scope=scope) == []
-        det = _load(RES / "cf_qualification_summary.details.json")
-        assert det["aggregate"]["sha256"] == p2lib.sha256(str(summ))
+    assert summ.is_file(), summ
+    scope = [MR.identity(v, c) for v in p2lib.VLENS for c in MR.cell_files()]
+    assert CR.validate_aggregate_file(str(summ), required_scope=scope) == []
+    det = _load(RES / "cf_qualification_summary.details.json")
+    assert det["aggregate"]["sha256"] == p2lib.sha256(str(summ))
 
 
-@pytest.mark.skipif(not RES.is_dir(), reason="results/phase2 not published yet")
 def test_width_receipts_follow_their_cells():
     for v in _widths():
         d = RES / ("vlen_%d" % v)
         man = _load(d / "manifest.json")
         receipts = [_load(p) for p in sorted(glob.glob(str(d / "receipts" / "*.json")))]
-        # the TT-08 ordering cell is its own claim (BLOCKED while O-09 is unmet); the width receipt (TT-07) covers the
-        # build and the image cells
+        # the TT-08 ordering cell (O-01..O-12) is its own claim; the width receipt (TT-07) covers the build and the
+        # image cells
         ordering = [c for c in receipts if c["test_id"] == "TT-08"]
-        assert len(ordering) == 1 and ordering[0]["status"] in ("PASS", "FAIL", "BLOCKED")
-        if ordering[0]["status"] == "BLOCKED":
-            assert any("O-09" in b["reason"] for b in ordering[0]["blockers"])
+        assert len(ordering) == 1 and ordering[0]["status"] in ("PASS", "FAIL")
         cells = [_load(d / "build_receipt.json")] + [c for c in receipts if c["test_id"] != "TT-08"]
         assert man["status"] == ("PASS" if all(c["status"] == "PASS" for c in cells) else "FAIL")
         for c in cells:

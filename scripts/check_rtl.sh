@@ -10,10 +10,11 @@
 # cforacle-aggregate/1 aggregates accepted by the landed validator tests/oracle/cforacle/receipts.py, the
 # rtl-bl-<w> flow) and the Phase-2 CacheFlex suite (tests/rtl/test_phase2_cf_rtl.py: the workload generator and
 # numerical oracle, catalog coverage of V-001..V-025 / O-01..O-12 / SIM-T*, the rtl-cf-<w> flow, and results/phase2
-# receipts / aggregates accepted by the landed validator).  The check then prints each gate's status as the Phase-1
+# receipts / aggregates accepted by the landed validator; all five widths and the summary must be published with
+# G3 PASS, so an empty / invalidated results/phase2 fails).  The check then prints each gate's status as the Phase-1
 # receipts record it (experiments/phase1_bl_qual/scripts/check_results.py --gates; an inconsistent results/phase1
-# exits 1) and the Phase-2 width / G3 status as results/phase2 records it (make_receipts.py --status): passing this
-# check claims no gate PASS.
+# exits 1) and the Phase-2 width / G3 status as results/phase2 records it (make_receipts.py --status; an unpublished
+# results/phase2 exits 1).
 set -uo pipefail
 CF_CHECK_NAME=check_rtl
 # shellcheck source=lib/common.sh
@@ -28,5 +29,5 @@ if [ -d "${CF_ROOT}/results/phase1" ]; then
 fi
 cf_log "-- Phase-2 CacheFlex gate status (from the results/phase2 receipts)"
 cf_python "${CF_ROOT}/experiments/phase2_cf_rtl/scripts/make_receipts.py" --status \
-  || cf_die "results/phase2 status unreadable (experiments/phase2_cf_rtl/scripts/make_receipts.py --status)"
+  || cf_die "results/phase2 not published or unreadable (experiments/phase2_cf_rtl/scripts/make_receipts.py --status)"
 # fresh-check: Phase2-CacheFlex-RTL (rtl-cf flow, results/phase2)
