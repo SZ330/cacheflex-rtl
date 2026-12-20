@@ -16,7 +16,10 @@ owner rulings SPE-149/150 on aggregates):
    artifacts hashed on disk relative to the receipt's directory), and every listed
    artifact of every receipt, PASS or FAIL, exists with the recorded SHA-256;
 3. qualification.json agrees with the width and per-test receipts and records the
-   path and SHA-256 of every receipt it summarizes (source_receipts);
+   path and SHA-256 of every receipt it summarizes (source_receipts); every test
+   receipt names the ELF/image its run record says ran, every launch loaded exactly
+   those on the build receipt's simulator, no record is stale, and a non-FAIL receipt
+   comes from an oracle that exited 0 without error (run_binding_problems);
 4. the aggregates (bl_qualification_summary.json, readiness_matrix.json,
    bl_qualification_report.md) exist; the summary lists every required cell (CELLS at
    every width) exactly once with an explicit status that matches its receipt (NOT_RUN
@@ -96,6 +99,38 @@ def check_sources(name, sources, required, res, problems):
             problems.append(f"{name}: does not record source receipt {os.path.join(RES_REL, os.path.relpath(p, res))}")
 
 
+def run_binding_problems(d, name, runs):
+    """Each test receipt names the ELF/image its run record says was run (not the current
+    test manifest), every launch loaded exactly that image and ELF on the build receipt's
+    simulator, the record is not stale (partial rerun), and a non-FAIL receipt comes from
+    an oracle that exited 0 without error (CHG-26)."""
+    out = []
+    bp = os.path.join(d, "build_receipt.json")
+    sim = json.load(open(bp))["build"]["simulator_sha256"] if os.path.isfile(bp) else None
+    for t in ALL_TESTS:
+        p = os.path.join(d, "receipts", f"{t}.json")
+        r = (runs.get("tests") or {}).get(t)
+        if not os.path.isfile(p):
+            continue
+        if not r:
+            out.append(f"{name}/receipts/{t}.json: no run record in run_results.json")
+            continue
+        rec, wl = json.load(open(p)), json.load(open(p)).get("workload") or {}
+        if (wl.get("binary_sha256"), wl.get("loaded_image_sha256")) != (r.get("elf_sha256"), r.get("image_sha256")):
+            out.append(f"{name}/receipts/{t}.json: ELF/image SHA-256 differ from the run record (not what ran)")
+        for i, a in enumerate(r.get("attempts") or []):
+            if (a.get("loaded_image_sha256"), a.get("elf_sha256")) != (r.get("image_sha256"), r.get("elf_sha256")):
+                out.append(f"{name}: {t} launch {i} loaded another image/ELF than its run record names")
+        if r.get("simulator_sha256") != sim:
+            out.append(f"{name}: {t} ran on a simulator other than build_receipt.json's")
+        if r.get("stale"):
+            out.append(f"{name}: {t} run record is stale: {r['stale']}")
+        if rec.get("status") != "FAIL" and (r.get("oracle_exit_code") != 0 or r.get("oracle_error")):
+            out.append(f"{name}/receipts/{t}.json: {rec.get('status')} without a clean oracle run "
+                       f"(exit {r.get('oracle_exit_code')}, {r.get('oracle_error')})")
+    return out
+
+
 def check_width(res, vl, reg, schema, problems):
     """-> qualification.json of a complete width, None if the width holds no receipt."""
     d = os.path.join(res, f"vlen_{vl}")
@@ -121,6 +156,9 @@ def check_width(res, vl, reg, schema, problems):
         p = os.path.join(d, "receipts", f"{t}.json")
         if os.path.isfile(p) and json.load(open(p)).get("status") != q["tests"][t].get("full_status"):
             problems.append(f"vlen_{vl}: receipts/{t}.json status differs from qualification.json")
+    rp = os.path.join(d, "run_results.json")
+    if os.path.isfile(rp):
+        problems += run_binding_problems(d, f"vlen_{vl}", json.load(open(rp)))
     check_sources(f"vlen_{vl}/qualification.json", q.get("source_receipts"),
                   [os.path.join(d, n) for n in QUAL_SOURCES], res, problems)
     return q
@@ -180,6 +218,11 @@ def check(res, allow_partial=False):
     if missing:
         problems.append(f"aggregates missing: {missing} (rerun make_report.py)")
         return problems
+    g1_open = any(Q[vl] is None or Q[vl]["full_rvv"] != "PASS" for vl in WIDTHS)
+    if g1_open:     # raw text, so it is checked even when an aggregate does not parse (CHG-27)
+        for n in AGGREGATES:
+            for m in NOT_BLOCKING.finditer(open(top[n]).read()):
+                problems.append(f"{n}: G1 is OPEN but the text says {m.group(0)!r}")
     S = load(top["bl_qualification_summary.json"], problems)
     RM = load(top["readiness_matrix.json"], problems)
     report = open(top["bl_qualification_report.md"]).read()
@@ -208,15 +251,10 @@ def check(res, allow_partial=False):
                 v.get("full_rvv") not in STATUSES or v.get("core") not in STATUSES for v in pw.values()):
             problems.append(f"readiness_matrix.json {item.get('id')}: per_width must give every width an "
                             f"explicit status")
-    g1_open = any(Q[vl] is None or Q[vl]["full_rvv"] != "PASS" for vl in WIDTHS)
     for name, doc in (("bl_qualification_summary.json", S), ("readiness_matrix.json", RM)):
         if doc.get("g1_gate") != ("OPEN" if g1_open else "PASS"):
             problems.append(f"{name} g1_gate={doc.get('g1_gate')} but full-RVV verdicts say "
                             f"{'OPEN' if g1_open else 'PASS'}")
-    if g1_open:
-        for n in AGGREGATES:
-            for m in NOT_BLOCKING.finditer(open(top[n]).read()):
-                problems.append(f"{n}: G1 is OPEN but the text says {m.group(0)!r}")
     return problems
 
 

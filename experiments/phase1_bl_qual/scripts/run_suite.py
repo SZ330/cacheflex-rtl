@@ -267,6 +267,23 @@ def run_test(a, test, man, sim, logdir, rundir, verdir, gendir):
                                                      "outcome_counts", "fp_metrics") if k in verdict})
 
 
+def merge_run_records(prev_tests, results, man, sim_sha):
+    """Partial rerun: the records of the tests just run replace their old ones; a record kept
+    from an earlier invocation is flagged `stale` when the test image (tests_manifest) or the
+    simulator changed since it ran, and make_receipts.binding_errors fails such a record."""
+    allt = {k: dict(v) for k, v in prev_tests.items()}
+    for k, rec in allt.items():
+        why = []
+        if rec.get("image_sha256") != man["tests"].get(k, {}).get("image_sha256"):
+            why.append("test image rebuilt after this record was run")
+        if rec.get("simulator_sha256") != sim_sha:
+            why.append("simulator rebuilt after this record was run")
+        if why:
+            rec["stale"] = why
+    allt.update(results)
+    return allt
+
+
 RES_ROOT = os.path.join(ROOT, "results", "phase1")
 AGGREGATES = ("bl_qualification_summary.json", "readiness_matrix.json", "bl_qualification_report.md")
 WIDTH_RECEIPTS = ("manifest.json", "core_subset.json", "qualification.json", "build_receipt.json", "receipts",
@@ -389,16 +406,7 @@ def main():
     prev = json.load(open(path)) if os.path.exists(path) else {}
     if "tests" not in prev:          # pre-timestamp layout: start over
         prev = {}
-    allt = dict(prev.get("tests", {}))
-    for k, rec in allt.items():      # kept from an earlier invocation: flag it if its inputs changed since
-        why = []
-        if rec.get("image_sha256") != man["tests"].get(k, {}).get("image_sha256"):
-            why.append("test image rebuilt after this record was run")
-        if rec.get("simulator_sha256") != sim_sha:
-            why.append("simulator rebuilt after this record was run")
-        if why:
-            rec["stale"] = why
-    allt.update({k: results[k] for k in tests})
+    allt = merge_run_records(prev.get("tests", {}), results, man, sim_sha)
     invocations = prev.get("invocations", []) + [dict(tests=tests, started_utc=started, finished_utc=utc_now(),
                                                       argv=sys.argv, jobs=a.jobs, git=gs,
                                                       previous_width_receipt=prev_receipt)]
