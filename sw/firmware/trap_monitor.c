@@ -249,6 +249,7 @@ void cf_trap_handler(cf_trap_frame_t *f) {
 }
 
 /* ---- boot ----------------------------------------------------------------------------------------- */
+static void fail_closed(const char *why) __attribute__((noreturn));
 static void fail_closed(const char *why) {
   uint8_t released;
   cf_mon_printf("[cf-monitor] MISMATCH: %s (fail closed, IC-001/BE-01)\n", why);
@@ -327,6 +328,7 @@ static void hpm_program(void) {
 
 void cf_fw_main(void) {
   const cf_abi_stamp_t *st = &cf_abi_stamp;
+  const char *why;
   cf_mb_write64(CF_MB_LOG_HEAD_OFFSET, 0);
   cf_mb_write64(CF_MB_LOG_TAIL_OFFSET, 0);
   cf_mb_write32(CF_MB_MAGIC_OFFSET, CF_MB_MAGIC_VALUE);
@@ -344,12 +346,8 @@ void cf_fw_main(void) {
                 "cf_present=%d fp16_vector=%d\n",
                 st->build_id, st->source_sha, (unsigned)st->hardware_profile_code, (unsigned)st->vlen_bits,
                 (unsigned)g_hw.vlenb, (unsigned)g_hw.hw_profile_code, g_hw.cf_present, g_hw.fp16_vector);
-  if (st->magic != CF_ABI_STAMP_MAGIC || (st->project_abi_version >> 16) != (CF_PROJECT_ABI_VERSION >> 16))
-    fail_closed("ABI stamp magic/project_abi_version");
-  if (st->vlen_bits != g_hw.vlenb * 8u) fail_closed("ABI stamp vlen_bits != hardware vlenb * 8");
-#if CF_VARIANT_CF
-  if (st->hardware_profile_code != g_hw.hw_profile_code) fail_closed("ABI stamp hardware profile != hardware");
-#endif
+  /* BE-01: stamp vs probed hart (ABI, VLEN, CF profile) and the FP16 vector probe, before guest entry */
+  if ((why = cf_mon_boot_mismatch(st, &g_hw)) != (const char *)0) fail_closed(why);
   hpm_program();
   cf_mon_reset();
   cf_enter_user((uintptr_t)cf_user_start, (uintptr_t)__user_stack_top, (uintptr_t)(trap_stack + sizeof(trap_stack)));

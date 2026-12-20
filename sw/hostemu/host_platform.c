@@ -4,11 +4,13 @@
  * Provides the monitor platform hooks (sw/firmware/monitor.h) on top of the sequential CacheFlex
  * model (cf_emu.c): console -> stdout, exit -> exit(), privileged-op guards -> model fault records.
  * The guest programs are compiled unchanged with -Dmain=cf_app_main; the model's VLEN comes from
- * CF_VLENB (default 64).  Host runs are functional twins only (cycles are host nanoseconds) and never
+ * CF_VLENB (default 64), and CF_HW_FP16_VECTOR=0 models a hart whose FP16 vector probe fails (the
+ * monitor's boot gate then fails closed with MISMATCH before the program runs).  Host runs are functional twins only (cycles are host nanoseconds) and never
  * count as RTL/FPGA evidence.
  */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #include "cacheflex_rt.h"
@@ -87,8 +89,10 @@ static unsigned log2u(unsigned v) {
 }
 
 int main(void) {
-  const char *v = getenv("CF_VLENB");
+  const char *v = getenv("CF_VLENB"), *fp16 = getenv("CF_HW_FP16_VECTOR"), *why;
   unsigned vlenb = v && *v ? (unsigned)strtoul(v, (char **)0, 0) : 64u;
+  cf_abi_stamp_t st = {CF_ABI_STAMP_MAGIC, 1u, CF_PROJECT_ABI_VERSION, CF_VARIANT_CF ? CF_SPM_ISA_VERSION : 0u, 0u, 0u,
+                       "", "host_model", ""};
   if (vlenb < 16u || vlenb > 256u || (vlenb & (vlenb - 1u))) {
     fprintf(stderr, "CF_VLENB must be a power of two in 16..256\n");
     return 2;
@@ -97,11 +101,19 @@ int main(void) {
   cf_emu_reset(vlenb);
   g_hw.vlenb = vlenb;
   g_hw.cf_present = CF_VARIANT_CF;
-  g_hw.fp16_vector = 1;
+  g_hw.fp16_vector = !(fp16 && !strcmp(fp16, "0")); /* CF_HW_FP16_VECTOR=0: a hart whose FP16 probe fails */
   g_hw.hw_profile_code = ((CF_VARIANT_CF ? 2u : 1u) << 8) | log2u(vlenb * 8u);
 #if CF_VARIANT_CF
   g_hw.spm_status = cf_emu_csr_read(CF_CSR_SPM_STATUS);
 #endif
+  /* the guest boot gate (cf_fw_main, BE-01) before the program: a host twin is built for every VLEN, so
+   * its stamp is the modeled hart's own profile and only a missing capability can fail it */
+  st.hardware_profile_code = g_hw.hw_profile_code;
+  st.vlen_bits = vlenb * 8u;
+  if ((why = cf_mon_boot_mismatch(&st, &g_hw)) != (const char *)0) {
+    cf_mon_printf("[cf-monitor] MISMATCH: %s (fail closed, IC-001/BE-01)\n", why);
+    cf_platform_exit(0x200);
+  }
   cf_mon_reset();
   if (getenv("CF_EMU_TRACE")) { /* OSK-012 / CC-T06 order assertions in tests/sw */
     cf_emu_trace_enable(1);

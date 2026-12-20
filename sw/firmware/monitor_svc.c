@@ -344,6 +344,17 @@ int cf_mon_spm_teardown(uint8_t *released) {
 #endif
 }
 
+const char *cf_mon_boot_mismatch(const cf_abi_stamp_t *st, const cf_mon_hwinfo_t *hw) {
+  if (st->magic != CF_ABI_STAMP_MAGIC || (st->project_abi_version >> 16) != (CF_PROJECT_ABI_VERSION >> 16))
+    return "ABI stamp magic/project_abi_version";
+  if (st->vlen_bits != hw->vlenb * 8u) return "ABI stamp vlen_bits != hardware vlenb * 8";
+#if CF_VARIANT_CF
+  if (st->hardware_profile_code != hw->hw_profile_code) return "ABI stamp hardware profile != hardware";
+#endif
+  if (!hw->fp16_vector) return "FP16 vector arithmetic probe (vfadd.vv e16) trapped or gave a wrong result";
+  return (const char *)0;
+}
+
 long cf_mon_dispatch(long n, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t *val) {
   (void)a2;
   *val = 0;

@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "cacheflex_runtime.h"
 #include "monitor_abi.h"
 
 typedef struct {
@@ -35,6 +36,10 @@ void cf_mon_reset(void);
  * Returns nonzero if the SPM could not be released; *released = ways returned to the cache. */
 int cf_mon_spm_teardown(uint8_t *released);
 #define CF_EXIT_SPM_TEARDOWN 0x301 /* exit code of an otherwise passing run whose SPM teardown failed */
+/* BE-01 / IC-001 boot gate (guest cf_fw_main, host model main): NULL when the probed hart runs the image
+ * of ABI stamp `st` - stamp magic and ABI major, VLEN, (CF) hardware profile, and FP16 vector arithmetic,
+ * which every BL and CF kernel uses - else why the monitor fails closed (MISMATCH) before guest entry. */
+const char *cf_mon_boot_mismatch(const cf_abi_stamp_t *st, const cf_mon_hwinfo_t *hw);
 int cf_mon_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 #endif /* CF_MONITOR_H */

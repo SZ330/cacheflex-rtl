@@ -22,9 +22,10 @@ Subcommands
   gen-header --out H          cf_registry_gen.h (SW-009 tolerances, input ranges, versions)
   gen-ld --out LD             cf_memmap.ld (linker symbols + MEMORY from cacheflex_memmap.h)
   manifest ELF ...            CFIM image manifest (registry image_manifest), schema-validated; segments
-                              are the exact PT_LOADs the U50 loader matches; written only if the ELF
-                              also passes verify-elf for the profile and its ISA, stamp and provenance
-                              match (fail closed: no manifest otherwise)
+                              are the exact PT_LOADs the U50 loader matches; stack / bss / trap vector /
+                              mailbox are the ELF's own, in guest DRAM and mapped by the image; written
+                              only if the ELF also passes verify-elf for the profile and its ISA, stamp
+                              and provenance match (fail closed: no manifest otherwise)
   toolchain-id --cc CC ...    exact compiler identity: target triple, version, recorded commit and the
                               SHA-256 of every component the driver runs or links (CC-001..005)
   capability-report ...       toolchain / op support report (CC-016..017)
@@ -691,6 +692,47 @@ def loader_errors(man: Dict[str, Any], elf: Elf) -> List[str]:
     return errs
 
 
+def _within(b: int, n: int, base: int, size: int) -> bool:
+    """[b, b + n) inside [base, base + size), no wrap (host/src/u50_load.c within())"""
+    return b >= base and n <= size and b - base <= size - n
+
+
+def layout_errors(man: Dict[str, Any], mm: Dict[str, int], spans: list) -> List[str]:
+    """CC-006..011 package-time memory check of the runtime regions (stack, bss, trap vector, mailbox):
+    the U50 loader's rules (host/src/u50_load.c u50_manifest_validate: stack / bss {base, size} inside the
+    guest DRAM window without wrapping, mailbox == memory_map MAILBOX), and mapped memory of this image -
+    the stack (non-empty) and bss inside one writable segment (baremetal.ld: NOLOAD .bss / .stack of the RW
+    PT_LOAD), the trap vector inside an executable segment."""
+    errs = []
+    dlo = mm["CF_MM_WINDOW_DRAM_BASE"]
+    dsize = mm["CF_MM_WINDOW_DRAM_LIMIT"] - dlo + 1
+    for key, bkey in (("stack", "base"), ("bss", "base"), ("mailbox", "gpa")):
+        try:
+            b, n = int(man[key][bkey], 16), int(man[key]["size"], 16)
+        except (KeyError, TypeError, ValueError):
+            errs.append("%s must be a {%s, size} object of 0x-hex values" % (key, bkey))
+            continue
+        if key == "mailbox":
+            if (b, n) != (mm["CF_MM_MAILBOX_BASE"], mm["CF_MM_MAILBOX_SIZE"]):
+                errs.append("mailbox {0x%x, 0x%x} != memory_map MAILBOX {0x%x, 0x%x}" % (
+                    b, n, mm["CF_MM_MAILBOX_BASE"], mm["CF_MM_MAILBOX_SIZE"]))
+            continue
+        if not _within(b, n, dlo, dsize):
+            errs.append("%s [0x%x, +0x%x) outside the guest DRAM window [0x%x, 0x%x] or overflowing" % (
+                key, b, n, dlo, mm["CF_MM_WINDOW_DRAM_LIMIT"]))
+        if key == "stack" and n == 0:
+            errs.append("stack is empty")
+        if not any("W" in s["perms"] and _within(b, n, a0, a1 - a0) for a0, a1, s in spans):
+            errs.append("%s [0x%x, +0x%x) is not inside a writable segment of the image (unmapped)" % (key, b, n))
+    try:
+        tv = int(man["trap_vector"], 16)
+    except (KeyError, TypeError, ValueError):
+        return errs + ["trap_vector must be a 0x-hex value"]
+    if not any(a0 <= tv < a1 and "X" in s["perms"] for a0, a1, s in spans):
+        errs.append("trap_vector 0x%x outside an executable segment" % tv)
+    return errs
+
+
 def manifest_errors(man: Dict[str, Any], elf_path: Optional[str] = None) -> List[str]:
     schema = json.loads((GENERATED / "image_manifest.schema.json").read_text())
     errs = list(minischema.errors(schema, man))
@@ -711,6 +753,7 @@ def manifest_errors(man: Dict[str, Any], elf_path: Optional[str] = None) -> List
     ep = int(man["entry_pc"], 16)
     if not any(a <= ep < b and "X" in s["perms"] for a, b, s in spans):
         errs.append("entry_pc outside an executable segment")
+    errs.extend(layout_errors(man, mm, spans))
     if re.search(r"(zvfh|zfhmin|zfh)", man.get("isa_string", "")):
         errs.append("FP16 extension in isa_string")
     # FW-T03 reject rules: vlen_bits / ISA / ABI major / profile
@@ -733,6 +776,17 @@ def manifest_errors(man: Dict[str, Any], elf_path: Optional[str] = None) -> List
         if hashlib.sha256(elf.data).hexdigest() != man["image_sha256"]:
             errs.append("image SHA-256 mismatch")
         errs.extend(loader_errors(man, elf))
+        # the runtime regions are this ELF's own (baremetal.ld symbols), never another layout
+        sym = elf.symbols
+        for key, lo_s, hi_s in (("stack", "__user_stack_bottom", "__user_stack_top"), ("bss", "__bss_start", "__bss_end")):
+            try:
+                got = (int(man[key]["base"], 16), int(man[key]["size"], 16))
+            except (KeyError, TypeError, ValueError):
+                continue  # reported by layout_errors
+            if lo_s not in sym or hi_s not in sym or got != (sym[lo_s], sym[hi_s] - sym[lo_s]):
+                errs.append("manifest %s != the ELF's [%s, %s)" % (key, lo_s, hi_s))
+        if "cf_trap_entry" not in sym or str(man.get("trap_vector", "")).lower() != "0x%x" % sym["cf_trap_entry"]:
+            errs.append("manifest trap_vector != the ELF's cf_trap_entry")
         st = abi_stamp(elf)
         errs.extend(stamp_errors(st, reg, prof))
         if st is not None:

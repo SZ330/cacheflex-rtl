@@ -1223,6 +1223,94 @@ def test_unpadded_segment_is_never_packaged(built, reg, u50_load, tmp_path):
     assert (rc, status) == (1, "FAIL") and "disagrees with manifest segment seg0" in err, (rc, status, err)
 
 
+def _syms_patched(src, dst, **values):
+    """copy of `src` whose .symtab symbols `name` have value `values[name]` (loaded bytes, ABI stamp and
+    headers unchanged)"""
+    data = bytearray(pathlib.Path(src).read_bytes())
+    e = cfasm.Elf(str(src))
+    found = set()
+    for sec in (s for s in e.sections if s["type"] == 2):
+        strtab = e.sections[sec["link"]]
+        for k in range(sec["size"] // 24):
+            off = sec["offset"] + k * 24
+            nm, = struct.unpack_from("<I", data, off)
+            name = e._str(strtab["offset"], nm) if nm else ""
+            if name in values:
+                struct.pack_into("<Q", data, off + 8, values[name])
+                found.add(name)
+    assert found == set(values), set(values) - found
+    dst.write_bytes(bytes(data))
+    return dst
+
+
+def test_runtime_regions_outside_guest_memory_are_never_packaged(built, reg, memmap, u50_load, tmp_path):
+    """CC-006..011 package-time memory check, the reviewer's case: an otherwise valid ELF (same PT_LOADs, ABI
+    stamp, verify-elf PASS) whose stack symbols declare [0x100000000, +0x1000), outside the guest DRAM window.
+    Packaging refuses it and writes no manifest; the manifest the old packaging wrote for it is refused by the
+    landed loader (host/src/u50_load.c) and flagged by manifest_errors.  The loader's other region rules (bss
+    in the window, no wrap, mailbox == memory_map MAILBOX) are mirrored - the loader refuses each such
+    manifest too - and regions in the window but outside the image's writable segment (unmapped), an empty
+    stack, a trap vector outside the text, or regions other than the ELF's own are refused at packaging."""
+    src = BUILD / "elf" / "cf-512" / "O3" / "gemm_bench.elf"
+    p = next(q for q in reg["hardware_profiles"]["profiles"] if q["mode"] == "CF" and q["vlen_bits"] == 512)
+    st = cfasm.abi_stamp(cfasm.Elf(str(src)))
+    bad = _syms_patched(src, tmp_path / "stack_hi.elf", __user_stack_bottom=0x100000000, __user_stack_top=0x100001000)
+    assert _pt_loads(bad) == _pt_loads(src) and cfasm.abi_stamp(cfasm.Elf(str(bad))) == st
+    assert cfasm.verify(str(bad), "CF", 512)["errors"] == []
+    man = cfasm.build_manifest(str(bad), p["id"], "bare_metal", "rv64imafdv", st["source_sha"], st["build_id"])
+    assert man["stack"] == {"base": "0x100000000", "size": "0x1000"}
+    errs = cfasm.manifest_errors(man, str(bad))
+    assert errs == ["stack [0x100000000, +0x1000) outside the guest DRAM window [0x80000000, 0xffffffff] or overflowing",
+                    "stack [0x100000000, +0x1000) is not inside a writable segment of the image (unmapped)"], errs
+    out = tmp_path / "stack_hi.manifest.json"
+    r = _package_cli(bad, p["id"], st["source_sha"], st["build_id"], out)
+    assert r.returncode != 0 and "outside the guest DRAM window" in r.stdout and not out.exists(), r.stdout
+    out.write_text(json.dumps(man, indent=1, sort_keys=True) + "\n")  # what the old packaging wrote
+    rc, status, err = _u50_load(u50_load, "cf-512", bad, out)
+    assert (rc, status) == (1, "FAIL") and "stack / bss outside the guest DRAM window" in err, (rc, status, err)
+
+    good = json.loads(src.with_suffix(".manifest.json").read_text())
+    assert not cfasm.manifest_errors(good, str(src)), cfasm.manifest_errors(good, str(src))
+    (rx, _, _, _), (rw, rw_size, _, _) = _pt_loads(src)
+    sb, ss = int(good["stack"]["base"], 16), int(good["stack"]["size"], 16)
+    assert rw <= sb and sb + ss <= rw + rw_size
+    mb, ms = memmap["CF_MM_MAILBOX_BASE"], memmap["CF_MM_MAILBOX_SIZE"]
+    loader_too = {  # the landed loader's own rules: it refuses these manifests as well
+        "stack wraps": (dict(stack={"base": "0xFFFFFFFFFFFFF000", "size": "0x2000"}),
+                        "stack [0xfffffffffffff000, +0x2000) outside the guest DRAM window", "stack / bss outside"),
+        "bss above DRAM": (dict(bss={"base": "0x100000000", "size": "0x40"}),
+                           "bss [0x100000000, +0x40) outside the guest DRAM window", "stack / bss outside"),
+        "bss below DRAM": (dict(bss={"base": "0x7FFFF000", "size": "0x2000"}),
+                           "bss [0x7ffff000, +0x2000) outside the guest DRAM window", "stack / bss outside"),
+        "foreign mailbox": (dict(mailbox={"gpa": "0x%X" % (mb - ms), "size": "0x%X" % ms}),
+                            "mailbox {0x%x, 0x%x} != memory_map MAILBOX" % (mb - ms, ms), "mailbox must equal"),
+    }
+    for name, (patch, msg, lmsg) in loader_too.items():
+        m = dict(good, **patch)
+        assert any(msg in e for e in cfasm.manifest_errors(m)), (name, cfasm.manifest_errors(m))
+        f = tmp_path / ("%s.manifest.json" % name.replace(" ", "_"))
+        f.write_text(json.dumps(m, indent=1, sort_keys=True) + "\n")
+        rc, status, err = _u50_load(u50_load, "cf-512", src, f)
+        assert (rc, status) == (1, "FAIL") and lmsg in err, (name, rc, status, err)
+    package_only = {
+        "stack in DRAM, unmapped": (dict(stack={"base": "0xC0000000", "size": "0x1000"}),
+                                    "stack [0xc0000000, +0x1000) is not inside a writable segment"),
+        "stack in the text": (dict(stack={"base": "0x%X" % rx, "size": "0x1000"}), "is not inside a writable segment"),
+        "stack past the image": (dict(stack={"base": "0x%X" % sb, "size": "0x%X" % (rw + rw_size - sb + 0x1000)}),
+                                 "is not inside a writable segment"),
+        "empty stack": (dict(stack={"base": "0x%X" % sb, "size": "0x0"}), "stack is empty"),
+        "trap vector in data": (dict(trap_vector="0x%X" % rw), "trap_vector 0x%x outside an executable segment" % rw),
+    }
+    for name, (patch, msg) in package_only.items():
+        assert any(msg in e for e in cfasm.manifest_errors(dict(good, **patch))), name
+    # valid regions, but not this ELF's
+    moved = dict(good, stack={"base": "0x%X" % (sb - 0x1000), "size": "0x%X" % ss})
+    assert not cfasm.manifest_errors(moved)
+    assert "manifest stack != the ELF's [__user_stack_bottom, __user_stack_top)" in cfasm.manifest_errors(moved, str(src))
+    tv = dict(good, trap_vector="0x%X" % (int(good["trap_vector"], 16) + 4))
+    assert cfasm.manifest_errors(tv, str(src)) == ["manifest trap_vector != the ELF's cf_trap_entry"]
+
+
 def _ehdr_patched(src, dst, e_type=None, e_machine=None, e_flags=None):
     data = bytearray(pathlib.Path(src).read_bytes())
     for off, fmt, val in ((16, "<H", e_type), (18, "<H", e_machine), (48, "<I", e_flags)):
@@ -1630,6 +1718,133 @@ def test_halt_path_releases_spm_in_every_image(built):
             assert call is not None and call < _first(body, "<cf_platform_exit>"), (im["path"], name)
             nxt = _first(body[call:], "<cf_mb_set_state>")  # -O0: the TRAPPED / MISMATCH publish follows it
             assert nxt is not None or im["opt"] == "O3", (im["path"], name)
+
+
+FP16_MISMATCH = ("[cf-monitor] MISMATCH: FP16 vector arithmetic probe (vfadd.vv e16) trapped or gave a wrong result "
+                 "(fail closed, IC-001/BE-01)")
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_fp16_probe_failure_fails_closed_host_model(built, variant):
+    """BE-01 on the host model: a hart whose VLEN (and profile) match the image but whose FP16 vector probe
+    fails (CF_HW_FP16_VECTOR=0) reaches MISMATCH before the program runs - the monitor's line is the only
+    output and the run fails - for every program at every VLEN; with the probe passing the program runs."""
+    for prog in PROGS:
+        for vlenb in VLENBS:
+            rc, out, _, _ = run_host(variant, prog, vlenb, CF_HW_FP16_VECTOR=0)
+            assert rc != 0 and out.splitlines() == [FP16_MISMATCH], (prog, vlenb, rc, out[-2000:])
+    rc, _, _, last = run_host(variant, "cf_selftest", 64, CF_HW_FP16_VECTOR=1)
+    assert rc == 0 and last == "PASS"
+
+
+BOOT_GATE_HARNESS = r"""
+#include <stdio.h>
+#include "monitor.h"
+
+static void show(const char *name, const cf_abi_stamp_t *st, const cf_mon_hwinfo_t *hw) {
+  const char *why = cf_mon_boot_mismatch(st, hw);
+  printf("%s=%s\n", name, why ? why : "OK");
+}
+
+int cf_app_main(void) { /* the guest's boot-gate decision (cf_fw_main) for one modeled hart and its stamp */
+  const cf_mon_hwinfo_t hw = *cf_platform_hwinfo();
+  const cf_abi_stamp_t st = {CF_ABI_STAMP_MAGIC, 1u, CF_PROJECT_ABI_VERSION, 0u, hw.hw_profile_code, hw.vlenb * 8u,
+                             "", "", ""};
+  cf_abi_stamp_t s;
+  cf_mon_hwinfo_t h;
+  show("match", &st, &hw);
+  h = hw, h.fp16_vector = 0, show("no_fp16", &st, &h);
+  h = hw, h.vlenb *= 2u, h.hw_profile_code += 1u, h.fp16_vector = 0, show("vlen_and_fp16", &st, &h);
+  h = hw, h.vlenb /= 2u, show("narrower", &st, &h);
+  h = hw, h.hw_profile_code ^= 0x300u, show("profile", &st, &h);
+  s = st, s.magic ^= 1u, show("magic", &s, &hw);
+  s = st, s.project_abi_version += 0x10000u, show("abi_major", &s, &hw);
+  s = st, s.project_abi_version += 1u, show("abi_minor", &s, &hw);
+  return 0;
+}
+"""
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_boot_gate_decision(built, tmp_path, variant):
+    """BE-01 / IC-001: cf_mon_boot_mismatch (monitor_svc.c, the same source the guest monitor links) on the
+    host objects - a hart matching the stamp passes; one without FP16 vector arithmetic fails even when VLEN and
+    profile match; a VLEN, ABI-major or stamp-magic mismatch fails; a CF image also fails on a profile
+    mismatch (BL images run on either mode's hardware)."""
+    obj = BUILD / "host" / variant / "obj"
+    objs = sorted(str(o) for o in obj.glob("*.o") if o.stem not in PROGS)
+    src = tmp_path / "gate.c"
+    src.write_text(BOOT_GATE_HARNESS)
+    exe = tmp_path / "gate"
+    incs = [REPO / "contracts" / "generated", SW / "compiler", SW / "firmware", SW / "runtime", SW / "kernels",
+            SW / "apps", BUILD / "gen", SW / "hostemu"]
+    r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-Wall", "-Werror", "-DCF_HOST_EMU=1",
+                        "-DCF_VARIANT_CF=%d" % (variant == "cf")] + ["-I%s" % i for i in incs]
+                       + [str(src)] + objs + ["-lm", "-o", str(exe)], env=_env(), capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    r = subprocess.run([str(exe)], env=_env(dict(CF_VLENB=64)), capture_output=True, text=True)
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    got = dict(ln.split("=", 1) for ln in r.stdout.splitlines())
+    fp16 = "FP16 vector arithmetic probe (vfadd.vv e16) trapped or gave a wrong result"
+    vlen = "ABI stamp vlen_bits != hardware vlenb * 8"
+    assert got == {"match": "OK", "no_fp16": fp16, "vlen_and_fp16": vlen, "narrower": vlen,
+                   "profile": "ABI stamp hardware profile != hardware" if variant == "cf" else "OK",
+                   "magic": "ABI stamp magic/project_abi_version", "abi_major": "ABI stamp magic/project_abi_version",
+                   "abi_minor": "OK"}, got
+
+
+_INSN = re.compile(r"^\s*([0-9a-f]+):\s+[0-9a-f]+\s+(\S+)\s*(.*)$")
+_BRANCH = {"beq", "bne", "blt", "bge", "bltu", "bgeu", "beqz", "bnez", "blez", "bgez", "bltz", "bgtz", "bgt", "ble",
+           "bgtu", "bleu"}
+
+
+def _insns(body):
+    """(address, mnemonic, operands) of each instruction line of a _dis_functions body"""
+    return [(int(m.group(1), 16), m.group(2), m.group(3)) for m in map(_INSN.match, body) if m]
+
+
+def _reaches(ins, i, names):
+    """straight-line control flow from ins[i] (calls return, unconditional jumps followed): the first of
+    `names` it calls or jumps to, or None at a conditional branch, return or the function's end"""
+    at = {a: k for k, (a, _, _) in enumerate(ins)}
+    seen = set()
+    while i < len(ins) and i not in seen:
+        seen.add(i)
+        _, op, args = ins[i]
+        hit = next((n for n in names if "<%s>" % n in args), None)
+        if hit or op in ("ret", "jr") or op in _BRANCH:
+            return hit
+        i = at.get(int(args.split()[0], 16), len(ins)) if op == "j" else i + 1
+    return None
+
+
+def test_fp16_probe_gates_guest_entry_in_every_image(built):
+    """BE-01 in the guest images (no RVV simulator here, so the control flow is checked in the disassembly of
+    all 80 images): cf_fw_main runs the hardware probe (FP16 vfadd.vv e16 included), then calls the boot gate
+    cf_mon_boot_mismatch, and the first control transfer after it is a conditional branch on its result whose
+    one side calls fail_closed (MISMATCH) and whose other side enters U-mode (cf_enter_user); the gate's FP16
+    reason is in the image."""
+    for im in built["images"]:
+        f = _dis_functions(BUILD / im["disassembly"])
+        ins = _insns(f["cf_fw_main"])
+        gate = [k for k, (_, _, a) in enumerate(ins) if "<cf_mon_boot_mismatch>" in a]
+        assert len(gate) == 1, (im["path"], gate)
+        gate = gate[0]
+        probe = [k for k, (_, op, a) in enumerate(ins) if "<probe_hw>" in a or op == "vfadd.vv"]
+        assert probe and max(probe) < gate, (im["path"], probe, gate)
+        if "<probe_hw>" in ins[probe[0]][2]:  # -O0: not inlined
+            assert any(op == "vfadd.vv" for _, op, _ in _insns(f["probe_hw"])), im["path"]
+        br = next((k for k in range(gate + 1, len(ins))
+                   if ins[k][1] in ("j", "jal", "jalr", "ret", "jr") or ins[k][1] in _BRANCH), None)
+        assert br is not None and ins[br][1] in _BRANCH, (im["path"], ins[gate:gate + 8])
+        target = int(ins[br][2].split(",")[-1].split()[0], 16)
+        at = {a: k for k, (a, _, _) in enumerate(ins)}
+        assert target in at, (im["path"], ins[br])
+        ends = {_reaches(ins, at[target], ("fail_closed", "cf_enter_user")),
+                _reaches(ins, br + 1, ("fail_closed", "cf_enter_user"))}
+        assert ends == {"fail_closed", "cf_enter_user"}, (im["path"], ends, ins[gate:br + 4])
+        ro = cfasm.Elf(str(BUILD / im["path"])).section_bytes(".rodata")
+        assert b"FP16 vector arithmetic probe (vfadd.vv e16) trapped or gave a wrong result\0" in ro, im["path"]
 
 
 @pytest.mark.parametrize("variant", VARIANTS)
