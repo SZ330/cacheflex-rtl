@@ -45,6 +45,9 @@ class DirectoryRead(params: InclusiveCacheParameters) extends InclusiveCacheBund
 {
   val set = UInt(params.setBits.W)
   val tag = UInt(params.tagBits.W)
+  // CacheFlex X_FLUSHWAY: return the entry of way forceWay (hit = valid line) instead of a tag match
+  val force    = Bool()
+  val forceWay = UInt(params.wayBits.W)
 }
 
 class DirectoryResult(params: InclusiveCacheParameters) extends DirectoryEntry(params)
@@ -60,6 +63,7 @@ class Directory(params: InclusiveCacheParameters) extends Module
     val read   = Flipped(Valid(new DirectoryRead(params))) // sees same-cycle write
     val result = Valid(new DirectoryResult(params))
     val ready  = Bool() // reset complete; can enable access
+    val spmWays = Input(UInt(params.cache.ways.W)) // CacheFlex ACTIVE_WAYS: never chosen as victims
   })
 
   val codeBits = new DirectoryEntry(params).getWidth
@@ -110,6 +114,8 @@ class Directory(params: InclusiveCacheParameters) extends Module
   val regout = params.dirReg(cc_dir.read(io.read.bits.set, ren), ren1)
   val tag = params.dirReg(RegEnable(io.read.bits.tag, ren), ren1)
   val set = params.dirReg(RegEnable(io.read.bits.set, ren), ren1)
+  val force = params.dirReg(RegEnable(io.read.bits.force, ren), ren1)
+  val forceWay = params.dirReg(RegEnable(io.read.bits.forceWay, ren), ren1)
 
   // Compute the victim way in case of an evicition
   val victimLFSR = random.LFSR(width = 16, params.dirReg(ren))(InclusiveCacheParameters.lfsrBits-1, 0)
@@ -117,7 +123,12 @@ class Directory(params: InclusiveCacheParameters) extends Module
   val victimLTE  = Cat(victimSums.map { _ <= victimLFSR }.reverse)
   val victimSimp = Cat(0.U(1.W), victimLTE(params.cache.ways-1, 1), 1.U(1.W))
   val victimWayOH = victimSimp(params.cache.ways-1,0) & ~(victimSimp >> 1)
-  val victimWay = OHToUInt(victimWayOH)
+  val victimWayLFSR = OHToUInt(victimWayOH)
+  // CacheFlex: an SPM way is never a victim (at least one normal way always remains)
+  val victimAllowed = if (params.micro.cacheflex) ~io.spmWays else ~0.U(params.cache.ways.W)
+  val victimWayOHF = Mux((victimWayOH & victimAllowed).orR, victimWayOH, PriorityEncoderOH(victimAllowed))
+  val victimWay = OHToUInt(victimWayOHF)
+  assert (!ren2 || (victimWayOHF & ~victimAllowed) === 0.U)
   assert (!ren2 || victimLTE(0) === 1.U)
   assert (!ren2 || ((victimSimp >> 1) & ~victimSimp) === 0.U) // monotone
   assert (!ren2 || PopCount(victimWayOH) === 1.U)
@@ -133,9 +144,17 @@ class Directory(params: InclusiveCacheParameters) extends Module
   val hit = hits.orR
 
   io.result.valid := ren2
-  io.result.bits.viewAsSupertype(chiselTypeOf(bypass.data)) := Mux(hit, Mux1H(hits, ways), Mux(setQuash && (tagMatch || wayMatch), bypass.data, Mux1H(victimWayOH, ways)))
+  io.result.bits.viewAsSupertype(chiselTypeOf(bypass.data)) := Mux(hit, Mux1H(hits, ways), Mux(setQuash && (tagMatch || wayMatch), bypass.data, Mux1H(victimWayOHF, ways)))
   io.result.bits.hit := hit || (setQuash && tagMatch && bypass.data.state =/= INVALID)
   io.result.bits.way := Mux(hit, OHToUInt(hits), Mux(setQuash && tagMatch, bypass.way, victimWay))
+  if (params.micro.cacheflex) {
+    val forced = Mux(setQuash && bypass.way === forceWay, bypass.data, VecInit(ways)(forceWay))
+    when (force) {
+      io.result.bits.viewAsSupertype(chiselTypeOf(bypass.data)) := forced
+      io.result.bits.hit := forced.state =/= INVALID
+      io.result.bits.way := forceWay
+    }
+  }
 
   params.ccover(ren2 && setQuash && tagMatch, "DIRECTORY_HIT_BYPASS", "Bypassing write to a directory hit")
   params.ccover(ren2 && setQuash && !tagMatch && wayMatch, "DIRECTORY_EVICT_BYPASS", "Bypassing a write to a directory eviction")

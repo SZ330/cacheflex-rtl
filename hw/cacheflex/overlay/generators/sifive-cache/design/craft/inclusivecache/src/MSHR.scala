@@ -48,6 +48,7 @@ class MSHRStatus(params: InclusiveCacheParameters) extends InclusiveCacheBundle(
   val nestB  = Bool()
   val blockC = Bool()
   val nestC  = Bool()
+  val spm    = Bool() // CacheFlex control request: never chain a same-tag reload onto its meta-data
 }
 
 class NestedWriteback(params: InclusiveCacheParameters) extends InclusiveCacheBundle(params)
@@ -92,6 +93,7 @@ class MSHR(params: InclusiveCacheParameters) extends Module
     val sinkd     = Flipped(Valid(new SinkDResponse(params)))
     val sinke     = Flipped(Valid(new SinkEResponse(params)))
     val nestedwb  = Flipped(new NestedWriteback(params))
+    val spmDone   = Flipped(Valid(Bool())) // CacheFlex: engine finished the transfer (bits: !denied/corrupt)
   })
 
   val request_valid = RegInit(false.B)
@@ -137,6 +139,16 @@ class MSHR(params: InclusiveCacheParameters) extends Module
   val s_execute        = RegInit(true.B) // D  w_pprobeack, w_grant
   val w_grantack       = RegInit(true.B)
   val s_writeback      = RegInit(true.B) // W  w_*
+  val w_spmdone        = RegInit(true.B) // CacheFlex X_READ/X_WRITE: set held until the engine is done
+  val s_spmfin         = RegInit(true.B) // CacheFlex X_READ/X_WRITE: final (resource-free) schedule slot
+  val spm_ok           = Reg(Bool())
+
+  // CacheFlex control requests (CacheFlexSpm.X_*): the kind travels in param, the forced way in offset
+  val cf = params.micro.cacheflex && params.control
+  def spmKind(r: QueuedRequest) = if (cf) Mux(r.control, r.param(1, 0), 0.U) else 0.U
+  val req_spm = spmKind(request)
+  val req_spm_read  = req_spm === CacheFlexSpm.X_READ
+  val req_spm_write = req_spm === CacheFlexSpm.X_WRITE
 
   // [1]: We cannot issue outer Acquire while holding blockB (=> outA can stall)
   // However, inB and outC are higher priority than outB, so s_release and s_pprobe
@@ -171,6 +183,7 @@ class MSHR(params: InclusiveCacheParameters) extends Module
   // own inner probes. Thus every probe wakes exactly one MSHR.
   io.status.bits.blockC := !meta_valid
   io.status.bits.nestC  := meta_valid && (!w_rprobeackfirst || !w_pprobeackfirst || !w_grantfirst)
+  io.status.bits.spm    := req_spm =/= 0.U
   // The w_grantfirst in nestC is necessary to deal with:
   //   acquire waiting for grant, inner release gets queued, outer probe -> inner probe -> deadlock
   // ... this is possible because the release+probe can be for same set, but different tag
@@ -180,18 +193,18 @@ class MSHR(params: InclusiveCacheParameters) extends Module
   assert (!io.status.bits.nestC || !io.status.bits.blockC)
 
   // Scheduler requests
-  val no_wait = w_rprobeacklast && w_releaseack && w_grantlast && w_pprobeacklast && w_grantack
+  val no_wait = w_rprobeacklast && w_releaseack && w_grantlast && w_pprobeacklast && w_grantack && w_spmdone
   io.schedule.bits.a.valid := !s_acquire && s_release && s_pprobe
   io.schedule.bits.b.valid := !s_rprobe || !s_pprobe
   io.schedule.bits.c.valid := (!s_release && w_rprobeackfirst) || (!s_probeack && w_pprobeackfirst)
   io.schedule.bits.d.valid := !s_execute && w_pprobeack && w_grant
   io.schedule.bits.e.valid := !s_grantack && w_grantfirst
-  io.schedule.bits.x.valid := !s_flush && w_releaseack
+  io.schedule.bits.x.valid := !s_flush && w_releaseack && w_rprobeacklast
   io.schedule.bits.dir.valid := (!s_release && w_rprobeackfirst) || (!s_writeback && no_wait)
   io.schedule.bits.reload := no_wait
   io.schedule.valid := io.schedule.bits.a.valid || io.schedule.bits.b.valid || io.schedule.bits.c.valid ||
                        io.schedule.bits.d.valid || io.schedule.bits.e.valid || io.schedule.bits.x.valid ||
-                       io.schedule.bits.dir.valid
+                       io.schedule.bits.dir.valid || (!s_spmfin && no_wait)
 
   // Schedule completions
   when (io.schedule.ready) {
@@ -199,11 +212,12 @@ class MSHR(params: InclusiveCacheParameters) extends Module
     when (w_rprobeackfirst)       { s_release    := true.B }
                                     s_pprobe     := true.B
     when (s_release && s_pprobe)  { s_acquire    := true.B }
-    when (w_releaseack)           { s_flush      := true.B }
+    when (w_releaseack && w_rprobeacklast) { s_flush := true.B }
     when (w_pprobeackfirst)       { s_probeack   := true.B }
     when (w_grantfirst)           { s_grantack   := true.B }
     when (w_pprobeack && w_grant) { s_execute    := true.B }
     when (no_wait)                { s_writeback  := true.B }
+    when (no_wait)                { s_spmfin     := true.B }
     // Await the next operation
     when (no_wait) {
       request_valid := false.B
@@ -226,12 +240,18 @@ class MSHR(params: InclusiveCacheParameters) extends Module
     final_meta_writeback.clients := meta.clients & ~Mux(isToN(request.param), req_clientBit, 0.U)
     final_meta_writeback.hit     := true.B // chained requests are hits
   } .elsewhen (request.control && params.control.B) { // request.prio(0)
-    when (meta.hit) {
-      final_meta_writeback.dirty   := false.B
-      final_meta_writeback.state   := INVALID
+    when (req_spm_read || (req_spm_write && !spm_ok)) {
+      // CacheFlex coherent read (non-destructive) / failed write (dirty line kept): the line stays
+      final_meta_writeback.state   := Mux(meta.state === TRUNK, TIP, meta.state)
       final_meta_writeback.clients := meta.clients & ~probes_toN
+    } .otherwise {
+      when (meta.hit) {
+        final_meta_writeback.dirty   := false.B
+        final_meta_writeback.state   := INVALID
+        final_meta_writeback.clients := meta.clients & ~probes_toN
+      }
+      final_meta_writeback.hit := false.B
     }
-    final_meta_writeback.hit := false.B
   } .otherwise {
     final_meta_writeback.dirty := (meta.hit && meta.dirty) || !request.opcode(2)
     final_meta_writeback.state := Mux(req_needT,
@@ -283,7 +303,7 @@ class MSHR(params: InclusiveCacheParameters) extends Module
   io.schedule.bits.a.bits.block   := request.size =/= log2Ceil(params.cache.blockBytes).U ||
                                      !(request.opcode === PutFullData || request.opcode === AcquirePerm)
   io.schedule.bits.a.bits.source  := 0.U
-  io.schedule.bits.b.bits.param   := Mux(!s_rprobe, toN, Mux(request.prio(1), request.param, Mux(req_needT, toN, toB)))
+  io.schedule.bits.b.bits.param   := Mux(!s_rprobe, Mux(req_spm_read, toB, toN), Mux(request.prio(1), request.param, Mux(req_needT, toN, toB)))
   io.schedule.bits.b.bits.tag     := Mux(!s_rprobe, meta.tag, request.tag)
   io.schedule.bits.b.bits.set     := request.set
   io.schedule.bits.b.bits.clients := meta.clients & ~excluded_client
@@ -305,6 +325,9 @@ class MSHR(params: InclusiveCacheParameters) extends Module
   io.schedule.bits.d.bits.bad     := bad_grant
   io.schedule.bits.e.bits.sink    := sink
   io.schedule.bits.x.bits.fail    := false.B
+  io.schedule.bits.x.bits.hit     := meta.hit
+  io.schedule.bits.x.bits.way     := meta.way
+  io.schedule.bits.x.bits.dirty   := meta.dirty
   io.schedule.bits.dir.bits.set   := request.set
   io.schedule.bits.dir.bits.way   := meta.way
   io.schedule.bits.dir.bits.data  := Mux(!s_release, invalid, WireInit(new DirectoryEntry(params), init = final_meta_writeback))
@@ -499,6 +522,10 @@ class MSHR(params: InclusiveCacheParameters) extends Module
   when (io.sinke.valid) {
     w_grantack := true.B
   }
+  when (io.spmDone.valid && !w_spmdone) {
+    w_spmdone := true.B
+    spm_ok := io.spmDone.bits
+  }
 
   // Bootstrap new requests
   val allocate_as_full = WireInit(new FullRequest(params), init = io.allocate.bits)
@@ -566,6 +593,8 @@ class MSHR(params: InclusiveCacheParameters) extends Module
     s_execute        := true.B
     w_grantack       := true.B
     s_writeback      := true.B
+    w_spmdone        := true.B
+    s_spmfin         := true.B
 
     // For C channel requests (ie: Release[Data])
     when (new_request.prio(2) && (!params.firstLevel).B) {
@@ -585,6 +614,24 @@ class MSHR(params: InclusiveCacheParameters) extends Module
       assert (new_meta.hit)
     }
     // For X channel requests (ie: flush)
+    .elsewhen (new_request.control && params.control.B && spmKind(new_request) >= CacheFlexSpm.X_READ) {
+      // CacheFlex X_READ / X_WRITE: answer on X with the directory state once inner copies are
+      // coherent (READ: TRUNK client probed toB; WRITE: every client probed toN), then hold the set
+      // until the engine's outer transfer is done; re-write the entry afterwards (state/clients/dirty,
+      // or INVALID after a successful write)
+      s_flush := false.B
+      w_spmdone := false.B
+      s_spmfin := false.B
+      when (new_meta.hit) {
+        s_writeback := false.B
+        when ((!params.firstLevel).B && new_meta.clients =/= 0.U &&
+              (spmKind(new_request) === CacheFlexSpm.X_WRITE || new_meta.state === TRUNK)) {
+          s_rprobe := false.B
+          w_rprobeackfirst := false.B
+          w_rprobeacklast := false.B
+        }
+      }
+    }
     .elsewhen (new_request.control && params.control.B) { // new_request.prio(0)
       s_flush := false.B
       // Do we need to actually do something?

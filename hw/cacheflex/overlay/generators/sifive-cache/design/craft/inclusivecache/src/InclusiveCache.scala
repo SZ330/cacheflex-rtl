@@ -75,7 +75,8 @@ class InclusiveCache(
   val node: TLAdapterNode = TLAdapterNode(
     clientFn  = { _ => TLClientPortParameters(Seq(TLClientParameters(
       name          = s"L${cache.level} InclusiveCache",
-      sourceId      = IdRange(0, InclusiveCacheParameters.out_mshrs(cache, micro)),
+      // CacheFlex: one extra source id for the SPM engine's non-allocating outer bypass
+      sourceId      = IdRange(0, InclusiveCacheParameters.out_mshrs(cache, micro) + (if (micro.cacheflex) 1 else 0)),
       supportsProbe = xfer)))
     },
     managerFn = { m => TLManagerPortParameters(

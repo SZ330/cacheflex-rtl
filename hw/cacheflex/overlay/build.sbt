@@ -177,8 +177,14 @@ lazy val hwacha = (project in file("generators/hwacha"))
   .settings(libraryDependencies ++= rocketLibDeps.value)
   .settings(commonSettings)
 
+// CacheFlex (hw/cacheflex overlay): registry-generated constants (contracts/generated/
+// CacheFlexContracts.scala, copied in by experiments/phase2_cf_rtl/scripts/prepare_tree.sh) and the
+// core<->L2 SPM sideband shared by BOOM and the InclusiveCache.
+lazy val cacheflex_contracts = (project in file("generators/cacheflex-contracts"))
+  .settings(commonSettings)
+
 lazy val boom = (project in file("generators/boom"))
-  .dependsOn(rocketchip)
+  .dependsOn(rocketchip, sifive_cache, cacheflex_contracts)
   .settings(libraryDependencies ++= rocketLibDeps.value)
   .settings(commonSettings)
 
@@ -259,7 +265,7 @@ lazy val sifive_cache = (project in file("generators/sifive-cache"))
   .settings(
     commonSettings,
     Compile / scalaSource := baseDirectory.value / "design/craft")
-  .dependsOn(rocketchip)
+  .dependsOn(rocketchip, cacheflex_contracts)
   .settings(libraryDependencies ++= rocketLibDeps.value)
 
 // Library components of FireSim

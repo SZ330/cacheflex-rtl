@@ -69,6 +69,10 @@ class BankedStore(params: InclusiveCacheParameters) extends Module
     val sourceD_rdat = new BankedStoreInnerDecoded(params)
     val sourceD_wadr = Flipped(Decoupled(new BankedStoreInnerAddress(params)))
     val sourceD_wdat = Flipped(new BankedStoreInnerPoison(params))
+    // CacheFlex: full-line (one row across all sub-banks) SPM port, lowest priority (HW-BW-01)
+    val spm_adr  = Flipped(Decoupled(new SpmBSRequest(params)))
+    val spm_wdat = Input(UInt((8 * params.cache.blockBytes).W))
+    val spm_rdat = Output(UInt((8 * params.cache.blockBytes).W))
   })
 
   val innerBytes = params.inner.manager.beatBytes
@@ -79,6 +83,8 @@ class BankedStore(params: InclusiveCacheParameters) extends Module
   val rowBits = log2Ceil(rowEntries)
   val numBanks = rowBytes / params.micro.writeBytes
   val codeBits = 8*params.micro.writeBytes
+  require (!params.micro.cacheflex || rowBytes == params.cache.blockBytes,
+    s"CacheFlex SPM port needs one 64 B line per BankedStore row (rowBytes=${rowBytes}); use subBankingFactor=8")
 
   val cc_banks = Seq.tabulate(numBanks) {
     i =>
@@ -151,8 +157,26 @@ class BankedStore(params: InclusiveCacheParameters) extends Module
   val sourceD_rreq = req(io.sourceD_radr, R, innerData)
   val sourceD_wreq = req(io.sourceD_wadr, W, io.sourceD_wdat.data)
 
+  // CacheFlex SPM port: row index = (way, set), every sub-bank, only when no higher-priority port uses any
+  val spm_req = Wire(new Request)
+  if (params.micro.cacheflex) {
+    val spmFree = !spm_req.bankSum.orR
+    io.spm_adr.ready := spmFree
+    spm_req.wen     := io.spm_adr.bits.write
+    spm_req.index   := Cat(io.spm_adr.bits.way, io.spm_adr.bits.set)
+    spm_req.bankSel := Mux(io.spm_adr.valid, ~0.U(numBanks.W), 0.U)
+    spm_req.bankEn  := Mux(io.spm_adr.valid && spmFree, ~0.U(numBanks.W), 0.U)
+    spm_req.data    := VecInit(Seq.tabulate(numBanks) { i => io.spm_wdat((i + 1) * codeBits - 1, i * codeBits) })
+  } else {
+    io.spm_adr.ready := false.B
+    spm_req := DontCare
+    spm_req.bankSel := 0.U
+    spm_req.bankEn  := 0.U
+  }
+
   // See the comments above for why this prioritization is used
-  val reqs = Seq(sinkC_req, sourceC_req, sinkD_req, sourceD_wreq, sourceD_rreq)
+  val reqs = Seq(sinkC_req, sourceC_req, sinkD_req, sourceD_wreq, sourceD_rreq) ++
+             (if (params.micro.cacheflex) Seq(spm_req) else Nil)
 
   // Connect priorities; note that even if a request does not go through due to failing
   // to obtain a needed subbank, it still blocks overlapping lower priority requests.
@@ -187,6 +211,9 @@ class BankedStore(params: InclusiveCacheParameters) extends Module
   }.grouped(innerBytes/params.micro.writeBytes).toList.transpose.map(s => s.reduce(_|_))
 
   io.sourceD_rdat.data := Cat(decodeD.reverse)
+
+  val regsel_spm = RegNext(RegNext(spm_req.bankEn))
+  io.spm_rdat := Cat(regout.zipWithIndex.map { case (r, i) => Mux(regsel_spm(i), r, 0.U) }.reverse)
 
   private def banks = cc_banks.map("\"" + _.pathName + "\"").mkString(",")
   def json: String = s"""{"widthBytes":${params.micro.writeBytes},"mem":[${banks}]}"""

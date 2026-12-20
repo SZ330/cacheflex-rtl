@@ -44,12 +44,10 @@ class InclusiveCacheBankScheduler(params: InclusiveCacheParameters) extends Modu
   val sourceE = Module(new SourceE(params))
   val sourceX = Module(new SourceX(params))
 
-  io.out.a <> sourceA.io.a
   io.out.c <> sourceC.io.c
   io.out.e <> sourceE.io.e
   io.in.b <> sourceB.io.b
   io.in.d <> sourceD.io.d
-  io.resp <> sourceX.io.x
 
   val sinkA = Module(new SinkA(params))
   val sinkC = Module(new SinkC(params))
@@ -60,8 +58,68 @@ class InclusiveCacheBankScheduler(params: InclusiveCacheParameters) extends Modu
   sinkA.io.a <> io.in.a
   sinkC.io.c <> io.in.c
   sinkE.io.e <> io.in.e
-  sinkD.io.d <> io.out.d
   sinkX.io.x <> io.req
+
+  // ------------------------------------------------------------------ CacheFlex SPM engine
+  val cf = params.micro.cacheflex && params.control
+  require (!params.micro.cacheflex || params.control, "CacheFlex SPM control requests use the L2 control (X) path")
+  val engine = if (cf) Some(Module(new SpmEngine(params))) else None
+  def spmKindOf(r: QueuedRequest): UInt = if (cf) Mux(r.control, r.param(1, 0), 0.U) else 0.U
+
+  // X requests: SPM engine or MMIO flush, one control request in flight at a time (responses carry no id)
+  val xreq = Wire(Decoupled(new FullRequest(params)))
+  engine match {
+    case Some(e) =>
+      val xBusy = RegInit(false.B)
+      val xEngine = RegInit(false.B)
+      val ex = Wire(new FullRequest(params))
+      ex.prio    := VecInit(1.U(3.W).asBools) // same prio as A (and as the MMIO flush)
+      ex.control := true.B
+      ex.opcode  := 0.U
+      ex.param   := e.io.x.bits.kind
+      ex.size    := params.offsetBits.U
+      ex.source  := params.inner.client.clients.map(_.sourceId.start).min.U
+      ex.tag     := e.io.x.bits.tag
+      ex.offset  := e.io.x.bits.way
+      ex.put     := 0.U
+      ex.set     := e.io.x.bits.set
+      val engSel = e.io.x.valid
+      xreq.valid := !xBusy && (e.io.x.valid || sinkX.io.req.valid)
+      xreq.bits  := Mux(engSel, ex, sinkX.io.req.bits)
+      e.io.x.ready := !xBusy && xreq.ready
+      sinkX.io.req.ready := !xBusy && xreq.ready && !engSel
+      when (xreq.fire) { xBusy := true.B; xEngine := engSel }
+      e.io.xresp.valid := sourceX.io.x.valid && xEngine
+      e.io.xresp.bits  := sourceX.io.x.bits
+      io.resp.valid := sourceX.io.x.valid && !xEngine
+      io.resp.bits  := sourceX.io.x.bits
+      sourceX.io.x.ready := xEngine || io.resp.ready
+      when (sourceX.io.x.fire) { xBusy := false.B }
+
+      // outer D: the bypass source id goes to the engine, never to SinkD/BankedStore
+      val dByp = io.out.d.bits.source === e.bypassSource.U
+      sinkD.io.d.valid := io.out.d.valid && !dByp
+      sinkD.io.d.bits  := io.out.d.bits
+      e.io.d.valid := io.out.d.valid && dByp
+      e.io.d.bits  := io.out.d.bits
+      io.out.d.ready := Mux(dByp, e.io.d.ready, sinkD.io.d.ready)
+
+      // outer A: SourceA (single-beat Acquires) first; a started engine burst / stalled beat keeps the grant
+      val aHold = RegInit(false.B)
+      val aHoldEng = RegInit(false.B)
+      val pickEng = Mux(aHold, aHoldEng, e.io.aBusy || !sourceA.io.a.valid)
+      aHold := io.out.a.valid && !io.out.a.ready
+      aHoldEng := pickEng
+      io.out.a.valid := Mux(pickEng, e.io.a.valid, sourceA.io.a.valid)
+      io.out.a.bits  := Mux(pickEng, e.io.a.bits, sourceA.io.a.bits)
+      e.io.a.ready := io.out.a.ready && pickEng
+      sourceA.io.a.ready := io.out.a.ready && !pickEng
+    case None =>
+      xreq <> sinkX.io.req
+      io.resp <> sourceX.io.x
+      sinkD.io.d <> io.out.d
+      io.out.a <> sourceA.io.a
+  }
 
   io.out.b.ready := true.B // disconnected
 
@@ -83,6 +141,8 @@ class InclusiveCacheBankScheduler(params: InclusiveCacheParameters) extends Modu
     m.io.sinkd.bits := sinkD.io.resp.bits
     m.io.sinke.bits := sinkE.io.resp.bits
     m.io.nestedwb := nestedwb
+    m.io.spmDone.valid := engine.map(_.io.done.valid).getOrElse(false.B)
+    m.io.spmDone.bits  := engine.map(_.io.done.bits).getOrElse(false.B)
   }
 
   // If the pre-emption BC or C MSHR have a matching set, the normal MSHR must be blocked
@@ -161,12 +221,12 @@ class InclusiveCacheBankScheduler(params: InclusiveCacheParameters) extends Modu
 
   // Pick highest priority request
   val request = Wire(Decoupled(new FullRequest(params)))
-  request.valid := directory.io.ready && (sinkA.io.req.valid || sinkX.io.req.valid || sinkC.io.req.valid)
+  request.valid := directory.io.ready && (sinkA.io.req.valid || xreq.valid || sinkC.io.req.valid)
   request.bits := Mux(sinkC.io.req.valid, sinkC.io.req.bits,
-                  Mux(sinkX.io.req.valid, sinkX.io.req.bits, sinkA.io.req.bits))
+                  Mux(xreq.valid, xreq.bits, sinkA.io.req.bits))
   sinkC.io.req.ready := directory.io.ready && request.ready
-  sinkX.io.req.ready := directory.io.ready && request.ready && !sinkC.io.req.valid
-  sinkA.io.req.ready := directory.io.ready && request.ready && !sinkC.io.req.valid && !sinkX.io.req.valid
+  xreq.ready := directory.io.ready && request.ready && !sinkC.io.req.valid
+  sinkA.io.req.ready := directory.io.ready && request.ready && !sinkC.io.req.valid && !xreq.valid
 
   // If no MSHR has been assigned to this set, we need to allocate one
   val setMatches = Cat(mshrs.map { m => m.io.status.valid && m.io.status.bits.set === request.bits.set }.reverse)
@@ -232,7 +292,9 @@ class InclusiveCacheBankScheduler(params: InclusiveCacheParameters) extends Modu
     val will_reload = m.io.schedule.bits.reload && (may_pop || bypass)
     m.io.allocate.bits.viewAsSupertype(chiselTypeOf(requests.io.data)) := Mux(bypass, WireInit(new QueuedRequest(params), init = request.bits), requests.io.data)
     m.io.allocate.bits.set := m.io.status.bits.set
-    m.io.allocate.bits.repeat := m.io.allocate.bits.tag === m.io.status.bits.tag
+    // CacheFlex: SPM control requests never reuse (or leave behind) chained meta-data
+    m.io.allocate.bits.repeat := m.io.allocate.bits.tag === m.io.status.bits.tag &&
+      !(m.io.status.bits.spm || spmKindOf(m.io.allocate.bits) =/= 0.U)
     m.io.allocate.valid := sel && will_reload
   }
 
@@ -243,10 +305,12 @@ class InclusiveCacheBankScheduler(params: InclusiveCacheParameters) extends Modu
   requests.io.pop.bits  := pop_index
 
   // Reload from the Directory if the next MSHR operation changes tags
-  val lb_tag_mismatch = scheduleTag =/= requests.io.data.tag
+  val scheduleSpm = Mux1H(mshr_selectOH, mshrs.map(_.io.status.bits.spm))
+  val lb_tag_mismatch = scheduleTag =/= requests.io.data.tag || scheduleSpm || spmKindOf(requests.io.data) =/= 0.U
   val mshr_uses_directory_assuming_no_bypass = schedule.reload && may_pop && lb_tag_mismatch
   val mshr_uses_directory_for_lb = will_pop && lb_tag_mismatch
-  val mshr_uses_directory = will_reload && scheduleTag =/= Mux(bypass, request.bits.tag, requests.io.data.tag)
+  val mshr_uses_directory = will_reload && (scheduleTag =/= Mux(bypass, request.bits.tag, requests.io.data.tag) ||
+    scheduleSpm || spmKindOf(Mux(bypass, request.bits, requests.io.data)) =/= 0.U)
 
   // Is there an MSHR free for this request?
   val mshr_validOH = Cat(mshrs.map(_.io.status.valid).reverse)
@@ -265,6 +329,10 @@ class InclusiveCacheBankScheduler(params: InclusiveCacheParameters) extends Modu
   directory.io.read.valid := mshr_uses_directory || alloc_uses_directory
   directory.io.read.bits.set := Mux(mshr_uses_directory_for_lb, scheduleSet,          request.bits.set)
   directory.io.read.bits.tag := Mux(mshr_uses_directory_for_lb, requests.io.data.tag, request.bits.tag)
+  val dirReadReq = Mux(mshr_uses_directory_for_lb, requests.io.data, request.bits)
+  directory.io.read.bits.force := spmKindOf(dirReadReq) === CacheFlexSpm.X_FLUSHWAY
+  directory.io.read.bits.forceWay := dirReadReq.offset(params.wayBits - 1, 0)
+  directory.io.spmWays := engine.map(_.io.activeWays).getOrElse(0.U)
 
   // Enqueue the request if not bypassed directly into an MSHR
   requests.io.push.valid := request.valid && queue && !bypassQueue
@@ -336,6 +404,18 @@ class InclusiveCacheBankScheduler(params: InclusiveCacheParameters) extends Modu
   bankedStore.io.sourceD_wdat := sourceD.io.bs_wdat
   sourceC.io.bs_dat := bankedStore.io.sourceC_dat
   sourceD.io.bs_rdat := bankedStore.io.sourceD_rdat
+  engine match {
+    case Some(e) =>
+      bankedStore.io.spm_adr <> e.io.bs
+      bankedStore.io.spm_wdat := e.io.bsWdata
+      e.io.bsRdata := bankedStore.io.spm_rdat
+      e.io.mshrValid := Cat(mshrs.map(_.io.status.valid).reverse)
+      e.io.mshrDone  := Cat(mshrs.map(m => m.io.schedule.ready && m.io.schedule.bits.reload).reverse)
+    case None =>
+      bankedStore.io.spm_adr.valid := false.B
+      bankedStore.io.spm_adr.bits := DontCare
+      bankedStore.io.spm_wdat := 0.U
+  }
 
   // SourceD data hazard interlock
   sourceD.io.evict_req := sourceC.io.evict_req
