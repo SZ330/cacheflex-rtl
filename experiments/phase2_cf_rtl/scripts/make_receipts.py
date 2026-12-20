@@ -724,7 +724,7 @@ def ordering_receipt(W, cells, errors):
     """TT-08 / O-01..O-12 cell of the width: the verdict of every O-xx case of the cf_bridge image (its receipt and
     oracle verdict are the evidence), plus the hardware evidence of ORDERING_COUNTERS (O-06 replays of younger loads
     by an spm_wb install, O-09 younger loads completing under a bridge) and the O-09 progress measurement (completion
-    cycles of a DRAM-cold spm_cp, of unrelated L1-miss loads, and of both back to back)."""
+    cycles of a DRAM-cold spm_cp, of unrelated L1-miss loads, and of both back to back: per round and totals)."""
     path = os.path.join(W.res, "receipts", "ordering.json")
     c = next(x for x in cells if x["name"] == "cf_bridge")
     rb = load(c["receipt"])

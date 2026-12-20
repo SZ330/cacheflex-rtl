@@ -85,7 +85,9 @@ static void wb_then_load_now(uint64_t off, uint8_t *A) {
 // O-09: completion time (mcycle; csrr dispatches into an empty ROB, so each bracket waits for everything before
 // it) of an spm_cp from a DRAM-cold line alone, of O9_N independent loads of unrelated L2-resident lines alone,
 // and of the copy immediately followed by the same loads. A serializing bridge adds the two; here the loads run
-// while the copy is in flight.
+// while the copy is in flight. The L1-miss / L2-hit load phase alone varies by about +-40 cycles from round to round
+// (more than the whole bridge), so the overlap is judged on the totals of O9_ROUNDS interleaved rounds.
+#define O9_ROUNDS 8
 #define O9_N 8
 #define O9_B(i) line(40 + (i))
 #define O9_LOADS                                                                                         \
@@ -350,15 +352,20 @@ static void ordering(void) {
   for (int i = 0; i < O9_N; i++) wline(O9_B(i), 0x1093 + i);
   uint64_t want = 0;
   for (int i = 0; i < O9_N; i++) want += *(volatile uint64_t *)O9_B(i);
-  uint64_t tb = 0, tl = 0, tbl = 0, s1 = 0, s2 = 0;
-  for (int it = 0; it < 2; it++) {                    // the second round is measured (warm I$ / branch state)
-    tb = o9_cp(line(30), WAY_OFF(1, 38));
-    tl = o9_loads(line(30), &s1);
-    tbl = o9_cp_loads(line(30), WAY_OFF(1, 38), &s2);
+  uint64_t tb = 0, tl = 0, tbl = 0, s1 = 0, s2 = 0, badv = 0;
+  for (int it = 0; it <= O9_ROUNDS; it++) {           // round 0 warms the I$ / branch state and is not measured
+    uint64_t b = o9_cp(line(30), WAY_OFF(1, 38));
+    uint64_t l = o9_loads(line(30), &s1);
+    uint64_t bl = o9_cp_loads(line(30), WAY_OFF(1, 38), &s2);
+    badv += (s1 != want) + (s2 != want);
+    if (it == 0) continue;
+    cf_note(0x0109, b, l, bl);                        // one note per measured round
+    tb += b;
+    tl += l;
+    tbl += bl;
   }
-  cf_note(0x0109, tb, tl, tbl);
-  P1_CHECK(s1 == want && s2 == want, "O-09 unrelated load values");
-  P1_CHECK(tl >= 32, "O-09 the unrelated loads are L1 misses (measurable)");
+  P1_CHECK(badv == 0, "O-09 unrelated load values");
+  P1_CHECK(tl >= 32 * O9_ROUNDS, "O-09 the unrelated loads are L1 misses (measurable)");
   const uint64_t shorter = tb < tl ? tb : tl;          // hidden = tb + tl - tbl must be >= half of the shorter
   P1_CHECK(tbl <= tb + tl && 2 * (tb + tl - tbl) >= shorter, "O-09 unrelated loads overlap the bridge");
   ldslot(WAY_OFF(1, 38));

@@ -29,7 +29,7 @@ SENTINEL = 0x5A5AC0DEC0DE5A5A
 CAUSE_ILLEGAL = 2
 MSTATUS_SYNC_MASK = (3 << 9) | (1 << 18) | (1 << 19)   # VS, SUM, MXR
 NOTE_DRAM_WATCH = 0x2101                                # tests/cf_bridge.c CF_NOTE_DRAM_WATCH (pa, reads, writes)
-NOTE_O09 = 0x0109                                       # tests/cf_bridge.c O-09 (cp, loads, cp + loads cycles)
+NOTE_O09 = 0x0109                                       # tests/cf_bridge.c O-09 round (cp, loads, cp + loads cycles)
 DRAM_WATCH_RE = re.compile(r"\[p2\] dram_watch line=0x([0-9a-f]+) reads=(\d+) writes=(\d+)")
 DRAM_JITTER_RE = re.compile(r"\[p2\] dram_jitter seed=0x([0-9a-f]+) permille=(\d+) stalls ar=(\d+) aw=(\d+) "
                             r"w=(\d+) r=(\d+) b=(\d+)")
@@ -108,10 +108,11 @@ class Replay(object):
         elif rid == REC_NOTE:
             if meta[0] == NOTE_DRAM_WATCH:
                 self.dram_watch.append((self.case, meta[1] & ~63, meta[2], meta[3]))
-            elif meta[0] == NOTE_O09:
-                self.o09_timing = dict(case=self.case, bridge_cycles=meta[1], loads_cycles=meta[2],
-                                       bridge_then_loads_cycles=meta[3],
-                                       hidden_cycles=meta[1] + meta[2] - meta[3])
+            elif meta[0] == NOTE_O09:  # one note per measured round; the *_cycles are totals over the rounds
+                t = self.o09_timing = self.o09_timing or dict(case=self.case, rounds=[])
+                t["rounds"].append(dict(bridge=meta[1], loads=meta[2], bridge_then_loads=meta[3]))
+                tb, tl, tbl = (sum(r[k] for r in t["rounds"]) for k in ("bridge", "loads", "bridge_then_loads"))
+                t.update(bridge_cycles=tb, loads_cycles=tl, bridge_then_loads_cycles=tbl, hidden_cycles=tb + tl - tbl)
         elif rid == REC_OP:
             self.op(meta, data)
         else:
