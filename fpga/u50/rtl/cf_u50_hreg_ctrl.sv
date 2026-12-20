@@ -124,7 +124,8 @@ module cf_u50_hreg_ctrl
   logic [31:0] result_size_q, timeout_q, run_id_q, heartbeat_q, checksum_q;
   logic [63:0] cnt_q [4];      // CYCLE, SPM_READS, SPM_WRITES, HBM_BYTES
   logic [31:0] hi_q  [4];      // _HI words latched by _LO reads
-  logic [31:0] run_cycles_q, run_timeout_q;
+  logic [31:0] wd_left_q;     // watchdog: run cycles left before TIMEOUT (0 = disabled / expired)
+  logic        wd_q;          // watchdog expired (registered)
 
   // AXI4-Lite
   logic                   aw_q, w_q, bvalid_q, rvalid_q;
@@ -133,7 +134,8 @@ module cf_u50_hreg_ctrl
   logic [3:0]             wstrb_q;
   logic [1:0]             bresp_q, rresp_q;
   logic                   cmd_pend_q;
-  logic [31:0]            cmd_q;
+  logic [3:0]             cmd_bits_q;   // decoded one-hot command (0 = no-op)
+  logic                   cmd_bad_q;    // more than one command bit, or any bit [31:4]
   logic [1:0]             cmd_wait_q;
 
   // ---------------------------------------------------------------- address decode
@@ -249,13 +251,14 @@ module cf_u50_hreg_ctrl
 
   // ---------------------------------------------------------------- command decode
   wire        cmd_go      = cmd_pend_q && (cmd_wait_q == 2'd0);
-  wire        cmd_noop    = (cmd_q == 32'd0);
-  wire        cmd_onehot  = (cmd_q[31:4] == '0) && ((cmd_q & (cmd_q - 32'd1)) == 32'd0) && !cmd_noop;
-  wire        cmd_illegal = !cmd_noop && !cmd_onehot;
-  wire        c_start     = cmd_go && cmd_onehot && cmd_q[HREG_CONTROL_START];
-  wire        c_halt      = cmd_go && cmd_onehot && cmd_q[HREG_CONTROL_HALT];
-  wire        c_sreset    = cmd_go && cmd_onehot && cmd_q[HREG_CONTROL_SOFT_RESET];
-  wire        c_clear     = cmd_go && cmd_onehot && cmd_q[HREG_CONTROL_CLEAR_DONE_ERROR];
+  // the CONTROL word is decoded when the write is captured (cmd_bits_q / cmd_bad_q are registered)
+  wire [3:0]  wr_cmd_lo   = wdata_q[3:0];
+  wire        wr_cmd_bad  = (wdata_q[31:4] != '0) || ((wr_cmd_lo & (wr_cmd_lo - 4'd1)) != 4'd0);
+  wire        cmd_illegal = cmd_bad_q;
+  wire        c_start     = cmd_go && cmd_bits_q[HREG_CONTROL_START];
+  wire        c_halt      = cmd_go && cmd_bits_q[HREG_CONTROL_HALT];
+  wire        c_sreset    = cmd_go && cmd_bits_q[HREG_CONTROL_SOFT_RESET];
+  wire        c_clear     = cmd_go && cmd_bits_q[HREG_CONTROL_CLEAR_DONE_ERROR];
   wire        start_state_ok = (state_q == R_IDLE) && !done_q && !fault_q && hbm_ready;
   wire        start_accept   = c_start && start_state_ok && !bounds_bad_q;
   logic       reject;
@@ -277,7 +280,7 @@ module cf_u50_hreg_ctrl
   pend_t       ev_kind;
   logic [7:0]  ev_code;
   logic [63:0] ev_pc;
-  wire         wd_expired = (run_timeout_q != 32'd0) && (run_cycles_q >= run_timeout_q);
+  wire         wd_expired = wd_q;   // TIMEOUT_CYCLES run cycles elapsed without DONE
   always_comb begin
     ev = 1'b0; ev_kind = P_HALT; ev_code = HREG_ERR_OK; ev_pc = guest_pc_i;
     if (c_sreset) begin
@@ -299,6 +302,15 @@ module cf_u50_hreg_ctrl
   wire stop_complete = (state_q == R_STOP) && (dwell_q == 2'd0) && axi_idle_i;
   wire sreset_now    = c_sreset && (state_q == R_IDLE);
 
+  // IRQ_STATUS RW1C clear mask and completion set mask
+  logic [1:0] irq_clr, irq_set;
+  always_comb begin
+    irq_clr = (wr_fire && wr_hit && wr_rel == HREG_IRQ_STATUS) ? wdata_q[1:0] : 2'b00;
+    irq_set = 2'b00;
+    irq_set[HREG_IRQ_DONE_IRQ]  = stop_complete && (pend_q == P_DONE);
+    irq_set[HREG_IRQ_FAULT_IRQ] = stop_complete && (pend_q == P_FAULT);
+  end
+
   // ---------------------------------------------------------------- state
   always_ff @(posedge clk) begin
     if (!rst_n || sreset_now || (stop_complete && pend_q == P_RESET)) begin
@@ -312,13 +324,13 @@ module cf_u50_hreg_ctrl
         cnt_q[k] <= '0;
         hi_q[k]  <= '0;
       end
-      run_cycles_q <= '0; run_timeout_q <= '0;
+      wd_left_q <= '0; wd_q <= 1'b0;
       guest_entry_pc_o <= '0; guest_image_addr_o <= '0; guest_image_size_o <= '0;
       guest_result_addr_o <= '0; guest_result_size_o <= '0; guest_run_id_o <= '0;
       if (!rst_n) begin
         aw_q <= 1'b0; w_q <= 1'b0; bvalid_q <= 1'b0; rvalid_q <= 1'b0; cmd_pend_q <= 1'b0;
         awaddr_q <= '0; wdata_q <= '0; wstrb_q <= '0; rdata_q <= '0; bresp_q <= RESP_OKAY;
-        rresp_q <= RESP_OKAY; cmd_q <= '0; cmd_wait_q <= '0;
+        rresp_q <= RESP_OKAY; cmd_bits_q <= '0; cmd_bad_q <= 1'b0; cmd_wait_q <= '0;
       end else begin
         // the SOFT_RESET CONTROL write completes now (immediately when idle, after the drain otherwise)
         if (cmd_go) begin
@@ -338,7 +350,9 @@ module cf_u50_hreg_ctrl
         cnt_q[1] <= cnt_q[1] + 64'(guest_spm_reads_i);
         cnt_q[2] <= cnt_q[2] + 64'(guest_spm_writes_i);
         if (guest_heartbeat_i) heartbeat_q <= heartbeat_q + 32'd1;
-        if (run_cycles_q != 32'hFFFF_FFFF) run_cycles_q <= run_cycles_q + 32'd1;
+        // watchdog: expires in the run cycle that follows TIMEOUT_CYCLES run cycles (0 disables it)
+        if (wd_left_q != 32'd0) wd_left_q <= wd_left_q - 32'd1;
+        if (wd_left_q == 32'd1) wd_q <= 1'b1;
       end
       cnt_q[3] <= cnt_q[3] + 64'(hbm_bytes_i);
 
@@ -373,7 +387,9 @@ module cf_u50_hreg_ctrl
         if (!wr_hit) begin
           bvalid_q <= 1'b1; bresp_q <= RESP_SLVERR;
         end else if (wr_rel == HREG_CONTROL) begin
-          cmd_pend_q <= 1'b1; cmd_q <= wdata_q; cmd_wait_q <= 2'(CMD_SETTLE);
+          cmd_pend_q <= 1'b1; cmd_wait_q <= 2'(CMD_SETTLE);
+          cmd_bad_q  <= wr_cmd_bad;
+          cmd_bits_q <= wr_cmd_bad ? 4'd0 : wr_cmd_lo;
         end else begin
           bvalid_q <= 1'b1; bresp_q <= RESP_OKAY;
           unique case (wr_rel)
@@ -398,14 +414,7 @@ module cf_u50_hreg_ctrl
       end
 
       // ---------------- IRQ_STATUS: RW1C, a same-cycle completion wins
-      begin : irq_update
-        logic [1:0] clr, set;
-        clr = (wr_fire && wr_hit && wr_rel == HREG_IRQ_STATUS) ? wdata_q[1:0] : 2'b00;
-        set = 2'b00;
-        if (stop_complete && pend_q == P_DONE)  set[HREG_IRQ_DONE_IRQ]  = 1'b1;
-        if (stop_complete && pend_q == P_FAULT) set[HREG_IRQ_FAULT_IRQ] = 1'b1;
-        irq_q <= (irq_q & ~clr) | set;
-      end
+      irq_q <= (irq_q & ~irq_clr) | irq_set;
 
       // ---------------- commands
       if (reject && !fault_q) error_q <= reject_code;
@@ -420,8 +429,8 @@ module cf_u50_hreg_ctrl
         guest_result_addr_o <= result_addr_q;
         guest_result_size_o <= result_size_q;
         guest_run_id_o      <= run_id_q;
-        run_timeout_q       <= timeout_q;
-        run_cycles_q        <= '0;
+        wd_left_q           <= timeout_q;
+        wd_q                <= 1'b0;
         state_q             <= R_RUN;
       end
 

@@ -2,9 +2,9 @@
 // (U50_FPGA_HOST_SPEC.md BOARD-007..010: explicit SLR0 <-> SLR1 constraints).
 //
 // Each of the five channels goes through cf_u50_axi_pipe (cf_u50_axi_pipe.sv), a two-entry skid buffer
-// whose outputs (VALID,
-// payload and READY) all come straight from flip-flops, so a slice placed on each side of the SLR
-// boundary (u50_slr_pblocks.xdc) leaves only short flop -> SLL -> flop paths across the crossing.
+// whose outputs (VALID, payload and READY) all come straight from flip-flops, so a slice placed on each
+// side of the SLR boundary (u50_slr_pblocks.xdc) leaves only short flop -> SLL -> flop paths across the
+// crossing.
 // AXI4 handshake rules hold (VALID never depends on READY, payload stable while VALID && !READY).
 // Synchronous active-low reset drops whatever the slice holds: the shell resets the slices together
 // with the guest, while the HBM guard isolates and completes anything already issued to HBM.

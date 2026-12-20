@@ -13,7 +13,8 @@
 //                           the XDMA static shell owns the pin (never a second driver).
 // Inside: cf_u50_hreg_ctrl (registers, START validation, watchdog, quiesce), cf_u50_hbm_guard (range /
 // 4 KiB guard and AXI isolation in front of HBM), cf_u50_cattrip_safe, two cf_u50_axi_slice register
-// slices for the SLR1 -> SLR0 crossing (guest side u_slr_guest, HBM side u_slr_hbm), and the guest
+// slices for the SLR1 -> SLR0 crossing (guest side u_slr_guest, HBM side u_slr_hbm), the run-control
+// crossing registers (u_xreg_to_guest in SLR1, u_xreg_from_guest in SLR0), and the guest
 // attached through the guest port (run control + one AXI4 master in guest physical addresses):
 //   GUEST_KIND 0: cf_u50_guest_stub, the CFMG scripted guest (no RISC-V core: CAPABILITIES advertise no
 //                 RVV, no CacheFlex SPM and no precise vector traps, whatever VLEN_BITS / CF_ENABLE say);
@@ -174,6 +175,32 @@ module cf_u50_shell_top
     .axi_isolate_o (axi_isolate), .axi_idle_i (axi_idle), .axi_err_i (axi_err), .hbm_bytes_i (hbm_bytes)
   );
 
+  // ------------------------------------------------------------------ guest run control across the SLRs
+  // u_xreg_to_guest (SLR1) and u_xreg_from_guest (SLR0) terminate every run-control net on the receiving
+  // side, one cycle each way.  The guest therefore leaves / enters reset one cycle after the guard isolates
+  // / opens; anything it emits in that cycle dies in the SLR0 slice, which is reset with the undelayed
+  // guest_rst_n.
+  localparam int unsigned TO_GUEST_W   = 1 + 4 * 64 + 2 * 32;
+  localparam int unsigned FROM_GUEST_W = 1 + 32 + 1 + 8 + 64 + 64 + 1 + 1 + 8 + 8;
+  logic        gx_rst_n;                                  // guest reset, SLR1 copy
+  logic [63:0] gx_entry, gx_img_addr, gx_img_size, gx_res_addr;
+  logic [31:0] gx_res_size, gx_run_id;
+  logic        gs_done, gs_fault, gs_hb, gs_spm_en;       // guest outputs before the crossing
+  logic [63:0] gs_fault_pc, gs_pc;
+  logic [31:0] gs_sum;
+  logic [7:0]  gs_fault_code, gs_spm_rd, gs_spm_wr;
+
+  cf_u50_xreg #(.W (TO_GUEST_W)) u_xreg_to_guest (
+    .clk (ap_clk),
+    .d   ({guest_rst_n, g_entry, g_img_addr, g_img_size, g_res_addr, g_res_size, g_run_id}),
+    .q   ({gx_rst_n, gx_entry, gx_img_addr, gx_img_size, gx_res_addr, gx_res_size, gx_run_id})
+  );
+  cf_u50_xreg #(.W (FROM_GUEST_W)) u_xreg_from_guest (
+    .clk (ap_clk),
+    .d   ({gs_done, gs_sum, gs_fault, gs_fault_code, gs_fault_pc, gs_pc, gs_hb, gs_spm_en, gs_spm_rd, gs_spm_wr}),
+    .q   ({guest_done, g_sum, guest_fault, g_fault_code, g_fault_pc, g_pc, guest_hb, guest_spm_en, g_spm_rd, g_spm_wr})
+  );
+
   // ------------------------------------------------------------------ guest AXI master -> SLR crossing -> guard -> HBM
   // The guest (SLR1, next to the future Ocelot core) reaches the guard (SLR0, next to HBM) through two
   // fully registered slices, one on each side of the SLR boundary (u50_slr_pblocks.xdc).  Both slices are
@@ -211,7 +238,7 @@ module cf_u50_shell_top
   logic h_rready;
 
   cf_u50_axi_slice #(.ADDR_W (64), .DATA_W (DW), .ID_W (IW)) u_slr_guest (
-    .clk (ap_clk), .rst_n (guest_rst_n),
+    .clk (ap_clk), .rst_n (gx_rst_n),
     .s_awid (g_awid), .s_awaddr (g_awaddr), .s_awlen (g_awlen), .s_awsize (g_awsize),
     .s_awburst (g_awburst), .s_awcache (g_awcache), .s_awprot (g_awprot), .s_awvalid (g_awvalid),
     .s_awready (g_awready), .s_wdata (g_wdata), .s_wstrb (g_wstrb), .s_wlast (g_wlast),
@@ -284,12 +311,12 @@ module cf_u50_shell_top
   // ------------------------------------------------------------------ guest attachment point
   if (GUEST_IS_STUB) begin : g_guest_stub
     cf_u50_guest_stub #(.VLEN_BITS (VLEN_BITS), .DATA_W (DW), .ID_W (IW)) u_guest (
-      .clk (ap_clk), .rst_n (guest_rst_n),
-      .entry_pc_i (g_entry), .image_addr_i (g_img_addr), .image_size_i (g_img_size),
-      .result_addr_i (g_res_addr), .result_size_i (g_res_size), .run_id_i (g_run_id),
-      .done_o (guest_done), .checksum_o (g_sum), .fault_o (guest_fault), .fault_code_o (g_fault_code),
-      .fault_pc_o (g_fault_pc), .pc_o (g_pc), .heartbeat_o (guest_hb), .spm_enabled_o (guest_spm_en),
-      .spm_reads_o (g_spm_rd), .spm_writes_o (g_spm_wr),
+      .clk (ap_clk), .rst_n (gx_rst_n),
+      .entry_pc_i (gx_entry), .image_addr_i (gx_img_addr), .image_size_i (gx_img_size),
+      .result_addr_i (gx_res_addr), .result_size_i (gx_res_size), .run_id_i (gx_run_id),
+      .done_o (gs_done), .checksum_o (gs_sum), .fault_o (gs_fault), .fault_code_o (gs_fault_code),
+      .fault_pc_o (gs_fault_pc), .pc_o (gs_pc), .heartbeat_o (gs_hb), .spm_enabled_o (gs_spm_en),
+      .spm_reads_o (gs_spm_rd), .spm_writes_o (gs_spm_wr),
     .m_axi_awid (g_awid), .m_axi_awaddr (g_awaddr), .m_axi_awlen (g_awlen), .m_axi_awsize (g_awsize),
     .m_axi_awburst (g_awburst), .m_axi_awcache (g_awcache), .m_axi_awprot (g_awprot), .m_axi_awvalid (g_awvalid),
     .m_axi_awready (g_awready), .m_axi_wdata (g_wdata), .m_axi_wstrb (g_wstrb), .m_axi_wlast (g_wlast),

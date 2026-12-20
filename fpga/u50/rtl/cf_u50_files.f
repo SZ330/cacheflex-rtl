@@ -1,5 +1,6 @@
 cf_u50_hreg_pkg.sv
 cf_u50_sync.sv
+cf_u50_xreg.sv
 cf_u50_cattrip_safe.sv
 cf_u50_hreg_ctrl.sv
 cf_u50_hbm_guard.sv
