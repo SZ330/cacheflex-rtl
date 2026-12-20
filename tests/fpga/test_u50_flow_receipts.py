@@ -1,4 +1,5 @@
-"""Vivado 2025.1 U50 flow receipts (BUILD-06 / BUILD-07, TT-09, VERIFICATION_SPEC.md U50-P01/P02, U50-B01..B08):
+"""Vivado 2025.1 U50 flow receipts (BUILD-06 / BUILD-07, TT-09, VERIFICATION_SPEC.md U50-P01/P02, U50-B01..B08;
+U50_FPGA_HOST_SPEC.md sections 1-2 shell-only (pre-SoC) receipts):
 
 * every committed receipt under fpga/u50/evidence validates against RESULT_SCHEMA (generated JSON Schema +
   contracts/cfcontracts/receipt.py, artifact hashes checked on disk);
@@ -7,8 +8,11 @@
   per-SLR LUT / FF / DSP / BRAM / URAM, and post-route WNS / TNS / WHS / THS >= 0 - built from exactly the
   RTL and XDC files in this tree (hashes recorded in the receipts);
 * those receipts are honestly labelled (build_profile none, variant U50-SHELL-GUEST-STUB, DIAGNOSTIC_BRINGUP,
-  no bitstream claim), BUILD-06 / BUILD-07 for the real BL / CF profiles are BLOCKED, and the U50-B01..B08
-  board preflight is BLOCKED - nothing claims a u50_board PASS;
+  no bitstream claim); U50-P01 carries a post-synthesis timing estimate only (shell FPGA_SYNTHESIS_PASS) and
+  U50-P02 is the routed 300 MHz ap_clk sign-off (shell FPGA_TIMING_PASS);
+* BUILD-06 / BUILD-07 for the real BL / CF profiles are BLOCKED - also through make u50-synth-<w> /
+  u50-route-<w> (scripts/flows/u50_<step>.sh -> run_u50_flow.py --build-gate), which never substitutes the
+  shell result - and the U50-B01..B08 board preflight is BLOCKED: nothing claims a u50_board PASS;
 * the receipt gates fail closed (negative slack, black boxes, CDC findings -> FAIL).
 """
 
@@ -88,9 +92,20 @@ def test_shell_all_widths_pass(stage, env, test_id):
             assert fp["per_slr"][slr]["LUT"] > 0 and fp["per_slr"][slr]["FF"] > 0, fp["per_slr"]
             assert set(fp["per_slr"][slr]) == {"LUT", "FF", "DSP", "BRAM", "URAM"}
         assert "BLOCKED" in fp["bitstream"]
-        if stage == "route":
+        so = fp["timing_signoff"]
+        if stage == "synth":
+            # an estimate only: no top-level slack a consumer could mistake for the sign-off
+            assert fp["fpga_category"] == "FPGA_SYNTHESIS_PASS"
+            assert "wns_ns" not in fp and "tns_ns" not in fp and so["applicable"] is False
+            assert isinstance(fp["timing_estimate"]["wns_ns"], (int, float))
+        else:
+            assert fp["fpga_category"] == "FPGA_TIMING_PASS"
+            assert so["applicable"] is True and so["met"] is True and so["clock"] == "ap_clk"
+            assert so["target_mhz"] == 300.0 and abs(r["config"]["clock_hz"] - 300e6) < 1e5
             assert min(fp["wns_ns"], fp["tns_ns"], fp["whs_ns"], fp["ths_ns"]) >= 0
             assert fp["unrouted_nets"] == 0
+        text = h.json.dumps(r)
+        assert "U50_SCALAR_READY" not in text and "U50_RVV_" not in text and "FPGA_FUNCTIONAL_PASS" not in text
 
 
 def test_widths_ran_in_ascending_order():
@@ -169,7 +184,8 @@ def test_gate_consistent_with_committed_reports(tmp_path, stage):
     r, out_dir, errs = _rerun(wd, args, stage, committed["vector"]["VLEN_bits"])
     assert not errs, errs
     assert r["status"] == committed["status"] == "PASS", r["measurements"]["fpga"]["status_reasons"]
-    for k in ("per_slr", "total", "cdc", "check_timing", "drc", "wns_ns", "tns_ns", "whs_ns", "ths_ns"):
+    keys = ("timing_estimate",) if stage == "synth" else ("wns_ns", "tns_ns", "whs_ns", "ths_ns", "timing_signoff")
+    for k in ("per_slr", "total", "cdc", "check_timing", "drc", "fpga_category") + keys:
         assert r["measurements"]["fpga"][k] == committed["measurements"]["fpga"][k], k
 
 
@@ -206,7 +222,8 @@ def test_route_gate_fails_closed(tmp_path, what):
         reason = "no_clock"
     r, _, errs = _rerun(wd, args, "route", committed["vector"]["VLEN_bits"])
     assert not errs, errs
-    assert r["status"] == "FAIL"
+    assert r["status"] == "FAIL" and r["measurements"]["fpga"]["fpga_category"] is None
+    assert r["measurements"]["fpga"]["timing_signoff"]["met"] is (what not in ("negative_wns", "negative_whs"))
     assert any(reason in x for x in r["measurements"]["fpga"]["status_reasons"]), r["measurements"]["fpga"]["status_reasons"]
 
 

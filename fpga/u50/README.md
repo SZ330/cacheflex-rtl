@@ -14,10 +14,19 @@ synthesizable SystemVerilog plus the scripts that verify it; nothing on this hos
 | `.xclbin` / bitstream | **BLOCKED** - needs the installed `xilinx_u50_gen3x16_xdma_*` platform and XRT (absent) |
 | Board tests U50-B01..B08 | **BLOCKED** - no U50 attached; read-only probes only, never a `u50_board` PASS |
 
-The Vivado receipts are therefore labelled `build_profile: none`, `variant: U50-SHELL-GUEST-STUB`,
-`classification: DIAGNOSTIC_BRINGUP`.  They prove the *platform* (shell + crossing + constraints) builds and
-closes timing at the stated 300 MHz kernel clock (`ap_clk`, 3.333 ns; spec section 1: not an Ocelot timing
-guarantee), not that an Ocelot SoC does.
+The Vivado receipts are therefore shell-only (pre-SoC) receipts (U50_FPGA_HOST_SPEC.md sections 1-2):
+`runtime_mode: none`, `build_profile: none`, `variant: U50-SHELL-GUEST-STUB`, `classification:
+DIAGNOSTIC_BRINGUP`, `architecture: riscv64`.
+
+* `U50-P01` (`fpga_synthesis`, `measurements.fpga.fpga_category = FPGA_SYNTHESIS_PASS`): utilization and a
+  post-synthesis timing **estimate** only (`measurements.fpga.timing_estimate`; no top-level `wns_ns` /
+  `tns_ns`, `timing_signoff.applicable = false`).
+* `U50-P02` (`fpga_placed_routed`, `FPGA_TIMING_PASS`): the timing sign-off - routed WNS / TNS >= 0 at
+  `ap_clk = 300 MHz` (3.333 ns; `timing_signoff.met`).
+
+They prove the *platform* (shell + crossing + constraints) builds and closes timing at the stated shell clock
+(spec section 1: not an Ocelot timing guarantee), not that an Ocelot SoC does, and never claim
+`U50_SCALAR_READY`, `U50_RVV_*_READY` or BUILD-06 / BUILD-07.
 
 ## Layout
 
@@ -65,15 +74,25 @@ python3 fpga/u50/scripts/run_tb.py lint             # --lint-only -Wall over eve
 python3 fpga/u50/scripts/audit_xdc_cattrip.py
 
 # Vivado 2025.1 (Vivado runs with a private HOME under $TMPDIR; ~/.Xilinx is never touched)
-python3 fpga/u50/scripts/run_u50_flow.py synth --vlen 128          # u50-synth-128  (OOC, xcu50-fsvh2104-2-e)
-python3 fpga/u50/scripts/run_u50_flow.py route --vlen 128          # u50-route-128  (synthesizes first if needed)
+python3 fpga/u50/scripts/run_u50_flow.py synth --vlen 128          # shell-only U50-P01 (OOC, xcu50-fsvh2104-2-e)
+python3 fpga/u50/scripts/run_u50_flow.py route --vlen 128          # shell-only U50-P02 (synthesizes first if needed)
 python3 fpga/u50/scripts/run_u50_flow.py synth --all               # ascending 128 -> 2048
 python3 fpga/u50/scripts/run_u50_flow.py board-xdc                 # place both board XDCs, J18 facts + audit
 python3 fpga/u50/scripts/run_u50_flow.py preflight                 # U50-B01..B08 (BLOCKED without a card)
 python3 fpga/u50/scripts/run_u50_flow.py soc-blocked --all         # BUILD-06/07 for the 10 BL/CF profiles
 python3 fpga/u50/scripts/run_u50_flow.py all --out-root fpga/u50/evidence   # the committed evidence run
 python3 fpga/u50/scripts/run_u50_flow.py validate <manifest.json>...
+
+# BUILD_REPRO_SPEC section 4 entry points = the per-width full-SoC BUILD-06 / BUILD-07 gates
+make u50-synth-128    # scripts/run_u50.sh -> scripts/flows/u50_synth.sh -> run_u50_flow.py synth --vlen 128 --build-gate
+make u50-route-128    # scripts/run_u50.sh -> scripts/flows/u50_route.sh -> run_u50_flow.py route --vlen 128 --build-gate
 ```
+
+`--build-gate` (used only by the `scripts/flows/u50_{synth,route}.sh` wrappers) runs the shell flow for the
+width (U50-P01, or U50-P01 + U50-P02) and then writes the BUILD-06 / BUILD-07 receipts for that width's BL
+and CF SoC profiles, which stay **BLOCKED** (citing the shell receipt as evidence, never substituting it)
+until the Ocelot SoC export is integrated.  Exit code 2 = gate BLOCKED with the shell flow PASS, 1 = shell
+flow FAIL or an invalid receipt.  `make` receipts go to `${CF_OUT_ROOT:-out}/`.
 
 Receipts go to `<out-root>/<UTC date>/<run_id>/<cell>/<stage>/manifest.json` (default out-root `out/`,
 git-ignored) with the Vivado reports copied next to them under `reports/` (artifact SHA-256s are checked by
@@ -89,11 +108,16 @@ and, after routing, WNS / TNS / WHS / THS / WPWS / TPWS >= 0 and no unrouted net
 FAIL with `measurements.fpga.status_reasons`.  Per-SLR LUT / FF / DSP / BRAM / URAM come from the pblock
 utilization after synthesis and from `report_utilization -slr` after routing.
 
-## Known gaps (see the TASK-13 report)
+## Integration decisions and open items
 
-* Flow A `ap_ctrl_hs` (AP_CTRL block at 0x00, HREG at 0x100) is not implemented; the kernel is
-  `ap_ctrl_none` with `HOST_REG_BASE = 0` (the RTL and suites support base 0x100).
-* `make u50-synth-<w>` / `u50-route-<w>` still return BLOCKED: `scripts/run_u50.sh` delegates to
-  `scripts/flows/u50_<step>.sh`, which this task (fpga/-only) did not add.
-* J18 (bank 68) sits in SLR1, HBM in SLR0; the board XDC IOSTANDARD / PULLDOWN should be re-checked against
-  AMD's U50 master XDC (UG1371) on the U50 host.
+* Flow A uses `ap_ctrl_none` (free-running kernel) with `HOST_REG_BASE = 0x0`, the normative default
+  (spec section 1, BOARD-002..006).  The optional `ap_ctrl_hs` AP_CTRL block (HREG at `0x100`) is not
+  built; the RTL and the Verilator suites already support `HOST_REG_BASE = 0x100`.
+* START (HREG v1, ABI `0x00010000`): `ENTRY_PC` 4-byte aligned inside the image, `IMAGE_ADDR` /
+  `RESULT_ADDR` 4 KiB aligned, non-zero wrap-free sizes inside the DRAM window, and no IMAGE / RESULT
+  overlap at all (v1 has no in-place declaration) -> otherwise `ERROR_CODE 0x02`
+  (`contracts/interface_registry.json` `host_registers.control_rules`, `host/src/u50_mock.c`).
+* `HBM_CATTRIP_LS`: J18, HP bank 68, **SLR1** (HBM2 is in SLR0), `LVCMOS18`, `PULLDOWN` (UG1371 /
+  AR#72607).  Under Flow A the static shell owns the pin and no kernel XDC touches it; the Flow B board
+  templates must still be checked against the installed UG1371 master XDC on the U50 host during U50-B03,
+  before any physical board load.

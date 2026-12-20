@@ -1,6 +1,6 @@
 // GENERATED FILE - DO NOT EDIT.
 // Source: contracts/interface_registry.json v1.0.0
-// Registry SHA-256: ced0577937aeb09691b1af465594b4249e15dcd2ccd91c9a3f31ad85d537095c
+// Inputs SHA-256 (host_registers memory_map versions hardware_profiles): e4f70c8ed195571f29ef0f1cb8c40cb8d9c67c79ff1307431f934ef41da20550
 // Regenerate: python3 fpga/u50/scripts/gen_hreg_pkg.py --generate ; verify: --check
 //
 // HREG-MAP-1 host-to-card registers (U50_FPGA_HOST_SPEC.md section 3), MEM-MAP-1 guest DRAM window and

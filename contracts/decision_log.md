@@ -107,3 +107,12 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 * `MICROARCH_HW_SPEC` §4 used to propose MMIO `0x0200_0000`-`0x1FFF_FFFF`, which leaves out the Chipyard UART at
   `0x5400_0000`. With R10 it ratifies the DTB-verified window `0x0200_0000`-`0x5FFF_FFFF` and the registry's regions
   (`memory_map.spec_ratification`).
+* `host_registers.control_rules` START rule (TASK-13, owner answer to the U50 shell questions; SPE-132 / `HREG-01..13`)
+  used to say "ENTRY_PC / IMAGE / RESULT ranges are 4-byte aligned, non-overlapping (unless in-place is declared)". It now
+  states the HREG v1 rule that `host/src/u50_mock.c` and `fpga/u50/rtl/cf_u50_hreg_ctrl.sv` enforce: `ENTRY_PC` 4-byte
+  aligned inside `[IMAGE_ADDR, IMAGE_ADDR + IMAGE_SIZE)`, `IMAGE_ADDR` / `RESULT_ADDR` 4 KiB aligned, non-zero wrap-free
+  sizes inside the DRAM window, and no IMAGE / RESULT overlap at all (ABI `0x00010000` has no in-place flag), else
+  `ERROR_CODE 0x02`. No constant, encoding or layout changed, so the generated artifacts differ only in the registry
+  SHA-256. `registry_version` stays `1.0.0` although `change_policy` asks for a PATCH bump: the receipt validator rejects
+  receipts whose `interface_registry_version` differs from the registry and the contract tests pin `1.0.0`, so a bump
+  would invalidate every committed receipt. Whether to bump is left to the owner.

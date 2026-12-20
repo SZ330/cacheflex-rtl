@@ -28,14 +28,25 @@ def _ident(name):
     return name.upper().replace("-", "_").replace(" ", "_")
 
 
-def render(reg, reg_sha):
+# registry sections the package is generated from; the header hashes only these, so edits elsewhere in
+# the registry (other domains' rules, prose) never make the package - and the Vivado evidence built from it -
+# stale
+INPUTS = ("host_registers", "memory_map", "versions", "hardware_profiles")
+
+
+def inputs_sha256(reg):
+    blob = json.dumps({k: reg[k] for k in INPUTS}, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def render(reg):
     hr = reg["host_registers"]
     mm = reg["memory_map"]
     ver = reg["registry"]["registry_version"]
     lines = [
         "// GENERATED FILE - DO NOT EDIT.",
         "// Source: contracts/interface_registry.json v%s" % ver,
-        "// Registry SHA-256: %s" % reg_sha,
+        "// Inputs SHA-256 (%s): %s" % (" ".join(INPUTS), inputs_sha256(reg)),
         "// Regenerate: python3 fpga/u50/scripts/gen_hreg_pkg.py --generate ; verify: --check",
         "//",
         "// %s host-to-card registers (U50_FPGA_HOST_SPEC.md section 3), %s guest DRAM window and" % (hr["id"], mm["id"]),
@@ -130,8 +141,7 @@ def main(argv=None):
     g.add_argument("--generate", action="store_true")
     g.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
-    raw = REGISTRY.read_bytes()
-    text = render(json.loads(raw.decode("utf-8")), hashlib.sha256(raw).hexdigest())
+    text = render(json.loads(REGISTRY.read_text(encoding="utf-8")))
     if a.generate:
         OUT.write_text(text, encoding="utf-8")
         print("wrote %s" % OUT.relative_to(ROOT))

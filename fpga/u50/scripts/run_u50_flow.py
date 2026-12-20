@@ -10,15 +10,21 @@ u50-route-{128..2048}; U50_FPGA_HOST_SPEC.md sections 1-2; VERIFICATION_SPEC.md 
   run_u50_flow.py all     [--vlen ... | --all]     board-xdc, synth, route, preflight, soc-blocked
   run_u50_flow.py validate MANIFEST...             RESULT_SCHEMA validation of written receipts
   common: --run-id ID  --out-root DIR (default out/)  --part u50|u50lv  --threads N (<= 8)
+  synth / route --build-gate --vlen W: the per-width BUILD-06 / BUILD-07 gate behind make u50-synth-<w> /
+          u50-route-<w> (scripts/flows/u50_<step>.sh): shell flow + the gate's BLOCKED SoC receipts, exit 2
+          (or 1 when the shell flow FAILED)
 
-What the receipts claim (and do not):
+What the receipts claim (and do not), U50_FPGA_HOST_SPEC.md sections 1-2 shell-only (pre-SoC) receipts:
   * synth / route receipts describe the U50 platform shell (HREG-MAP-1 control block, HBM guard, CATTRIP,
     SLR crossing) with the CFMG guest stub in the guest slot - NOT the Ocelot BL/CF SoC.  They use
-    build_profile "none", variant U50-SHELL-GUEST-STUB, backend_id none, classification
-    DIAGNOSTIC_BRINGUP, test_id U50-P01 (per-width Vivado reports) / U50-P02 (timing / CDC), and they are
-    PASS only when Vivado ran clean: zero black boxes, every clock constrained, no unconstrained internal
-    endpoint, report_cdc clean, no DRC error, and after routing WNS / TNS / WHS / THS >= 0 with every net
-    routed.  Anything else is FAIL with the reasons recorded.
+    runtime_mode none, build_profile "none", variant U50-SHELL-GUEST-STUB, backend_id none, classification
+    DIAGNOSTIC_BRINGUP, architecture riscv64.  U50-P01 (fpga_synthesis) reports utilization and a
+    post-synthesis timing ESTIMATE only (measurements.fpga.timing_estimate, no wns_ns / tns_ns; shell
+    FPGA_SYNTHESIS_PASS); U50-P02 (fpga_placed_routed) is the timing sign-off: routed WNS / TNS >= 0 at
+    ap_clk = 300 MHz (shell FPGA_TIMING_PASS).  Either is PASS only when Vivado ran clean: zero black
+    boxes, every clock constrained, no unconstrained internal endpoint, report_cdc clean, no DRC error, and
+    after routing WNS / TNS / WHS / THS / WPWS / TPWS >= 0 with every net routed.  Anything else is FAIL
+    with the reasons recorded.  They never claim U50_SCALAR_READY, U50_RVV_*_READY or BUILD-06 / BUILD-07.
   * BUILD-06 / BUILD-07 receipts for the real BL / CF profiles stay BLOCKED: the Ocelot SoC export does
     not exist in this checkout and an .xclbin / bitstream needs the installed U50 platform + XRT.
   * U50-B01..B08 stay BLOCKED on any host where they were not verified on the card; the probes are local and
@@ -459,24 +465,44 @@ def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd
                        for f in (U50 / "rtl/cf_u50_files.f").read_text().split()]),
         ("vivado", facts.get("vivado_version")), ("max_threads", threads(args.threads)),
     ])
+    timing = OrderedDict([
+        ("wns_ns", ts.get("wns_ns")), ("tns_ns", ts.get("tns_ns")), ("whs_ns", ts.get("whs_ns")),
+        ("ths_ns", ts.get("ths_ns")), ("wpws_ns", ts.get("wpws_ns")), ("tpws_ns", ts.get("tpws_ns")),
+        ("failing_endpoints", ts.get("tns_failing")), ("total_endpoints", ts.get("tns_total")),
+    ])
     fp = OrderedDict([
-        ("stage", stage), ("per_slr", per_slr), ("per_slr_source", per_slr_source), ("total", total),
+        ("stage", stage),
+        # U50_FPGA_HOST_SPEC section 2 categories; shell-only receipts never reach FPGA_FUNCTIONAL_PASS or
+        # any U50_* readiness tag
+        ("fpga_category", None if reasons else ("FPGA_SYNTHESIS_PASS" if stage == "synth" else "FPGA_TIMING_PASS")),
+        ("per_slr", per_slr), ("per_slr_source", per_slr_source), ("total", total),
         ("cdc_clean", cdc_clean), ("cdc", cdc), ("check_timing", ct), ("drc", drc),
         ("black_boxes", facts.get("black_boxes")), ("clocks", facts.get("clocks")),
         ("pblock_cells", facts.get("pblock_cells")), ("leaf_cells", facts.get("leaf_cells")),
         ("clock_period_ns", period),
-        ("wns_ns", ts.get("wns_ns")), ("tns_ns", ts.get("tns_ns")), ("whs_ns", ts.get("whs_ns")),
-        ("ths_ns", ts.get("ths_ns")), ("wpws_ns", ts.get("wpws_ns")), ("tpws_ns", ts.get("tpws_ns")),
-        ("timing_failing_endpoints", ts.get("tns_failing")), ("timing_total_endpoints", ts.get("tns_total")),
-        ("timing_basis", "post-synthesis estimate (not sign-off)" if stage == "synth" else "post-route (sign-off)"),
-        ("bitstream", "BLOCKED: out-of-context kernel; .xclbin needs the installed U50 platform (xpfm/xsa) and "
-                      "v++ --link, absent on this host"),
-        ("status_reasons", reasons),
     ])
-    if stage == "route":
+    if stage == "synth":
+        # U50-P01: utilization + a post-synthesis timing ESTIMATE only (no routing delays); it carries no
+        # wns_ns / tns_ns so nothing can read it as the 300 MHz sign-off, which is the routed U50-P02 receipt
+        fp["timing_estimate"] = timing
+        fp["timing_signoff"] = OrderedDict([
+            ("applicable", False),
+            ("basis", "post-synthesis estimate, not sign-off; the ap_clk 300 MHz WNS/TNS >= 0 sign-off is the "
+                      "routed U50-P02 (fpga_placed_routed) receipt of the same width")])
+    else:
+        fp.update(timing)
         wns = ts.get("wns_ns")
+        fp["timing_signoff"] = OrderedDict([
+            ("applicable", True), ("basis", "post-route report_timing_summary"), ("clock", "ap_clk"),
+            ("period_ns", period), ("target_mhz", round(1000.0 / period, 1)),
+            ("met", not any(r.split(" ")[0] in timing for r in reasons) and isinstance(wns, (int, float))),
+            ("note", "platform shell sign-off at the stated shell clock (spec section 1: not an Ocelot timing "
+                     "guarantee; per-width Ocelot SoC clocks come with BUILD-07)")])
         fp["achieved_fmax_mhz"] = round(1000.0 / (period - wns), 1) if isinstance(wns, (int, float)) else None
         fp["unrouted_nets"] = facts.get("unrouted_nets")
+    fp["bitstream"] = ("BLOCKED: out-of-context kernel; .xclbin needs the installed U50 platform (xpfm/xsa) and "
+                       "v++ --link, absent on this host")
+    fp["status_reasons"] = reasons
     r["measurements"]["fpga"] = fp
     r["measurements"]["clock_hz"] = r["config"]["clock_hz"]
     for pat, kind, desc in REPORT_KINDS:
@@ -648,11 +674,13 @@ def cmd_preflight(args, reg: dict) -> int:
     return rc
 
 
-def cmd_soc_blocked(args, reg: dict) -> int:
+def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
     rc = 0
     profiles = [p for p in profile_by_id(reg).values() if p["vlen_bits"] in args.vlens]
     profiles.sort(key=lambda p: (p["vlen_bits"], p["mode"]))
     for step, test_id in (("synth", "BUILD-06"), ("route", "BUILD-07")):
+        if step not in steps:
+            continue
         for prof in profiles:
             vlen, cf = prof["vlen_bits"], prof["mode"] == "CF"
             end = now_utc()
@@ -710,7 +738,13 @@ def main() -> int:
     ap.add_argument("--threads", type=int, default=int(os.environ.get("OCELOT_JOBS", "8") or 8))
     ap.add_argument("--timeout", type=int, default=7200, help="seconds per Vivado invocation")
     ap.add_argument("--keep", action="store_true", help="reuse an existing work directory")
+    ap.add_argument("--build-gate", action="store_true",
+                    help="synth / route as the per-width BUILD-06 / BUILD-07 gate (make u50-synth-<w> / u50-route-<w> "
+                         "via scripts/flows/u50_<step>.sh): run the shell flow, then write the gate's BLOCKED "
+                         "receipts for the width's BL / CF SoC profiles; exit 2 (gate BLOCKED) or 1 (shell FAIL)")
     args = ap.parse_args()
+    if args.build_gate and args.cmd not in ("synth", "route"):
+        ap.error("--build-gate applies to synth and route only")
     args.vlens = sorted(set(VLENS if args.all or not args.vlen else args.vlen))
     stamp = datetime.datetime.now(datetime.timezone.utc)
     args.run_id = args.run_id or f"{stamp.strftime('%Y%m%dT%H%M%SZ')}-u50-{uuid.uuid4().hex[:6]}"
@@ -719,10 +753,16 @@ def main() -> int:
     if args.cmd == "validate":
         return cmd_validate(args, reg)
     print(f"run_id {args.run_id}  out {Path(args.out_root) / args.date / args.run_id}", flush=True)
-    if args.cmd == "synth":
-        return cmd_synth(args, reg)
-    if args.cmd == "route":
-        return cmd_route(args, reg)
+    if args.cmd in ("synth", "route"):
+        rc = cmd_synth(args, reg) if args.cmd == "synth" else cmd_route(args, reg)
+        if not args.build_gate:
+            return rc
+        # the full-SoC gate stays BLOCKED whatever the shell did: the shell receipts are cited as evidence,
+        # never substituted for BUILD-06 / BUILD-07
+        rc |= cmd_soc_blocked(args, reg, steps=(args.cmd,))
+        print(f"[{'BUILD-06' if args.cmd == 'synth' else 'BUILD-07'}] BLOCKED for the BL / CF SoC profiles at VLEN "
+              f"{', '.join(map(str, args.vlens))}" + ("; the shell flow or a receipt FAILED" if rc else ""))
+        return 1 if rc else 2
     if args.cmd == "board-xdc":
         return cmd_board_xdc(args, reg)
     if args.cmd == "preflight":
