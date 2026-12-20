@@ -53,6 +53,17 @@ SECTIONS
 
   .cacheflex.abi ALIGN(8) : { KEEP(*(.cacheflex.abi)) } > LOAD :text
 
+  /* Every PT_LOAD ends on a 4 KiB boundary: the CFIM manifest records each segment's exact p_memsz
+   * (registry image_manifest: 4 KiB aligned segments; the U50 loader matches size == p_memsz), so the
+   * RX segment is zero-padded here rather than rounded up only in the manifest.  Not named .text.*: BFD
+   * would mark the padding SHF_EXECINSTR; BYTE(0) gives the section contents, so the pad is in the file. */
+  .rx_pad :
+  {
+    BYTE(0)
+    . = ALIGN(4096);
+    __text_end = .;
+  } > LOAD :text
+
   .data ALIGN(4096) :
   {
     __data_start = .;
@@ -81,6 +92,8 @@ SECTIONS
     __user_stack_bottom = .;
     . += CF_USER_STACK_BYTES;
     __user_stack_top = .;
+    . = ALIGN(4096);
+    __data_end = .;
   } > LOAD :data
 
   __image_end = ALIGN(__user_stack_top, 4096);
@@ -95,3 +108,5 @@ ASSERT(__heap_start <= __heap_end, "image overlaps the CacheFlex spill-backing p
 ASSERT(__heap_end <= CF_MM_LOAD_REGION_BASE + CF_MM_LOAD_REGION_SIZE, "heap beyond LOAD_REGION")
 ASSERT(CF_MM_MAILBOX_BASE >= CF_MM_LOAD_REGION_BASE + CF_MM_LOAD_REGION_SIZE, "mailbox inside the image region")
 ASSERT(_start == CF_MM_LOAD_REGION_BASE, "_start must be the first instruction of the image")
+ASSERT(__text_end % 4096 == 0 && __text_end == __data_start, "RX segment must end 4 KiB aligned at .data")
+ASSERT(__data_end % 4096 == 0, "RW segment must end 4 KiB aligned")

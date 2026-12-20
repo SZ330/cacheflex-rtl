@@ -1010,6 +1010,199 @@ def test_image_manifests_and_layout(built, reg, memmap):
         assert syms["__heap_start"] <= syms["__heap_end"]
 
 
+# --------------------------------------------------------------------------------------------------
+# CC-001..005 / FW-001..005: every packaged (ELF, manifest) pair is one the landed U50 loader accepts
+# --------------------------------------------------------------------------------------------------
+@pytest.fixture(scope="session")
+def u50_load(tmp_path_factory):
+    """the landed host loader (host/src/u50_load.c behind the u50-load CLI), built out of tree"""
+    b = tmp_path_factory.mktemp("u50host")
+    r = subprocess.run(["make", "-C", str(REPO / "host"), "-j%d" % JOBS, "BUILD_DIR=%s" % b, "tools"],
+                       env=_env(), capture_output=True, text=True)
+    assert r.returncode == 0, (r.stdout + r.stderr)[-4000:]
+    return b / "bin" / "u50-load"
+
+
+def _u50_load(tool_path, key, elf, man):
+    """load the pair onto a mock card of profile `key` (e.g. cf-512): (exit code, status, loader error)"""
+    mode, vlen = key.split("-")
+    r = subprocess.run([str(tool_path), "--device", "mock:vlen=%s,mode=%s" % (vlen, mode), "--elf", str(elf),
+                        "--manifest", str(man)], env=_env(), capture_output=True, text=True)
+    rec = json.loads(r.stdout)
+    return r.returncode, rec["status"], rec["host"]["error"]
+
+
+def _pt_loads(path):
+    """independent of cacheflex_asm: (p_paddr, p_memsz, perms, SHA-256 of the file bytes zero-extended to
+    p_memsz) of every PT_LOAD with p_memsz != 0, exactly as host/src/u50_load.c u50_elf_check matches them"""
+    d = pathlib.Path(path).read_bytes()
+    phoff, = struct.unpack_from("<Q", d, 32)
+    phentsize, phnum = struct.unpack_from("<HH", d, 54)
+    out = []
+    for i in range(phnum):
+        t, fl, off, _, pa, fsz, msz, _ = struct.unpack_from("<IIQQQQQQ", d, phoff + i * phentsize)
+        if t == 1 and msz:
+            perms = "".join(c for c, bit in (("R", 4), ("W", 2), ("X", 1)) if fl & bit)
+            out.append((pa, msz, perms, hashlib.sha256(d[off:off + fsz] + b"\0" * (msz - fsz)).hexdigest()))
+    return out
+
+
+def test_packaged_segments_are_what_the_u50_loader_loads(built, u50_load):
+    """Registry image_manifest.segments (4 KiB aligned) and the landed loader (size == p_memsz, perms, the
+    SHA-256 of the zero-extended segment): every PT_LOAD of every image is 4 KiB aligned in the ELF itself
+    (the linker pads the RX segment), its manifest segment states exactly p_paddr / p_memsz / perms / hash
+    (never a size rounded up past p_memsz), and u50-load accepts every packaged pair - the mock card loads
+    it without error and reports BLOCKED only because it executes no RTL."""
+    for im in built["images"]:
+        elf = BUILD / im["path"]
+        man = json.loads(elf.with_suffix(".manifest.json").read_text())
+        loads = _pt_loads(elf)
+        assert [p for _, _, p, _ in loads] == ["RX", "RW"], (im["path"], loads)
+        assert all(a % 4096 == 0 and n % 4096 == 0 for a, n, _, _ in loads), (im["path"], loads)
+        assert [(int(s["gpa"], 16), int(s["size"], 16), s["perms"], s["sha256"]) for s in man["segments"]] == loads
+        syms = elf_symbols(elf)
+        assert syms["__text_end"] == syms["__data_start"] == loads[0][0] + loads[0][1], im["path"]
+        assert syms["__data_end"] == loads[1][0] + loads[1][1], im["path"]
+        e = cfasm.Elf(str(elf))
+        pad = e.section(".rx_pad")
+        assert pad and not pad["flags"] & 0x4 and set(e.section_bytes(".rx_pad")) == {0}, im["path"]  # not code
+        assert not cfasm.segment_errors(e) and not cfasm.loader_errors(man, e), im["path"]
+
+    def load(im):
+        elf = BUILD / im["path"]
+        return im["path"], _u50_load(u50_load, im["profile"], elf, elf.with_suffix(".manifest.json"))
+
+    with ThreadPoolExecutor(JOBS) as ex:
+        res = dict(ex.map(load, built["images"]))
+    assert len(res) == 80 and all(v == (2, "BLOCKED", None) for v in res.values()), \
+        {k: v for k, v in res.items() if v != (2, "BLOCKED", None)}
+
+
+def test_unpadded_segment_is_never_packaged(built, reg, u50_load, tmp_path):
+    """The reviewer's case: an image linked without the RX pad (RX p_memsz not a 4 KiB multiple).  A manifest
+    that rounds its size up (the old packaging) is refused by the landed loader; packaging now records the
+    exact p_memsz and refuses the image (verify-elf: unaligned PT_LOAD; manifest: unaligned segment), so no
+    manifest is written, and the pre-fix manifest is flagged as disagreeing with the PT_LOAD."""
+    b = tmp_path / "build"
+    elf = b / "elf" / "cf-512" / "O3" / "gemm_bench.elf"
+    r = subprocess.run(["make", "-C", str(SW), "-j%d" % JOBS, "B=%s" % b, str(elf)], env=_env(),
+                       capture_output=True, text=True)
+    assert r.returncode == 0, (r.stdout + r.stderr)[-4000:]
+    link = next(ln for ln in r.stdout.splitlines() if "-Wl,-Map=" in ln and str(elf) in ln)
+    ld = (SW / "compiler" / "baremetal.ld").read_text()
+    old = re.sub(r"\n  \.rx_pad :\n  \{.*?\} > LOAD :text\n", "\n", ld, flags=re.S)
+    old = "\n".join(ln for ln in old.splitlines() if "__text_end" not in ln) + "\n"
+    assert ".rx_pad" not in old and old != ld
+    (tmp_path / "unpadded.ld").write_text(old)
+    bad = tmp_path / "unpadded.elf"
+    link = link.replace(str(SW / "compiler" / "baremetal.ld"), str(tmp_path / "unpadded.ld")).replace(str(elf), str(bad))
+    r = subprocess.run(link, shell=True, cwd=str(tmp_path), env=_env(), capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    (rx, rx_size, _, _), _ = _pt_loads(bad)
+    assert rx_size % 4096, hex(rx_size)
+    p = next(q for q in reg["hardware_profiles"]["profiles"] if q["mode"] == "CF" and q["vlen_bits"] == 512)
+    st = cfasm.abi_stamp(cfasm.Elf(str(bad)))
+    ver = cfasm.verify(str(bad), "CF", 512)
+    assert ver["errors"] == ["PT_LOAD at 0x%x size 0x%x not 4 KiB aligned" % (rx, rx_size)], ver["errors"]
+    man = cfasm.build_manifest(str(bad), p["id"], "bare_metal", "rv64imafdv", st["source_sha"], st["build_id"])
+    assert int(man["segments"][0]["size"], 16) == rx_size  # exact p_memsz, never rounded
+    errs = cfasm.manifest_errors(man, str(bad))
+    assert "segment seg0 not 4 KiB aligned" in errs and "verify-elf: " + ver["errors"][0] in errs, errs
+    out = tmp_path / "unpadded.manifest.json"
+    r = _package_cli(bad, p["id"], st["source_sha"], st["build_id"], out)
+    assert r.returncode != 0 and "not 4 KiB aligned" in r.stdout and not out.exists(), r.stdout
+    # the pre-fix manifest: size rounded up to 4 KiB, hash over the rounded size
+    rounded = (rx_size + 0xFFF) & ~0xFFF
+    data = bad.read_bytes()
+    ph = next(q for q in cfasm.Elf(str(bad)).phdrs if q["type"] == 1 and q["paddr"] == rx)
+    img = data[ph["offset"]:ph["offset"] + ph["filesz"]] + b"\0" * (rounded - ph["filesz"])
+    man["segments"][0].update(size="0x%X" % rounded, sha256=hashlib.sha256(img).hexdigest())
+    assert any("p_memsz 0x%x" % rx_size in e for e in cfasm.loader_errors(man, cfasm.Elf(str(bad)))), man["segments"]
+    out.write_text(json.dumps(man, indent=1, sort_keys=True) + "\n")
+    rc, status, err = _u50_load(u50_load, "cf-512", bad, out)
+    assert (rc, status) == (1, "FAIL") and "disagrees with manifest segment seg0" in err, (rc, status, err)
+
+
+def _ehdr_patched(src, dst, e_type=None, e_machine=None, e_flags=None):
+    data = bytearray(pathlib.Path(src).read_bytes())
+    for off, fmt, val in ((16, "<H", e_type), (18, "<H", e_machine), (48, "<I", e_flags)):
+        if val is not None:
+            struct.pack_into(fmt, data, off, val)
+    dst.write_bytes(bytes(data))
+    return dst
+
+
+def test_elf_abi_matches_guest_abi(built, reg, tmp_path):
+    """CC-006..011 / CC-T08: the guest calling convention is registry guest_abi.mabi (lp64d).  Every image is
+    a RISC-V executable with e_flags double-float and no RVC / RVE / TSO; an image whose e_flags state another
+    ABI (soft / single / quad float, RV64E, RVC or TSO without C / Ztso in guest_abi.march, unknown bits) or
+    another e_machine fails verify-elf and is never packaged.  A whole image really built -mabi=lp64 (same
+    march, so Tag_RISCV_arch alone cannot tell) fails the build at verify-elf with no manifest, and mixing
+    float ABIs within one image fails at link time."""
+    assert (reg["guest_abi"]["mabi"], reg["guest_abi"]["march"]) == ("lp64d", "rv64imafdv")
+    for im in built["images"]:
+        e = cfasm.Elf(str(BUILD / im["path"]))
+        assert (e.e_machine, e.e_type, e.e_flags) == (243, 2, 0x4), (im["path"], e.e_machine, e.e_flags)
+        assert json.loads((BUILD / im["path"]).with_suffix(".verify.json").read_text())["e_flags"] == "0x4"
+    src = BUILD / "elf" / "cf-512" / "O3" / "gemm_bench.elf"
+    e = cfasm.Elf(str(src))
+    assert cfasm.abi_errors(e, "lp64d", "rv64imafdv") == []
+    assert "double-float ABI != guest_abi.mabi lp64 (soft-float)" in cfasm.abi_errors(e, "lp64", "rv64imafdv")[0]
+    p = next(q for q in reg["hardware_profiles"]["profiles"] if q["mode"] == "CF" and q["vlen_bits"] == 512)
+    st = cfasm.abi_stamp(e)
+    cases = [("softfloat", dict(e_flags=0x0), "soft-float ABI != guest_abi.mabi lp64d"),
+             ("single", dict(e_flags=0x2), "single-float ABI != guest_abi.mabi lp64d"),
+             ("quad", dict(e_flags=0x6), "quad-float ABI != guest_abi.mabi lp64d"),
+             ("rve", dict(e_flags=0x4 | 0x8), "RV64E ABI"),
+             ("rvc", dict(e_flags=0x4 | 0x1), "RVC set but guest_abi.march rv64imafdv has no C"),
+             ("tso", dict(e_flags=0x4 | 0x10), "TSO set but guest_abi.march rv64imafdv has no Ztso"),
+             ("unknown", dict(e_flags=0x4 | 0x100), "unknown flag bits"),
+             ("dyn", dict(e_type=3), "not a RISC-V executable (e_machine 243, e_type 3)"),
+             ("x86", dict(e_machine=62), "not a RISC-V executable (e_machine 62, e_type 2)")]
+    for name, patch, msg in cases:
+        bad = _ehdr_patched(src, tmp_path / ("%s.elf" % name), **patch)
+        assert cfasm.abi_stamp(cfasm.Elf(str(bad))) == st
+        ver = cfasm.verify(str(bad), "CF", 512)
+        if name == "x86":  # no RISC-V code or attributes to decode either: fails closed, never raises
+            assert any(msg in x for x in ver["errors"]) and not ver["pass"], ver["errors"]
+        else:
+            assert cfasm.arch_attribute(str(bad)) == cfasm.arch_attribute(str(src))
+            assert len(ver["errors"]) == 1 and msg in ver["errors"][0], (name, ver["errors"])
+            man = cfasm.build_manifest(str(bad), p["id"], "bare_metal", "rv64imafdv", st["source_sha"], st["build_id"])
+            assert cfasm.manifest_errors(man, str(bad)) == ["verify-elf: " + ver["errors"][0]], name
+        out = tmp_path / ("%s.manifest.json" % name)
+        r = _package_cli(bad, p["id"], st["source_sha"], st["build_id"], out)
+        assert r.returncode != 0 and msg in r.stdout and not out.exists(), (name, r.stdout)
+    # declared C / Ztso make RVC / TSO consistent
+    assert cfasm.abi_errors(cfasm.Elf(str(tmp_path / "rvc.elf")), "lp64d", "rv64imafdcv") == []
+    assert cfasm.abi_errors(cfasm.Elf(str(tmp_path / "tso.elf")), "lp64d", "rv64imafdv_ztso") == []
+    # a real soft-float image: links, carries the same Tag_RISCV_arch, fails verify-elf, is never packaged
+    b = tmp_path / "build"
+    elf = b / "elf" / "cf-512" / "O3" / "gemm_bench.elf"
+    ver, man = elf.with_suffix(".verify.json"), elf.with_suffix(".manifest.json")
+    r = subprocess.run(["make", "-C", str(SW), "-j%d" % JOBS, "B=%s" % b, "MABI=lp64", str(man)],
+                       env=_env(), capture_output=True, text=True)
+    assert r.returncode != 0 and elf.exists(), (r.stdout + r.stderr)[-4000:]
+    assert cfasm.Elf(str(elf)).e_flags == 0x0 and cfasm.isa_errors("rv64imafdv", cfasm.arch_attribute(str(elf))) == []
+    assert "ELF e_flags 0x0: soft-float ABI != guest_abi.mabi lp64d (double-float)" in r.stderr, r.stderr[-3000:]
+    assert not man.exists() and not ver.exists()
+    st = cfasm.abi_stamp(cfasm.Elf(str(elf)))
+    errs = cfasm.manifest_errors(cfasm.build_manifest(str(elf), p["id"], "bare_metal", "rv64imafdv", st["source_sha"],
+                                                      st["build_id"]), str(elf))
+    assert any("soft-float ABI" in x for x in errs), errs
+    # mixing float ABIs inside one image fails at link time (GNU ld)
+    (tmp_path / "soft.c").write_text("int soft(double x) { return x > 0; }\n")
+    (tmp_path / "hard.c").write_text("int soft(double);\nint _start(void) { return soft(1.0); }\n")
+    objs = []
+    for name, mabi in (("soft", "lp64"), ("hard", "lp64d")):
+        subprocess.run([tool("gcc"), "-march=rv64imafdv", "-mabi=" + mabi, "-c", str(tmp_path / (name + ".c")),
+                        "-o", str(tmp_path / (name + ".o"))], env=_env(), check=True)
+        objs.append(str(tmp_path / (name + ".o")))
+    r = subprocess.run([tool("gcc"), "-march=rv64imafdv", "-mabi=lp64d", "-nostdlib", "-static", "-o",
+                        str(tmp_path / "mixed.elf")] + objs, env=_env(), capture_output=True, text=True)
+    assert r.returncode != 0 and "soft-float" in r.stderr and "double-float" in r.stderr, r.stderr
+
+
 def test_build_configuration_is_a_prerequisite(built, tmp_path):
     """CC-001..005: rebuilding the same targets in the same build directory with another ENV
     recompiles every object with that environment's flags and restamps the image, instead of

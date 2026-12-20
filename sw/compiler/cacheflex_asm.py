@@ -16,13 +16,15 @@ Subcommands
   verify-elf ELF --variant BL|CF [--vlen N] [--json OUT]
                               histograms + gates: BL has zero CacheFlex ops, CF issues spm_* ops,
                               privileged ops and SPM CSR accesses only in .text.monitor, zero scalar
-                              FP16 instructions, no zvfh/zfh/zfhmin in the ELF arch attribute, ABI stamp
-                              (CC-T09, CC-T10, BE-04..07)
+                              FP16 instructions, no zvfh/zfh/zfhmin in the ELF arch attribute, guest
+                              ISA and e_flags ABI (registry guest_abi), 4 KiB-aligned PT_LOADs, ABI
+                              stamp (CC-T08..T10, BE-04..07)
   gen-header --out H          cf_registry_gen.h (SW-009 tolerances, input ranges, versions)
   gen-ld --out LD             cf_memmap.ld (linker symbols + MEMORY from cacheflex_memmap.h)
-  manifest ELF ...            CFIM image manifest (registry image_manifest), schema-validated; written
-                              only if the ELF also passes verify-elf for the profile and its ISA,
-                              stamp and provenance match (fail closed: no manifest otherwise)
+  manifest ELF ...            CFIM image manifest (registry image_manifest), schema-validated; segments
+                              are the exact PT_LOADs the U50 loader matches; written only if the ELF
+                              also passes verify-elf for the profile and its ISA, stamp and provenance
+                              match (fail closed: no manifest otherwise)
   capability-report ...       toolchain / op support report (CC-016..017)
 """
 
@@ -187,8 +189,8 @@ class Elf:
         d = self.data
         if d[:4] != b"\x7fELF" or d[4] != 2 or d[5] != 1:
             raise ValueError("%s: not an ELF64 little-endian file" % path)
-        (self.e_type, self.e_machine, _, self.entry, phoff, shoff, _, _, phentsize, phnum, shentsize, shnum,
-         shstrndx) = struct.unpack_from("<HHIQQQIHHHHHH", d, 16)
+        (self.e_type, self.e_machine, _, self.entry, phoff, shoff, self.e_flags, _, phentsize, phnum, shentsize,
+         shnum, shstrndx) = struct.unpack_from("<HHIQQQIHHHHHH", d, 16)
         self.phdrs = []
         for i in range(phnum):
             t, fl, off, va, pa, fsz, msz, al = struct.unpack_from("<IIQQQQQQ", d, phoff + i * phentsize)
@@ -329,6 +331,65 @@ def isa_errors(declared: str, arch: str, what: str = "isa_string") -> List[str]:
     return errs
 
 
+# RISC-V psABI ELF header: e_machine EM_RISCV, e_flags RVC / float ABI / RVE / TSO
+EM_RISCV, ET_EXEC = 243, 2
+EF_RISCV_RVC, EF_RISCV_FLOAT_ABI, EF_RISCV_RVE, EF_RISCV_TSO = 0x1, 0x6, 0x8, 0x10
+FLOAT_ABI = {"": 0x0, "f": 0x2, "d": 0x4, "q": 0x6}  # lp64 / lp64f / lp64d / lp64q
+FLOAT_ABI_NAME = {0x0: "soft-float", 0x2: "single-float", 0x4: "double-float", 0x6: "quad-float"}
+
+
+def abi_errors(elf: Elf, mabi: str, march: str) -> List[str]:
+    """CC-006..011 / CC-T08: the ELF header ABI against the registry guest ABI (guest_abi.mabi / march) - an
+    RV64 executable whose e_flags float ABI is the declared one (lp64d: double-float), not RV64E, and with
+    RVC / TSO set only when the declared ISA has C / Ztso.  GNU ld already refuses to link objects of
+    different float ABIs; this rejects a whole image built for another ABI."""
+    m = re.fullmatch(r"lp64([fdq]?)", mabi)
+    ext = isa_extensions(march)
+    if not m or ext is None:
+        return ["guest_abi %r / %r is not an RV64 ABI" % (mabi, march)]
+    errs = []
+    if elf.e_machine != EM_RISCV or elf.e_type != ET_EXEC:
+        errs.append("ELF is not a RISC-V executable (e_machine %d, e_type %d)" % (elf.e_machine, elf.e_type))
+    fl = elf.e_flags
+    if fl & EF_RISCV_FLOAT_ABI != FLOAT_ABI[m.group(1)]:
+        errs.append("ELF e_flags 0x%x: %s ABI != guest_abi.mabi %s (%s)" % (
+            fl, FLOAT_ABI_NAME[fl & EF_RISCV_FLOAT_ABI], mabi, FLOAT_ABI_NAME[FLOAT_ABI[m.group(1)]]))
+    if fl & EF_RISCV_RVE:
+        errs.append("ELF e_flags 0x%x: RV64E ABI != guest_abi.mabi %s" % (fl, mabi))
+    if fl & EF_RISCV_RVC and "c" not in ext[0]:
+        errs.append("ELF e_flags 0x%x: RVC set but guest_abi.march %s has no C" % (fl, march))
+    if fl & EF_RISCV_TSO and "ztso" not in ext[1]:
+        errs.append("ELF e_flags 0x%x: TSO set but guest_abi.march %s has no Ztso" % (fl, march))
+    if fl & ~(EF_RISCV_RVC | EF_RISCV_FLOAT_ABI | EF_RISCV_RVE | EF_RISCV_TSO):
+        errs.append("ELF e_flags 0x%x: unknown flag bits" % fl)
+    return errs
+
+
+def load_segments(elf: Elf) -> List[Dict[str, Any]]:
+    """The PT_LOAD segments a loader places (p_memsz != 0), as the CFIM manifest records them: exact
+    p_paddr / p_memsz / perms, SHA-256 of the file bytes zero-extended to p_memsz (host/src/u50_load.c)."""
+    segs = []
+    for ph in (p for p in elf.phdrs if p["type"] == 1 and p["memsz"]):
+        if ph["filesz"] > ph["memsz"] or ph["offset"] + ph["filesz"] > len(elf.data):
+            raise ValueError("PT_LOAD at 0x%x out of bounds" % ph["paddr"])
+        img = elf.data[ph["offset"]:ph["offset"] + ph["filesz"]] + b"\0" * (ph["memsz"] - ph["filesz"])
+        perms = ("R" if ph["flags"] & 4 else "") + ("W" if ph["flags"] & 2 else "") + ("X" if ph["flags"] & 1 else "")
+        segs.append({"gpa": ph["paddr"], "size": ph["memsz"], "perms": perms, "sha256": hashlib.sha256(img).hexdigest()})
+    return segs
+
+
+def segment_errors(elf: Elf) -> List[str]:
+    """FW-T04 / registry image_manifest.segments: every loaded segment starts and ends 4 KiB aligned in the
+    ELF itself, so the manifest can state its exact size (never a size rounded up past p_memsz)."""
+    try:
+        segs = load_segments(elf)
+    except ValueError as e:
+        return [str(e)]
+    errs = ["PT_LOAD at 0x%x size 0x%x not 4 KiB aligned" % (s["gpa"], s["size"])
+            for s in segs if s["gpa"] % 4096 or s["size"] % 4096]
+    return errs or ([] if segs else ["no loadable segment"])
+
+
 # --------------------------------------------------------------------------------------------------
 # verify-elf
 # --------------------------------------------------------------------------------------------------
@@ -338,7 +399,9 @@ def scan(path: str) -> Dict[str, Any]:
     priv = {i["mnemonic"] for i in table["instructions"] if i["privilege"] != "U"}
     copc = custom_opcodes(table)
     csrs = spm_csrs()
-    dump = subprocess.run([tool("objdump"), "-d", "-w", path], capture_output=True, text=True, check=True).stdout
+    # another e_machine has no RISC-V code to decode; verify fails it on the ELF header (abi_errors)
+    dump = "" if Elf(path).e_machine != EM_RISCV else \
+        subprocess.run([tool("objdump"), "-d", "-w", path], capture_output=True, text=True, check=True).stdout
     hist: Counter = Counter()
     cf_by_section: Dict[str, Counter] = {}
     violations, illegal, annotated = [], [], []
@@ -403,6 +466,10 @@ def verify(path: str, variant: str, vlen: Optional[int]) -> Dict[str, Any]:
     # FW-T03 / CC-T10: the image targets exactly the ratified guest ISA (registry guest_abi.march)
     errors.extend(isa_errors(reg["guest_abi"]["march"], arch, "guest_abi.march"))
     elf = Elf(path)
+    # CC-006..011 / CC-T08: ... and the ratified calling convention (registry guest_abi.mabi, ELF e_flags)
+    rep["e_flags"] = "0x%x" % elf.e_flags
+    errors.extend(abi_errors(elf, reg["guest_abi"]["mabi"], reg["guest_abi"]["march"]))
+    errors.extend(segment_errors(elf))
     st = abi_stamp(elf)
     rep["abi_stamp"] = st
     p = None
@@ -559,13 +626,9 @@ def build_manifest(path: str, profile_id: str, boot_mode: str, march: str, sourc
     mm = header_defines(GENERATED / "cacheflex_memmap.h")
     prof = {p["id"]: p for p in reg["hardware_profiles"]["profiles"]}[profile_id]
     elf = Elf(path)
-    segs = []
-    for i, ph in enumerate(p for p in elf.phdrs if p["type"] == 1 and p["memsz"]):
-        size = (ph["memsz"] + 0xFFF) & ~0xFFF
-        img = elf.data[ph["offset"]:ph["offset"] + ph["filesz"]] + b"\0" * (size - ph["filesz"])
-        perms = ("R" if ph["flags"] & 4 else "") + ("W" if ph["flags"] & 2 else "") + ("X" if ph["flags"] & 1 else "")
-        segs.append({"name": "seg%d" % i, "gpa": _hex(ph["paddr"]), "size": _hex(size), "perms": perms,
-                     "sha256": hashlib.sha256(img).hexdigest()})
+    # exactly the ELF's PT_LOADs (size = p_memsz, never rounded: an unaligned segment fails manifest_errors)
+    segs = [{"name": "seg%d" % i, "gpa": _hex(s["gpa"]), "size": _hex(s["size"]), "perms": s["perms"],
+             "sha256": s["sha256"]} for i, s in enumerate(load_segments(elf))]
     sym = elf.symbols
     v = reg["versions"]
     # the version fields describe the image as stamped (manifest_errors rejects a stamp that does
@@ -596,6 +659,33 @@ def build_manifest(path: str, profile_id: str, boot_mode: str, march: str, sourc
         "schema_version": v["result_schema_version"],
     }
     return man
+
+
+def loader_errors(man: Dict[str, Any], elf: Elf) -> List[str]:
+    """The (ELF, manifest) pair as the U50 loader checks it (host/src/u50_load.c u50_elf_check): e_entry ==
+    entry_pc, and every PT_LOAD with p_memsz != 0 matches exactly one manifest segment with gpa == p_paddr,
+    size == p_memsz, the same perms and the SHA-256 of its zero-extended bytes, none left unmatched."""
+    errs = []
+    if elf.entry != int(str(man.get("entry_pc", "-1")), 16):
+        errs.append("ELF e_entry 0x%x != manifest entry_pc %s" % (elf.entry, man.get("entry_pc")))
+    try:
+        loads = load_segments(elf)
+    except ValueError as e:
+        return errs + [str(e)]
+    unmatched = list(man.get("segments", []))
+    for s in loads:
+        g = next((g for g in unmatched if int(g["gpa"], 16) == s["gpa"]), None)
+        if g is None:
+            errs.append("PT_LOAD at 0x%x is not a manifest segment" % s["gpa"])
+            continue
+        unmatched.remove(g)
+        if int(g["size"], 16) != s["size"] or g["perms"] != s["perms"]:
+            errs.append("manifest segment %s (size %s, %s) != PT_LOAD at 0x%x (p_memsz 0x%x, %s)" % (
+                g["name"], g["size"], g["perms"], s["gpa"], s["size"], s["perms"]))
+        elif g["sha256"] != s["sha256"]:
+            errs.append("manifest segment %s SHA-256 != PT_LOAD at 0x%x" % (g["name"], s["gpa"]))
+    errs.extend("manifest segment %s has no PT_LOAD in the ELF" % g["name"] for g in unmatched)
+    return errs
 
 
 def manifest_errors(man: Dict[str, Any], elf_path: Optional[str] = None) -> List[str]:
@@ -639,6 +729,7 @@ def manifest_errors(man: Dict[str, Any], elf_path: Optional[str] = None) -> List
         elf = Elf(elf_path)
         if hashlib.sha256(elf.data).hexdigest() != man["image_sha256"]:
             errs.append("image SHA-256 mismatch")
+        errs.extend(loader_errors(man, elf))
         st = abi_stamp(elf)
         errs.extend(stamp_errors(st, reg, prof))
         if st is not None:
@@ -654,8 +745,8 @@ def manifest_errors(man: Dict[str, Any], elf_path: Optional[str] = None) -> List
                     errs.append("ABI stamp %s %r != manifest %r" % (k, st[k], man.get(k)))
         # CC-006..011 / CC-T08 / CC-T10: packaging is gated on the same instruction-level verification
         # as verify-elf (scalar FP16, privileged ops / SPM CSRs outside .text.monitor, illegal CacheFlex
-        # words, BL zero-SPM / CF SPM ops, FP16 arch attribute) for the profile's variant and VLEN, so
-        # no image that verify-elf rejects is ever packaged
+        # words, BL zero-SPM / CF SPM ops, FP16 arch attribute, guest ISA, e_flags ABI, 4 KiB segments) for
+        # the profile's variant and VLEN, so no image that verify-elf rejects is ever packaged
         if prof is not None:
             ver = verify(elf_path, prof["mode"], prof["vlen_bits"])
             errs.extend("verify-elf: %s" % e for e in ver["errors"] if e not in errs)
