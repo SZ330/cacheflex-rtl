@@ -166,6 +166,40 @@ def test_input_helpers_use_registry_ranges():
     assert all(lo <= numerics.fp16_to_float(b) <= hi for b in Q + K + V)
 
 
+def test_canonical_single_stream_order_spe155():
+    """VERIFICATION_SPEC section 1: one splitmix64(seed) stream, row-major A -> B (GEMM), Q -> K -> V
+    (attention).  The first draw is pinned to the published SplitMix64 vector for state 0, and the
+    second operand continues the stream instead of restarting it."""
+    lo, hi = TOL["input_ranges"]["gemm"]
+    x0 = lo + (hi - lo) * ((0xE220A8397B1DCDAF >> 11) * 2.0 ** -53)
+    A, B = numerics.gemm_inputs(0, 2, 3, 4)
+    assert A[0] == struct.unpack("<H", struct.pack("<e", x0))[0]
+    draws = _documented_gen(0, 2 * 4 + 4 * 3, lo, hi)
+    assert A == draws[:8] and B == draws[8:]                     # A[0][0..3], A[1][0..3], then B[0][0..2] ...
+    assert B[:3] != _documented_gen(0, 3, lo, hi)                 # B is not a re-seeded stream
+    lo, hi = TOL["input_ranges"]["attention"]
+    n = 2 * 3 * 4                                                 # heads * tokens * head_dim
+    Q, K, V = numerics.attention_inputs(9, 3, 2, 4)
+    draws = _documented_gen(9, 3 * n, lo, hi)
+    assert (Q, K, V) == (draws[:n], draws[n:2 * n], draws[2 * n:])
+
+
+def test_attention_definition_literal_spe155():
+    """softmax(Q K^T / sqrt(head_dim)) V in FP64, non-causal by default, [heads][tokens][head_dim]."""
+    one, zero, two, four = 0x3C00, 0x0000, 0x4000, 0x4400
+    # head_dim 4 -> scale 1/2; head 0: q0 = k0 = [1,1,1,1], k1 = 0 -> scores [2, 0]; q1 = 0 -> scores [0, 0]
+    # head 1 (second [tokens][head_dim] block): all-zero q -> uniform weights
+    Q = [one] * 4 + [zero] * 4 + [zero] * 8
+    K = [one] * 4 + [zero] * 4 + [one] * 8
+    V = [two] * 4 + [four] * 4 + [two] * 4 + [four] * 4
+    out = numerics.attention_ref(Q, K, V, tokens=2, heads=2, head_dim=4)
+    e2 = math.exp(2.0)
+    exp = [(2 * e2 + 4) / (e2 + 1)] * 4 + [3.0] * 4 + [3.0] * 8
+    assert out == pytest.approx(exp, rel=1e-15, abs=0)
+    causal = numerics.attention_ref(Q, K, V, tokens=2, heads=2, head_dim=4, causal=True)
+    assert causal[:4] == [2.0] * 4 and causal[8:12] == [2.0] * 4  # query 0 sees only key 0 when causal
+
+
 # ------------------------------------------------------------------------------------------------
 # GEMM reference
 # ------------------------------------------------------------------------------------------------

@@ -100,8 +100,11 @@ def note_ways(m: Any) -> None:
 
 
 def fresh(vlen: int, ways: int = 0b0110, owner: int = 0x1234, window: Optional[Tuple[int, int]] = None,
-          deleg: bool = True, l1_lines: int = 512) -> ArchModel:
-    m = ArchModel(vlen, l1_lines=l1_lines)
+          deleg: bool = True, l1_lines: int = 512, dram: Optional[Tuple[int, int]] = None) -> ArchModel:
+    if dram is None:
+        m = ArchModel(vlen, l1_lines=l1_lines)
+    else:                                            # relocated DRAM PMA window (base, size)
+        m = ArchModel(vlen, dram_base=dram[0], dram_size=dram[1], l1_lines=l1_lines)
     if deleg:
         m.csr_set("medeleg", (1 << CAUSE_SPM) | (1 << 2))
     m.priv = S
@@ -852,9 +855,9 @@ def v020(vlen: int) -> Dict[str, Any]:
     vb = vlen // 8
     ptr = DRAM + 0x0200_0000
 
-    def setup():
-        m = fresh(vlen, ways=0b1110, owner=0xA, window=(1 * WAY, 4 * WAY))
-        m.csr_set("spm_backing_ptr", ptr)
+    def setup(dram: Optional[Tuple[int, int]] = None, backing: int = ptr):
+        m = fresh(vlen, ways=0b1110, owner=0xA, window=(1 * WAY, 4 * WAY), dram=dram)
+        m.csr_set("spm_backing_ptr", backing)
         for w, s in LIVE:
             r = st(m, w * WAY + s * 64, pat(vb, w * 10 + s))
             assert r.retired, r
@@ -882,6 +885,30 @@ def v020(vlen: int) -> Dict[str, Any]:
         k.spm_trap(mgmt(m, "spm_deallocate", 0b0110 | 0x100, snap=snap), "BACKING_PMP_WRAP", "spm_deallocate", p,
                    what)
         k.atomic(m, snap, "%s atomic" % what)
+    # PMA: a range outside DRAM faults at its first page; a range running off the end of DRAM faults at the
+    # first non-DRAM page (operand != ptr), so the per-page PMA walk is observable
+    m = setup()
+    dram_end = m.dram_base + m.dram_size
+    for p, bad_page, what in ((0x1000_0000, 0x1000_0000, "PMA: backing outside DRAM"),
+                              (dram_end - WAY, dram_end, "PMA: intermediate page past DRAM end")):
+        m = setup(backing=p)
+        k.spm_trap(mgmt(m, "spm_deallocate", 0b0110 | 0x100, snap=snap), "BACKING_PMP_WRAP", "spm_deallocate",
+                   bad_page, what)
+        k.atomic(m, snap, "%s atomic" % what)
+    # 64-bit wrap boundary (SPE-156): with DRAM relocated to the top 1 MiB, a range whose exclusive end is
+    # exactly 2^64 passes the wrap check and spills; one 64 KiB further wraps and faults with operand = ptr
+    top = ((1 << 64) - (1 << 20), 1 << 20)
+    m = setup(dram=top, backing=(1 << 64) - 2 * WAY)
+    k.ok(mgmt(m, "spm_deallocate", 0b0110 | 0x100), "ptr + 2*64 KiB == 2^64 does not wrap")
+    k.eq(m.x[6], 0b1000, "rd after the top-of-memory spill")
+    k.eq(m.coherent_read((1 << 64) - 2 * WAY + 4 * 64, min(vb, 64)), first(1, 4), "way 1 spilled at k=0")
+    k.eq(m.coherent_read((1 << 64) - WAY + 8 * 64, min(vb, 64)), first(2, 8), "way 2 spilled at k=1 (last 64 KiB)")
+    m = setup(dram=top, backing=(1 << 64) - WAY)
+    k.ok(mgmt(m, "spm_deallocate", 0b0010 | 0x100), "1 way at ptr = 2^64 - 64 KiB ends exactly at 2^64")
+    m = setup(dram=top, backing=(1 << 64) - WAY)
+    k.spm_trap(mgmt(m, "spm_deallocate", 0b0110 | 0x100, snap=snap), "BACKING_PMP_WRAP", "spm_deallocate",
+               (1 << 64) - WAY, "ptr + 2*64 KiB > 2^64 wraps")
+    k.atomic(m, snap, "wrap fault atomic")
     # phase-1 zero-mask probe denied: zero writes
     m = setup()
     m.inject_bus_fault(ptr + WAY + 4096 + 64, "denied", ("probe",))

@@ -412,6 +412,15 @@ STRICTER = {
     "impossible_calendar_timestamp": mut("rtl_cf", ("timestamp_utc", "2026-02-30T25:61:00Z")),
     # 64 lowercase hex: cfcontracts uses re.match(...$), which also accepts a trailing newline.
     "sha256_with_trailing_newline": mut("rtl_cf", ("workload.binary_sha256", SHA64 + "\n")),
+    # SPE-158 / section 6 "timeout after launch = FAIL": a single-launch PASS must end within timeout_s
+    # (start 08:00:00, end 08:01:00 = 60 s > 30 s); cfcontracts does not check the interval.
+    "single_launch_pass_after_timeout": mut("rtl_cf", ("execution.timeout_s", 30)),
+    # SPE-157 / section 3: TLM self-qualification must not borrow the RTL-reserved O-xx test_ids.
+    "isa_model_o_rule_test_id": mut("isa_cf", ("test_id", "O-05"), ("cell_id", "tlm/vlen512")),
+    # a per-launch budget applies to every recorded launch: launch 1 took 45 s > 30 s.
+    "per_launch_pass_after_timeout": mut("rtl_cf", ("execution.timeout_s", 30), ("execution.launches", [
+        {"start_utc": "2026-12-19T08:00:00Z", "end_utc": "2026-12-19T08:00:10Z"},
+        {"start_utc": "2026-12-19T08:00:15Z", "end_utc": "2026-12-19T08:01:00Z"}])),
 }
 
 
@@ -528,6 +537,51 @@ def test_artifact_damage_rejected_by_both(tmp_path, damage):
     mine, theirs = _both(r, base_dir=str(tmp_path))
     assert mine and theirs
     assert any(("missing on disk" in e) or ("mismatch" in e) for e in mine)
+
+
+# ---- timeout_s governs the interval it budgets (SPE-158 section 6) ---------------------------------------
+def _timed(timeout_s, start="2026-12-19T08:00:00Z", end="2026-12-19T08:01:00Z", status="PASS", **exe):
+    r = make(status=status)
+    if status == "PASS":
+        r["execution"].update(start_utc=start, end_utc=end)
+    r["execution"]["timeout_s"] = timeout_s
+    r["execution"].update(exe)
+    return r
+
+
+@pytest.mark.parametrize("timeout_s,ok", [(60, True), (59.5, False), (61, True), (None, True), (0, True)])
+def test_single_launch_interval_bounded_by_timeout(timeout_s, ok):
+    errs = receipts.validate_receipt(_timed(timeout_s), REG)
+    assert (errs == []) is ok, errs
+    if not ok:
+        assert any("timeout" in e for e in errs)
+
+
+def test_fractional_seconds_count():
+    assert receipts.validate_receipt(_timed(1, "2026-12-19T08:00:00.25Z", "2026-12-19T08:00:01.25Z"), REG) == []
+    assert receipts.validate_receipt(_timed(1, "2026-12-19T08:00:00.25Z", "2026-12-19T08:00:01.3Z"), REG)
+
+
+def test_multi_launch_budget_is_per_launch_not_whole_span():
+    # 60 s whole-test span, 30 s per-launch budget, every launch within budget: never a false reject.
+    launches = [{"start_utc": "2026-12-19T08:00:00Z", "end_utc": "2026-12-19T08:00:25Z"},
+                {"start_utc": "2026-12-19T08:00:30Z", "end_utc": "2026-12-19T08:01:00Z"}]
+    r = _timed(30, launches=launches)
+    assert receipts.validate_receipt(r, REG) == []
+    assert cf_validate(r, REG) == []
+    # a per-launch timeout_s overrides the receipt-level budget for that launch
+    r = _timed(30, launches=[dict(launches[0], timeout_s=20), launches[1]])
+    assert any("launches[0]" in e for e in receipts.validate_receipt(r, REG))
+    # declared per-launch scope without launch records: the whole span is not compared with the budget
+    assert receipts.validate_receipt(_timed(30, timeout_scope="per_launch"), REG) == []
+    assert receipts.validate_receipt(_timed(30, launches=["08:00"]), REG)
+
+
+def test_timed_out_run_is_a_valid_fail_receipt():
+    r = make(status="FAIL")
+    r["execution"].update(start_utc="2026-12-19T08:00:00Z", end_utc="2026-12-19T08:10:00Z", timeout_s=60,
+                          exit_code=124)
+    assert receipts.validate_receipt(r, REG) == []
 
 
 def test_validate_receipt_file_strict_json(tmp_path):

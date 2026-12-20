@@ -75,6 +75,7 @@ _AGG_TOP_KEYS = ("aggregate_schema", "kind", "scope", "entries", "source_receipt
 _RECEIPT_MARKER_KEYS = ("schema_version", "run_id", "test_id", "status")
 _AGGREGATE_MARKER_KEYS = ("aggregate_schema", "source_receipts")
 _MAX_SCAN_BYTES = 64 << 20
+O_RULE_TEST_IDS = tuple("O-%02d" % i for i in range(1, 13))
 
 
 class RegistryDrift(RuntimeError):
@@ -142,6 +143,16 @@ def is_iso_utc(v: Any) -> bool:
     except ValueError:
         return False
     return True
+
+
+def utc_instant(v: Any) -> Optional[datetime.datetime]:
+    """The instant named by an ISO-8601 UTC string, or None when v is not one."""
+    if not is_iso_utc(v):
+        return None
+    m = _ISO_UTC.fullmatch(v)
+    frac = float(m.group(7)) if m.group(7) else 0.0
+    base = datetime.datetime(*(int(g) for g in m.groups()[:6]), tzinfo=datetime.timezone.utc)
+    return base + datetime.timedelta(seconds=frac)
 
 
 def sha256_file(path: str) -> str:
@@ -433,6 +444,11 @@ def _consistency(r: Dict[str, Any], t: _Tables, expected_environment: Optional[s
             vlen = get_path(r, "vector.VLEN_bits")
         if _num(vlen) and vlen in t.diag_vlens and cls not in t.diag_classes:
             errors.append("VLEN %s hardware runs must be classified %s (got %r)" % (vlen, list(t.diag_classes), cls))
+    if env == "isa_model" and r.get("test_id") in O_RULE_TEST_IDS:
+        # VERIFICATION_SPEC section 3 (SPE-157): model/TLM self-qualification of O-01..O-12 uses test_id SIM-006
+        # with cell_id "O-xx/..."; O-xx test_ids are reserved for the hardware RTL dual-LSQ.
+        errors.append("test_id %s is reserved for the RTL dual-LSQ; isa_model O-rule qualification must use "
+                      "test_id SIM-006 with cell_id \"%s/...\"" % (r.get("test_id"), r.get("test_id")))
     if expected_environment is not None and env != expected_environment:
         errors.append("wrong environment: receipt is %r but the gate expects %r" % (env, expected_environment))
 
@@ -526,6 +542,45 @@ def _artifact_files(r: Dict[str, Any], base_dir: str, errors: List[str]) -> None
             errors.append("artifacts[%d] SHA-256 mismatch: %s" % (i, a["path"]))
 
 
+PER_LAUNCH = "per_launch"
+
+
+def _timeout(r: Dict[str, Any], errors: List[str]) -> None:
+    """Section 6 'timeout after launch = FAIL', applied to the interval execution.timeout_s governs.
+
+    Single-launch receipt: end_utc - start_utc <= timeout_s.  Multi-launch receipt (execution.launches is a
+    non-empty list of {start_utc, end_utc[, timeout_s]}, or execution.timeout_scope == "per_launch"): timeout_s
+    is a per-launch budget, so each recorded launch interval is checked against its own budget and the
+    whole-test start/end span is never compared with it.  Nothing is judged when timeout_s is absent, null or
+    <= 0, or an interval lacks valid ISO-8601 UTC bounds (other rules cover malformed timestamps)."""
+    exe = r.get("execution")
+    if not isinstance(exe, dict):
+        return
+    budget = exe.get("timeout_s")
+    launches = exe.get("launches")
+    per_launch = exe.get("timeout_scope") == PER_LAUNCH or (isinstance(launches, list) and len(launches) > 0)
+
+    def check(where: str, iv: Dict[str, Any], limit: Any) -> None:
+        if not (_num(limit) and limit > 0):
+            return
+        start, end = utc_instant(iv.get("start_utc")), utc_instant(iv.get("end_utc"))
+        if start is None or end is None:
+            return
+        took = (end - start).total_seconds()
+        if took > limit:
+            errors.append("PASS after a timeout: %s end_utc - start_utc = %.3f s exceeds timeout_s %r (timeout "
+                          "after launch = FAIL)" % (where, took, limit))
+
+    if not per_launch:
+        check("execution", exe, budget)
+        return
+    for i, launch in enumerate(launches if isinstance(launches, list) else []):
+        if not isinstance(launch, dict):
+            errors.append("execution.launches[%d] must be an object {start_utc, end_utc[, timeout_s]}" % i)
+            continue
+        check("execution.launches[%d]" % i, launch, launch.get("timeout_s", budget))
+
+
 def _pass(r: Dict[str, Any], t: _Tables, base_dir: Optional[str], lock_pins: Optional[Dict[str, str]],
           errors: List[str]) -> None:
     rules = t.pass_rules
@@ -613,6 +668,7 @@ def _pass(r: Dict[str, Any], t: _Tables, base_dir: Optional[str], lock_pins: Opt
                 errors.append("%s PASS requires %s == pinned %s %s (got %r)" % (env, path, pin, want, _shown(got)))
     if env in t.numeric["environments"]:
         _numeric(r, t, errors)
+    _timeout(r, errors)
     mode_rule = rules["by_runtime_mode"].get(r.get("runtime_mode"))
     if mode_rule:
         mode = r.get("runtime_mode")

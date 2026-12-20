@@ -56,6 +56,9 @@ def test_receipts_accepted_by_both_validators(published):
         theirs = cf_validate(rec, base_dir=str(p.parent), expected_environment="isa_model")
         assert mine == [] and theirs == [], (p.name, mine, theirs)
         assert rec["status"] == "PASS" and rec["correctness"]["verdict"] == "PASS"
+        if rec["test_id"] == "SIM-006":   # section 3: model O-rule qualification, never an O-xx test_id
+            assert rec["cell_id"] == "%s/tlm/vlen%d" % (p.stem.split("_")[1], rec["vector"]["VLEN_bits"])
+        assert rec["test_id"] in vsuite.SUITE or rec["test_id"] == "SIM-006"
         assert rec["vector"]["vlenb"] * 8 == rec["vector"]["VLEN_bits"]
         assert rec["classification"] == ("DIAGNOSTIC_BRINGUP" if rec["vector"]["VLEN_bits"] in (128, 256)
                                          else "FUNCTIONAL_SUBSET")

@@ -105,6 +105,24 @@ class SpillChecksAllActiveWays(ArchModel):
         super()._spill(dealloc)
 
 
+class WrapAtExclusiveEnd(ArchModel):
+    """Treats ptr + m*64 KiB == 2^64 as a wrap (SPE-156: only > 2^64 wraps)."""
+    def _spill(self, dealloc):
+        if self.spm_backing_ptr + len(dealloc) * self.c.way_bytes >= 1 << 64:
+            raise SpmFault("BACKING_PMP_WRAP", self.spm_backing_ptr)
+        super()._spill(dealloc)
+
+
+class SpillIgnoresPma(ArchModel):
+    def _spill(self, dealloc):
+        real = self.pma_ok
+        self.pma_ok = lambda pa, size: True
+        try:
+            super()._spill(dealloc)
+        finally:
+            self.pma_ok = real
+
+
 class CsrrwDoesNotClearFaults(ArchModel):
     def csr_write(self, name, cmd, operand):
         f = self.faults
@@ -142,6 +160,8 @@ MUTANTS = [
     (WritebackLeavesL2Copy, "V-009", 512),
     (SfenceIgnored, "V-019", 512),
     (SpillChecksAllActiveWays, "V-020", 512),
+    (WrapAtExclusiveEnd, "V-020", 128),
+    (SpillIgnoresPma, "V-020", 2048),
     (CsrrwDoesNotClearFaults, "V-023", 512),
     (CsrrsCanForgeFaults, "V-023", 256),
     (CapacityIgnoresMinNormalWay, "V-001", 512),
