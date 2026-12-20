@@ -20,7 +20,9 @@ Subcommands
                               (CC-T09, CC-T10, BE-04..07)
   gen-header --out H          cf_registry_gen.h (SW-009 tolerances, input ranges, versions)
   gen-ld --out LD             cf_memmap.ld (linker symbols + MEMORY from cacheflex_memmap.h)
-  manifest ELF ...            CFIM image manifest (registry image_manifest), schema-validated
+  manifest ELF ...            CFIM image manifest (registry image_manifest), schema-validated; written
+                              only if the ELF also passes verify-elf for the profile and its ISA,
+                              stamp and provenance match (fail closed: no manifest otherwise)
   capability-report ...       toolchain / op support report (CC-016..017)
 """
 
@@ -284,6 +286,23 @@ def arch_attribute(path: str) -> str:
     return m.group(1) if m else ""
 
 
+def base_extensions(isa: str) -> Optional[frozenset]:
+    """Single-letter extensions of an -march string ("rv64imafdv", "rv64gv_zicsr") or an ELF
+    Tag_RISCV_arch attribute ("rv64i2p1_m2p0_..._v1p0_zicsr2p0"); None if it is not RV64.  Multi-letter
+    (z*/s*/x*) extensions are not compared: the attribute lists the ones the base letters imply."""
+    m = re.fullmatch(r"rv64([a-z0-9]*)((?:_[a-z0-9]+)*)", isa.lower())
+    if not m:
+        return None
+    exts = set(re.findall(r"([a-z])(?:\d+(?:p\d+)?)?", m.group(1)))
+    for tok in m.group(2).split("_")[1:]:
+        name = re.sub(r"\d+p\d+$", "", tok)
+        if len(name) == 1:
+            exts.add(name)
+    if "g" in exts:
+        exts = (exts - {"g"}) | set("imafd")
+    return frozenset(exts)
+
+
 # --------------------------------------------------------------------------------------------------
 # verify-elf
 # --------------------------------------------------------------------------------------------------
@@ -369,6 +388,7 @@ def verify(path: str, variant: str, vlen: Optional[int]) -> Dict[str, Any]:
             errors.append("ABI stamp vlen %d != %d" % (st["vlen_bits"], vlen))
     if elf.section(".text.monitor") is None:
         errors.append("no .text.monitor section (privilege separation)")
+    rep["image_sha256"] = hashlib.sha256(elf.data).hexdigest()  # the exact image this result describes
     rep["variant"] = variant
     rep["errors"] = errors
     rep["pass"] = not errors
@@ -387,8 +407,10 @@ def cmd_verify(args) -> int:
             for k, v in rep["histogram"].items():
                 f.write("insn %-16s %d\n" % (k, v))
     cf = " ".join("%s=%d" % kv for kv in rep["cf_ops"].items())
+    # a failure goes to stderr so it stays visible when the build discards the PASS lines
     print("verify-elf %s [%s]: %s | %s" % (args.elf, args.variant, cf,
-                                         "PASS" if rep["pass"] else "FAIL: " + "; ".join(rep["errors"])))
+                                         "PASS" if rep["pass"] else "FAIL: " + "; ".join(rep["errors"])),
+          file=sys.stdout if rep["pass"] else sys.stderr)
     return 0 if rep["pass"] else 1
 
 
@@ -602,13 +624,30 @@ def manifest_errors(man: Dict[str, Any], elf_path: Optional[str] = None) -> List
             for k in ("source_sha", "build_id", "schema_version"):
                 if man.get(k) != st[k]:
                     errs.append("ABI stamp %s %r != manifest %r" % (k, st[k], man.get(k)))
+        # CC-006..011 / CC-T08 / CC-T10: packaging is gated on the same instruction-level verification
+        # as verify-elf (scalar FP16, privileged ops / SPM CSRs outside .text.monitor, illegal CacheFlex
+        # words, BL zero-SPM / CF SPM ops, FP16 arch attribute) for the profile's variant and VLEN, so
+        # no image that verify-elf rejects is ever packaged
+        if prof is not None:
+            ver = verify(elf_path, prof["mode"], prof["vlen_bits"])
+            errs.extend("verify-elf: %s" % e for e in ver["errors"] if e not in errs)
+            # FW-T03 ISA: the manifest states exactly the base ISA the ELF was built for
+            want, have = base_extensions(ver["arch_attribute"]), base_extensions(str(man.get("isa_string", "")))
+            if want is None:
+                errs.append("ELF Tag_RISCV_arch %r is not an RV64 ISA string" % ver["arch_attribute"])
+            elif have != want:
+                errs.append("isa_string %r != ELF Tag_RISCV_arch %r (base extensions %s vs %s)" % (
+                    man.get("isa_string"), ver["arch_attribute"], "".join(sorted(have or ())), "".join(sorted(want))))
     return errs
 
 
 def cmd_manifest(args) -> int:
-    man = build_manifest(args.elf, args.profile, args.boot_mode, args.march, args.source_sha, args.build_id)
-    errs = manifest_errors(man, args.elf)
     out = pathlib.Path(args.out)
+    try:
+        man = build_manifest(args.elf, args.profile, args.boot_mode, args.march, args.source_sha, args.build_id)
+        errs = manifest_errors(man, args.elf)
+    except Exception as e:  # unreadable / malformed ELF, unknown profile, missing symbols: no manifest
+        man, errs = None, ["cannot package %s: %s: %s" % (args.elf, type(e).__name__, e)]
     if errs:  # fail closed: no manifest is left for a loader to consume
         if out.exists():
             out.unlink()

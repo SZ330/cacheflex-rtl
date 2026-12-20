@@ -169,10 +169,14 @@ $(B)/elf/$(1)/$(4)/$(5).elf: $(call common_objs,$(2),$(4)) $(B)/obj/$(2)/$(4)/$(
 	@mkdir -p $$(@D)
 	$(CC) $(LDFLAGS_G) -Wl,-Map=$$(basename $$@).map -o $$@ $(call common_objs,$(2),$(4)) \
 	  $(B)/obj/$(2)/$(4)/$(call objname,$(PROG_SRC_$(5))).o $(B)/obj/stamp/abi_stamp-$(1).o -lgcc
+# verification precedes packaging: the manifest of an image is built only after (and again checks)
+# its verify-elf pass, and a stale manifest never outlives a failed verification of a newer image
 $(B)/elf/$(1)/$(4)/$(5).verify.json: $(B)/elf/$(1)/$(4)/$(5).elf $(SW)/compiler/cacheflex_asm.py
+	@rm -f $(B)/elf/$(1)/$(4)/$(5).manifest.json
 	$(ASM_PY) verify-elf $$< --variant $(if $(filter cf,$(2)),CF,BL) --vlen $(3) --json $$@ \
 	  --hist $(B)/elf/$(1)/$(4)/$(5).hist > /dev/null
-$(B)/elf/$(1)/$(4)/$(5).manifest.json: $(B)/elf/$(1)/$(4)/$(5).elf $(SW)/compiler/cacheflex_asm.py $(CFG_GUEST) $(CFG_PROV)
+$(B)/elf/$(1)/$(4)/$(5).manifest.json: $(B)/elf/$(1)/$(4)/$(5).elf $(B)/elf/$(1)/$(4)/$(5).verify.json \
+                                       $(SW)/compiler/cacheflex_asm.py $(CFG_GUEST) $(CFG_PROV)
 	$(ASM_PY) manifest $$< --profile $(CF_PROFILE_ID_$(1)) --march $(MARCH) --source-sha $(SOURCE_SHA) \
 	  --build-id $(BUILD_ID) --out $$@
 $(B)/elf/$(1)/$(4)/$(5).dis: $(B)/elf/$(1)/$(4)/$(5).elf $(SW)/compiler/cacheflex_asm.py

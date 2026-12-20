@@ -378,6 +378,118 @@ def test_abi_stamp_mismatch_fails_closed(built, reg, tmp_path):
     assert not rep["pass"] and any("build_id" in x for x in rep["errors"]), rep["errors"]
 
 
+def _package_cli(elf, profile_id, source_sha, build_id, out, march="rv64imafdv"):
+    out.write_text("{}")  # a stale manifest must not survive a rejected packaging run
+    return subprocess.run([sys.executable, str(SW / "compiler" / "cacheflex_asm.py"), "manifest", str(elf),
+                           "--profile", profile_id, "--march", march, "--source-sha", source_sha,
+                           "--build-id", build_id, "--out", str(out)], env=_env(), capture_output=True, text=True)
+
+
+def test_packaging_refuses_what_verify_elf_rejects(built, reg, table, tmp_path):
+    """CC-006..011 / CC-T08 / CC-T10: packaging runs verify-elf for the profile and fails closed.  The
+    reviewer's case - an FLH patched into user text, the ABI stamp, profile, source SHA and build id left
+    intact, --march rv64imafdv, the image hash recomputed - is refused with no manifest written, at every
+    width for BL and CF; so is every other verify-elf reject class, and a manifest whose isa_string is not
+    the ELF's ISA (FW-T03).  The untouched images still package to exactly the build's manifests."""
+    flh = 0x00051507
+    assert cfasm.scalar_fp16_word(flh)
+    widths = set()
+    for p in reg["hardware_profiles"]["profiles"]:
+        key = "%s-%d" % (p["mode"].lower(), p["vlen_bits"])
+        src = BUILD / "elf" / key / "O3" / "gemm_bench.elf"
+        st = cfasm.abi_stamp(cfasm.Elf(str(src)))
+        # untouched: the packaging command reproduces the build's manifest byte for byte
+        out = tmp_path / ("%s.manifest.json" % key)
+        r = _package_cli(src, p["id"], st["source_sha"], st["build_id"], out)
+        assert r.returncode == 0 and out.read_text() == src.with_suffix(".manifest.json").read_text(), r.stdout
+        bad = _patched_copy(src, tmp_path / ("%s.flh.elf" % key), ".text", [flh])
+        assert cfasm.abi_stamp(cfasm.Elf(str(bad))) == st and not cfasm.stamp_errors(st, reg, p)
+        assert not cfasm.verify(str(bad), p["mode"], p["vlen_bits"])["pass"]
+        man = cfasm.build_manifest(str(bad), p["id"], "bare_metal", "rv64imafdv", st["source_sha"], st["build_id"])
+        assert man["image_sha256"] == hashlib.sha256(bad.read_bytes()).hexdigest()
+        errs = cfasm.manifest_errors(man, str(bad))
+        assert errs and all(e.startswith("verify-elf: ") for e in errs), (key, errs)
+        assert any("scalar FP16" in e for e in errs), (key, errs)
+        out = tmp_path / ("%s.flh.manifest.json" % key)
+        r = _package_cli(bad, p["id"], st["source_sha"], st["build_id"], out)
+        assert r.returncode != 0 and "FAIL" in r.stdout and "scalar FP16" in r.stdout and not out.exists(), \
+            (key, r.stdout, r.stderr)
+        widths.add((p["mode"], p["vlen_bits"]))
+    assert widths == {(m, v) for m in ("BL", "CF") for v in (128, 256, 512, 1024, 2048)}
+    # every other verify-elf reject class, stamp intact, at 512
+    pid = {p["mode"]: p["id"] for p in reg["hardware_profiles"]["profiles"] if p["vlen_bits"] == 512}
+    cf = BUILD / "elf" / "cf-512" / "O3" / "gemm_bench.elf"
+    bl = BUILD / "elf" / "bl-512" / "O3" / "gemm_bench.elf"
+    cases = {
+        "fadd.h in user text": (cf, "CF", [0x04B57553], "scalar FP16"),
+        "spm_allocate in user text": (cf, "CF", [_golden_word(table, "spm_allocate")], "privileged"),
+        "spm_config in user text": (cf, "CF", [_golden_word(table, "spm_config")], "privileged"),
+        "SPM CSR read in user text": (cf, "CF", [0x00002573 | (0x5C0 << 20)], "SPM CSR"),
+        "reserved bit set": (cf, "CF", [to_int(table["illegal_vectors"][0]["word"])], "illegal CacheFlex"),
+        "spm_cp in BL image": (bl, "BL", [_golden_word(table, "spm_cp")], "BE-07"),
+    }
+    for n, (name, (src, variant, words, needle)) in enumerate(sorted(cases.items())):
+        st = cfasm.abi_stamp(cfasm.Elf(str(src)))
+        bad = _patched_copy(src, tmp_path / ("bad_%d.elf" % n), ".text", words)
+        man = cfasm.build_manifest(str(bad), pid[variant], "bare_metal", "rv64imafdv", st["source_sha"], st["build_id"])
+        errs = cfasm.manifest_errors(man, str(bad))
+        assert any(e.startswith("verify-elf: ") and needle in e for e in errs), (name, errs)
+        out = tmp_path / ("bad_%d.manifest.json" % n)
+        r = _package_cli(bad, pid[variant], st["source_sha"], st["build_id"], out)
+        assert r.returncode != 0 and needle in r.stdout and not out.exists(), (name, r.stdout, r.stderr)
+    # FW-T03 ISA: the manifest's isa_string must state the ELF's base ISA (rv64imafdv here)
+    st = cfasm.abi_stamp(cfasm.Elf(str(cf)))
+    assert cfasm.base_extensions(cfasm.arch_attribute(str(cf))) == frozenset("imafdv")
+    for n, march in enumerate(("rv64imafd", "rv64imafdcv", "rv64imav", "rv32imafdv")):
+        out = tmp_path / ("isa_%d.manifest.json" % n)
+        r = _package_cli(cf, pid["CF"], st["source_sha"], st["build_id"], out, march=march)
+        assert r.returncode != 0 and "FAIL" in r.stdout and not out.exists(), (march, r.stdout, r.stderr)
+    man = json.loads(cf.with_suffix(".manifest.json").read_text())
+    assert not cfasm.manifest_errors(man, str(cf))
+    errs = cfasm.manifest_errors(dict(man, isa_string="rv64imafd"), str(cf))
+    assert any("isa_string" in e and "Tag_RISCV_arch" in e for e in errs), errs
+    # an unreadable image or an unknown profile also fails closed, removing any stale manifest
+    junk = tmp_path / "junk.elf"
+    junk.write_bytes(b"\x7fELF" + b"\0" * 60)
+    for n, (elf, profile) in enumerate(((junk, pid["CF"]), (tmp_path / "missing.elf", pid["CF"]), (cf, "NoSuchProfile"))):
+        out = tmp_path / ("err_%d.manifest.json" % n)
+        r = _package_cli(elf, profile, st["source_sha"], st["build_id"], out)
+        assert r.returncode == 1 and "FAIL" in r.stdout and "cannot package" in r.stdout and not out.exists(), \
+            (elf, profile, r.stdout, r.stderr)
+
+
+def test_make_verifies_before_packaging(built, tmp_path):
+    """CC-006..011: in the build, an image's manifest is a product of its verification - verify-elf runs
+    first, and when it rejects a changed image the manifest step never runs and no manifest (stale or
+    new) or verify result is left for a loader or the build report to consume."""
+    b = tmp_path / "build"
+    elf = b / "elf" / "cf-512" / "O3" / "gemm_bench.elf"
+    ver, man = elf.with_suffix(".verify.json"), elf.with_suffix(".manifest.json")
+
+    def mk():
+        return subprocess.run(["make", "-C", str(SW), "-j%d" % JOBS, "B=%s" % b, str(man)], env=_env(),
+                              capture_output=True, text=True)
+
+    r = mk()
+    assert r.returncode == 0, (r.stdout + r.stderr)[-4000:]
+    cmds = r.stdout.splitlines()
+    iv = [i for i, ln in enumerate(cmds) if "cacheflex_asm.py verify-elf" in ln]
+    im = [i for i, ln in enumerate(cmds) if "cacheflex_asm.py manifest" in ln]
+    assert iv and im and iv[0] < im[0], "manifest not built after verify-elf:\n" + r.stdout[-3000:]
+    assert json.loads(ver.read_text())["pass"] and man.exists()
+    assert json.loads(ver.read_text())["image_sha256"] == json.loads(man.read_text())["image_sha256"]
+    # the image changes after it was verified and packaged (scalar FP16 in user text)
+    _patched_copy(elf, elf, ".text", [0x00051507])
+    t = elf.stat().st_mtime - 10
+    for f in (ver, man):
+        os.utime(f, (t, t))
+    r = mk()
+    assert r.returncode != 0, r.stdout
+    assert "scalar FP16" in r.stderr and "FAIL" in r.stderr, r.stderr[-3000:]
+    assert not any("cacheflex_asm.py manifest" in ln for ln in r.stdout.splitlines()), r.stdout
+    assert not man.exists() and not ver.exists()
+
+
 def test_build_report_provenance_fails_closed(built, reg, tmp_path):
     """IC-001: build_manifest.json reports exactly this build's images, each carrying the build's
     source SHA / build id in its ABI stamp and CFIM manifest; an image of another build, or a manifest
@@ -429,6 +541,14 @@ def test_build_report_provenance_fails_closed(built, reg, tmp_path):
     (d / "gemm_bench.manifest.json").write_text(json.dumps(dict(man, image_sha256="0" * 64)))
     r, rep = report(built["source_sha"], built["build_id"])
     assert r.returncode == 1 and any("image_sha256" in f for f in rep["failures"]), rep["failures"]
+    # a passing verify-elf result of another image is not this image's verification
+    (d / "gemm_bench.manifest.json").write_text(json.dumps(man))
+    ver = json.loads((d / "gemm_bench.verify.json").read_text())
+    assert ver["pass"] and ver["image_sha256"] == hashlib.sha256((d / "gemm_bench.elf").read_bytes()).hexdigest()
+    (d / "gemm_bench.verify.json").write_text(json.dumps(dict(ver, image_sha256="0" * 64)))
+    r, rep = report(built["source_sha"], built["build_id"])
+    assert r.returncode == 1 and not rep["images"][0]["verify_pass"] and rep["images"][0]["provenance_pass"]
+    assert any("verify-elf result image_sha256" in f for f in rep["failures"]), rep["failures"]
 
 
 # --------------------------------------------------------------------------------------------------

@@ -7,7 +7,8 @@ another configuration are never reported as this build) with its SHA-256, the ve
 toolchain / flags / linker script, plus the BL-vs-CF histogram summary per (opt, prog).
 
 IC-001: the report's source_sha / build_id describe every listed image - each ELF's ABI stamp and its
-CFIM manifest must carry them, and the manifest must hash to that ELF - or the report fails closed.
+CFIM manifest must carry them, and the manifest and the verify-elf result must both hash to that ELF -
+or the report fails closed.
 """
 
 import argparse
@@ -65,17 +66,21 @@ def main() -> int:
         ver = json.loads(elf.with_suffix(".verify.json").read_text())
         man = json.loads(elf.with_suffix(".manifest.json").read_text())
         prov = provenance_errors(elf, man, a.source_sha, a.build_id)
+        elf_sha = sha256(elf)
+        ver_errs = list(ver["errors"])
+        if ver.get("image_sha256") != elf_sha:  # a verify result of another image proves nothing
+            ver_errs.append("verify-elf result image_sha256 does not describe this ELF")
         images.append({
             "path": str(elf.relative_to(b)), "profile": profile, "hardware_profile_id": man["hardware_profile_id"],
-            "opt": opt, "prog": prog, "variant": ver["variant"], "elf_sha256": sha256(elf),
+            "opt": opt, "prog": prog, "variant": ver["variant"], "elf_sha256": elf_sha,
             "cf_ops": ver["cf_ops"], "vector_instructions": ver["vector_instructions"],
             "scalar_fp16": len(ver["scalar_fp16"]), "privilege_violations": ver["privilege_violations"],
-            "arch_attribute": ver["arch_attribute"], "verify_pass": ver["pass"],
+            "arch_attribute": ver["arch_attribute"], "verify_pass": ver["pass"] and not ver_errs,
             "source_sha": man.get("source_sha"), "build_id": man.get("build_id"), "provenance_pass": not prov,
             "manifest": str(elf.with_suffix(".manifest.json").relative_to(b)),
             "disassembly": str(elf.with_suffix(".dis").relative_to(b)),
         })
-        errs = (ver["errors"] if not ver["pass"] else []) + prov
+        errs = ver_errs + prov
         if errs:
             failures.append("%s: %s" % (elf.relative_to(b), "; ".join(errs)))
         key = "%s/%s" % (opt, prog)
