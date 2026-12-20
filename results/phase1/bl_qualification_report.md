@@ -1,6 +1,6 @@
 # Phase 1: BL (SZ330 Ocelot) RVV qualification in Verilator
 
-Generated 2026-12-20T01:57:06Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
+Generated 2026-12-20T02:09:39Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
 
 Sources: parent `1ea455f783f97a7386800d92c9fa4eeb59b93875` (commit the runs used), Chipyard `0e7b02473accdf99ce06bf4e4b1036bcf86e6f78`, Ocelot (nested `generators/boom`) `419cb9491079f2362eb6d404791c2f588dc84243`. No Chipyard, BOOM or Ocelot source was modified.
 
@@ -9,7 +9,9 @@ Sources: parent `1ea455f783f97a7386800d92c9fa4eeb59b93875` (commit the runs used
 Each width has two verdicts:
 
 - **Full RVV (G1 / CPU-02 / TT-03|TT-04)**, in `vlen_N/manifest.json`. It passes only if every core *and* ext check passes. It is **not PASS at VLEN 128, 256, 512, 1024, 2048** (every width), and the **G1 full-RVV qualification gate is OPEN**.
-- **Core subset**, in `vlen_N/core_subset.json`. It passes only if 100% of the kernel-required core checks pass, and every excluded (ext) check is reconciled to a baseline gap with causal evidence (`qualification.excluded_from_core`). It is classified `FUNCTIONAL_SUBSET` at 512–2048 and `DIAGNOSTIC_BRINGUP` at 128/256. It does **not** close G1.
+- **Core subset**, in `vlen_N/core_subset.json`. It passes only if 100% of the kernel-required core checks pass, and every excluded (ext) check is reconciled to a baseline gap with causal evidence (`qualification.excluded_from_core`). It is classified `FUNCTIONAL_SUBSET` at 512–2048 and `DIAGNOSTIC_BRINGUP` at 128/256, because the RESULT_SCHEMA validator requires that class for 128/256 runs (SYS-23). It does **not** close G1 and does not mark CPU-02 full RVV PASS while any ext or full-RVV check fails.
+
+Kernel-required core subset (owner answer to the tiering question, per binding rulings SPE-113..116 and SPE-134..137): `vsetvli`/`vsetvl`, runtime `vlenb`, FP16 arithmetic and FMA against the oracle, unit-stride, strided, indexed, segment and fault-only-first loads and stores, masks, tails, LMUL, stripmining, `vstart` CSR behavior (core `traps#5`: `vredsum.vs` with `vstart=1` traps precisely with `vstart` preserved; every trap records `vstart`), `vl == 0`, vector LSU backpressure and precise vector traps. Ext checks are the non-kernel-required edge cases listed in the tiering rule below (misaligned `vle32` among them), and every failing ext check is recorded as an open blocker with causal evidence. The `vstart ≠ 0` restart probes remain diagnostic, as the task and SPE-113..116 specify; full `vstart ≠ 0` support is a G3 requirement.
 
 **G1:** G1 (SPEC.md section 7) full-RVV qualification gate: OPEN at every width. The ext-tier failures are real supplied-BL RTL failures (BASELINE_GAPS: negative-stride vlse/vsse, misaligned vle32, LMUL=8 loads with vl > 256 corrupting data at 512/1024, integer divide, SEW=8 permutes past element 255, FP at SEW=8), not waived. The core-subset receipt reports the kernel-required subset separately and does not close G1.
 
@@ -27,15 +29,7 @@ Tiering: core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (ari
 
 Run mode per width: 128: `qualification`; 256: `diagnostic_characterization_only`; 512: `diagnostic_characterization_only`; 1024: `diagnostic_characterization_only`; 2048: `diagnostic_characterization_only`. A width runs only after the previous width's full-RVV receipt was written (`run_suite.py` refuses otherwise and records that receipt in `run_results.json`); a width that follows a full-RVV FAIL is diagnostic characterization only.
 
-Receipts this report and `bl_qualification_summary.json` were generated from (SHA-256; `experiments/phase1_bl_qual/scripts/check_results.py` rejects the tree if any differs or any listed artifact is missing):
-
-| VLEN | `manifest.json` | `core_subset.json` | `build_receipt.json` | `qualification.json` | `run_results.json` |
-|---:|---|---|---|---|---|
-| 128 | `3eba2086ef1ff61b03715b2874b9cf91560569e5e6988e49d3cca5683a5fbaee` | `b8f89c00be2a7152493acc9ca494bef7c0ef890131d95593590942fcb68738be` | `502c0412b400835c9450b471857354016d2456704c3bcc9529f3e3dc1e2d77d8` | `24f67404fb178a84d676f12371c226ca38b5371a771139383b2415a1f6f6b869` | `eac69a9361098a395a947d35af16a3e437c6001b7d8bcce13619db71c318a61e` |
-| 256 | `f0221af282bff10386be8afa2c012cbef8792222f3b5f277d347552cef063f8c` | `dc84810186e9507b2dfce35e9a3a559e7a97dbff79bf34a12f0ad3a45e992a7a` | `d3cb40cdb5c7a53c4ec719cb759f4b16721cbf38fb70274d4fce850e06db1cb5` | `2621b07dbb9f38c2548dc08298ae934c6a428817f71a362d95f183566b99d900` | `10bca9d4c4dfc207c1288851ced35d7de99b48b92dc98689b6ead52d81ac3810` |
-| 512 | `f90f7b07e33e4b154608ee9b4724e07546b92cb11f65b241ae27a729c57851fa` | `c0c33690d4d419cd7e85b4af3d1e97bcb8e3d1799f060258232a0c2ace99a73e` | `f9907c66a948a4ee3c0d9ca82bc35a8a5b3d44de5f6b8b86ba1b998320e97040` | `2fec32f9e0581002bdcfc35cc5115d8b18b395420b29fdf777737b8b349d7069` | `61c781bee3cef91a85a5652f1767fbdd1781398704e75993c4d17b3427a71284` |
-| 1024 | `1ad1a3b743543b1b77f142baf1e30759a1b37fd39d974cf7324ba7655a835f7a` | `e498a320dbc3c1c3c5b56bb869a05e34fbc812f11046efdd3bb08f839054561b` | `8c9794c6c41468b35aa61e7de10443021e507a9b64d85afd9174dc9f9ec06631` | `5298c8b7fd68065d52eaf0b1b2bb923b74392b33c0f482add612a6cbec29ca8c` | `6b0994bc4e558321de2807d370315f172bc7764a6442770861f1d7f2c0e62c83` |
-| 2048 | `306bfe34af834464be061978b95a8b7f6d7f0ce5fac2a84d770d30760e9e39f5` | `336fa48f877e7693abc13e924c840a5a9ec7415e8e868de9c11c38823b06b09b` | `545aaef45ada1935d8e0f0e4694093e6803ca4435b1fd1b6fc38f69f365e7e84` | `91b35374f31d8670e43f7e9e8e366ae16d694b744fb9295cfd1a2a91bab1a6f0` | `2269885d169ee8ee8e1bd80bafa016f434b4e7156db2036ca3f5d4aa505eebd6` |
+Cells: 70 of 70 required (every width × build, full RVV, core subset and each test), 30 FAIL, 40 PASS. Every cell's receipt path and SHA-256, and every other source this report was generated from, are listed in *Cells and source receipts* at the end; `experiments/phase1_bl_qual/scripts/check_results.py` rejects the tree if a cell is missing or a source is missing or differs.
 
 ### Baseline gaps excluded from the core subset (reconciliation)
 
@@ -75,7 +69,7 @@ This matrix covers the MICROARCH_HW_SPEC §5 rows Phase 1 owns (`results/phase1/
 | id | title | answer (full RVV, governs G1) | level | core subset | core-subset level | open gaps (per width) |
 |---|---|---|---|---|---|---|
 | CPU-01 | RV64 base (scalar smoke, CSRs, precise scalar traps) | YES | RTL_SIM_READY | YES | RTL_SIM_READY | none |
-| CPU-02 | Full RVV + FP16 arithmetic verified against oracle | NO | NOT_EVALUATED | NO | NOT_EVALUATED | 128: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 6 ext:wrong_result / vlse_directed: 8 ext:wrong_result / vstart: 21 diag:corrupt, 24 diag:hang; 256: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 1 ext:hang, 5 ext:wrong_result / vlse_directed: 8 ext:wrong_result / vstart: 48 diag:hang; 512: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 6 ext:hang, 2 ext:wrong_result / vload_lmul8: 4 ext:wrong_result / vlse_directed: 8 ext:wrong_result / vstart: 88 diag:hang; 1024: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 12 ext:hang / vmem: 1 ext:wrong_result / vload_lmul8: 10 ext:wrong_result / vlse_directed: 9 ext:wrong_result / vstart: 96 diag:hang; 2048: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_int: 4 ext:wrong_result / arith_div: 18 ext:hang / vmem: 1 ext:wrong_result / vlse_directed: 15 ext:wrong_result / vstart: 96 diag:hang |
+| CPU-02 | Full RVV + FP16 arithmetic verified against oracle | NO | NOT_EVALUATED | YES | RTL_SIM_READY | 128: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 6 ext:wrong_result / vlse_directed: 8 ext:wrong_result / vstart: 21 diag:corrupt, 24 diag:hang; 256: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 1 ext:hang, 5 ext:wrong_result / vlse_directed: 8 ext:wrong_result / vstart: 48 diag:hang; 512: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 6 ext:hang, 2 ext:wrong_result / vload_lmul8: 4 ext:wrong_result / vlse_directed: 8 ext:wrong_result / vstart: 88 diag:hang; 1024: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_div: 12 ext:hang / vmem: 1 ext:wrong_result / vload_lmul8: 10 ext:wrong_result / vlse_directed: 9 ext:wrong_result / vstart: 96 diag:hang; 2048: traps: 1 ext:rtl_assertion, 1 ext:wrong_result / arith_int: 4 ext:wrong_result / arith_div: 18 ext:hang / vmem: 1 ext:wrong_result / vlse_directed: 15 ext:wrong_result / vstart: 96 diag:hang |
 | CPU-03 | Elaboration & datapath scaling across VLEN 128 -> 2048 | YES | RTL_SIM_READY | YES | RTL_SIM_READY | none |
 | CPU-04 | Tails/masks/stripmining at all widths | NO | NOT_EVALUATED | YES | RTL_SIM_READY | 2048: arith_int: 4 ext:wrong_result |
 | CPU-14 | Revalidated 128 -> 2048 end-to-end RVV/FP16/multi-beat execution | NO | NOT_EVALUATED | YES | RTL_SIM_READY | 128: vlse_directed: 8 ext:wrong_result; 256: vlse_directed: 8 ext:wrong_result; 512: vload_lmul8: 4 ext:wrong_result / vlse_directed: 8 ext:wrong_result; 1024: vmem: 1 ext:wrong_result / vload_lmul8: 10 ext:wrong_result / vlse_directed: 9 ext:wrong_result; 2048: vmem: 1 ext:wrong_result / vlse_directed: 15 ext:wrong_result |
@@ -306,13 +300,18 @@ Run notes:
   per-launch image/ELF hashes, verdict-to-dump binding; parent commit in each `run_results.json`), because
   the earlier run records did not carry that evidence. `qualify_all.sh` ran 128 → 1024 in one job and 2048
   in a second job after 1024's receipts were written; each width cleared its previous outputs first.
-- Consistency: a snapshot of the tree taken while 1024 was being rerun held a stale 1024 `core_subset.json`
-  (whose build receipt, run record and test receipts had already been cleared) and the pre-rerun summary and
-  report. `qualify_width.sh N` now clears every receipt of width N and of all wider widths, plus this
-  summary/report, before it runs, so a partial tree claims nothing. `qualify_all.sh` regenerates the summary
-  and report at the end, and `check_results.py` rejects any receipt whose artifacts are missing or whose
-  hashes differ, any summary or report not generated from the current receipts, and any non-ascending set of
-  widths.
+- Consistency and rerun hygiene (owner rulings SPE-149/150): a snapshot of the tree taken while 1024 was
+  being rerun held a stale 1024 `core_subset.json` (whose build receipt, run record and test receipts had
+  already been cleared) and the pre-rerun summary and report. Now, before a width is rerun or its receipts
+  are rewritten, `run_suite.invalidate()` removes, in this order, this summary, the readiness matrix and this
+  report, then that width's receipts (and its run records for a full rerun), then the receipts and run records
+  of every wider width (their SYS-22 record names that width's receipt). The aggregates are then republished
+  at once with those cells `NOT_RUN`, so a mid-run tree never omits a cell or claims a stale one. Build
+  products and immutable `out/<date>/<run_id>/` archives are never touched. `check_results.py` rejects any
+  receipt whose artifacts are missing or whose hashes differ, any aggregate that omits a required cell,
+  misreports a cell's status, or records a source receipt that is missing or changed, and any non-ascending
+  set of widths. `qualification.json` was bound to its source receipts in place
+  (`make_receipts.py --rebind-only`), without rewriting any receipt.
 - Chipyard pin: every build and run used `3rdparty/chipyard` at `0e7b0247` (`tools/cde` at `384c06b`),
   and the receipts record those revisions. The coordinator once auto-committed sbt build output under the
   read-only `tools/cde/target/` to the submodule task branches; that was reverted and the task branches
@@ -435,3 +434,92 @@ Reproduce, in ascending order:
 Re-validate with `python3 contracts/validate_receipt.py results/phase1/vlen_*/manifest.json
 results/phase1/vlen_*/core_subset.json results/phase1/vlen_*/build_receipt.json results/phase1/vlen_*/receipts/*.json`.
 
+## Cells and source receipts
+
+Every required cell with its explicit status (`NOT_RUN` = no receipt) and the receipt it was read from:
+
+| VLEN | cell | status | core | receipt | SHA-256 |
+|---:|---|---|---|---|---|
+| 128 | `build_only` | PASS |  | `results/phase1/vlen_128/build_receipt.json` | `502c0412b400835c9450b471857354016d2456704c3bcc9529f3e3dc1e2d77d8` |
+| 128 | `full_rvv` | FAIL |  | `results/phase1/vlen_128/manifest.json` | `3eba2086ef1ff61b03715b2874b9cf91560569e5e6988e49d3cca5683a5fbaee` |
+| 128 | `core_subset` | PASS |  | `results/phase1/vlen_128/core_subset.json` | `b8f89c00be2a7152493acc9ca494bef7c0ef890131d95593590942fcb68738be` |
+| 128 | `scalar` | PASS | PASS | `results/phase1/vlen_128/receipts/scalar.json` | `ca90274dd296b51d0ad14d4b19907e139c52bb124995bc500f3bfeeba78c4013` |
+| 128 | `vcfg` | PASS | PASS | `results/phase1/vlen_128/receipts/vcfg.json` | `4fd362e47b611f1a32ea5cbc964b38de566d9be73b21fe9960ac70232dccdf31` |
+| 128 | `traps` | FAIL | PASS | `results/phase1/vlen_128/receipts/traps.json` | `fb955301925cc62c391ff84e1da6298af61347ecbd895cb30677798a537952c5` |
+| 128 | `arith_int` | PASS | PASS | `results/phase1/vlen_128/receipts/arith_int.json` | `327c5e30ed1b9c513913dd48e2a4215abcc7fb91771bde74c6ac1eeb86b6dded` |
+| 128 | `arith_fp` | PASS | PASS | `results/phase1/vlen_128/receipts/arith_fp.json` | `700c92965fa4acfbcb77e395c857604bc562867f913083dfa52de5d7e05d3d1c` |
+| 128 | `strip` | PASS | PASS | `results/phase1/vlen_128/receipts/strip.json` | `648ba476e5bda0c86a44851fe8fede336a80e855e831662addb967d2ef1781b3` |
+| 128 | `vmem` | PASS | PASS | `results/phase1/vlen_128/receipts/vmem.json` | `524ca28e3b2e1fa53072e49ef6009a17769fd62bddfcd82a7149c45d971afc61` |
+| 128 | `vstart` | FAIL | DIAGNOSTIC | `results/phase1/vlen_128/receipts/vstart.json` | `e07f0e1533b67354bf024a71597b0ab7d8a37a1a1c9b61a9017a41e3e72f2635` |
+| 128 | `vload_lmul8` | PASS | PASS | `results/phase1/vlen_128/receipts/vload_lmul8.json` | `1d2f4c09043b92c0c78d4c6a583b3617392268478c0109fddd2bba67bfff5419` |
+| 128 | `vlse_directed` | FAIL | PASS | `results/phase1/vlen_128/receipts/vlse_directed.json` | `b47847e012b9888835a60228d7fe899cf9d0c00d1d13e508a2f4a026e22a360a` |
+| 128 | `arith_div` | FAIL | N/A | `results/phase1/vlen_128/receipts/arith_div.json` | `0864029d667bd765025e3b26878810795c70e4786bc13649b6ba9d2f2c63756e` |
+| 256 | `build_only` | PASS |  | `results/phase1/vlen_256/build_receipt.json` | `d3cb40cdb5c7a53c4ec719cb759f4b16721cbf38fb70274d4fce850e06db1cb5` |
+| 256 | `full_rvv` | FAIL |  | `results/phase1/vlen_256/manifest.json` | `f0221af282bff10386be8afa2c012cbef8792222f3b5f277d347552cef063f8c` |
+| 256 | `core_subset` | PASS |  | `results/phase1/vlen_256/core_subset.json` | `dc84810186e9507b2dfce35e9a3a559e7a97dbff79bf34a12f0ad3a45e992a7a` |
+| 256 | `scalar` | PASS | PASS | `results/phase1/vlen_256/receipts/scalar.json` | `92d275919281c2d8ac9178b2a1063020d8b9c1fe8affd81861642f6f1bff269d` |
+| 256 | `vcfg` | PASS | PASS | `results/phase1/vlen_256/receipts/vcfg.json` | `3daa879621939e2bac20c9e2359bf8ec493f29f39101c39f1d94f9282905eade` |
+| 256 | `traps` | FAIL | PASS | `results/phase1/vlen_256/receipts/traps.json` | `b4074c249509e43a912ad17ec3414d302129237844d54015d6e14a164337fbf2` |
+| 256 | `arith_int` | PASS | PASS | `results/phase1/vlen_256/receipts/arith_int.json` | `3e764f4dd1f712a9956563112a7f27b3066bde365f8a6991b088a861fdb2d8f5` |
+| 256 | `arith_fp` | PASS | PASS | `results/phase1/vlen_256/receipts/arith_fp.json` | `4291fecb6b0d22e5e92b9e83293850b16cdf2dc5352a0d920ba6ae8c6de740f4` |
+| 256 | `strip` | PASS | PASS | `results/phase1/vlen_256/receipts/strip.json` | `56d3967c97da2d53eb322cbc32ac7fa1da7874ab1052eb9b54fd5017473c9875` |
+| 256 | `vmem` | PASS | PASS | `results/phase1/vlen_256/receipts/vmem.json` | `0d041c57306341d114a5c106db6ebf6ed297e4edaaa70c0da92d6fc1c6540a5f` |
+| 256 | `vstart` | FAIL | DIAGNOSTIC | `results/phase1/vlen_256/receipts/vstart.json` | `99b667b1d00e85c37619ab63decf765ed989d27dd1502115a5bc4456197783a8` |
+| 256 | `vload_lmul8` | PASS | PASS | `results/phase1/vlen_256/receipts/vload_lmul8.json` | `0fe6a1ceca12c095e17b4b9c09327ed2acdc1be83ee2b6df6713f469b235b851` |
+| 256 | `vlse_directed` | FAIL | PASS | `results/phase1/vlen_256/receipts/vlse_directed.json` | `166f9104c388e69d53e9748cdad5c8f7c4816505b5e3259e8362bc50aeb5cbfc` |
+| 256 | `arith_div` | FAIL | N/A | `results/phase1/vlen_256/receipts/arith_div.json` | `ce7c381ab37aa9879d6106391f28b5839487be104f6e88ab55efb1dd3b1c1b7c` |
+| 512 | `build_only` | PASS |  | `results/phase1/vlen_512/build_receipt.json` | `f9907c66a948a4ee3c0d9ca82bc35a8a5b3d44de5f6b8b86ba1b998320e97040` |
+| 512 | `full_rvv` | FAIL |  | `results/phase1/vlen_512/manifest.json` | `f90f7b07e33e4b154608ee9b4724e07546b92cb11f65b241ae27a729c57851fa` |
+| 512 | `core_subset` | PASS |  | `results/phase1/vlen_512/core_subset.json` | `c0c33690d4d419cd7e85b4af3d1e97bcb8e3d1799f060258232a0c2ace99a73e` |
+| 512 | `scalar` | PASS | PASS | `results/phase1/vlen_512/receipts/scalar.json` | `1aef51e57e7a8e87c0f42ebd11bad5688509cb5f665f0b5f6d8b954faeaced18` |
+| 512 | `vcfg` | PASS | PASS | `results/phase1/vlen_512/receipts/vcfg.json` | `331923aba4c5ff07ca6e0c04e7f637aaf939ec3d6677eee3009dc5e770c1086d` |
+| 512 | `traps` | FAIL | PASS | `results/phase1/vlen_512/receipts/traps.json` | `7cdc1b7135992114d718b0aa6a292cb4cd46aa108b8f34ea9ab6de84d39e304a` |
+| 512 | `arith_int` | PASS | PASS | `results/phase1/vlen_512/receipts/arith_int.json` | `c976a29393bd271695855872cec873e75934aa0403dd3043bcf924c7d92d3c1f` |
+| 512 | `arith_fp` | PASS | PASS | `results/phase1/vlen_512/receipts/arith_fp.json` | `195476cceab8eb1a020be12fc89b6abb889edf77ff81a72d0ff3bfaf97490b50` |
+| 512 | `strip` | PASS | PASS | `results/phase1/vlen_512/receipts/strip.json` | `b360b994703fd68440986075daa683a3ab6b9b11e43325ad2640b418b5ba48ce` |
+| 512 | `vmem` | PASS | PASS | `results/phase1/vlen_512/receipts/vmem.json` | `d51a6fff72d216f2e79f588679ed4116efd9289fea3409ddfb1a256f8f7bb9d6` |
+| 512 | `vstart` | FAIL | DIAGNOSTIC | `results/phase1/vlen_512/receipts/vstart.json` | `2716f41b8f2c28c7ec302ad96e96d327ed135dc69bd577da3181f9288ab60135` |
+| 512 | `vload_lmul8` | FAIL | PASS | `results/phase1/vlen_512/receipts/vload_lmul8.json` | `65ec13ac3ccb03f46a1f27856681a34a45eadce8df893e207b7613509ce01477` |
+| 512 | `vlse_directed` | FAIL | PASS | `results/phase1/vlen_512/receipts/vlse_directed.json` | `d649676531329cdcfa4c726fccd9d8c9f65b43bd52bab8203e29d530dbf08700` |
+| 512 | `arith_div` | FAIL | N/A | `results/phase1/vlen_512/receipts/arith_div.json` | `3868a0c50218fd5a7795ca6a143793bad2ea6c697ecdee52f921cb0710252f8d` |
+| 1024 | `build_only` | PASS |  | `results/phase1/vlen_1024/build_receipt.json` | `8c9794c6c41468b35aa61e7de10443021e507a9b64d85afd9174dc9f9ec06631` |
+| 1024 | `full_rvv` | FAIL |  | `results/phase1/vlen_1024/manifest.json` | `1ad1a3b743543b1b77f142baf1e30759a1b37fd39d974cf7324ba7655a835f7a` |
+| 1024 | `core_subset` | PASS |  | `results/phase1/vlen_1024/core_subset.json` | `e498a320dbc3c1c3c5b56bb869a05e34fbc812f11046efdd3bb08f839054561b` |
+| 1024 | `scalar` | PASS | PASS | `results/phase1/vlen_1024/receipts/scalar.json` | `048b9a3c96d86b2d0d14386d4e1e9b117d81270af62273a6df61ea56f52c1fe3` |
+| 1024 | `vcfg` | PASS | PASS | `results/phase1/vlen_1024/receipts/vcfg.json` | `84763e8174c47aa4d5ce0b1b7e22db1d2c9566b57c15d8d09f444ad0806eeea5` |
+| 1024 | `traps` | FAIL | PASS | `results/phase1/vlen_1024/receipts/traps.json` | `09909cab22693b0e8f22b7fa90abd3b81fabe07d3ef389b1a40e7e438f5649cf` |
+| 1024 | `arith_int` | PASS | PASS | `results/phase1/vlen_1024/receipts/arith_int.json` | `beb3022cba0aefaf38ea8b6d866c5215aa970e4838e5328224ddcefe01e7a932` |
+| 1024 | `arith_fp` | PASS | PASS | `results/phase1/vlen_1024/receipts/arith_fp.json` | `167ec22ea0c65e3443fe6e0abfabe00957b7dd81a35cd5984a49548234b32335` |
+| 1024 | `strip` | PASS | PASS | `results/phase1/vlen_1024/receipts/strip.json` | `8671f01fd5421f7266a512a28f2a404a0f2582db58f872e5b31448d104c54430` |
+| 1024 | `vmem` | FAIL | PASS | `results/phase1/vlen_1024/receipts/vmem.json` | `af33e7a15e491caf074909aa076b42465cd36ac69c42a6d8a1f1bcf6c37b6031` |
+| 1024 | `vstart` | FAIL | DIAGNOSTIC | `results/phase1/vlen_1024/receipts/vstart.json` | `23eb6bb975279108b7fe6315a93e3679edfe6e08628bd266928ee5c768f231b2` |
+| 1024 | `vload_lmul8` | FAIL | PASS | `results/phase1/vlen_1024/receipts/vload_lmul8.json` | `b15c49c317adfb2d3f13bf96aa503bf40878778ad30890150008f61665459496` |
+| 1024 | `vlse_directed` | FAIL | PASS | `results/phase1/vlen_1024/receipts/vlse_directed.json` | `2260e232ec0ea711bad6481a96c07f4b647c307cc349e4b8c187f97d3690dd4d` |
+| 1024 | `arith_div` | FAIL | N/A | `results/phase1/vlen_1024/receipts/arith_div.json` | `0e3901370ab61e4c5ff2094694a741aa701012e9056644766c2019cbbd000e55` |
+| 2048 | `build_only` | PASS |  | `results/phase1/vlen_2048/build_receipt.json` | `545aaef45ada1935d8e0f0e4694093e6803ca4435b1fd1b6fc38f69f365e7e84` |
+| 2048 | `full_rvv` | FAIL |  | `results/phase1/vlen_2048/manifest.json` | `306bfe34af834464be061978b95a8b7f6d7f0ce5fac2a84d770d30760e9e39f5` |
+| 2048 | `core_subset` | PASS |  | `results/phase1/vlen_2048/core_subset.json` | `336fa48f877e7693abc13e924c840a5a9ec7415e8e868de9c11c38823b06b09b` |
+| 2048 | `scalar` | PASS | PASS | `results/phase1/vlen_2048/receipts/scalar.json` | `1d8f76eaf0e048a07584beed08a25e293afc644cb3aacec2eabf1577da78cf5c` |
+| 2048 | `vcfg` | PASS | PASS | `results/phase1/vlen_2048/receipts/vcfg.json` | `5f632737e8e22f75717e1d48b468b6415c7c7525fc19dfff5cc721ed7e505a22` |
+| 2048 | `traps` | FAIL | PASS | `results/phase1/vlen_2048/receipts/traps.json` | `be76fc597de1787eb2a4946afb457221fb176348ea6e39f254c939f8d11c9d28` |
+| 2048 | `arith_int` | FAIL | PASS | `results/phase1/vlen_2048/receipts/arith_int.json` | `5ad3ee995db9af642858e64fdb3b573cb4a8c3179113b549bbd58db28a88c64a` |
+| 2048 | `arith_fp` | PASS | PASS | `results/phase1/vlen_2048/receipts/arith_fp.json` | `0d0e48233849bd356225e35c680db9f6f8c972edbf959bd438060db392104858` |
+| 2048 | `strip` | PASS | PASS | `results/phase1/vlen_2048/receipts/strip.json` | `e4c342172c6b96d51ac26e084ec49509de0421c9e1f954e6ddf5194e9c0c6273` |
+| 2048 | `vmem` | FAIL | PASS | `results/phase1/vlen_2048/receipts/vmem.json` | `a758cba483cd41654fc9cd2e3f843997d2d70fdce8eb5342a7a7f47f3a7941b9` |
+| 2048 | `vstart` | FAIL | DIAGNOSTIC | `results/phase1/vlen_2048/receipts/vstart.json` | `2a41cbaf22020fa5db7ff5d40d247049a151fcfa78b509945f8ad31aaf38c652` |
+| 2048 | `vload_lmul8` | PASS | PASS | `results/phase1/vlen_2048/receipts/vload_lmul8.json` | `23d30507b9f7b06a3d28f8ff85fd031f43ecb55223beb87bcb958ac2bd3d2304` |
+| 2048 | `vlse_directed` | FAIL | PASS | `results/phase1/vlen_2048/receipts/vlse_directed.json` | `69d97372c3c68cea7819e9c4aaa53c93894f7bae242c9b9188424c1807477b96` |
+| 2048 | `arith_div` | FAIL | N/A | `results/phase1/vlen_2048/receipts/arith_div.json` | `34513aa5062c7646d31740f4008c1bc6a718f7601b9ea2eb29c1e5ab6d476a28` |
+
+Other sources:
+
+- `results/phase1/vlen_1024/qualification.json` `7355b27ba41978c409385340d15d6769ac1887103e58cf0bf5130bdaf8a26049`
+- `results/phase1/vlen_1024/verdicts/vstart.json` `61e9682a87a8ecf0da866d066e95837575b0285ebe6495a8cc501be6515bf9e3`
+- `results/phase1/vlen_128/qualification.json` `458cfaabaf157c97bb281c65d69d3beff56cb8ce8c5ce1d13e02384061ca004a`
+- `results/phase1/vlen_128/verdicts/vstart.json` `7d49b8486cb5a335036fb0bcbdb97dd4dfff4198d86407f7c386b865ac3ddefd`
+- `results/phase1/vlen_2048/qualification.json` `e1dce19f82ecb98b34b6cad97f0844999e81a798d0a4a69769e235cdf4b7b3cb`
+- `results/phase1/vlen_2048/verdicts/vstart.json` `894b3deccf9d8f80a5acfc229183e87e6c2abdf2979c8817f859126a4385dde4`
+- `results/phase1/vlen_256/qualification.json` `ccfa67d170376f063ae702a37aff95d6e2116f35dfe38211665de0cba113d3bf`
+- `results/phase1/vlen_256/verdicts/vstart.json` `113f196fe7931e74b5a232bcee726bd7a847ee928ea8e76eef472c833ddd3b6b`
+- `results/phase1/vlen_512/qualification.json` `89da9a99c1245c2836fa92f344b1c88434c1785749360fba7dce36dc1c4ffb1c`
+- `results/phase1/vlen_512/verdicts/vstart.json` `f232df228eb864075c48428eb17c6b788e9df1233ad16a5c500c02d36bd2c893`

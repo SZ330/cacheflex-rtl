@@ -5,9 +5,14 @@ and results/phase1/bl_qualification_report.md, then run check_results.py on the 
 
   make_report.py [--allow-partial]
 
-The summary records the SHA-256 of every width receipt it was generated from
-(widths.N.receipts; the report repeats them), so a stale summary or report is
-detectable (check_results.py). Exit status is check_results.py's.
+Completeness and receipt binding (VERIFICATION_SPEC section 6, owner rulings
+SPE-149/150): the summary, readiness matrix and report account for every
+required cell (check_results.CELLS: build, full RVV, core subset and every test,
+at every width) with an explicit status, NOT_RUN where no receipt exists (e.g. a
+width invalidated for a rerun), and record the path and SHA-256 of every source
+receipt they were generated from (source_receipts; the report lists them all).
+check_results.py rejects them if a cell is missing or a source is missing or
+differs. Exit status is check_results.py's.
 """
 import argparse
 import collections
@@ -20,32 +25,64 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from make_receipts import (BASELINE_GAPS, COUNTERS_NOTE, G1_STATUS, KNOWN_BL_GAPS, SYS22_EXCEPTION,  # noqa: E402
                            TIER_RULE, IMAGE_PROVENANCE, TIMEOUT_POLICY)
-from run_suite import ALL_TESTS, ROOT, WIDTHS, sha256  # noqa: E402
+from run_suite import ALL_TESTS, RES_ROOT, ROOT, WIDTHS, sha256  # noqa: E402
 import check_results  # noqa: E402
-
-RES = os.path.join(ROOT, "results", "phase1")
-
-
-def load(p):
-    return json.load(open(p)) if os.path.exists(p) else None
+from check_results import CELL_FILES, CELLS, RES_REL, STATUSES  # noqa: E402
 
 
-def verdict(vl, t):
-    return load(os.path.join(RES, f"vlen_{vl}", "verdicts", f"{t}.json")) or {}
+class Sources(dict):
+    """results/phase1/... path -> SHA-256 of every file the aggregates are generated from."""
+    def __init__(self, res):
+        super().__init__()
+        self.res = res
+
+    def rel(self, p):
+        return os.path.join(RES_REL, os.path.relpath(p, self.res))
+
+    def load(self, p):
+        if not os.path.isfile(p):
+            return None
+        self[self.rel(p)] = sha256(p)
+        return json.load(open(p))
+
+    def listing(self):
+        return [dict(path=p, sha256=h) for p, h in sorted(self.items())]
+
+
+def cell_table(res, W, src):
+    out = []
+    for vl in WIDTHS:
+        q = W[vl]["q"]
+        for c in CELLS:
+            p = os.path.join(res, f"vlen_{vl}", CELL_FILES[c])
+            rec = src.load(p)
+            x = dict(vlen=vl, cell=c, status=rec["status"] if rec else "NOT_RUN",
+                     test_id=rec.get("test_id") if rec else None,
+                     classification=rec.get("classification") if rec else None,
+                     receipt=dict(path=src.rel(p), sha256=src.get(src.rel(p))))
+            if c in ALL_TESTS:
+                x["core_status"] = q["tests"][c]["core_status"] if q else "NOT_RUN"
+            out.append(x)
+    return out
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--allow-partial", action="store_true", help="passed to check_results.py")
     args = ap.parse_args()
+    return generate(RES_ROOT, args.allow_partial)
+
+
+def generate(res, allow_partial=False):
+    src = Sources(res)
     W = {}
     for vl in WIDTHS:
-        d = os.path.join(RES, f"vlen_{vl}")
-        q = load(os.path.join(d, "qualification.json"))
-        m = load(os.path.join(d, "manifest.json"))
-        b = load(os.path.join(d, "build_receipt.json"))
-        W[vl] = dict(q=q, m=m, b=b, receipts={n: sha256(os.path.join(d, n)) if os.path.isfile(os.path.join(d, n))
-                                               else None for n in check_results.BOUND_FILES})
+        d = os.path.join(res, f"vlen_{vl}")
+        q = src.load(os.path.join(d, "qualification.json"))
+        W[vl] = dict(q=q, m=src.load(os.path.join(d, "manifest.json")),
+                     b=src.load(os.path.join(d, "build_receipt.json")),
+                     vstart=src.load(os.path.join(d, "verdicts", "vstart.json")) if q else None)
+    cells = cell_table(res, W, src)
     g1_open = any(not W[vl]["q"] or W[vl]["q"]["full_rvv"] != "PASS" for vl in WIDTHS)
     order = []
     for i, vl in enumerate(WIDTHS):
@@ -64,11 +101,14 @@ def main():
         image_provenance=IMAGE_PROVENANCE, timeout_policy=TIMEOUT_POLICY, counters_note=COUNTERS_NOTE,
         known_bl_gaps=KNOWN_BL_GAPS, baseline_gaps=BASELINE_GAPS,
         sys22_ordering=order,
+        required_cells=dict(widths=WIDTHS, cells=CELLS, statuses=STATUSES, count=len(WIDTHS) * len(CELLS),
+                            rule="every cell is listed with an explicit status; NOT_RUN = no receipt (not run, or "
+                                 "invalidated for a rerun)"),
+        cells=cells,
         widths={str(vl): (dict(full_rvv=W[vl]["q"]["full_rvv"], core_subset=W[vl]["q"]["core_subset"],
                                classification=W[vl]["q"]["classification"], build_profile=W[vl]["q"]["build_profile"],
                                config=W[vl]["q"]["config"], build_status=W[vl]["q"]["build_status"],
                                g1_full_rvv_gate="OPEN" if W[vl]["q"]["full_rvv"] != "PASS" else "PASS",
-                               receipts=W[vl]["receipts"],
                                run_mode=W[vl]["q"]["sys22"].get("run_mode"),
                                excluded_from_core=W[vl]["q"].get("excluded_from_core"),
                                receipt_validation_errors=W[vl]["q"]["receipt_validation_errors"],
@@ -79,43 +119,55 @@ def main():
                                       for t in ALL_TESTS},
                                failures={t: W[vl]["q"]["tests"][t].get("failures") for t in ALL_TESTS
                                          if W[vl]["q"]["tests"][t].get("failures")})
-                          if W[vl]["q"] else dict(full_rvv="NOT_RUN", core_subset="NOT_RUN",
-                                                  receipts=W[vl]["receipts"]))
+                          if W[vl]["q"] else dict(full_rvv="NOT_RUN", core_subset="NOT_RUN", build_status="NOT_RUN",
+                                                  g1_full_rvv_gate="OPEN",
+                                                  tests={t: dict(full_status="NOT_RUN", core_status="NOT_RUN")
+                                                         for t in ALL_TESTS}))
                 for vl in WIDTHS},
         source_revisions=next((W[vl]["m"]["source_revisions"] for vl in WIDTHS if W[vl]["m"]), None),
+        source_receipts=src.listing(),
     )
     rm = readiness(W)
-    json.dump(summary, open(os.path.join(RES, "bl_qualification_summary.json"), "w"), indent=1)
-    json.dump(rm, open(os.path.join(RES, "readiness_matrix.json"), "w"), indent=1)
-    open(os.path.join(RES, "bl_qualification_report.md"), "w").write(render(summary, W, rm))
+    rm["source_receipts"] = src.listing()
+    json.dump(summary, open(os.path.join(res, "bl_qualification_summary.json"), "w"), indent=1)
+    json.dump(rm, open(os.path.join(res, "readiness_matrix.json"), "w"), indent=1)
+    open(os.path.join(res, "bl_qualification_report.md"), "w").write(render(summary, W, rm))
     print(json.dumps({vl: (summary["widths"][str(vl)]["full_rvv"], summary["widths"][str(vl)]["core_subset"])
                       for vl in WIDTHS}))
-    return check_results.main(["--res", RES] + (["--allow-partial"] if args.allow_partial else []))
+    return check_results.main(["--res", res] + (["--allow-partial"] if allow_partial else []))
 
 
 # ---------------------------------------------------------------------------
 def per_width(W, fn):
-    return {str(vl): fn(vl, W[vl]["q"]) for vl in WIDTHS if W[vl]["q"]}
+    """Every width, NOT_RUN where it has no receipts (never omitted)."""
+    return {str(vl): fn(vl, W[vl]["q"]) if W[vl]["q"] else dict(core="NOT_RUN", full_rvv="NOT_RUN", gaps=[])
+            for vl in WIDTHS}
 
 
 def readiness(W):
     """Phase-1 evidence for the MICROARCH_HW_SPEC.md section 5 rows this phase owns (same answer/level
     vocabulary as contracts/readiness_matrix.json; that file is Phase-0 owned and is not edited here)."""
     def tests_ok(q, ts, key="core_status"):
-        return all(q["tests"][t][key] == "PASS" for t in ts)
+        # an ext-only test (arith_div, core_status N/A) has no core checks
+        return all(q["tests"][t][key] == "PASS" or (key == "core_status" and q["tests"][t][key] == "N/A")
+                   for t in ts)
 
     def row(rid, title, ts, gaps_fn, notes=""):
         per = per_width(W, lambda vl, q: dict(core=("PASS" if tests_ok(q, ts) else "FAIL"),
                                               full_rvv=("PASS" if tests_ok(q, ts, "full_status") else "FAIL"),
                                               gaps=gaps_fn(vl, q)))
-        all_core = per and all(v["core"] == "PASS" for v in per.values()) and len(per) == len(WIDTHS)
-        all_full = per and all(v["full_rvv"] == "PASS" for v in per.values()) and len(per) == len(WIDTHS)
-        return dict(id=rid, title=title, answer="YES" if all_full else ("NO" if per else "UNKNOWN"),
-                    core_subset_answer="YES" if all_core else "NO",
+        def answer(key):
+            vals = [v[key] for v in per.values()]
+            return "YES" if all(x == "PASS" for x in vals) else ("NO" if "FAIL" in vals else "UNKNOWN")
+        all_full, all_core = answer("full_rvv") == "YES", answer("core") == "YES"
+        not_run = [vl for vl, v in per.items() if v["full_rvv"] == "NOT_RUN"]
+        return dict(id=rid, title=title, answer=answer("full_rvv"), core_subset_answer=answer("core"),
                     level="RTL_SIM_READY" if all_full else "NOT_EVALUATED",
                     core_subset_level="RTL_SIM_READY" if all_core else "NOT_EVALUATED",
-                    level_note=None if all_full else "evaluated in RTL simulation at every width; the full-RVV "
-                                                     "answer is not YES (G1 open), so no readiness level is claimed",
+                    level_note=None if all_full else
+                    (f"NOT_RUN at VLEN {', '.join(not_run)}; " if not_run else
+                     "evaluated in RTL simulation at every width; ") +
+                    "the full-RVV answer is not YES (G1 open), so no readiness level is claimed",
                     tests=ts, per_width=per,
                     evidence=[f"results/phase1/vlen_{vl}/manifest.json" for vl in WIDTHS if W[vl]["q"]],
                     notes=notes)
@@ -147,17 +199,15 @@ def readiness(W):
             ["arith_fp", "strip", "vmem", "vload_lmul8", "vlse_directed"],
             gaps(["arith_fp", "strip", "vmem", "vload_lmul8", "vlse_directed"])),
     ]
-    for r in rows:
-        if r["id"] == "CPU-02":
-            r["answer"] = "NO" if any(v["full_rvv"] != "PASS" for v in r["per_width"].values()) else r["answer"]
     g1_open = any(not W[vl]["q"] or W[vl]["q"]["full_rvv"] != "PASS" for vl in WIDTHS)
     return dict(matrix_version=1, phase="Phase 1 (supplied BL RTL simulation, Verilator 5.026)",
                 spec="MICROARCH_HW_SPEC.md section 5 rows CPU-01..04, CPU-14; SPEC.md G1",
-                answers=["YES", "NO", "UNKNOWN"],
-                rule="answer = full RVV at every width (governs G1); level RTL_SIM_READY only when that answer is "
-                     "YES; core_subset_answer/core_subset_level = 100% core at every width (does not close G1)",
-                g1_gate="OPEN" if g1_open else "PASS", g1_status=G1_STATUS if g1_open else "PASS", items=rows, known_bl_gaps=KNOWN_BL_GAPS, tier_rule=TIER_RULE,
-                sys22_diagnostic_exception=SYS22_EXCEPTION)
+                answers=["YES", "NO", "UNKNOWN"], widths=WIDTHS,
+                rule="answer = full RVV at every width (governs G1): YES only if PASS at all five widths, NO if "
+                     "any width FAILs, else UNKNOWN (a width NOT_RUN); level RTL_SIM_READY only when that answer "
+                     "is YES; core_subset_answer/core_subset_level = 100% core at every width (does not close G1)",
+                g1_gate="OPEN" if g1_open else "PASS", g1_status=G1_STATUS if g1_open else "PASS", items=rows,
+                known_bl_gaps=KNOWN_BL_GAPS, tier_rule=TIER_RULE, sys22_diagnostic_exception=SYS22_EXCEPTION)
 
 
 # ---------------------------------------------------------------------------
@@ -182,7 +232,19 @@ def render(S, W, rm):
     a("- **Core subset**, in `vlen_N/core_subset.json`. It passes only if 100% of the kernel-required core "
       "checks pass, and every excluded (ext) check is reconciled to a baseline gap with causal evidence "
       "(`qualification.excluded_from_core`). It is classified `FUNCTIONAL_SUBSET` at 512–2048 and "
-      "`DIAGNOSTIC_BRINGUP` at 128/256. It does **not** close G1.\n")
+      "`DIAGNOSTIC_BRINGUP` at 128/256, because the RESULT_SCHEMA validator requires that class for 128/256 "
+      "runs (SYS-23). It does **not** close G1 and does not mark CPU-02 full RVV PASS while any ext or "
+      "full-RVV check fails.\n")
+    a("Kernel-required core subset (owner answer to the tiering question, per binding rulings "
+      "SPE-113..116 and SPE-134..137): `vsetvli`/`vsetvl`, runtime `vlenb`, FP16 arithmetic and FMA against the "
+      "oracle, unit-stride, strided, indexed, segment and fault-only-first loads and stores, masks, tails, LMUL, "
+      "stripmining, `vstart` CSR behavior (core `traps#5`: `vredsum.vs` with `vstart=1` traps precisely with "
+      "`vstart` preserved; every trap records `vstart`), `vl == 0`, vector LSU backpressure and precise vector "
+      "traps. Ext "
+      "checks are the non-kernel-required edge cases listed in the tiering rule below (misaligned `vle32` among "
+      "them), and every failing ext check is recorded as an open blocker with causal evidence. The "
+      "`vstart ≠ 0` restart probes remain diagnostic, as the task and SPE-113..116 specify; full `vstart ≠ 0` "
+      "support is a G3 requirement.\n")
     a(f"**G1:** {S['g1_status']}.\n")
     a("| VLEN | vlenb | build profile (config) | build | full RVV | core subset | core checks | ext checks | "
       "vstart≠0 probe | suite run (UTC) |")
@@ -216,15 +278,12 @@ def render(S, W, rm):
       ". A width runs only after the previous width's full-RVV receipt was written (`run_suite.py` refuses "
       "otherwise and records that receipt in `run_results.json`); a width that follows a full-RVV FAIL is "
       "diagnostic characterization only.\n")
-    a("Receipts this report and `bl_qualification_summary.json` were generated from (SHA-256; "
-      "`experiments/phase1_bl_qual/scripts/check_results.py` rejects the tree if any differs or any listed "
-      "artifact is missing):\n")
-    a("| VLEN | " + " | ".join(f"`{n}`" for n in check_results.BOUND_FILES) + " |")
-    a("|---:|" + "---|" * len(check_results.BOUND_FILES))
-    for vl in WIDTHS:
-        rc = S["widths"][str(vl)]["receipts"]
-        a(f"| {vl} | " + " | ".join(f"`{rc[n]}`" if rc.get(n) else "—" for n in check_results.BOUND_FILES) + " |")
-    a("")
+    nr = collections.Counter(c["status"] for c in S["cells"])
+    a(f"Cells: {len(S['cells'])} of {S['required_cells']['count']} required (every width × build, full RVV, core "
+      "subset and each test), " + ", ".join(f"{n} {k}" for k, n in sorted(nr.items())) +
+      ". Every cell's receipt path and SHA-256, and every other source this report was generated from, are listed "
+      "in *Cells and source receipts* at the end; `experiments/phase1_bl_qual/scripts/check_results.py` rejects "
+      "the tree if a cell is missing or a source is missing or differs.\n")
     a("### Baseline gaps excluded from the core subset (reconciliation)\n")
     a("Failing / total ext-tier checks per gap and width. Every ext check maps to exactly one gap; "
       "`qualification.excluded_from_core` in each `core_subset.json` lists the failing checks, evidence files "
@@ -353,7 +412,7 @@ def render(S, W, rm):
     a("| VLEN | kind | < 32 B: OK / CORRUPT / HANG | ≥ 32 B: OK / CORRUPT / HANG |")
     a("|---:|---|---|---|")
     for vl in WIDTHS:
-        v = verdict(vl, "vstart")
+        v = W[vl]["vstart"]
         if not v:
             continue
         c = collections.Counter((p["kind"], p["ge32B"], p["outcome"]) for p in v.get("probes", []))
@@ -364,6 +423,18 @@ def render(S, W, rm):
     a("Full probe lists are in `bl_qualification_summary.json` → `widths.N.failures.vstart` and in "
       "`vlen_N/verdicts/vstart.json`.\n")
     a(METHOD)
+    a("## Cells and source receipts\n")
+    a("Every required cell with its explicit status (`NOT_RUN` = no receipt) and the receipt it was read from:\n")
+    a("| VLEN | cell | status | core | receipt | SHA-256 |")
+    a("|---:|---|---|---|---|---|")
+    for c in S["cells"]:
+        a(f"| {c['vlen']} | `{c['cell']}` | {c['status']} | {c.get('core_status', '')} | `{c['receipt']['path']}` | "
+          f"`{c['receipt']['sha256'] or '—'}` |")
+    cell_paths = {c["receipt"]["path"] for c in S["cells"]}
+    a("\nOther sources:\n")
+    for s in S["source_receipts"]:
+        if s["path"] not in cell_paths:
+            a(f"- `{s['path']}` `{s['sha256']}`")
     return "\n".join(L) + "\n"
 
 
@@ -376,13 +447,18 @@ RUN_NOTES = """Run notes:
   per-launch image/ELF hashes, verdict-to-dump binding; parent commit in each `run_results.json`), because
   the earlier run records did not carry that evidence. `qualify_all.sh` ran 128 → 1024 in one job and 2048
   in a second job after 1024's receipts were written; each width cleared its previous outputs first.
-- Consistency: a snapshot of the tree taken while 1024 was being rerun held a stale 1024 `core_subset.json`
-  (whose build receipt, run record and test receipts had already been cleared) and the pre-rerun summary and
-  report. `qualify_width.sh N` now clears every receipt of width N and of all wider widths, plus this
-  summary/report, before it runs, so a partial tree claims nothing. `qualify_all.sh` regenerates the summary
-  and report at the end, and `check_results.py` rejects any receipt whose artifacts are missing or whose
-  hashes differ, any summary or report not generated from the current receipts, and any non-ascending set of
-  widths.
+- Consistency and rerun hygiene (owner rulings SPE-149/150): a snapshot of the tree taken while 1024 was
+  being rerun held a stale 1024 `core_subset.json` (whose build receipt, run record and test receipts had
+  already been cleared) and the pre-rerun summary and report. Now, before a width is rerun or its receipts
+  are rewritten, `run_suite.invalidate()` removes, in this order, this summary, the readiness matrix and this
+  report, then that width's receipts (and its run records for a full rerun), then the receipts and run records
+  of every wider width (their SYS-22 record names that width's receipt). The aggregates are then republished
+  at once with those cells `NOT_RUN`, so a mid-run tree never omits a cell or claims a stale one. Build
+  products and immutable `out/<date>/<run_id>/` archives are never touched. `check_results.py` rejects any
+  receipt whose artifacts are missing or whose hashes differ, any aggregate that omits a required cell,
+  misreports a cell's status, or records a source receipt that is missing or changed, and any non-ascending
+  set of widths. `qualification.json` was bound to its source receipts in place
+  (`make_receipts.py --rebind-only`), without rewriting any receipt.
 - Chipyard pin: every build and run used `3rdparty/chipyard` at `0e7b0247` (`tools/cde` at `384c06b`),
   and the receipts record those revisions. The coordinator once auto-committed sbt build output under the
   read-only `tools/cde/target/` to the submodule task branches; that was reverted and the task branches

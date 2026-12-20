@@ -26,14 +26,23 @@ runs; a non-zero oracle exit, a missing verdict, or a verdict whose input dump
 hashes differ from this run's dumps is FAIL. On a partial rerun (--tests),
 records kept from an earlier invocation are flagged `stale` when their image or
 simulator no longer matches; make_receipts.py re-checks every binding.
+
+Rerun hygiene (VERIFICATION_SPEC section 6, owner rulings SPE-149/150): before
+anything is run, invalidate() removes what this rerun makes stale in the mutable
+results/phase1 tree (the parent summary/readiness matrix/report, this width's
+receipts, and every wider width's receipts and run records), then
+publish_aggregates() regenerates the parent aggregates with those cells NOT_RUN.
+  run_suite.py --vlen N --invalidate-only [--clear-runs]   (only that step)
 """
 import argparse
 import concurrent.futures as cf
 import datetime
+import glob
 import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -258,6 +267,60 @@ def run_test(a, test, man, sim, logdir, rundir, verdir, gendir):
                                                      "outcome_counts", "fp_metrics") if k in verdict})
 
 
+RES_ROOT = os.path.join(ROOT, "results", "phase1")
+AGGREGATES = ("bl_qualification_summary.json", "readiness_matrix.json", "bl_qualification_report.md")
+WIDTH_RECEIPTS = ("manifest.json", "core_subset.json", "qualification.json", "build_receipt.json", "receipts",
+                  "coverage")
+RUN_RECORDS = ("run_results.json", "verdicts", "logs")
+
+
+def _rm(p, removed):
+    if os.path.isdir(p):
+        shutil.rmtree(p)
+    elif os.path.lexists(p):
+        os.remove(p)
+    else:
+        return
+    removed.append(os.path.relpath(p, ROOT))
+
+
+def remove_aggregates(res=RES_ROOT):
+    removed = []
+    for n in AGGREGATES:
+        _rm(os.path.join(res, n), removed)
+    return removed
+
+
+def invalidate(vlen, receipts=True, runs=False, wider=True, res=RES_ROOT):
+    """Remove the outputs a rerun or receipt rewrite of width `vlen` makes stale, in the
+    mutable results tree, before anything new is written: always the parent aggregates
+    (summary, readiness matrix, report); with receipts, width `vlen`'s receipts (and its
+    run records with runs; kept for a partial --tests rerun); with wider, the receipts and
+    run records of every wider width (their SYS-22 record names this width's receipt).
+    Receipts go before the run records they cite. Build products, firtool_determinism.json
+    and immutable out/<date>/<run_id>/ archives are never touched. -> removed paths."""
+    removed = remove_aggregates(res)
+    for v in WIDTHS:
+        if v < vlen or (v == vlen and not receipts) or (v > vlen and not wider):
+            continue
+        d = os.path.join(res, f"vlen_{v}")
+        for p in [os.path.join(d, n) for n in WIDTH_RECEIPTS] + glob.glob(os.path.join(d, "manifest*.json")):
+            _rm(p, removed)
+        if runs or v > vlen:
+            for p in [os.path.join(d, n) for n in RUN_RECORDS] + glob.glob(os.path.join(d, "diag_*.json")):
+                _rm(p, removed)
+    return removed
+
+
+def publish_aggregates(tag="run_suite"):
+    """Regenerate the parent aggregates from the receipts present; unrun cells are NOT_RUN."""
+    p = subprocess.run([sys.executable, os.path.join(HERE, "make_report.py"), "--allow-partial"],
+                       capture_output=True, text=True)
+    last = (p.stdout.strip().splitlines() or [p.stderr.strip()[-300:]])[-1]
+    print(f"[{tag}] aggregates regenerated (make_report rc={p.returncode}): {last}", flush=True)
+    return p.returncode
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--vlen", type=int, required=True)
@@ -265,8 +328,15 @@ def main():
     ap.add_argument("--jobs", type=int, default=int(os.environ.get("OCELOT_JOBS", "8")))
     ap.add_argument("--out", default=os.environ.get("P1_OUT"))
     ap.add_argument("--no-order-check", action="store_true", help="skip the SYS-22 previous-width check")
+    ap.add_argument("--invalidate-only", action="store_true",
+                    help="only invalidate this width's dependents and republish the aggregates")
+    ap.add_argument("--clear-runs", action="store_true", help="with --invalidate-only: also this width's run records")
     a = ap.parse_args()
     a.jobs = max(1, min(a.jobs, 8))   # server-safety cap
+    if a.invalidate_only:
+        gone = invalidate(a.vlen, runs=a.clear_runs)
+        print(f"[run_suite] VLEN={a.vlen} invalidated {len(gone)} stale outputs", flush=True)
+        return publish_aggregates()
     prev_w = WIDTHS[WIDTHS.index(a.vlen) - 1] if a.vlen != WIDTHS[0] else None
     prev_receipt = None
     if prev_w:
@@ -285,6 +355,9 @@ def main():
         if prev_receipt is None:
             sys.exit(f"[run_suite] SYS-22: VLEN={prev_w} has no width receipt (manifest.json); write it with "
                      f"make_receipts.py --vlen {prev_w} before running VLEN={a.vlen}")
+    gone = invalidate(a.vlen)
+    print(f"[run_suite] VLEN={a.vlen} invalidated {len(gone)} stale outputs before running", flush=True)
+    publish_aggregates()
     w = os.path.join(a.out, f"vlen_{a.vlen}")
     sim = os.path.join(w, f"simulator-{CONFIGS[a.vlen]}")
     man = json.load(open(os.path.join(w, "tests", "tests_manifest.json")))

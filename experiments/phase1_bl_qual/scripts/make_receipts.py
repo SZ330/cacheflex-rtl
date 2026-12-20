@@ -26,6 +26,14 @@ Verdict levels (owner rulings SPE-113..116, manager directives):
               close G1.
   Widths run after a width whose full-RVV verdict is FAIL are diagnostic
   characterization only (sys22.run_mode).
+
+Rerun hygiene (SPE-149/150): this width's receipts and the parent aggregates are
+removed before any receipt is written; if manifest.json changes, every wider width's
+receipts and run records are removed too (their SYS-22 record names the old one);
+the aggregates are then regenerated (make_report.py). qualification.json records
+the path and SHA-256 of every receipt it summarizes (source_receipts);
+  make_receipts.py --vlen N --rebind-only
+records them without rewriting any receipt.
 """
 import argparse
 import collections
@@ -46,7 +54,8 @@ P1_DIR = os.path.dirname(HERE)
 ROOT = os.path.dirname(os.path.dirname(P1_DIR))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "contracts"))
-from run_suite import ALL_TESTS, CONFIGS, GEN_TESTS, WIDTHS, sha256  # noqa: E402
+from run_suite import (ALL_TESTS, CONFIGS, GEN_TESTS, WIDTHS, invalidate, publish_aggregates,  # noqa: E402
+                       remove_aggregates, sha256)
 from cfcontracts import minischema  # noqa: E402
 from cfcontracts.receipt import validate_receipt  # noqa: E402
 from cfcontracts.registry import GENERATED_DIR, REGISTRY_PATH, load_registry  # noqa: E402
@@ -875,11 +884,35 @@ def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
     return out, core_tests
 
 
+def source_receipts(res):
+    """Path + SHA-256 of every receipt/run record qualification.json is built from (SPE-149/150);
+    sha256 None = missing, which check_results.py rejects."""
+    names = (["build_receipt.json"] + [f"receipts/{t}.json" for t in ALL_TESTS] +
+             ["manifest.json", "core_subset.json", "run_results.json"])
+    return [dict(path=os.path.join("results", "phase1", os.path.basename(res), n),
+                 sha256=sha256(os.path.join(res, n)) if os.path.isfile(os.path.join(res, n)) else None)
+            for n in names]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--vlen", type=int, required=True)
     ap.add_argument("--out", default=os.environ.get("P1_OUT"))
+    ap.add_argument("--rebind-only", action="store_true",
+                    help="only record qualification.json's source receipts (receipts unchanged) and republish "
+                         "the aggregates")
     a = ap.parse_args()
+    res = os.path.join(ROOT, "results", "phase1", f"vlen_{a.vlen}")
+    if a.rebind_only:
+        remove_aggregates()
+        qp = os.path.join(res, "qualification.json")
+        q = json.load(open(qp))
+        q.update(source_receipts=source_receipts(res), sources_bound_utc=now())
+        json.dump(q, open(qp, "w"), indent=1)
+        return publish_aggregates("make_receipts")
+    pm = os.path.join(res, "manifest.json")
+    old_manifest = sha256(pm) if os.path.isfile(pm) else None
+    invalidate(a.vlen, wider=False)     # this width's receipts and the parent aggregates; run records kept
     W = Width(a.vlen, a.out)
     inv = W.runs.get("invocations") or [{}]
     git0 = inv[0].get("git") or {}
@@ -898,13 +931,19 @@ def main():
              ext_only_tests=["arith_div"], diagnostic_tests=["vstart"],
              tests={t: {k: v for k, v in tests[t].items() if k not in ("receipt",)} for t in ALL_TESTS},
              known_bl_gaps=KNOWN_BL_GAPS, g1_status=G1_STATUS, excluded_from_core=reconcile_excluded(W),
-             sys22=sys22(W), receipt_validation_errors=errors, generated_utc=now())
+             sys22=sys22(W), receipt_validation_errors=errors, generated_utc=now(),
+             source_receipts=source_receipts(W.res))
     json.dump(q, open(os.path.join(W.res, "qualification.json"), "w"), indent=1)
     print(json.dumps(dict(vlen=a.vlen, full_rvv=verdicts["full_rvv"], core_subset=verdicts["core_subset"],
                           tests={t: f"{tests[t]['full_status']}/{tests[t]['core_status']}" for t in ALL_TESTS},
                           validation_errors=len(errors))))
     for e in errors:
         print("INVALID", e, file=sys.stderr)
+    if old_manifest and old_manifest != sha256(pm):
+        # wider widths ran against the previous manifest.json: stale dependents (SYS-22)
+        gone = invalidate(a.vlen, receipts=False)
+        print(f"[make_receipts] VLEN={a.vlen} manifest.json changed: invalidated {len(gone)} wider-width outputs")
+    publish_aggregates("make_receipts")
     return 1 if errors else 0
 
 
