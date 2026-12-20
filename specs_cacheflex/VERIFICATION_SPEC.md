@@ -39,7 +39,7 @@ All width-dependent verification runs in **ascending VLEN order `128 → 256 →
 | `V-017` | Preserve (spill/fill) vs discard backing policy | Exact preservation or wipe; zero cross-owner leak |
 | `V-018` | Scalar/non-SPM workload with CacheFlex idle | Identical results; zero spurious SPM counters |
 | `V-019` | Sv39 VA remap / permission revoke + `sfence.vma` on bridges | Second `spm_cp`/`spm_wb` observes new PA or faults (zero stale PTE reuse) |
-| `V-020` | Intermediate-page PMP fault, 64-bit wrap, partial dealloc & TL `denied`/`corrupt` | Exact per-4KiB-page check on deallocated ways only; precise fault on PMP/wrap/`denied`/`corrupt` |
+| `V-020` | Intermediate-page PMP fault, 64-bit wrap check (exclusive end `2^64` passes wrap check alone; wraps when `ptr + m*64 KiB > 2^64`), partial dealloc & TL `denied`/`corrupt` | Exact per-4KiB-page check on deallocated ways only; precise `BACKING_PMP_WRAP` on misalignment/PMP/PMA/wrap (`ptr + m*64 KiB > 2^64`) and `BUS_DENIED_CORRUPT` on TL `denied`/`corrupt` |
 | `V-021` | `spm_cp` non-allocation proof & `spm_deallocate(preserve)` cached-L2 coherence | `spm_cp` miss causes zero normal-L2 evictions; normal L2 read after `preserve` spill sees newest spilled data |
 | `V-022` | `vstart != 0` (`vstart*SEW >= 32 B`, unmasked + masked) & `vl == 0` fault parity | Exact resume with zero VPU hang; consistent bounds/alignment trap at `vl == 0` matching oracle |
 | `V-023` | Strict CSR/decode (`spm_ctl.faults` W1C, unused `rs2`, `csrrs`/`csrrc`, 64b `mtval`/`stval`, `medeleg`) | SW `1` write cannot forge fault; non-zero `rs2`/reserved traps; exact RMW, `mtval`/`stval`, `mepc`, S-mode delegation |
