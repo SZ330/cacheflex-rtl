@@ -569,8 +569,9 @@ def cmd_route(args, reg: dict) -> int:
 
 def report(r: dict, out_dir: Path, errs: list[str]) -> int:
     fp = r["measurements"].get("fpga") or {}
-    print(f"  {r['status']} {r['test_id']} {r['cell_id']} ({r['environment']}): WNS {fp.get('wns_ns')} "
-          f"TNS {fp.get('tns_ns')} WHS {fp.get('whs_ns')} cdc_clean {fp.get('cdc_clean')} "
+    t, tag = (fp["timing_estimate"], "estimated ") if "timing_estimate" in fp else (fp, "")
+    print(f"  {r['status']} {r['test_id']} {r['cell_id']} ({r['environment']}): {tag}WNS {t.get('wns_ns')} "
+          f"TNS {t.get('tns_ns')} WHS {t.get('whs_ns')} cdc_clean {fp.get('cdc_clean')} "
           f"black_boxes {fp.get('black_boxes')} per_slr {json.dumps(fp.get('per_slr'))}", flush=True)
     for reason in fp.get("status_reasons", []):
         print(f"    reason: {reason}")

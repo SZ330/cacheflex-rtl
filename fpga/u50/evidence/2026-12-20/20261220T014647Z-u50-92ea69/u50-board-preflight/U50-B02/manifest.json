@@ -1,0 +1,112 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "20261220T014647Z-u50-92ea69",
+  "test_id": "U50-B02",
+  "cell_id": "u50-board-preflight/B02",
+  "timestamp_utc": "2026-12-20T02:09:46Z",
+  "environment": "u50_board",
+  "runtime_mode": "bare_metal",
+  "status": "BLOCKED",
+  "classification": "DIAGNOSTIC_BRINGUP",
+  "architecture": "riscv64",
+  "backend_id": "none",
+  "build_profile": "none",
+  "variant": "U50-BOARD",
+  "source_revisions": {
+    "parent": "4f56bbed2077529fcbbd390137696335bebe87f8",
+    "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+    "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+    "patch_hash": null
+  },
+  "spec_revisions": {
+    "interface_registry_version": "1.0.0",
+    "interface_registry_sha256": "53a25705c37e5e97274fe079cb1ba05ed35c3ba997639d6d1b665a7835f7c090",
+    "specs_sha256": "79b21c0d204253ece961caed4fb202c095bc2527717e82c85d341c763ac8d1cd"
+  },
+  "tools": {
+    "compiler": null,
+    "simulator": null,
+    "vivado_xrt": "Vivado 2025.1",
+    "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64"
+  },
+  "vector": {
+    "VLEN_bits": 0,
+    "vlenb": 0,
+    "SEW": null,
+    "LMUL": null,
+    "vl": null,
+    "fp16": null,
+    "isa_flags": null,
+    "physical_lanes": null,
+    "bus_width_bits": null
+  },
+  "config": {
+    "l2_ways": 8,
+    "spm_ways": null,
+    "clock_hz": null,
+    "memory_map": "MEM-MAP-1",
+    "tiling": null,
+    "board": {
+      "probe": {
+        "hostname": "build-host.local",
+        "lspci_xilinx": "",
+        "xbutil": null,
+        "xrt_installed": false,
+        "u50_platforms": [],
+        "card_detected": false
+      }
+    }
+  },
+  "workload": {
+    "shape": null,
+    "layout": null,
+    "precision": null,
+    "seed": null,
+    "input_sha256": null,
+    "output_sha256": null,
+    "binary_sha256": null
+  },
+  "execution": {
+    "argv": [
+      "fpga/u50/scripts/run_u50_flow.py",
+      "all",
+      "--out-root",
+      "fpga/u50/evidence",
+      "--threads",
+      "8"
+    ],
+    "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13",
+    "timeout_s": null,
+    "exit_code": 2,
+    "start_utc": "2026-12-20T02:09:46Z",
+    "end_utc": "2026-12-20T02:09:46Z"
+  },
+  "correctness": {
+    "oracle": null,
+    "tolerances": null,
+    "atol": null,
+    "rtol": null,
+    "norm_error": null,
+    "checksums": null,
+    "verdict": "NOT_RUN"
+  },
+  "measurements": {
+    "cycles": null,
+    "duration_s": null,
+    "clock_hz": null,
+    "gflops": null,
+    "bandwidth_gbps": null,
+    "counters": null,
+    "repetition_index": null,
+    "roi": null
+  },
+  "artifacts": [],
+  "blockers": [
+    {
+      "reason": "U50-B02 (Vivado part / XDC / shell) cannot be verified: no Alveo U50 is attached to build-host.local; static half done in this run: part XCU50-FSVH2104-2-E / -2LV-E checked against the Vivado part database and both board XDCs placed (run_u50_flow.py board-xdc); the installed shell / platforminfo needs the card",
+      "prerequisite": "physical Alveo U50 (A-U50-P00G-PQ-G or verified LV SKU) with XRT and its installed shell, i.e. the authoritative Phase 4 host user@u50-board-host.local (probes there are read-only)",
+      "evidence": "read-only probes on build-host.local: lspci -d 10ee: -> ''; xbutil not installed; /opt/xilinx/xrt absent; U50 platforms none",
+      "next_action": "on the U50 host run `python3 fpga/u50/scripts/run_u50_flow.py preflight` after XRT / xbutil are available, then implement the on-card U50-B02 check against `xbutil examine` before any board claim"
+    }
+  ]
+}
