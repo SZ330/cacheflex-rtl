@@ -13,4 +13,4 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 # shellcheck source=lib/domain_check.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/domain_check.sh"
 cf_domain_check fpga tests/preflight/test_fpga_preflight.py tests/fpga "BUILD-05..09, TT-09" fpga
-# fresh-check: Phase1-Ocelot-BL-Qual-3
+# fresh-check: Phase1-Ocelot-BL-Qual-3 (orphan-details sweep)

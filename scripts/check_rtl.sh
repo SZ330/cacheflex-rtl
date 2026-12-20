@@ -23,4 +23,4 @@ if [ -d "${CF_ROOT}/results/phase1" ]; then
   cf_python "${CF_ROOT}/experiments/phase1_bl_qual/scripts/check_results.py" --gates \
     || cf_die "results/phase1 is inconsistent (experiments/phase1_bl_qual/scripts/check_results.py)"
 fi
-# fresh-check: Phase1-Ocelot-BL-Qual-3
+# fresh-check: Phase1-Ocelot-BL-Qual-3 (orphan-details sweep)

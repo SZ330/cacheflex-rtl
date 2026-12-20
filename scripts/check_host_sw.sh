@@ -12,4 +12,4 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 # shellcheck source=lib/domain_check.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/domain_check.sh"
 cf_domain_check host_sw tests/preflight/test_host_sw_preflight.py tests/host "U50 host XRT/PCIe library + CLI" host
-# fresh-check: Phase1-Ocelot-BL-Qual-3
+# fresh-check: Phase1-Ocelot-BL-Qual-3 (orphan-details sweep)
