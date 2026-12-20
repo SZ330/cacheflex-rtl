@@ -1,0 +1,11 @@
+# CC-T06 golden ordering trace for sw/compiler/order_probe.c (GCC 13.2.0, guest flags, -O0 and -O3).
+#
+# Per function: the program-order sequence of data-memory accesses (scalar loads/stores whose base
+# register is not sp/s0, unit-stride vector loads/stores), fences and CacheFlex ops.  Stack spills and
+# reloads (-O0) are ignored; everything else must match exactly, so a dead store, a CSE'd load, a
+# merged spm_cp or a load/store moved across a bridge or fence fails the test.
+probe_store_cp: sd spm_cp sd
+probe_wb_fence_load: ld spm_wb fence ld
+probe_double_cp: spm_cp spm_cp
+probe_st_ld: vle8.v spm_st spm_ld vse8.v
+probe_cp_fence_ld: spm_cp fence spm_ld vse8.v
