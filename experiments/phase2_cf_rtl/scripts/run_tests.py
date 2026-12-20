@@ -32,7 +32,7 @@ def run_one(vlen, variant, t, man, rundir, git=None):
     m = man["tests"][t["name"]]
     plus = list(t.get("plusargs", []))
     rec = p2lib.run_sim(p2lib.simulator(vlen, variant), dict(name=t["name"], hex=m["hex"], elf=m["elf"]),
-                        m["syms"], rundir, t["budget"], t["stall"], plus)
+                        m["syms"], rundir, t["budget"], t["stall"], plus, wall_timeout_s=wall_timeout_s(vlen))
     rec.update(variant=variant, vlen=vlen, catalog=t, plusargs=plus, git=git)
     try:
         chk = cfcheck.check(rec, t, vlen, variant)
@@ -42,6 +42,12 @@ def run_one(vlen, variant, t, man, rundir, git=None):
     rec["check_verdict"] = chk["verdict"]
     p2lib.write_json(os.path.join(rundir, t["name"] + ".run.json"), rec)
     return rec, chk
+
+
+def wall_timeout_s(vlen):
+    """Per-image wall guard (the cycle budget is the real bound; the wide simulators run at ~0.7-1.3 kHz, where the
+    attention image's ~8M cycles take > 3 h)."""
+    return 4 * 3600 if vlen <= 512 else 8 * 3600
 
 
 def cost(t, variant):
