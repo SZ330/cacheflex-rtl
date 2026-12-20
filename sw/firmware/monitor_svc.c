@@ -351,7 +351,7 @@ const char *cf_mon_boot_mismatch(const cf_abi_stamp_t *st, const cf_mon_hwinfo_t
 #if CF_VARIANT_CF
   if (st->hardware_profile_code != hw->hw_profile_code) return "ABI stamp hardware profile != hardware";
 #endif
-  if (!hw->fp16_vector) return "FP16 vector arithmetic probe (vfadd.vv e16) trapped or gave a wrong result";
+  if (!hw->fp16_vector) return "FP16 vector probe (vfwcvt.f.f.v / vfwmacc.vv / vfncvt.f.f.w, e16) trapped or gave a wrong result";
   return (const char *)0;
 }
 

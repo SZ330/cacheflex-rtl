@@ -6,10 +6,11 @@ another configuration are never reported as this build) with its SHA-256, the ve
 (CacheFlex op histogram, privilege placement, scalar-FP16 scan), the CFIM manifest, and the exact
 toolchain / flags / linker script, plus the BL-vs-CF histogram summary per (opt, prog).
 
-CC-001..005: the toolchain is recorded exactly (cacheflex_asm.toolchain_identity: the target triple the
-driver reports, version, recorded commit, and the SHA-256 of every component it runs or links), and it
-must be the toolchain the build's objects were compiled with (the toolchain_sha256 in config/guest.txt),
-or the report fails closed.
+CC-001..005: the toolchain is recorded exactly (cacheflex_asm.toolchain_identity over the build's own
+compile / link flags and tools: the target triple the driver reports, version, recorded commit or null with
+its reason, and the role-keyed SHA-256 of every toolchain executable the build invokes and runtime library it
+links, aggregated as toolchain_sha256), and it must be the toolchain the build's objects were compiled with
+(the toolchain_sha256 in config/guest.txt), or the report fails closed.
 
 IC-001: the report's source_sha / build_id describe every listed image - each ELF's ABI stamp and its
 CFIM manifest must carry them, and the manifest and the verify-elf result must both hash to that ELF -
@@ -26,6 +27,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import shlex
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -82,11 +84,12 @@ def aggregate_errors(report: dict, build: pathlib.Path, images: list) -> list:
     return errs
 
 
-def toolchain_record(cc: str, flags: list, triple: str, build: pathlib.Path) -> tuple:
-    """(exact toolchain identity, errors): the compiler at `cc` now, which must be the one whose identity
-    the guest configuration stamp recorded when this build's objects were compiled"""
+def toolchain_record(cc: str, build: pathlib.Path, **kw) -> tuple:
+    """(exact toolchain identity, errors): the toolchain at `cc` now (toolchain_identity keywords `kw`: the
+    build's flags, source kinds and tools), which must be the one whose identity the guest configuration
+    stamp recorded when this build's objects were compiled"""
     try:
-        ident = cfasm.toolchain_identity(cc, flags, triple)
+        ident = cfasm.toolchain_identity(cc, **kw)
     except ValueError as e:
         return {"cc": cc, "error": str(e)}, ["toolchain: %s" % e]
     stamp = build / "config" / "guest.txt"
@@ -121,6 +124,8 @@ def main() -> int:
     for opt in ("--cc", "--triple", "--march", "--mabi", "--cflags", "--ldflags", "--opts", "--env", "--source-sha",
                 "--build-id", "--out"):
         ap.add_argument(opt)
+    ap.add_argument("--sources", default=".c", help="source kinds the build compiles (toolchain identity)")
+    ap.add_argument("--tool", action="append", help="other toolchain executable the build runs (repeatable)")
     ap.add_argument("images", nargs="+", help="<build>/elf/<profile>/<opt>/<prog>.elf of this build")
     a = ap.parse_args()
     b = pathlib.Path(a.build).resolve()
@@ -139,7 +144,9 @@ def main() -> int:
         ap.error("missing --%s" % ", --".join(m.replace("_", "-") for m in missing))
     sw = pathlib.Path(__file__).resolve().parent.parent
     images, failures = [], []
-    toolchain, terr = toolchain_record(a.cc, ["-march=" + a.march, "-mabi=" + a.mabi], a.triple, b)
+    toolchain, terr = toolchain_record(a.cc, b, triple=a.triple, cflags=shlex.split(a.cflags),
+                                       ldflags=shlex.split(a.ldflags), tools=a.tool or [],
+                                       sources=[x for x in a.sources.split(",") if x])
     failures.extend(terr)
     summary = {}
     for elf in sorted({pathlib.Path(p).resolve() for p in a.images}):

@@ -223,7 +223,32 @@ def test_toolchain_and_flags(built):
     assert "rtl-sim (V3)" in built["on_target_execution"]["owners"]
 
 
-TOOLCHAIN_COMPONENTS = {"driver", "cc1", "collect2", "lto-wrapper", "as", "ld", "libgcc"}
+# COMPILER_SW_SPEC §2 CC-001..005 (SPE-182): what `make -C sw` invokes - the driver, cc1 (C and .S
+# preprocessing), as, collect2 and the ld it runs (no LTO: lto-wrapper / lto1 never run), the objdump /
+# readelf of verify-elf / annotate / round-trip - and the one runtime library it links
+TOOLCHAIN_COMPONENTS = {"gcc", "cc1", "as", "collect2", "ld", "runtime:libgcc.a", "tool:riscv64-unknown-elf-objdump",
+                        "tool:riscv64-unknown-elf-readelf"}
+
+
+def toolchain_args(**make_vars):
+    """the toolchain-identity arguments of the build (`make -C sw print-toolchain-args`), one per element"""
+    r = subprocess.run(["make", "-s", "-C", str(SW), "print-toolchain-args"] + ["%s=%s" % kv for kv in make_vars.items()],
+                       env=_env(), capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return r.stdout.splitlines()
+
+
+def cli_identity(cc, args, tmp_path):
+    """toolchain-id CLI: the identity JSON for `cc` and `args`"""
+    out = tmp_path / ("ident-%d.json" % len(list(tmp_path.glob("ident-*.json"))))
+    assert cfasm.main(["toolchain-id", "--cc", str(cc)] + list(args) + ["--json", str(out)]) == 0
+    return json.loads(out.read_text())
+
+
+def spec_identity(components):
+    """CC-001..005 aggregate, independently: SHA-256 over '<role>:<sha256>\\n' in ASCII byte order of <role>"""
+    text = "".join("%s:%s\n" % (r, components[r]["sha256"]) for r in sorted(components, key=lambda r: r.encode("ascii")))
+    return text, hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
 def _fake_toolchain(root):
@@ -243,26 +268,43 @@ def _fake_toolchain(root):
 
 
 def test_toolchain_identity_is_exact(built, tmp_path):
-    """CC-001..005: the build records the exact compiler - the target triple the driver reports (checked,
-    never hardcoded), its version, the commit it records (none for this toolchain, said so explicitly) and
-    the SHA-256 of every component it runs or links - and keys its products on that identity.  The
-    reviewer's case: another GCC build installed at the same path that prints the same version changes the
-    configuration stamp and recompiles every object; a report against a build whose objects came from
-    another toolchain fails closed; a toolchain that cannot be identified fails the build."""
+    """CC-001..005: the build records the exact toolchain - the target triple the driver reports (checked,
+    never hardcoded), its version, commit=null with an explicit note (the pinned prebuilt GCC 13.2.0 records
+    no revision: pkgversion 'g') and the role-keyed SHA-256 of every toolchain executable the build invokes
+    and runtime library it links, aggregated over '<role>:<sha256>\\n' lines - and keys its products on that
+    identity.  The reviewer's case: another GCC build installed at the same path that prints the same
+    version changes the configuration stamp and recompiles every object; a report against a build whose
+    objects came from another toolchain fails closed; a toolchain that cannot be identified fails the build."""
     t = built["toolchain"]
     dumpmachine = subprocess.run([tool("gcc"), "-dumpmachine"], capture_output=True, text=True).stdout.strip()
     assert t["target_triple"] == dumpmachine == "riscv64-unknown-elf" and t["version"] == "13.2.0", t
-    assert set(t["components"]) == TOOLCHAIN_COMPONENTS, t["components"]
+    assert set(t["components"]) == TOOLCHAIN_COMPONENTS, sorted(t["components"])
     for name, c in t["components"].items():
+        assert c["path"] == os.path.realpath(c["path"]), name  # hashed at the resolved realpath
         assert hashlib.sha256(pathlib.Path(c["path"]).read_bytes()).hexdigest() == c["sha256"], name
-    assert t["toolchain_sha256"] == hashlib.sha256("".join(
-        "%s %s\n" % (k, t["components"][k]["sha256"]) for k in sorted(t["components"])).encode()).hexdigest()
-    assert t["commit"] is None and "records no VCS commit" in t["commit_note"] and t["pkgversion"] == "g", t
+    assert t["components"]["gcc"]["path"] == os.path.realpath(tool("gcc"))
+    for prog in ("cc1", "as", "collect2", "ld"):
+        got = subprocess.run([tool("gcc"), "-print-prog-name=" + prog], capture_output=True, text=True).stdout.strip()
+        assert t["components"][prog]["path"] == os.path.realpath(got), prog
+    libgcc = subprocess.run([tool("gcc"), "-march=rv64imafdv", "-mabi=lp64d", "-print-libgcc-file-name"],
+                            capture_output=True, text=True).stdout.strip()
+    assert t["components"]["runtime:libgcc.a"]["path"] == os.path.realpath(libgcc)
+    for b in ("objdump", "readelf"):
+        assert t["components"]["tool:riscv64-unknown-elf-" + b]["path"] == os.path.realpath(tool(b))
+    text, digest = spec_identity(t["components"])
+    assert t["identity_lines"] == text and t["toolchain_sha256"] == digest
+    assert t["commit"] is None and "cannot be established" in t["commit_note"] and t["pkgversion"] == "g", t
     assert cfasm.toolchain_stamp(t) in (BUILD / "config" / "guest.txt").read_text()
-    # owner ruling on CC-001..005: with the pinned toolchain's commit null (stated) and its content identity,
-    # the report also states -march / -mabi, flags, linker script and every artifact's SHA-256
-    assert (built["march"], built["mabi"]) == ("rv64imafdv", "lp64d") and t["flags"] == ["-march=rv64imafdv", "-mabi=lp64d"]
+    assert "commit=null" in cfasm.toolchain_stamp(t)
+    # the identity follows the build's own invocations (make print-toolchain-args): flags, sources, tools
+    assert cli_identity(tool("gcc"), toolchain_args(), tmp_path)["toolchain_sha256"] == t["toolchain_sha256"]
+    assert t["sources"] == [".c", ".S"] and "-lgcc" in t["link_flags"] and "-march=rv64imafdv" in t["compile_flags"]
+    # with the pinned toolchain's commit null (stated) and its content identity, the report also states
+    # -march / -mabi, flags, linker script and every artifact's SHA-256
+    assert (built["march"], built["mabi"]) == ("rv64imafdv", "lp64d")
     assert "-march=%s" % built["march"] in built["cflags"] and "-mabi=%s" % built["mabi"] in built["cflags"]
+    assert "-DCF_ENV_NAME='\"rtl_sim\"'" in built["cflags"]  # the exact flags, quoting intact
+    assert built["ldflags"].endswith("-lgcc") and "-T %s" % (SW / "compiler" / "baremetal.ld") in built["ldflags"]
     assert built["linker_script"]["sha256"] == hashlib.sha256((SW / "compiler" / "baremetal.ld").read_bytes()).hexdigest()
     assert all(re.fullmatch(r"[0-9a-f]{64}", im["elf_sha256"]) for im in built["images"])
     cap = json.loads((BUILD / "capability_report.json").read_text())
@@ -290,10 +332,10 @@ def test_toolchain_identity_is_exact(built, tmp_path):
     with open(gcc, "ab") as f:
         f.write(b"\0another gcc build")  # still runs, same --version output
     assert subprocess.run([str(gcc), "--version"], capture_output=True, text=True).stdout == version
-    ident = cfasm.toolchain_identity(str(gcc), ["-march=rv64imafdv", "-mabi=lp64d"], "riscv64-unknown-elf")
+    ident = cli_identity(gcc, toolchain_args(RISCV_BIN=gcc.parent), tmp_path)
     assert ident["version_line"] == t["version_line"] and ident["toolchain_sha256"] != t["toolchain_sha256"]
-    assert ident["components"]["driver"]["sha256"] != t["components"]["driver"]["sha256"]
-    assert {k for k in ident["components"] if ident["components"][k]["sha256"] != t["components"][k]["sha256"]} == {"driver"}
+    assert set(ident["components"]) == TOOLCHAIN_COMPONENTS
+    assert {k for k in ident["components"] if ident["components"][k]["sha256"] != t["components"][k]["sha256"]} == {"gcc"}
     st = cfasm.abi_stamp(cfasm.Elf(str(elf)))
     out = tmp_path / "report.json"
     r = _report_cli(b, out, [elf], st["source_sha"], st["build_id"], cc=gcc)  # objects of the old build
@@ -315,6 +357,141 @@ def test_toolchain_identity_is_exact(built, tmp_path):
                        env=_env(), capture_output=True, text=True)
     assert r.returncode != 0 and "unidentified toolchain" in r.stderr, (r.stdout + r.stderr)[-3000:]
     assert not (tmp_path / "none" / "obj").exists()
+
+
+def test_toolchain_identity_role_rules():
+    """CC-001..005 role rules: fixed executable base roles assigned by tool function from the invoked name
+    (target prefixes and version / variant suffixes mapped), any other toolchain executable
+    tool:<escaped realpath basename>; %, #, : and every byte outside 0x20-0x7E escaped as uppercase %XX;
+    lines in ASCII byte order of <role> (not of the whole line); the null-commit rule"""
+    roles = {"riscv64-unknown-elf-gcc": "gcc", "riscv64-unknown-elf-gcc-13.2.0": "gcc", "x86_64-linux-gnu-gcc-13": "gcc",
+             "riscv64-unknown-elf-g++": "g++", "riscv64-unknown-elf-c++": "g++", "g++-13": "g++", "cc1": "cc1",
+             "cc1plus": "cc1plus", "riscv64-unknown-elf-as": "as", "as": "as", "riscv64-unknown-elf-ld": "ld",
+             "riscv64-unknown-elf-ld.bfd": "ld", "x86_64-linux-gnu-ld.gold": "ld", "lld": "lld", "ld.lld": "lld",
+             "riscv64-unknown-elf-ld.lld": "lld", "collect2": "collect2", "lto-wrapper": "lto-wrapper", "lto1": "lto1",
+             "riscv64-unknown-elf-objcopy": "objcopy", "llvm-objcopy": "objcopy", "llvm-objcopy-17": "objcopy",
+             "clang-17": "clang", "clang": "clang", "clang++-17": "clang++", "clang++": "clang++",
+             "riscv64-unknown-elf-gcc-ar": None, "riscv64-unknown-elf-c++filt": None, "llvm-as": None,
+             "riscv64-unknown-elf-objdump": None, "riscv64-unknown-elf-readelf": None, "riscv64-unknown-elf-strip": None}
+    # the fixed executable roles are exactly the GCC and LLVM/Clang role sets of the spec
+    assert {r for r, _ in cfasm._EXEC_ROLES} == set(cfasm.GCC_ROLES) | set(cfasm.CLANG_ROLES)
+    assert set(cfasm.GCC_ROLES) == {"gcc", "g++", "cc1", "cc1plus", "as", "ld", "lld", "collect2", "lto-wrapper", "lto1",
+                                    "objcopy"}
+    assert set(cfasm.CLANG_ROLES) == {"clang", "clang++", "as", "lld", "ld", "objcopy"}
+    for name, want in roles.items():  # None: not a fixed role, so tool:<basename of the realpath>
+        assert cfasm.exec_role("/p/" + name, "/r/real-" + name) == (want or "tool:real-" + name), name
+    weird = os.fsdecode(b"/d/lib%#:\x01\x1f\x7f\xff \xc3\xa9~.a")
+    assert cfasm.escape_basename(weird) == "lib%25%23%3A%01%1F%7F%FF %C3%A9~.a"
+    assert cfasm.exec_role("/p/my:tool", os.fsdecode(b"/r/a#b\x80")) == "tool:a%23b%80"
+    comps = {r: {"sha256": "%064x" % i} for i, r in enumerate(("tool:a", "tool:a.b", "tool:a-b", "cc1plus", "cc1"))}
+    assert cfasm.toolchain_lines(comps).splitlines() == [
+        "cc1:%064x" % 4, "cc1plus:%064x" % 3, "tool:a:%064x" % 0, "tool:a-b:%064x" % 2, "tool:a.b:%064x" % 1]
+    assert cfasm.toolchain_lines(comps) == spec_identity(comps)[0]
+    for verbose, commit in (("gcc version 13.2.0 (g) \n", None), ("gcc version 13.2.0 (g2ee5e430018) ", "2ee5e430018"),
+                            ("gcc version 13.2.0 (g2ee5e430018-dirty)", "2ee5e430018"), ("x\nUbuntu clang version 14.0.0", None),
+                            ("clang version 17.0.6 (https://github.com/llvm/llvm-project %s)" % ("ab" * 20), "ab" * 20)):
+        pkg, got, note = cfasm.recorded_commit(verbose)
+        assert got == commit and note, verbose
+        assert ("cannot be established" in note) == (commit is None), note
+
+
+def test_toolchain_identity_dedup_collisions_and_lto(built, tmp_path):
+    """CC-001..005: entries of one base role are deduplicated by realpath (another name of the same file is
+    one entry); distinct realpaths sharing a base role become <role>#0, #1, ... in ASCII order of their
+    content SHA-256; lto-wrapper / lto1 are recorded iff LTO runs; a C++ build records cc1plus / g++."""
+    args = toolchain_args()
+    base = cli_identity(tool("gcc"), args, tmp_path)
+    real_as = base["components"]["as"]["path"]
+    (tmp_path / "alias").mkdir()
+    (tmp_path / "alias" / "riscv64-unknown-elf-as").symlink_to(real_as)  # same realpath: deduplicated
+    assert cli_identity(tool("gcc"), args + ["--tool", str(tmp_path / "alias" / "riscv64-unknown-elf-as")],
+                        tmp_path)["toolchain_sha256"] == base["toolchain_sha256"]
+    other = tmp_path / "other" / "riscv64-unknown-elf-as"
+    other.parent.mkdir()
+    other.write_bytes(pathlib.Path(real_as).read_bytes() + b"\0another as")
+    ident = cli_identity(tool("gcc"), args + ["--tool", str(other)], tmp_path)
+    c = ident["components"]
+    assert "as" not in c and {"as#0", "as#1"} <= set(c), sorted(c)
+    assert c["as#0"]["sha256"] < c["as#1"]["sha256"]
+    assert {c["as#0"]["path"], c["as#1"]["path"]} == {real_as, str(other.resolve())}
+    assert ident["identity_lines"] == spec_identity(c)[0] and ident["toolchain_sha256"] == spec_identity(c)[1]
+    # LTO: recorded iff in effect (a later -fno-lto turns it off)
+    def link_flags(extra):
+        return [a + " " + extra if a.startswith("--ldflags=") else a for a in args]
+    lto = cli_identity(tool("gcc"), link_flags("-flto"), tmp_path)
+    assert {"lto-wrapper", "lto1"} <= set(lto["components"]), sorted(lto["components"])
+    assert cli_identity(tool("gcc"), link_flags("-flto -fno-lto"), tmp_path)["toolchain_sha256"] == base["toolchain_sha256"]
+    # C++: the g++ driver, cc1plus, and the libstdc++ it links
+    gxx = tool("g++")
+    cxx = cli_identity(gxx, ["--cflags=-march=rv64imafdv -mabi=lp64d", "--sources=.cc",
+                             "--ldflags=-march=rv64imafdv -mabi=lp64d -static -lstdc++ -lgcc"], tmp_path)
+    assert {"g++", "cc1plus", "as", "collect2", "ld", "runtime:libstdc++.a", "runtime:libgcc.a"} <= set(cxx["components"])
+    assert "gcc" not in cxx["components"] and "cc1" not in cxx["components"]
+
+
+def _runtime_fixture(root):
+    l1, l2 = root / "l1", root / "l2"
+    l1.mkdir()
+    l2.mkdir()
+    (l1 / "libgcc_s.so").write_text("/* GNU ld script */\nOUTPUT_FORMAT(elf64-littleriscv)\n"
+                                     "GROUP ( libgcc_s.so.1 AS_NEEDED ( -lgcc ) )\n")
+    (l1 / "libgcc_s.so.1").write_bytes(b"\x7fELF-shared")
+    for lib in ("libgcc.a", "libstdc++.a", "libc.a"):
+        (l2 / lib).write_bytes(b"!<arch>\n" + lib.encode())
+    (l2 / "libstdc++.so").write_bytes(b"\x7fELF-dynamic")
+    weird = root / os.fsdecode(b"libgcc_%#:\xff.a")
+    weird.write_bytes(b"!<arch>\nweird")
+    return l1, l2, weird
+
+
+def test_linked_runtime_libraries(tmp_path):
+    """runtime:<escaped basename> covers every compiler / C++ runtime library the link resolves, as ld
+    resolves it: -L order, .so before .a unless -static / -Bstatic (with --push-state / --pop-state),
+    -l:<file>, runtime archives named directly, and the libraries a GNU ld script names; never libc"""
+    l1, l2, weird = _runtime_fixture(tmp_path)
+    cmd = ["collect2", "-plugin", "/x/liblto_plugin.so", "-o", "a.out", "-L", str(l1), "-L%s" % l2, "crt0.o", "a.o",
+           "-lgcc_s", "-lc", "-lstdc++", "--push-state", "-Bstatic", "-lstdc++", "--pop-state", "-l:libgcc.a",
+           str(weird), "-T", "x.ld"]
+    got = cfasm.linked_runtime_libraries(cmd)
+    assert sorted(set(got)) == sorted(str(p.resolve()) for p in (
+        l1 / "libgcc_s.so.1", l2 / "libgcc.a", l2 / "libstdc++.so", l2 / "libstdc++.a", weird))
+    assert "runtime:" + cfasm.escape_basename(str(weird)) == "runtime:libgcc_%25%23%3A%FF.a"
+    with pytest.raises(ValueError, match="-latomic"):
+        cfasm.linked_runtime_libraries(["ld", "-L", str(l2), "-latomic"])
+    assert cfasm.linked_runtime_libraries(["ld", "-L", str(l2), "-lc", "-lm"]) == []
+
+
+def _traced_execs(cmd, cwd, env):
+    """realpaths of every program `cmd` (and its children) successfully executed, by strace"""
+    log = pathlib.Path(env["TMPDIR"]) / ("strace-%d.log" % os.getpid())
+    r = subprocess.run(["strace", "-f", "-qq", "-e", "trace=execve", "-e", "status=successful", "-e", "signal=none",
+                        "-o", str(log)] + cmd, cwd=cwd, env=env, capture_output=True, text=True)
+    text = log.read_text() if log.exists() else ""
+    log.unlink(missing_ok=True)
+    return r, {os.path.realpath(m) for m in re.findall(r'execve\("([^"]+)"', text)}
+
+
+def test_toolchain_identity_matches_traced_invocations(built, tmp_path):
+    """CC-001..005 'if and only if invoked', against the real build: strace every program `make -C sw`
+    executes while compiling, linking, verifying and packaging an image in a scratch build directory; the
+    toolchain executables it ran are exactly the executable components of the build's identity."""
+    if shutil.which("strace") is None:
+        pytest.skip("strace not installed")
+    env = _env()
+    probe, seen = _traced_execs(["true"], str(tmp_path), env)
+    if probe.returncode != 0 or os.path.realpath(shutil.which("true")) not in seen:
+        pytest.skip("strace cannot trace here: %s" % probe.stderr.strip()[-200:])
+    b = tmp_path / "build"
+    target = b / "elf" / "bl-128" / "O0" / "cf_selftest.manifest.json"
+    r, ran = _traced_execs(["make", "-C", str(SW), "-j%d" % JOBS, "B=%s" % b, str(target),
+                            str(target.with_suffix("").with_suffix(".dis"))], str(SW), env)
+    assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
+    root = os.path.realpath(pathlib.Path(tool("gcc")).parent.parent) + os.sep
+    t = built["toolchain"]
+    executables = {c["path"] for k, c in t["components"].items() if not k.startswith("runtime:")}
+    assert {p for p in ran if p.startswith(root)} == executables
+    lto = [c for k, c in t["components"].items() if k in ("lto-wrapper", "lto1")]
+    assert not lto  # never run by this build, so never recorded
 
 
 def test_all_profiles_opts_programs_built_and_verified(built, reg):
@@ -495,19 +672,21 @@ def _arch_patched(src, dst, old, new):
     return dst
 
 
-def test_isa_string_rule_implied_and_undeclared_extensions(built, reg):
+def test_isa_string_rule_implied_and_undeclared_extensions(built, reg, tmp_path):
     """FW-T03 / CC-T10 (owner ruling under ISA_ABI_SPEC §6 IC-001 and COMPILER_SW_SPEC §2): the single-letter
     extensions of an isa_string (g = imafd) equal the ELF Tag_RISCV_arch's; the multi-letter extensions GCC
-    records as implied by them need not be repeated; every other multi-letter extension in the ELF (zfh,
-    zfhmin, zvfh, zvfhmin, zba, zbb, ...) is rejected unless the isa_string declares it."""
-    assert cfasm.IMPLIED_MULTI_LETTER == {"zicsr", "zifencei", "zmmul", "zve32x", "zve32f", "zve64x", "zve64f",
-                                          "zve64d", "zvl32b", "zvl64b", "zvl128b"}
+    records as implied by the declared ones need not be repeated - only those (a vector Zve32x image is not
+    an rv64imafd image); every other multi-letter extension in the ELF (zfh, zfhmin, zvfh, zvfhmin, zba,
+    zbb, ...) is rejected unless the isa_string declares it."""
+    implied = {"zicsr", "zifencei", "zmmul", "zve32x", "zve32f", "zve64x", "zve64f", "zve64d", "zvl32b", "zvl64b",
+               "zvl128b"}
     march = reg["guest_abi"]["march"]
     assert march == "rv64imafdv"
+    assert cfasm.isa_closure(cfasm.isa_extensions(march)[1] | cfasm.isa_extensions(march)[0]) - set("imafdv") == implied
     arch = cfasm.arch_attribute(str(BUILD / "elf" / "cf-512" / "O3" / "gemm_bench.elf"))
     single, multi = cfasm.isa_extensions(arch)
-    assert single == frozenset("imafdv") and multi and multi <= cfasm.IMPLIED_MULTI_LETTER, arch
-    full = "rv64i2p1_m2p0_a2p1_f2p2_d2p2_v1p0_" + "_".join(t + "1p0" for t in sorted(cfasm.IMPLIED_MULTI_LETTER))
+    assert single == frozenset("imafdv") and multi and multi <= implied, arch
+    full = "rv64i2p1_m2p0_a2p1_f2p2_d2p2_v1p0_" + "_".join(t + "1p0" for t in sorted(implied))
     for a in (arch, full):  # every implied token accepted, with or without g
         assert cfasm.isa_errors(march, a) == [] and cfasm.isa_errors("rv64gv", a) == [], a
         assert cfasm.isa_errors("rv64imafdv_zicsr_zifencei", a) == [], a
@@ -519,11 +698,34 @@ def test_isa_string_rule_implied_and_undeclared_extensions(built, reg):
         assert cfasm.isa_errors(march + "_" + ext, a) == [], ext  # explicitly declared: accepted
     errs = cfasm.isa_errors(march + "_zba", arch + "_zba1p0_zbb1p0_zfh1p0")
     assert len(errs) == 1 and "zbb, zfh" in errs[0] and "zba," not in errs[0], errs
-    for declared in ("rv64imafd", "rv64imafdcv", "rv64imav", "rv64gcv", "rv64iv"):
+    # base letters differ; without v the image's Zve* / Zvl* (without m its Zmmul) are not implied either
+    for declared, extra in (("rv64imafd", "zve32f, zve32x, zve64d, zve64f, zve64x, zvl128b, zvl32b, zvl64b"),
+                            ("rv64imafdcv", None), ("rv64imav", None), ("rv64gcv", None), ("rv64iv", "zmmul")):
         errs = cfasm.isa_errors(declared, arch)
-        assert len(errs) == 1 and "base extensions" in errs[0], (declared, errs)
+        assert errs and "base extensions" in errs[0], (declared, errs)
+        assert errs[1:] == ([] if extra is None else ["ELF Tag_RISCV_arch %r uses %s not declared in isa_string %r" % (
+            arch, extra, declared)]), (declared, errs)
     assert "not an RV64" in cfasm.isa_errors("rv32imafdv", arch)[0]
     assert "not an RV64" in cfasm.isa_errors(march, "")[0]  # an ELF without Tag_RISCV_arch fails closed
+    # the implied set follows the declared extensions, checked against GCC's own expansion of each -march
+    src = tmp_path / "e.c"
+    src.write_text("int e;\n")
+
+    def gcc_arch(m):
+        obj = tmp_path / ("%s.o" % m)
+        r = subprocess.run([tool("gcc"), "-march=" + m, "-mabi=lp64", "-c", str(src), "-o", str(obj)],
+                           capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        return cfasm.arch_attribute(str(obj))
+    for m in ("rv64i", "rv64im", "rv64imafd", "rv64imafdv", "rv64gc", "rv64imafd_zve32x", "rv64imafd_zve64d",
+              "rv64imafdv_zvl256b"):
+        assert cfasm.isa_errors(m, gcc_arch(m)) == [], (m, gcc_arch(m))
+    for declared, built_as, extra in (("rv64imafd", "rv64imafd_zve32x", "zve32x, zvl32b"),
+                                      ("rv64imafd_zve32x", "rv64imafd_zve64x", "zve64x, zvl64b"),
+                                      ("rv64imafdv", "rv64imafdv_zvl256b", "zvl256b"),
+                                      ("rv64i", "rv64i_zmmul", "zmmul")):
+        errs = cfasm.isa_errors(declared, gcc_arch(built_as))
+        assert len(errs) == 1 and "uses %s not declared" % extra in errs[0], (declared, built_as, errs)
 
 
 def _package_cli(elf, profile_id, source_sha, build_id, out, march="rv64imafdv"):
@@ -752,11 +954,12 @@ def _scratch_build(root, rel):
 
 
 def _report_cli(build, out, images, source_sha, build_id, cc=None):
+    """build_report.py with the build's own toolchain-identity arguments (as sw/Makefile passes them)"""
+    tc = toolchain_args(**({"RISCV_BIN": pathlib.Path(cc).parent} if cc else {}))
     return subprocess.run([sys.executable, str(SW / "compiler" / "build_report.py"), "--build", str(build),
-                           "--cc", str(cc or tool("gcc")), "--triple", "riscv64-unknown-elf", "--march", "rv64imafdv",
-                           "--mabi", "lp64d", "--cflags", "", "--ldflags", "", "--opts", "O3", "--env", "rtl_sim",
-                           "--source-sha", source_sha, "--build-id", build_id, "--out", str(out)]
-                          + [str(i) for i in images], env=_env(), capture_output=True, text=True)
+                           "--cc", str(cc or tool("gcc"))] + tc + ["--march", "rv64imafdv", "--mabi", "lp64d",
+                           "--opts", "O3", "--env", "rtl_sim", "--source-sha", source_sha, "--build-id", build_id,
+                           "--out", str(out)] + [str(i) for i in images], env=_env(), capture_output=True, text=True)
 
 
 def _check_report(report, build, images):
@@ -1720,7 +1923,7 @@ def test_halt_path_releases_spm_in_every_image(built):
             assert nxt is not None or im["opt"] == "O3", (im["path"], name)
 
 
-FP16_MISMATCH = ("[cf-monitor] MISMATCH: FP16 vector arithmetic probe (vfadd.vv e16) trapped or gave a wrong result "
+FP16_MISMATCH = ("[cf-monitor] MISMATCH: FP16 vector probe (vfwcvt.f.f.v / vfwmacc.vv / vfncvt.f.f.w, e16) trapped or gave a wrong result "
                  "(fail closed, IC-001/BE-01)")
 
 
@@ -1785,7 +1988,7 @@ def test_boot_gate_decision(built, tmp_path, variant):
     r = subprocess.run([str(exe)], env=_env(dict(CF_VLENB=64)), capture_output=True, text=True)
     assert r.returncode == 0, (r.stdout, r.stderr)
     got = dict(ln.split("=", 1) for ln in r.stdout.splitlines())
-    fp16 = "FP16 vector arithmetic probe (vfadd.vv e16) trapped or gave a wrong result"
+    fp16 = "FP16 vector probe (vfwcvt.f.f.v / vfwmacc.vv / vfncvt.f.f.w, e16) trapped or gave a wrong result"
     vlen = "ABI stamp vlen_bits != hardware vlenb * 8"
     assert got == {"match": "OK", "no_fp16": fp16, "vlen_and_fp16": vlen, "narrower": vlen,
                    "profile": "ABI stamp hardware profile != hardware" if variant == "cf" else "OK",
@@ -1818,9 +2021,28 @@ def _reaches(ins, i, names):
     return None
 
 
+FP16_PROBE_OPS = {"vfwcvt.f.f.v", "vfwmacc.vv", "vfncvt.f.f.w"}  # the e16 FP16 ops of the kernels (cf_vec.c)
+
+
+def _e16_fp_ops(functions):
+    """vector FP mnemonics an image issues while the last vsetvli / vsetivli in straight-line order selected
+    SEW=16 (every FP16 vector op: the kernels' asm blocks set SEW right before their FP ops)"""
+    ops = set()
+    for body in functions.values():
+        sew = None
+        for _, op, a in _insns(body):
+            if op in ("vsetvli", "vsetivli", "vsetvl"):
+                m = re.search(r"\be(8|16|32|64)\b", a)
+                sew = m.group(1) if m else None
+            elif op.startswith("vf") and sew == "16":
+                ops.add(op)
+    return ops
+
+
 def test_fp16_probe_gates_guest_entry_in_every_image(built):
     """BE-01 in the guest images (no RVV simulator here, so the control flow is checked in the disassembly of
-    all 80 images): cf_fw_main runs the hardware probe (FP16 vfadd.vv e16 included), then calls the boot gate
+    all 80 images): cf_fw_main runs the hardware probe (the e16 vfwcvt.f.f.v / vfwmacc.vv / vfncvt.f.f.w the
+    kernels use), then calls the boot gate
     cf_mon_boot_mismatch, and the first control transfer after it is a conditional branch on its result whose
     one side calls fail_closed (MISMATCH) and whose other side enters U-mode (cf_enter_user); the gate's FP16
     reason is in the image."""
@@ -1830,10 +2052,12 @@ def test_fp16_probe_gates_guest_entry_in_every_image(built):
         gate = [k for k, (_, _, a) in enumerate(ins) if "<cf_mon_boot_mismatch>" in a]
         assert len(gate) == 1, (im["path"], gate)
         gate = gate[0]
-        probe = [k for k, (_, op, a) in enumerate(ins) if "<probe_hw>" in a or op == "vfadd.vv"]
+        probe = [k for k, (_, op, a) in enumerate(ins) if "<probe_hw>" in a or op in FP16_PROBE_OPS]
         assert probe and max(probe) < gate, (im["path"], probe, gate)
-        if "<probe_hw>" in ins[probe[0]][2]:  # -O0: not inlined
-            assert any(op == "vfadd.vv" for _, op, _ in _insns(f["probe_hw"])), im["path"]
+        body = _insns(f["probe_hw"]) if "<probe_hw>" in ins[probe[0]][2] else ins[:gate]  # -O0: not inlined
+        assert FP16_PROBE_OPS <= {op for _, op, _ in body}, im["path"]
+        # the probe covers every FP16 vector op the image issues (kernels and probe alike)
+        assert _e16_fp_ops(f) == FP16_PROBE_OPS, (im["path"], _e16_fp_ops(f))
         br = next((k for k in range(gate + 1, len(ins))
                    if ins[k][1] in ("j", "jal", "jalr", "ret", "jr") or ins[k][1] in _BRANCH), None)
         assert br is not None and ins[br][1] in _BRANCH, (im["path"], ins[gate:gate + 8])
@@ -1844,7 +2068,7 @@ def test_fp16_probe_gates_guest_entry_in_every_image(built):
                 _reaches(ins, br + 1, ("fail_closed", "cf_enter_user"))}
         assert ends == {"fail_closed", "cf_enter_user"}, (im["path"], ends, ins[gate:br + 4])
         ro = cfasm.Elf(str(BUILD / im["path"])).section_bytes(".rodata")
-        assert b"FP16 vector arithmetic probe (vfadd.vv e16) trapped or gave a wrong result\0" in ro, im["path"]
+        assert b"FP16 vector probe (vfwcvt.f.f.v / vfwmacc.vv / vfncvt.f.f.w, e16) trapped or gave a wrong result\0" in ro, im["path"]
 
 
 @pytest.mark.parametrize("variant", VARIANTS)

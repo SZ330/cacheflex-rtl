@@ -26,8 +26,9 @@ Subcommands
                               mailbox are the ELF's own, in guest DRAM and mapped by the image; written
                               only if the ELF also passes verify-elf for the profile and its ISA, stamp
                               and provenance match (fail closed: no manifest otherwise)
-  toolchain-id --cc CC ...    exact compiler identity: target triple, version, recorded commit and the
-                              SHA-256 of every component the driver runs or links (CC-001..005)
+  toolchain-id --cc CC ...    exact toolchain identity: target triple, version, recorded commit (or null
+                              with the reason) and the role-keyed SHA-256 of every toolchain executable
+                              the build invokes and runtime library it links (CC-001..005)
   capability-report ...       toolchain / op support report (CC-016..017)
 """
 
@@ -37,6 +38,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -293,11 +295,33 @@ def arch_attribute(path: str) -> str:
 
 
 # Owner ruling on FW-T03 / CC-T10 (ISA_ABI_SPEC §6 IC-001, COMPILER_SW_SPEC §2 CC-006..011): GCC/binutils
-# record these multi-letter extensions in Tag_RISCV_arch as implied by the declared base letters, so an
-# ISA string need not repeat them.  Any other multi-letter extension in an ELF (zfh, zfhmin, zvfh, zvfhmin,
-# zba, zbb, zvl256b, ...) is rejected unless the ISA string declares it.
-IMPLIED_MULTI_LETTER = frozenset(("zicsr", "zifencei", "zmmul", "zve32x", "zve32f", "zve64x", "zve64f", "zve64d",
-                                  "zvl32b", "zvl64b", "zvl128b"))
+# record multi-letter extensions in Tag_RISCV_arch as implied by the declared ones, so an ISA string need
+# not repeat them - but only those its own extensions imply (ISA_IMPLIES, closed transitively: rv64imafd
+# does not imply the Zve32x of a vector image).  Any other multi-letter extension in an ELF (zfh, zfhmin,
+# zvfh, zvfhmin, zba, zbb, zvl256b, a zve* without v, ...) is rejected unless the ISA string declares it.
+ISA_IMPLIES = {
+    "i": ("zicsr", "zifencei"),  # the unversioned base I as binutils reads I before 2.1 (fence.i, CSRs)
+    "g": ("i", "m", "a", "f", "d", "zicsr", "zifencei"),
+    "m": ("zmmul",), "f": ("zicsr",), "d": ("f",),
+    "v": ("d", "zve64d", "zvl128b"),
+    "zve64d": ("d", "zve64f"), "zve64f": ("f", "zve64x", "zve32f"), "zve64x": ("zve32x", "zvl64b"),
+    "zve32f": ("f", "zve32x"), "zve32x": ("zicsr", "zvl32b"),
+}
+
+
+def isa_closure(exts) -> frozenset:
+    """`exts` and every extension they imply (ISA_IMPLIES; zvl<N>b implies zvl<N/2>b down to zvl32b)"""
+    out, todo = set(), list(exts)
+    while todo:
+        e = todo.pop()
+        if e in out:
+            continue
+        out.add(e)
+        todo.extend(ISA_IMPLIES.get(e, ()))
+        m = re.fullmatch(r"zvl(\d+)b", e)
+        if m and int(m.group(1)) > 32:
+            todo.append("zvl%db" % (int(m.group(1)) // 2))
+    return frozenset(out)
 
 
 def isa_extensions(isa: str) -> Optional[Tuple[frozenset, frozenset]]:
@@ -319,7 +343,8 @@ def isa_extensions(isa: str) -> Optional[Tuple[frozenset, frozenset]]:
 
 def isa_errors(declared: str, arch: str, what: str = "isa_string") -> List[str]:
     """FW-T03 / CC-T10: an ELF's Tag_RISCV_arch against a declared ISA string - identical single-letter
-    extensions, and every multi-letter extension of the ELF not in IMPLIED_MULTI_LETTER declared."""
+    extensions, and every multi-letter extension of the ELF declared or implied by the declared ones
+    (isa_closure)."""
     have, want = isa_extensions(declared), isa_extensions(arch)
     if want is None:
         return ["ELF Tag_RISCV_arch %r is not an RV64 ISA string" % arch]
@@ -329,7 +354,7 @@ def isa_errors(declared: str, arch: str, what: str = "isa_string") -> List[str]:
     if have[0] != want[0]:
         errs.append("%s %r != ELF Tag_RISCV_arch %r (base extensions %s vs %s)" % (
             what, declared, arch, "".join(sorted(have[0])), "".join(sorted(want[0]))))
-    undeclared = sorted(want[1] - IMPLIED_MULTI_LETTER - have[1])
+    undeclared = sorted(want[1] - isa_closure(have[0] | have[1]))
     if undeclared:
         errs.append("ELF Tag_RISCV_arch %r uses %s not declared in %s %r" % (arch, ", ".join(undeclared), what, declared))
     return errs
@@ -831,7 +856,37 @@ def cmd_manifest(args) -> int:
 # --------------------------------------------------------------------------------------------------
 # toolchain identity (CC-001..005)
 # --------------------------------------------------------------------------------------------------
-TOOLCHAIN_PROGS = ("cc1", "collect2", "lto-wrapper", "as", "ld")
+# COMPILER_SW_SPEC §2 CC-001..005: the identity covers every toolchain executable the build invokes and
+# every compiler / C++ runtime library it links, each under a role assigned by tool function from the
+# invoked name (before resolving realpaths); target prefixes and version suffixes map to the base role.
+# First match wins; any other invoked toolchain executable is tool:<escaped realpath basename>.
+GCC_ROLES = ("gcc", "g++", "cc1", "cc1plus", "as", "ld", "lld", "collect2", "lto-wrapper", "lto1", "objcopy")
+CLANG_ROLES = ("clang", "clang++", "as", "lld", "ld", "objcopy")
+_VSUFFIX = r"(?:-\d[\w.]*)?"  # version / variant suffix: gcc-13.2.0, clang-17
+_EXEC_ROLES = tuple((role, re.compile(pat)) for role, pat in (
+    ("cc1plus", r"cc1plus"), ("cc1", r"cc1"), ("collect2", r"collect2"), ("lto-wrapper", r"lto-wrapper"),
+    ("lto1", r"lto1"),
+    ("clang++", r"(?:.+-)?clang\+\+" + _VSUFFIX), ("clang", r"(?:.+-)?clang" + _VSUFFIX),
+    ("g++", r"(?:.+-)?(?:g\+\+|c\+\+)" + _VSUFFIX), ("gcc", r"(?:.+-)?(?:gcc|cc)" + _VSUFFIX),
+    ("lld", r"(?:.+-)?(?:ld\.lld|ld64\.lld|lld)" + _VSUFFIX), ("ld", r"(?:.+-)?ld(?:\.bfd|\.gold)?"),
+    ("objcopy", r"(?:.+-)?objcopy" + _VSUFFIX), ("as", r"(?:.+-)?as")))
+# compiler / C++ runtime libraries (lib<name>.a / .so*): libgcc*, libgcov, libatomic, libgomp, libitm,
+# libquadmath, libssp, sanitizers, libstdc++*, libsupc++, libclang_rt*, libc++, libc++abi, libunwind
+_RUNTIME_LIB = re.compile(r"(?:gcc|gcov|atomic|gomp|itm|quadmath|ssp|[a-z]*san|stdc\+\+|supc\+\+|clang_rt|c\+\+|"
+                          r"c\+\+abi|unwind)(?:[._-].*)?")
+_LIB_FILE = re.compile(r"lib(.+?)\.(?:a|so(?:\.\d+)*)")
+# linker options taking a separate argument (never an input file)
+def _runtime_name(spec: str) -> bool:
+    """-l operand (name, or :file) of a compiler / C++ runtime library"""
+    if spec.startswith(":"):
+        m = _LIB_FILE.fullmatch(os.path.basename(spec[1:]))
+        return bool(m and _RUNTIME_LIB.fullmatch(m.group(1)))
+    return bool(_RUNTIME_LIB.fullmatch(spec))
+
+
+_LD_ARG_OPTS = frozenset(("-o", "-m", "-T", "-e", "-u", "-z", "-y", "-Y", "-a", "-A", "-b", "-c", "-f", "-F", "-G", "-h",
+                          "-R", "-Map", "-plugin", "-soname", "-rpath", "-rpath-link", "-dynamic-linker", "-assert",
+                          "--version-script", "--dynamic-list", "--defsym", "--wrap"))
 
 
 def _file_sha256(path: str) -> str:
@@ -842,60 +897,271 @@ def _file_sha256(path: str) -> str:
     return h.hexdigest()
 
 
-def toolchain_identity(cc: str, flags: Sequence[str] = (), triple: Optional[str] = None) -> Dict[str, Any]:
-    """CC-001..005: the exact compiler behind a build.  A version line does not identify one (another GCC
-    commit installed at the same path can print the same `--version`), so the identity is the SHA-256 of
-    every component the driver runs or links for `flags` - the driver, cc1, collect2, lto-wrapper, as, ld
-    and the multilib libgcc - with the target triple the driver reports (-dumpmachine, checked against
-    `triple`), its version and the VCS commit it records in its pkgversion (None when the toolchain was
-    built without one; toolchain_sha256 then identifies the build).  Raises ValueError if any is missing."""
+def escape_basename(path: str) -> str:
+    """raw basename bytes of `path` with %, #, : and every byte outside 0x20-0x7E as uppercase %XX"""
+    return "".join(chr(b) if 0x20 <= b <= 0x7E and b not in b"%#:" else "%%%02X" % b
+                   for b in os.fsencode(os.path.basename(path)))
+
+
+def exec_role(invoked: str, realpath: str) -> str:
+    """base role of an invoked toolchain executable, by tool function from the name it was invoked as"""
+    name = os.path.basename(invoked)
+    if not name.startswith("llvm-") or name.startswith("llvm-objcopy"):  # llvm-as is the IR assembler
+        for role, pat in _EXEC_ROLES:
+            if pat.fullmatch(name):
+                return role
+    return "tool:" + escape_basename(realpath)
+
+
+def toolchain_lines(components: Dict[str, Dict[str, Any]]) -> str:
+    """the identity text: '<role>:<sha256_hex>\\n' per component, in ASCII byte order of <role>"""
+    return "".join("%s:%s\n" % (r, components[r]["sha256"]) for r in sorted(components, key=lambda r: r.encode("ascii")))
+
+
+def _dryrun_commands(stderr: str) -> List[List[str]]:
+    """the commands a GCC / Clang driver prints for -### (one indented line each)"""
+    cmds = [shlex.split(ln) for ln in stderr.splitlines() if ln.startswith(" ") and ln.strip()]
+    return [c for c in cmds if not c[0].startswith("(")]  # clang's " (in-process)" marker
+
+
+def _ld_script_inputs(path: str) -> List[str]:
+    """INPUT / GROUP / AS_NEEDED operands of a GNU ld script (a `.so` that is not an ELF)"""
+    text = re.sub(r"/\*.*?\*/", " ", pathlib.Path(path).read_text(errors="replace"), flags=re.S)
+    out = []
+    for m in re.finditer(r"\b(?:INPUT|GROUP)\s*\(((?:[^()]|\([^()]*\))*)\)", text):
+        out += [t for t in re.split(r"[\s(),]+", m.group(1)) if t and t != "AS_NEEDED"]
+    return out
+
+
+def linked_runtime_libraries(link_cmd: Sequence[str]) -> List[str]:
+    """realpaths of the compiler / C++ runtime libraries a linker command line links, resolved as ld does:
+    -l<name> / -l:<file> searched through the -L directories in order (lib<name>.so then .a, .a only while
+    -static / -Bstatic), runtime archives named directly, and the operands of GNU ld scripts (a `.so` text
+    file such as libgcc_s.so: GROUP ( libgcc_s.so.1 libgcc.a )).  --as-needed libraries count as linked.
+    Raises ValueError for a runtime library the search path does not hold."""
+    sysroot, dirs, static, stack, found = "", [], False, [], []
+
+    def sysrooted(d: str) -> str:
+        return sysroot + d[1:] if d.startswith("=") else sysroot + d[8:] if d.startswith("$SYSROOT") else d
+
+    def search(name: str, static_only: bool, extra: Sequence[str] = ()) -> str:
+        files = [name[1:]] if name.startswith(":") else (
+            ["lib%s.a" % name] if static_only else ["lib%s.so" % name, "lib%s.a" % name])
+        for d in list(extra) + dirs:
+            for f in files:
+                if os.path.isfile(os.path.join(d, f)):
+                    return os.path.join(d, f)
+        raise ValueError("runtime library -l%s not found in the link search path %s" % (name, dirs))
+
+    def add(path: str, depth: int = 0) -> None:
+        with open(path, "rb") as f:
+            head = f.read(8)
+        if head.startswith(b"\x7fELF") or head in (b"!<arch>\n", b"!<thin>\n"):
+            found.append(os.path.realpath(path))
+            return
+        if depth > 4:
+            raise ValueError("%s: ld script nesting too deep" % path)
+        here = os.path.dirname(path)
+        for t in _ld_script_inputs(path):  # an ld script stands for the runtime files it names
+            if t.startswith("-l"):
+                if _runtime_name(t[2:]):
+                    add(search(t[2:], static, [here]), depth + 1)
+                continue
+            m = _LIB_FILE.fullmatch(os.path.basename(t))
+            if not (m and _RUNTIME_LIB.fullmatch(m.group(1))):
+                continue
+            if os.path.isabs(t):
+                cand = [sysroot + t] if sysroot and os.path.realpath(path).startswith(os.path.realpath(sysroot)) else []
+                cand.append(t)
+            else:
+                cand = [os.path.join(d, t) for d in [here] + dirs]
+            hit = next((c for c in cand if os.path.isfile(c)), None)
+            if hit is None:
+                raise ValueError("%s: runtime library %s not found" % (path, t))
+            add(hit, depth + 1)
+
+    args = list(link_cmd[1:])
+    for a in args:
+        if a.startswith("--sysroot="):
+            sysroot = a.split("=", 1)[1].rstrip("/")
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in _LD_ARG_OPTS:
+            i += 2
+            continue
+        if a in ("-L", "--library-path") and i + 1 < len(args):
+            dirs.append(sysrooted(args[i + 1]))
+            i += 2
+            continue
+        if a.startswith("-L") or a.startswith("--library-path="):
+            dirs.append(sysrooted(a[2:] if a.startswith("-L") else a.split("=", 1)[1]))
+        elif a in ("-static", "-Bstatic", "-dn", "-non_shared"):
+            static = True
+        elif a in ("-Bdynamic", "-dy", "-call_shared"):
+            static = False
+        elif a == "--push-state":
+            stack.append(static)
+        elif a == "--pop-state" and stack:
+            static = stack.pop()
+        elif a == "-l" and i + 1 < len(args):
+            i += 1
+            if _runtime_name(args[i]):
+                add(search(args[i], static))
+        elif a.startswith("-l"):
+            if _runtime_name(a[2:]):
+                add(search(a[2:], static))
+        elif not a.startswith("-"):
+            m = _LIB_FILE.fullmatch(os.path.basename(a))
+            if m and _RUNTIME_LIB.fullmatch(m.group(1)) and os.path.isfile(a):
+                add(a)
+        i += 1
+    return found
+
+
+def _lto_enabled(flags: Sequence[str]) -> bool:
+    on = False
+    for f in flags:
+        if f == "-flto" or f.startswith("-flto="):
+            on = True
+        elif f == "-fno-lto":
+            on = False
+    return on
+
+
+def recorded_commit(verbose: str) -> Tuple[str, Optional[str], str]:
+    """(pkgversion, commit, note) from a driver's -v output: the VCS commit the toolchain records in its
+    version metadata (GCC --with-pkgversion=g<hash>, Clang '(<repo> <hash>)'), else null with the reason -
+    a prebuilt toolchain whose source revision cannot be established (no hash in its metadata and no
+    source / build record shipped with it, e.g. the pinned GCC 13.2.0 configured --with-pkgversion=g)"""
+    m = re.search(r"^(?:gcc|(?:.* )?clang) version \S+ \(([^)]*)\)", verbose, re.M)
+    pkg = m.group(1) if m else ""
+    c = re.fullmatch(r"g?([0-9a-f]{7,40})(-dirty)?", pkg) or re.search(r"(?:^|\s)([0-9a-f]{40})(?:\s|$)", pkg)
+    if c is None:
+        return pkg, None, ("prebuilt toolchain whose source revision cannot be established: its version metadata "
+                           "records no VCS commit (pkgversion %r) and no source/build record of its revision is "
+                           "available to the build; "
+                           "toolchain_sha256 is its binary content identity" % pkg)
+    dirty = c.re.groups > 1 and c.group(2)
+    return pkg, c.group(1), "recorded by the toolchain (pkgversion %r)%s" % (
+        pkg, "; built from a modified tree (-dirty), so toolchain_sha256 identifies the exact build" if dirty else "")
+
+
+def toolchain_identity(cc: str, cflags: Sequence[str] = (), triple: Optional[str] = None,
+                       ldflags: Optional[Sequence[str]] = None, sources: Sequence[str] = (".c",),
+                       tools: Sequence[str] = ()) -> Dict[str, Any]:
+    """CC-001..005: the exact toolchain behind a build.  A version line does not identify one (another GCC
+    installed at the same path can print the same `--version`), so the identity is the content of every
+    toolchain executable the build invokes and every compiler / C++ runtime library it links:
+      * the driver `cc` (role gcc / g++ / clang / clang++ by function) and every program it runs to compile
+        each source kind in `sources` with `cflags` and, when `ldflags` is given, to link with `ldflags`
+        (the build's own flags and libraries) - read from the driver's own -### plan of those commands;
+        GCC's collect2 runs the linker the driver resolves (-print-prog-name=ld, or ld.<x> for -fuse-ld=<x>),
+        and lto-wrapper / lto1 run iff -flto is in effect;
+      * `tools`: the other toolchain executables the build runs on its products (objdump / readelf);
+      * runtime:<escaped basename> for each runtime library the link resolves (linked_runtime_libraries).
+    Within a base role entries are deduplicated by realpath; one realpath keeps the base role, several are
+    <role>#0, #1, ... in ASCII order of their content SHA-256.  toolchain_sha256 is the SHA-256 of
+    toolchain_lines(components).  With it: the target triple the driver reports (-dumpmachine, checked
+    against `triple`), the version, and the VCS commit the toolchain records in its pkgversion - null, with
+    the reason stated, for a prebuilt toolchain that records none (the pinned GCC 13.2.0: pkgversion 'g').
+    Raises ValueError when the toolchain or any component cannot be identified."""
+    cflags, link = list(cflags), (None if ldflags is None else list(ldflags))
+
     def run(*args: str) -> subprocess.CompletedProcess:
         return subprocess.run([cc, *args], capture_output=True, text=True, check=True)
 
     def resolve(p: str) -> str:
-        p = p if os.sep in p else (shutil.which(p) or "")  # a host gcc names tools found on PATH bare
+        p = p if os.sep in p else (shutil.which(p) or "")  # a bare program name is found on PATH, as by exec
         if not p or not os.path.isfile(p):
             raise ValueError("%s: toolchain component %r not found" % (cc, p))
         return os.path.realpath(p)
 
+    invoked: Dict[str, set] = {}
+
+    def record(role: str, real: str) -> None:
+        invoked.setdefault(role, set()).add(real)
+
     try:
         got = run("-dumpmachine").stdout.strip()
-        version = run("-dumpfullversion").stdout.strip()
-        version_line = run("--version").stdout.splitlines()[0].strip()
         verbose = run("-v").stderr
-        comps = {"driver": resolve(cc)}
-        for prog in TOOLCHAIN_PROGS:
-            comps[prog] = resolve(run("-print-prog-name=" + prog).stdout.strip())
-        comps["libgcc"] = resolve(run(*flags, "-print-libgcc-file-name").stdout.strip())
+        family = "clang" if re.search(r"^(?:.* )?clang version ", verbose, re.M) else "gcc"
+        version = subprocess.run([cc, "-dumpfullversion"], capture_output=True, text=True).stdout.strip() or \
+            run("-dumpversion").stdout.strip()
+        version_line = run("--version").stdout.splitlines()[0].strip()
+        m = re.search(r"^COLLECT_GCC=(.+)$", verbose, re.M)  # the real GCC driver behind a wrapper (ccache)
+        driver = resolve(m.group(1) if m else cc)
+        cxx = re.fullmatch(r"(?:.+-)?(?:g\+\+|c\+\+|clang\+\+)" + _VSUFFIX, os.path.basename(cc)) is not None
+        drole = (("clang++" if cxx else "clang") if family == "clang" else ("g++" if cxx else "gcc"))
+        record(drole, driver)
+        plans = []
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as td:
+            obj = os.path.join(td, "probe.o")
+            pathlib.Path(obj).touch()
+            for ext in sources:
+                src = os.path.join(td, "probe" + ext)
+                pathlib.Path(src).touch()
+                plans.append(run(*cflags, "-c", src, "-o", obj, "-###").stderr)
+            if link is not None:
+                plans.append(run(*link, "-o", os.path.join(td, "probe.elf"), obj, "-###").stderr)
+        cmds = [c for p in plans for c in _dryrun_commands(p)]
+        if not cmds:
+            raise ValueError("%s: the driver reports no commands for -###" % cc)
+        runtimes = []
+        for c in cmds:
+            real = resolve(c[0])
+            role = drole if real == driver else exec_role(c[0], real)  # clang -cc1 is the driver itself
+            record(role, real)
+            if role in ("collect2", "ld", "lld") or role.startswith("tool:ld"):
+                runtimes += linked_runtime_libraries(c)
+            if role == "collect2":  # collect2 execs the linker the driver resolves
+                fuse = [f.split("=", 1)[1] for f in (link or []) if f.startswith("-fuse-ld=")]
+                ld = run("-print-prog-name=" + ("ld." + fuse[-1] if fuse else "ld")).stdout.strip()
+                real_ld = resolve(ld)
+                record(exec_role(ld, real_ld), real_ld)
+        if family == "gcc" and _lto_enabled(cflags + (link or [])) and link is not None:
+            for prog in ("lto-wrapper", "lto1"):
+                record(prog, resolve(run("-print-prog-name=" + prog).stdout.strip()))
+        for t in tools:
+            real = resolve(t)
+            record(exec_role(t, real), real)
+        for lib in runtimes:
+            record("runtime:" + escape_basename(lib), lib)
+        components: Dict[str, Dict[str, Any]] = {}
+        for base, paths in invoked.items():
+            ents = sorted((_file_sha256(p), p) for p in paths)
+            for i, (digest, p) in enumerate(ents):
+                components[base if len(ents) == 1 else "%s#%d" % (base, i)] = {"path": p, "sha256": digest}
     except (OSError, subprocess.CalledProcessError, IndexError) as e:
         raise ValueError("%s: cannot identify the toolchain: %s" % (cc, e))
     if triple is not None and got != triple:
         raise ValueError("%s: target triple %r != %r" % (cc, got, triple))
-    m = re.search(r"^gcc version \S+ \(([^)]*)\)", verbose, re.M)
-    pkg = m.group(1) if m else ""
-    c = re.fullmatch(r"g?([0-9a-f]{7,40})(?:-dirty)?", pkg)
+    pkg, commit, note = recorded_commit(verbose)
     cfg = re.search(r"^Configured with: (.*)$", verbose, re.M)
-    files = {k: {"path": p, "sha256": _file_sha256(p)} for k, p in comps.items()}
     return {
-        "cc": cc, "target_triple": got, "version": version, "version_line": version_line, "pkgversion": pkg,
-        "commit": c.group(1) if c else None,
-        "commit_note": "recorded by the toolchain (pkgversion)" if c else
-        "the toolchain records no VCS commit (pkgversion %r); toolchain_sha256 identifies the exact build" % pkg,
-        "configured_with": cfg.group(1) if cfg else "", "flags": list(flags), "components": files,
-        "toolchain_sha256": hashlib.sha256("".join("%s %s\n" % (k, files[k]["sha256"])
-                                                  for k in sorted(files)).encode()).hexdigest(),
+        "cc": cc, "family": family, "target_triple": got, "version": version, "version_line": version_line,
+        "pkgversion": pkg, "commit": commit, "commit_note": note, "configured_with": cfg.group(1) if cfg else "",
+        "compile_flags": cflags, "link_flags": link, "sources": list(sources), "components": components, "identity_lines": toolchain_lines(components),
+        "toolchain_sha256": hashlib.sha256(toolchain_lines(components).encode("ascii")).hexdigest(),
     }
 
 
 def toolchain_stamp(ident: Dict[str, Any]) -> str:
     """the configuration-stamp text of a toolchain identity (sw/Makefile CFG_GUEST / CFG_HOST)"""
     return "triple=%s version=%s commit=%s toolchain_sha256=%s" % (
-        ident["target_triple"], ident["version"], ident["commit"] or "none", ident["toolchain_sha256"])
+        ident["target_triple"], ident["version"], ident["commit"] or "null", ident["toolchain_sha256"])
+
+
+def identity_args(args) -> Dict[str, Any]:
+    """toolchain_identity keyword arguments from the toolchain-id / capability-report command line"""
+    return {"cflags": shlex.split(args.cflags), "triple": args.triple,
+            "ldflags": None if args.ldflags is None else shlex.split(args.ldflags),
+            "sources": [s for s in args.sources.split(",") if s], "tools": args.tool or []}
 
 
 def cmd_toolchain_id(args) -> int:
     try:
-        ident = toolchain_identity(args.cc, args.cflags.split(), args.triple)
+        ident = toolchain_identity(args.cc, **identity_args(args))
     except ValueError as e:
         print("toolchain-id: %s" % e, file=sys.stderr)
         return 1
@@ -917,11 +1183,11 @@ def cmd_capability(args) -> int:
 
     table = load_table()
     rt = roundtrip_report(tool("gcc"))
-    ident = toolchain_identity(tool("gcc"), ["-march=" + args.march, "-mabi=" + args.mabi], args.triple)
+    ident = toolchain_identity(tool("gcc"), **identity_args(args))
     rep = {
         "toolchain": {"gcc": ident, "binutils_objdump": ver([tool("objdump"), "--version"]),
                       "target_triple": ident["target_triple"], "march": args.march, "mabi": args.mabi,
-                      "cflags": args.cflags, "linker_script": "sw/compiler/baremetal.ld"},
+                      "cflags": args.cflags, "ldflags": args.ldflags, "linker_script": "sw/compiler/baremetal.ld"},
         "cacheflex_ops": [{"mnemonic": i["mnemonic"], "privilege": i["privilege"], "lowering": ".insn r (exact encoding, "
                            "operands from contracts/generated/cacheflex_isa.h)", "supported": True}
                           for i in table["instructions"]],
@@ -934,6 +1200,15 @@ def cmd_capability(args) -> int:
     }
     pathlib.Path(args.out).write_text(json.dumps(rep, indent=1, sort_keys=True) + "\n")
     return 0 if rt["pass"] else 1
+
+
+def _identity_options(p: argparse.ArgumentParser) -> None:
+    """the build's toolchain invocations (toolchain_identity): compile flags, link flags + libraries,
+    source kinds, other toolchain executables it runs"""
+    p.add_argument("--cflags", default="", help="the build's compile flags (multilib, -B, -flto, ...)")
+    p.add_argument("--ldflags", help="the build's link flags and libraries (omit when the build does not link)")
+    p.add_argument("--sources", default=".c", help="comma-separated source kinds the build compiles (.c,.S,.cc)")
+    p.add_argument("--tool", action="append", help="another toolchain executable the build runs (repeatable)")
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -975,7 +1250,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.set_defaults(fn=cmd_manifest)
     p = sub.add_parser("toolchain-id")
     p.add_argument("--cc", required=True)
-    p.add_argument("--cflags", default="", help="target flags selecting the multilib (e.g. -march / -mabi)")
+    _identity_options(p)
     p.add_argument("--triple", help="required target triple (-dumpmachine)")
     p.add_argument("--json")
     p.set_defaults(fn=cmd_toolchain_id)
@@ -983,7 +1258,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--march", default="rv64imafdv")
     p.add_argument("--mabi", default="lp64d")
     p.add_argument("--triple", default="riscv64-unknown-elf")
-    p.add_argument("--cflags", default="")
+    _identity_options(p)
     p.add_argument("--receipt", action="append")
     p.add_argument("--out", required=True)
     p.set_defaults(fn=cmd_capability)

@@ -15,7 +15,7 @@ typedef struct {
   uint32_t vlenb;            /* csrr vlenb */
   uint32_t hw_profile_code;  /* (mode << 8) | log2(vlen_bits), mode from the CacheFlex probe */
   int cf_present;            /* spm_status readable and consistent (CF builds only) */
-  int fp16_vector;           /* vfadd.vv at SEW=16 probe gave the exact result */
+  int fp16_vector;           /* e16 vfwcvt / vfwmacc / vfncvt probe gave the exact results */
   uint64_t spm_status;       /* spm_status at boot (0 when absent) */
 } cf_mon_hwinfo_t;
 

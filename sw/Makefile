@@ -10,6 +10,7 @@
 #                             or source SHA rebuilds it in place (or pass B=<dir> to keep both)
 #   make -C sw host           host-model twins (x86 + sw/hostemu CacheFlex model) for numerics tests
 #   make -C sw probe          CC-T06 order-probe objects (-O0 / -O3)
+#   make -C sw print-toolchain-args   the toolchain-identity arguments of this build (CC-001..005)
 #
 # Server safety: never run with unbounded -j (scripts/check_sw.sh uses -j8).
 # ISA policy: global -march=rv64imafdv -mabi=lp64d only; FP16 arithmetic lives in scoped
@@ -28,6 +29,7 @@ TRIPLE    := riscv64-unknown-elf
 CROSS     := $(RISCV_BIN)/$(TRIPLE)-
 CC        := $(CROSS)gcc
 OBJDUMP   := $(CROSS)objdump
+READELF   := $(CROSS)readelf
 PYTHON    ?= python3
 HOSTCC    ?= gcc
 ASM_PY    := $(PYTHON) $(SW)/compiler/cacheflex_asm.py
@@ -66,23 +68,30 @@ HOST_CFLAGS  = -O2 -g -std=gnu11 -fno-common -ffp-contract=off -fno-math-errno $
                -DCF_GEMM_FULL=1 -DCF_ATTN_QBLOCKS=0
 LDFLAGS_G    = -march=$(MARCH) -mabi=$(MABI) -mcmodel=medany -nostdlib -nostartfiles -static \
                -T $(SW)/compiler/baremetal.ld -L$(GEN)
+LDLIBS_G    := -lgcc
 
 # ---- configuration stamps (CC-001..005) -----------------------------------------------------------
 # Every product depends on the exact configuration that made it.  Each stamp holds the toolchain,
 # flags, environment or provenance text and is rewritten only when that text changes, so building
 # the same targets with another ENV, compiler, flag set or source SHA rebuilds them instead of
 # reusing products of a different configuration from the same build directory.
-# The compiler is identified exactly (cacheflex_asm.py toolchain-id: target triple checked against
-# TRIPLE, version, recorded commit, and the SHA-256 of the driver, cc1, collect2, lto-wrapper, as, ld and
-# the linked libgcc), never by its path and version line: another GCC build installed at the same path
-# that prints the same version changes the stamp and rebuilds everything.  Evaluated only when a stamp
-# is refreshed; a toolchain that cannot be identified fails the build.
-CC_ID     = $(shell $(ASM_PY) toolchain-id --cc $(CC) --triple $(TRIPLE) --cflags "-march=$(MARCH) -mabi=$(MABI)" 2>&1 || echo UNIDENTIFIED)
-HOSTCC_ID = $(shell $(ASM_PY) toolchain-id --cc $(HOSTCC) 2>&1 || echo UNIDENTIFIED)
+# The toolchain is identified exactly (cacheflex_asm.py toolchain-id, CC-001..005: target triple checked
+# against TRIPLE, version, recorded commit or null with its reason, and the role-keyed SHA-256 of every
+# toolchain executable this build invokes - the driver and what it runs for the build's own compile and
+# link commands (gcc, cc1, as, collect2, ld here), plus the objdump / readelf the verify-elf, annotate and
+# round-trip steps run - and of the runtime library it links, runtime:libgcc.a), never by its path and
+# version line: another GCC build installed at the same path that prints the same version changes the
+# stamp and rebuilds everything.  Evaluated only when a stamp is refreshed; a toolchain that cannot be
+# identified fails the build.  TC_GUEST_ARGS are the build's exact flags, so the identity follows them.
+shq = '$(subst ','\'',$(1))'
+TC_GUEST_ARGS = --triple $(TRIPLE) --cflags=$(call shq,$(GUEST_CFLAGS)) --ldflags=$(call shq,$(LDFLAGS_G) $(LDLIBS_G)) --sources=.c,.S \
+                --tool $(OBJDUMP) --tool $(READELF)
+CC_ID     = $(shell $(ASM_PY) toolchain-id --cc $(CC) $(TC_GUEST_ARGS) 2>&1 || echo UNIDENTIFIED)
+HOSTCC_ID = $(shell $(ASM_PY) toolchain-id --cc $(HOSTCC) --cflags=$(call shq,$(HOST_CFLAGS)) --ldflags=-lm --sources=.c 2>&1 || echo UNIDENTIFIED)
 CFG_GUEST := $(B)/config/guest.txt
 CFG_PROV  := $(B)/config/provenance.txt
 CFG_HOST  := $(B)/config/host.txt
-CFG_GUEST_TEXT = cc=$(CC) [$(CC_ID)] env=$(ENV) march=$(MARCH) mabi=$(MABI) cflags=$(GUEST_CFLAGS) ldflags=$(LDFLAGS_G)
+CFG_GUEST_TEXT = cc=$(CC) [$(CC_ID)] env=$(ENV) march=$(MARCH) mabi=$(MABI) cflags=$(GUEST_CFLAGS) ldflags=$(LDFLAGS_G) $(LDLIBS_G)
 CFG_PROV_TEXT  = source_sha=$(SOURCE_SHA) build_id=$(BUILD_ID)
 CFG_HOST_TEXT  = hostcc=$(HOSTCC) [$(HOSTCC_ID)] cflags=$(HOST_CFLAGS)
 
@@ -179,7 +188,7 @@ $(B)/elf/$(1)/$(4)/$(5).elf: $(call common_objs,$(2),$(4)) $(B)/obj/$(2)/$(4)/$(
 	@mkdir -p $$(@D)
 	@rm -f $(AGGREGATES) $(B)/elf/$(1)/$(4)/$(5).verify.json $(B)/elf/$(1)/$(4)/$(5).manifest.json
 	$(CC) $(LDFLAGS_G) -Wl,-Map=$$(basename $$@).map -o $$@ $(call common_objs,$(2),$(4)) \
-	  $(B)/obj/$(2)/$(4)/$(call objname,$(PROG_SRC_$(5))).o $(B)/obj/stamp/abi_stamp-$(1).o -lgcc
+	  $(B)/obj/$(2)/$(4)/$(call objname,$(PROG_SRC_$(5))).o $(B)/obj/stamp/abi_stamp-$(1).o $(LDLIBS_G)
 # verification precedes packaging: the manifest of an image is built only after (and again checks)
 # its verify-elf pass, and a stale manifest never outlives a failed verification of a newer image
 $(B)/elf/$(1)/$(4)/$(5).verify.json: $(B)/elf/$(1)/$(4)/$(5).elf $(SW)/compiler/cacheflex_asm.py
@@ -246,13 +255,18 @@ $(foreach v,$(VARIANTS),$(foreach p,$(PROGS),$(eval $(call HOST_PROG_RULE,$(v),$
 # this build); every image's stamp and manifest must carry this build's provenance (IC-001), and the
 # report must account for every image and still match its receipts before anything consumes it
 $(B)/build_manifest.json: $(ALL_CHECKS) $(SW)/compiler/build_report.py $(SW)/compiler/cacheflex_asm.py $(CFG_GUEST) $(CFG_PROV)
-	$(PYTHON) $(SW)/compiler/build_report.py --build $(B) --cc $(CC) --triple $(TRIPLE) --march $(MARCH) \
-	  --mabi $(MABI) --cflags "$(GUEST_CFLAGS)" --ldflags "$(LDFLAGS_G)" --opts "$(OPTS)" --env $(ENV) \
-	  --source-sha $(SOURCE_SHA) --build-id $(BUILD_ID) --out $@ $(ALL_ELFS)
+	$(PYTHON) $(SW)/compiler/build_report.py --build $(B) --cc $(CC) $(TC_GUEST_ARGS) --march $(MARCH) \
+	  --mabi $(MABI) --opts "$(OPTS)" --env $(ENV) --source-sha $(SOURCE_SHA) --build-id $(BUILD_ID) \
+	  --out $@ $(ALL_ELFS)
 $(B)/capability_report.json: $(B)/build_manifest.json $(CFG_GUEST)
 	$(PYTHON) $(SW)/compiler/build_report.py --check $< --build $(B) $(ALL_ELFS)
-	$(ASM_PY) capability-report --march $(MARCH) --mabi $(MABI) --triple $(TRIPLE) --cflags "$(GUEST_CFLAGS)" \
+	$(ASM_PY) capability-report --march $(MARCH) --mabi $(MABI) $(TC_GUEST_ARGS) \
 	  --receipt $(B)/build_manifest.json --out $@
+
+# the toolchain-id / build_report.py arguments of this build's toolchain identity, one per line (tests)
+.PHONY: print-toolchain-args
+print-toolchain-args:
+	@printf '%s\n' $(TC_GUEST_ARGS)
 
 .PHONY: all guest host probe clean gen
 gen: $(GEN)/cf_registry_gen.h $(GEN)/cf_memmap.ld $(GEN)/profiles.mk

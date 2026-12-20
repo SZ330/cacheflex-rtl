@@ -265,24 +265,32 @@ static unsigned log2u(unsigned v) {
 }
 
 static void probe_hw(void) {
-  uint64_t vlenb = 0, r = 0;
+  uint64_t vlenb = 0, n16 = 0, w32 = 0;
   cf_priv_guard_begin();
   __asm__ volatile("csrr %0, vlenb" : "=r"(vlenb));
   if (cf_priv_guard_end((void *)0) || vlenb == 0) fail_closed("RVV not present (vlenb unreadable)");
   g_hw.vlenb = (uint32_t)vlenb;
-  /* FP16 vector arithmetic: 1.0 + 2.0 == 3.0 (0x3C00 + 0x4000 = 0x4200), vector-only encodings */
+  /* FP16 vector arithmetic exactly as the kernels use it (cf_vec.c: e16 sources, e32 accumulators):
+   * vfwcvt.f.f.v 2.0h -> 2.0f (0x40000000), vfwmacc.vv 0.5f + 1.0h * 2.0h = 2.5f, vfncvt.f.f.w 2.5f -> 2.5h
+   * (0x4100); every value is exact, so any trap or other result fails the BE-01 boot gate */
   cf_priv_guard_begin();
   __asm__ volatile(".option push\n\t.option arch, +zvfh\n\t"
-                   "li t0, 0x3C00\n\tli t1, 0x4000\n\t"
+                   "li t0, 0x3C00\n\tli t1, 0x4000\n\tli t2, 0x3F000000\n\t"
+                   "vsetivli zero, 1, e32, m2, ta, ma\n\t"
+                   "vmv.v.x v4, t2\n\t"
                    "vsetivli zero, 1, e16, m1, ta, ma\n\t"
                    "vmv.v.x v1, t0\n\tvmv.v.x v2, t1\n\t"
-                   "vfadd.vv v3, v1, v2\n\t"
+                   "vfwcvt.f.f.v v6, v2\n\t"
+                   "vfwmacc.vv v4, v1, v2\n\t"
+                   "vfncvt.f.f.w v3, v4\n\t"
                    "vmv.x.s %0, v3\n\t"
+                   "vsetivli zero, 1, e32, m2, ta, ma\n\t"
+                   "vmv.x.s %1, v6\n\t"
                    ".option pop"
-                   : "=r"(r)
+                   : "=r"(n16), "=r"(w32)
                    :
-                   : "t0", "t1", "v1", "v2", "v3", "vl", "vtype");
-  g_hw.fp16_vector = !cf_priv_guard_end((void *)0) && (r & 0xFFFFu) == 0x4200u;
+                   : "t0", "t1", "t2", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "vl", "vtype");
+  g_hw.fp16_vector = !cf_priv_guard_end((void *)0) && (n16 & 0xFFFFu) == 0x4100u && (w32 & 0xFFFFFFFFu) == 0x40000000u;
   g_hw.cf_present = 0;
   g_hw.spm_status = 0;
 #if CF_VARIANT_CF
