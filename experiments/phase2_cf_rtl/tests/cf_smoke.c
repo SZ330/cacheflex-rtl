@@ -23,7 +23,7 @@ int main(void) {
   cf_fill(src, sizeof src, 0x51);
   cf_vsetvl(vb, CF_VTYPE(CF_E8, CF_M1));
   CF_VLOAD(8, src);
-  uint64_t off = CF_WAY_BYTES + 3 * CF_LINE;
+  uint64_t off = CF_WAY_BYTES + 4 * CF_LINE;     // spm_off % vlenb == 0 up to vlenb = 256 (ISA_ABI_SPEC section 1)
   cf_st_v8(off, 0);
   cf_ld_v16(off, 0);
   CF_VSAVE(16, cf_vbuf[2]);
