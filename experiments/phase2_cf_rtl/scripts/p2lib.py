@@ -163,5 +163,7 @@ def schema_counters(counters):
                 l2_spm_line_reads=tot("cnt_line_reads"), l2_spm_line_writes=tot("cnt_line_writes"),
                 l2_bypass_gets=tot("cnt_bypass_gets"), l2_bypass_puts=tot("cnt_bypass_puts"),
                 l2_spill_lines=tot("cnt_spill_lines"), l2_bus_faults=tot("cnt_bus_faults"),
+                l2_hit_reads=tot("cnt_l2_hit_reads"), l2_hit_invals=tot("cnt_l2_hit_invals"),
+                l2_sideband_ops=tot("cnt_sideband_ops"), l2_bank_stalls=tot("cnt_bank_stalls"),
                 bridge_tlb_misses=tot("cnt_tlb_misses"), bridge_tlb_flushes=tot("cnt_tlb_flushes"),
                 rtl_counter_registers=len(c))

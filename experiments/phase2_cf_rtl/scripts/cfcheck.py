@@ -30,6 +30,8 @@ CAUSE_ILLEGAL = 2
 MSTATUS_SYNC_MASK = (3 << 9) | (1 << 18) | (1 << 19)   # VS, SUM, MXR
 NOTE_DRAM_WATCH = 0x2101                                # tests/cf_bridge.c CF_NOTE_DRAM_WATCH (pa, reads, writes)
 DRAM_WATCH_RE = re.compile(r"\[p2\] dram_watch line=0x([0-9a-f]+) reads=(\d+) writes=(\d+)")
+DRAM_JITTER_RE = re.compile(r"\[p2\] dram_jitter seed=0x([0-9a-f]+) permille=(\d+) stalls ar=(\d+) aw=(\d+) "
+                            r"w=(\d+) r=(\d+) b=(\d+)")
 
 
 def perms(mask):
@@ -188,7 +190,7 @@ def fmt(v):
     return repr(v)
 
 
-def check_isa(run, vlen):
+def check_isa(run, vlen, test=None):
     out = dict(kind="archmodel_replay", oracle="tests/oracle/cforacle/archmodel.py (sequential ISA model)")
     if not run.get("dump"):
         out.update(verdict="FAIL", failures=["no result buffer dumped (sim verdict %s)" % run["verdict"]], cases={})
@@ -229,6 +231,22 @@ def check_isa(run, vlen):
                                        (line, got[0], got[1], reads, writes))
     if hdr["vlenb"] != vlen // 8:
         failures.append("vlenb %d != VLEN/8" % hdr["vlenb"])
+    # randomized AXI backpressure (+cf_dram_jitter): the harness must report that it actually stalled the bus
+    if any(a.startswith("+cf_dram_jitter=") for a in run.get("argv", [])):
+        m = DRAM_JITTER_RE.search(open(run["log"], errors="replace").read())
+        stalls = [int(x) for x in m.groups()[2:]] if m else []
+        out["dram_jitter"] = dict(zip(("ar", "aw", "w", "r", "b"), stalls)) if m else None
+        if not m or not all(stalls):
+            failures.append("+cf_dram_jitter armed but the harness reports %s backpressure stalls" % (
+                out["dram_jitter"] or "no"))
+    # counter expectations of the catalog (e.g. V-015: the SPM port lost BankedStore arbitration cycles)
+    for name, rule in sorted(((test or {}).get("expect_counters") or {}).items()):
+        tot = sum(v for k, v in (run.get("counters") or {}).items() if k.endswith("." + name))
+        out.setdefault("counter_expectations", {})[name] = dict(rule=rule, value=tot)
+        if rule == "nonzero" and not tot:
+            failures.append("counter %s = 0: expected nonzero" % name)
+        elif rule == "zero" and tot:
+            failures.append("counter %s = %d: expected zero" % (name, tot))
     for name, c in rp.cases.items():
         if name in ("(prologue)", "(end)") and not c["ops"] and not c["mismatches"]:
             continue
@@ -256,4 +274,4 @@ def check(run, test, vlen, variant):
     if test.get("kind") in ("gemm", "attention"):
         import p2numeric
         return p2numeric.check(run, test, vlen, variant)
-    return check_isa(run, vlen)
+    return check_isa(run, vlen, test)

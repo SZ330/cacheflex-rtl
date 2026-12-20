@@ -155,9 +155,12 @@ class SpmEngine(params: InclusiveCacheParameters) extends Module
   val cnt_spill_lines      = RegInit(0.U(64.W))
   val cnt_bus_faults       = RegInit(0.U(64.W))
   val cnt_sideband_ops     = RegInit(0.U(64.W))
+  // cycles the SPM BankedStore port waited behind a higher-priority (normal) port: the SPM port is the lowest
+  // priority full-row port (BankedStore.scala), so these are the arbitration losses of V-015
+  val cnt_bank_stalls      = RegInit(0.U(64.W))
   Seq(cnt_conversions, cnt_conv_dirty_wb, cnt_line_reads, cnt_line_writes, cnt_bypass_gets, cnt_bypass_puts,
       cnt_l2_hit_reads, cnt_l2_hit_invals, cnt_spill_probes, cnt_spill_lines, cnt_bus_faults,
-      cnt_sideband_ops).foreach(dontTouch(_))
+      cnt_sideband_ops, cnt_bank_stalls).foreach(dontTouch(_))
 
   // ---------------------------------------------------------------- defaults
   sbReqReady := st === S.idle
@@ -185,6 +188,7 @@ class SpmEngine(params: InclusiveCacheParameters) extends Module
   io.bs.bits.way := bsWay
   io.bs.bits.set := bsSet
   io.bsWdata := bufLine
+  when (io.bs.valid && !io.bs.ready) { cnt_bank_stalls := cnt_bank_stalls + 1.U }
   io.a.valid := false.B
   io.a.bits := DontCare
   io.aBusy := st === S.putA && beat =/= 0.U

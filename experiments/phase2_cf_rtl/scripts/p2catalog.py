@@ -31,6 +31,13 @@ TESTS = [
                    "+cf_bus_fault=81810000:denied:probe", "+cf_bus_fault=81820080:denied:put:1"]),
     dict(name="cf_fuzz", id=7, srcs=["tests/cf_fuzz.c"], variants=["CF"], budget=120_000_000, stall=4_000_000,
          defs=["-DCF_FUZZ_OPS=160", "-DCF_FUZZ_SEED0=0xC0FFEE01ull"], ids=["V-025", "V-024", "V-014"]),
+    # V-015: SPM-port vs normal-port BankedStore arbitration; the SPM port must have lost arbitration cycles
+    dict(name="cf_bank", id=8, srcs=["tests/cf_bank.c"], variants=["CF"], budget=60_000_000, stall=4_000_000,
+         ids=["V-015"], expect_counters={"cnt_bank_stalls": "nonzero"}),
+    # SIM-T09 / V-014: the seeded differential fuzzer under randomized AXI backpressure and response latency
+    dict(name="cf_fuzz_bp", id=9, srcs=["tests/cf_fuzz.c"], variants=["CF"], budget=200_000_000, stall=8_000_000,
+         defs=["-DCF_FUZZ_OPS=160", "-DCF_FUZZ_SEED0=0xBACC0FF5ull"], ids=["SIM-T09", "V-014", "V-025"],
+         plusargs=["+cf_dram_jitter=5eedf00d:300"]),
 ]
 
 # Workload images (BENCHMARK_PERF_SPEC.md section 2, SIM-T11/T12, IT-113/114): the shared SW kernels on the rtl_sim
@@ -45,6 +52,11 @@ for _n, (_kind, _wid) in enumerate(WORKLOADS):
         TESTS.append(dict(name=_base + _sfx, id=_id0 + _n, srcs=["tests/common/cf_sw_platform.c", _src],
                           variants=[_v], budget=200_000_000, stall=50_000_000, ids=_ids, sw=_sw,
                           gen="%s:%s" % (_kind, _wid), kind=_kind, workload=_wid, pair=_base))
+# V-018: a non-SPM workload with CacheFlex idle - the BL build of W4 (no CacheFlex instruction) on the CacheFlex
+# simulator: outputs bitwise equal to the BL simulator's, every CacheFlex counter zero (receipt variant CF-OFF)
+TESTS.append(dict(name="idle_gemm_w4", id=60, srcs=["tests/common/cf_sw_platform.c", "tests/cf_gemm.c"],
+                  variants=["CF"], budget=200_000_000, stall=50_000_000, ids=["V-018", "SIM-T11"], sw=0,
+                  gen="gemm:W4", kind="gemm", workload="W4", pair="gemm_w4", idle=True, receipt_variant="CF-OFF"))
 
 
 def by_name(names):

@@ -2,6 +2,7 @@
 //
 //   +cf_counters=<file>                 write every CfUnit/SpmEngine cnt_* register (JSON) at the end
 //   +cf_bus_fault=...                   DRAM bus-fault injection (p2_dram.cc)
+//   +cf_dram_watch=... +cf_dram_jitter=...  DRAM line watch / randomized AXI backpressure (p2_dram.cc)
 //
 // Plusargs (all optional unless noted):
 //   +loadmem=<hex> +loadmem_addr=<hex>  preload DRAM (consumed by p1_dram.cc)
@@ -27,6 +28,7 @@
 #include "p1_harness.h"
 
 void p2_dump_counters(int argc, char **argv);
+extern "C" void p2_dram_report();
 
 bool p1_verbose = false;
 bool p1_done_reset = false;
@@ -145,6 +147,7 @@ int main(int argc, char **argv) {
           verdict, p1_exit_code, p1_cycle, secs, secs > 0 ? p1_cycle / secs / 1e3 : 0.0,
           rtl_errors);
   p1_host_report(stderr);
+  p2_dram_report();
   p2_dump_counters(argc, argv);
   top->final();
   delete top;

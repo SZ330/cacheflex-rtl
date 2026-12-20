@@ -12,7 +12,8 @@ checks
   * RVV_BL == RVV_CF bitwise within a CF run (SIM-T11: identical operation order),
   * the image's own P1_CHECKs (REC_CASE check / failure counts),
   * the CacheFlex counter rule (registry cf_counter_rule): CF runs spm_reads + spm_writes + spm_bridge_ops > 0, BL
-    runs (Phase-1 BL simulator, no CacheFlex hardware) all zero.
+    runs (Phase-1 BL simulator, no CacheFlex hardware) all zero; an `idle` image (V-018: BL build on the CacheFlex
+    simulator) reports every CacheFlex counter and all are zero.
 pair() compares the BL simulator's RVV_BL outputs with the CF simulator's RVV_BL and RVV_CF outputs (bitwise)."""
 import functools
 import os
@@ -139,7 +140,7 @@ def check(run, test, vlen, variant):
         out.update(verdict="FAIL", failures=["no result buffer dumped (sim verdict %s)" % run["verdict"]])
         return out
     hdr, recs, (nchk, nfail) = records(run)
-    modes = ["RVV_BL"] + (["RVV_CF"] if variant == "CF" else [])
+    modes = ["RVV_BL"] + (["RVV_CF"] if variant == "CF" and not test.get("idle") else [])
     fused = [0, 1] if test["kind"] == "attention" else [0]
     want = sorted("%s/%s" % (ATTN_NAME[f] if test["kind"] == "attention" else "GEMM", m) for f in fused for m in modes)
     got = sorted(_key(r) for r in recs)
@@ -171,29 +172,39 @@ def check(run, test, vlen, variant):
             out["cases"][name] = dict(verdict="FAIL" if diff else "PASS", compared=len(bl["bits"]), differing=diff)
             if diff:
                 out["failures"].append("%s: %d elements differ" % (name, diff))
-    # registry cf_counter_rule
+    # registry cf_counter_rule; V-018 (idle): the CacheFlex simulator reports its counters and every one is zero
     sc = p2lib.schema_counters(run.get("counters"))
     spm = sc["spm_reads"] + sc["spm_writes"] + sc["spm_bridge_ops"]
-    ok = spm > 0 if variant == "CF" else (run.get("counters") is None or not any(sc.values()))
-    out["cases"]["cf_counter_rule"] = dict(verdict="PASS" if ok else "FAIL", spm_reads=sc["spm_reads"],
-                                           spm_writes=sc["spm_writes"], spm_bridge_ops=sc["spm_bridge_ops"])
+    active = {k: v for k, v in sc.items() if k != "rtl_counter_registers" and v}
+    if test.get("idle"):
+        ok = run.get("counters") is not None and not active
+    elif variant == "CF":
+        ok = spm > 0
+    else:
+        ok = run.get("counters") is None or not active
+    name = "V-018/zero_spurious_counters" if test.get("idle") else "cf_counter_rule"
+    out["cases"][name] = dict(verdict="PASS" if ok else "FAIL", spm_reads=sc["spm_reads"],
+                              spm_writes=sc["spm_writes"], spm_bridge_ops=sc["spm_bridge_ops"], nonzero=active,
+                              counters_reported=run.get("counters") is not None)
     if not ok:
-        out["failures"].append("cf_counter_rule (%s): spm_reads+spm_writes+spm_bridge_ops = %d" % (variant, spm))
+        out["failures"].append("%s (%s): spm_reads+spm_writes+spm_bridge_ops = %d, nonzero counters %s" % (
+            name, variant, spm, sorted(active)))
     out["header"] = hdr
     out["verdict"] = "FAIL" if out["failures"] else "PASS"
     return out
 
 
-def pair(cf_run, bl_run):
+def pair(cf_run, bl_run, modes=("RVV_BL", "RVV_CF")):
     """Cross-simulator check of one workload: the BL simulator's RVV_BL outputs vs the CF simulator's RVV_BL and
-    RVV_CF outputs, bitwise per algorithm (CF disabled == Phase-1 BL behaviour; CF enabled == same numbers)."""
+    RVV_CF outputs (`modes`), bitwise per algorithm (CF disabled == Phase-1 BL behaviour; CF enabled == same
+    numbers)."""
     _, cf, _ = records(cf_run)
     _, bl, _ = records(bl_run)
     cfk = {_key(r): r for r in cf}
     out, fails = {}, []
     for r in bl:
         pre = _key(r).split("/")[0]
-        for m in ("RVV_BL", "RVV_CF"):
+        for m in modes:
             o = cfk.get(pre + "/" + m)
             if o is None:
                 fails.append("CF run has no %s/%s record" % (pre, m))
