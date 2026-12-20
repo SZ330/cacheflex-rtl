@@ -1,0 +1,102 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "20261220T033311Z-u50-5bf4b5",
+  "test_id": "BUILD-07",
+  "cell_id": "U50CacheFlexVLEN128/CF-ON",
+  "timestamp_utc": "2026-12-20T03:56:19Z",
+  "environment": "fpga_placed_routed",
+  "runtime_mode": "none",
+  "status": "BLOCKED",
+  "classification": "DIAGNOSTIC_BRINGUP",
+  "architecture": "riscv64",
+  "backend_id": "riscv_rvv_cacheflex",
+  "build_profile": "U50CacheFlexVLEN128",
+  "variant": "CF-ON",
+  "source_revisions": {
+    "parent": "da00ebd6438198122cb5e1892629455aa19b6246",
+    "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+    "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+    "patch_hash": null
+  },
+  "spec_revisions": {
+    "interface_registry_version": "1.0.0",
+    "interface_registry_sha256": "d906de8de6c694a38d611fead3d5df34459c2e1d45718de62811c180fb25f0d4",
+    "specs_sha256": "79b21c0d204253ece961caed4fb202c095bc2527717e82c85d341c763ac8d1cd"
+  },
+  "tools": {
+    "compiler": null,
+    "simulator": null,
+    "vivado_xrt": "Vivado 2025.1",
+    "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64"
+  },
+  "vector": {
+    "VLEN_bits": 128,
+    "vlenb": 16,
+    "SEW": null,
+    "LMUL": null,
+    "vl": null,
+    "fp16": null,
+    "isa_flags": "rv64imafdv",
+    "physical_lanes": null,
+    "bus_width_bits": null
+  },
+  "config": {
+    "l2_ways": 8,
+    "spm_ways": null,
+    "clock_hz": null,
+    "memory_map": "MEM-MAP-1",
+    "tiling": null
+  },
+  "workload": {
+    "shape": null,
+    "layout": null,
+    "precision": null,
+    "seed": null,
+    "input_sha256": null,
+    "output_sha256": null,
+    "binary_sha256": null
+  },
+  "execution": {
+    "argv": [
+      "fpga/u50/scripts/run_u50_flow.py",
+      "all",
+      "--out-root",
+      "fpga/u50/evidence",
+      "--threads",
+      "8"
+    ],
+    "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13",
+    "timeout_s": null,
+    "exit_code": 2,
+    "start_utc": "2026-12-20T03:56:19Z",
+    "end_utc": "2026-12-20T03:56:19Z"
+  },
+  "correctness": {
+    "oracle": null,
+    "tolerances": null,
+    "atol": null,
+    "rtol": null,
+    "norm_error": null,
+    "checksums": null,
+    "verdict": "NOT_RUN"
+  },
+  "measurements": {
+    "cycles": null,
+    "duration_s": null,
+    "clock_hz": null,
+    "gflops": null,
+    "bandwidth_gbps": null,
+    "counters": null,
+    "repetition_index": null,
+    "roi": null
+  },
+  "artifacts": [],
+  "blockers": [
+    {
+      "reason": "u50-route-128 for U50CacheFlexVLEN128 needs the Ocelot CF SoC (Chipyard SmallBobcatV128Config + CacheFlex) as synthesizable Verilog at the cf_u50_shell_top guest port (GUEST_KIND=1); 3rdparty/chipyard is not checked out and no SoC export exists, so the flow refuses to elaborate instead of synthesizing a black box; a bitstream additionally needs the installed U50 Vitis platform (xpfm/xsa) + XRT, absent here",
+      "prerequisite": "Phase 1-2 Ocelot BL/CF SoC Verilog export (Chipyard, pinned in contracts/source_lock.json) wired to the guest port; U50 platform xilinx_u50_gen3x16_xdma_* for v++ --link",
+      "evidence": "shell-only Vivado route of the same platform at VLEN 128 with the CFMG guest stub: fpga/u50/evidence/2026-12-20/20261220T033311Z-u50-5bf4b5/u50-shell-stub-vlen128/route/manifest.json (DIAGNOSTIC_BRINGUP, not this profile)",
+      "next_action": "attach the exported SoC at GUEST_KIND=1 and rerun `python3 fpga/u50/scripts/run_u50_flow.py route --vlen 128` (ascending 128 -> 2048)"
+    }
+  ]
+}
