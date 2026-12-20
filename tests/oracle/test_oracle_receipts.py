@@ -670,16 +670,18 @@ def test_timed_out_run_is_a_valid_fail_receipt():
 
 
 # ---- per_launch evidence by child receipts (SPE-183) -------------------------------------------------------
-def _child(directory, name, start, end, timeout_s=30, status="PASS", **exe):
-    """A child receipt file (its own artifacts materialized beside it) and the parent's artifact for it."""
+def _child(directory, name, start, end, timeout_s=30, status="PASS", kind="child_receipt", kids=(), **exe):
+    """A child receipt file (its own artifacts materialized beside it, plus kids: artifacts relative to the
+    child's directory) and the parent's artifact for it."""
     r = _timed(timeout_s, start="2026-12-19T08:%sZ" % start, end="2026-12-19T08:%sZ" % end, **exe)
     r["status"] = r["correctness"]["verdict"] = status
     sub = directory / name
     sub.mkdir(parents=True, exist_ok=True)
     materialize(r, sub)
+    r["artifacts"] += list(kids)
     data = json.dumps(r).encode()
     (sub / "receipt.json").write_bytes(data)
-    return {"path": "%s/receipt.json" % name, "sha256": hashlib.sha256(data).hexdigest(), "kind": "child_receipt",
+    return {"path": "%s/receipt.json" % name, "sha256": hashlib.sha256(data).hexdigest(), "kind": kind,
             "description": "launch %s" % name}
 
 
@@ -700,6 +702,32 @@ def test_per_launch_child_receipts(tmp_path):
     assert receipts.validate_receipt(_parent(tmp_path, nested), REG, base_dir=str(tmp_path)) == []
     # without base_dir the children cannot be verified
     assert "base_dir" in _errs(r)
+
+
+@pytest.mark.parametrize("kind", ["child_receipt", "preemption_receipt", "run_log", "evidence"])
+def test_child_receipt_recognised_by_content_not_kind(tmp_path, kind):
+    # SPE-183 owner ruling: artifact kind is an open string; a child is any hash-verified receipt JSON artifact
+    ok = _parent(tmp_path, _child(tmp_path, "l0", "00:00", "00:25", kind=kind))
+    assert receipts.validate_receipt(ok, REG, base_dir=str(tmp_path)) == []
+    bad = _parent(tmp_path, _child(tmp_path, "l1", "00:00", "00:45", kind=kind))
+    assert "child receipt artifacts[2] l1/receipt.json" in _errs(bad, base_dir=str(tmp_path))
+
+
+def test_child_artifacts_resolve_against_the_child_directory(tmp_path):
+    # a per_launch child proving its own launches by grandchildren stored relative to ITS directory
+    grand = _child(tmp_path / "l0", "g", "00:00", "00:20")                 # tmp/l0/g/receipt.json
+    assert grand["path"] == "g/receipt.json"
+    child = _child(tmp_path, "l0", "00:00", "01:00", timeout_scope="per_launch", kids=[grand])
+    assert receipts.validate_receipt(_parent(tmp_path, child), REG, base_dir=str(tmp_path)) == []
+    slow = _child(tmp_path / "l1", "g", "00:00", "00:40")                  # 40 s > 30 s, two levels down
+    child = _child(tmp_path, "l1", "00:00", "01:00", timeout_scope="per_launch", kids=[slow])
+    errs = _errs(_parent(tmp_path, child), base_dir=str(tmp_path))
+    assert "l1/receipt.json: child receipt artifacts[2] g/receipt.json: PASS after a timeout" in errs, errs
+    # a valid receipt at tmp/g/receipt.json is beside the PARENT: the child's "g/receipt.json" does not reach it
+    stray = _child(tmp_path, "g", "00:00", "00:20")
+    child = _child(tmp_path, "l2", "00:00", "01:00", timeout_scope="per_launch", kids=[stray])
+    assert "l2/receipt.json: timeout scope 'per_launch' requires" in _errs(_parent(tmp_path, child),
+                                                                         base_dir=str(tmp_path))
 
 
 @pytest.mark.parametrize("damage", ["child_over_budget", "child_timed_out_fail", "child_tampered", "no_children",
