@@ -21,8 +21,11 @@ TESTS = [
          ids=["V-002", "V-004", "V-005", "V-006", "V-007", "V-022", "SIM-T04", "SIM-T05"]),
     dict(name="cf_bridge", id=4, srcs=["tests/cf_bridge.c"], variants=["CF"], budget=40_000_000,
          stall=4_000_000, ids=["V-008", "V-009", "V-011", "V-012", "V-021", "SIM-T06"] +
-         ["O-%02d" % i for i in range(1, 13) if i != 9],   # O-09 not met (serializing bridges): TT-08 cell BLOCKED
-         plusargs=["+cf_dram_watch=81900000", "+cf_dram_watch=81910040"]),   # tests/cf_bridge.c DW_X, DW_Y
+         ["O-%02d" % i for i in range(1, 13)],
+         plusargs=["+cf_dram_watch=81900000", "+cf_dram_watch=81910040"],    # tests/cf_bridge.c DW_X, DW_Y
+         # O-06: an spm_wb install replayed younger loads that had already read the line; O-09: younger loads
+         # completed while a bridge was in flight (bridges do not serialize the pipeline)
+         expect_counters={"cnt_bridge_ld_replays": "nonzero", "cnt_bridge_overlap_loads": "nonzero"}),
     dict(name="cf_vm", id=5, srcs=["tests/cf_vm.c"], variants=["CF"], budget=40_000_000, stall=4_000_000,
          ids=["V-010", "V-011", "V-016", "V-019", "V-023", "V-002", "V-024"]),
     dict(name="cf_faults", id=6, srcs=["tests/cf_faults.c"], variants=["CF"], budget=40_000_000, stall=4_000_000,
@@ -41,17 +44,25 @@ TESTS = [
 ]
 
 # Workload images (BENCHMARK_PERF_SPEC.md section 2, SIM-T11/T12, IT-113/114): the shared SW kernels on the rtl_sim
-# sampled ROI (scripts/p2workloads.py).  "<base>" is the CF build (RVV_BL + RVV_CF, CacheFlex simulator),
-# "<base>_bl" the BL build (RVV_BL only, Phase-1 BL simulator); scripts/p2numeric.py pairs them.
-WORKLOADS = [("gemm", "W%d" % i) for i in range(1, 8)] + [("attention", "A256")]
-for _n, (_kind, _wid) in enumerate(WORKLOADS):
-    _base = ("gemm_" if _kind == "gemm" else "attn_") + _wid.lower()
+# sampled ROI (scripts/p2workloads.py).  "<base>" is the CF build (CacheFlex simulator), "<base>_bl" the BL build
+# (RVV_BL only, Phase-1 BL simulator); scripts/p2numeric.py pairs them.  GEMM CF images run RVV_BL + RVV_CF.
+# Attention is the canonical A2048 (CD-012: K/V of 512 KiB > the 256 KiB normal L2 beside the 4-way SPM partition,
+# reused by 2 query blocks), one algorithm per image (UNFUSED_ATTN / FUSED_FLASH_ATTN run in parallel) and RVV_CF
+# only in the CF image (`algos`, `cf_modes`): SIM-T11 is its bitwise equality with the BL simulator's RVV_BL.
+ATTN_ALGOS = {0: "unfused", 1: "fused"}
+WORKLOADS = [("gemm", "W%d" % i, None) for i in range(1, 8)] + [("attention", "A2048", a) for a in sorted(ATTN_ALGOS)]
+for _n, (_kind, _wid, _algo) in enumerate(WORKLOADS):
+    _base = "gemm_" + _wid.lower() if _kind == "gemm" else "attn_%s_%s" % (_wid.lower(), ATTN_ALGOS[_algo])
     _src = "tests/cf_gemm.c" if _kind == "gemm" else "tests/cf_attn.c"
     _ids = ["SIM-T12", "SIM-T11", "IT-113" if _kind == "gemm" else "IT-114"]
     for _v, _sw, _sfx, _id0 in (("CF", 1, "", 20), ("BL", 0, "_bl", 40)):
-        TESTS.append(dict(name=_base + _sfx, id=_id0 + _n, srcs=["tests/common/cf_sw_platform.c", _src],
-                          variants=[_v], budget=200_000_000, stall=50_000_000, ids=_ids, sw=_sw,
-                          gen="%s:%s" % (_kind, _wid), kind=_kind, workload=_wid, pair=_base))
+        _t = dict(name=_base + _sfx, id=_id0 + _n, srcs=["tests/common/cf_sw_platform.c", _src],
+                  variants=[_v], budget=200_000_000, stall=50_000_000, ids=_ids, sw=_sw,
+                  gen="%s:%s" % (_kind, _wid), kind=_kind, workload=_wid, pair=_base)
+        if _kind == "attention":
+            _t.update(algos=[_algo], cf_modes=["RVV_CF"],
+                      defs=["-DWL_ALGOS=%d" % (1 << _algo)] + (["-DWL_CF_MODES=2"] if _v == "CF" else []))
+        TESTS.append(_t)
 # V-018: a non-SPM workload with CacheFlex idle - the BL build of W4 (no CacheFlex instruction) on the CacheFlex
 # simulator: outputs bitwise equal to the BL simulator's, every CacheFlex counter zero (receipt variant CF-OFF)
 TESTS.append(dict(name="idle_gemm_w4", id=60, srcs=["tests/common/cf_sw_platform.c", "tests/cf_gemm.c"],

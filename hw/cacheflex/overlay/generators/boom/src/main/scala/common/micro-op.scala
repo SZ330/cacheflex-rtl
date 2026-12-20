@@ -157,6 +157,12 @@ class MicroOp(implicit p: Parameters) extends BoomBundle
                          is_vec || // vector ops stay unsafe until the VPU completes them (they may raise exceptions)
                          uopc === uopCFX // CacheFlex scalar SPM ops may raise spm_fault until the CfUnit completes them
 
+  // CacheFlex bridge (spm_cp / spm_wb: uopCFX in custom-0; the management ops are custom-1). A bridge dispatches into
+  // an empty ROB with a drained STQ (is_unique) but, unlike the other unique ops, does not hold younger dispatch
+  // (no ROB s_wait_till_empty, no flush on commit): younger instructions execute while it is in flight (O-09).
+  def is_cf_bridge     = uopc === uopCFX &&
+                         inst(6, 0) === _root_.cacheflex.contracts.CacheFlexContracts.Opcodes.Custom0.U
+
   def fu_code_is(_fu: UInt) = (fu_code & _fu) =/= 0.U
 }
 

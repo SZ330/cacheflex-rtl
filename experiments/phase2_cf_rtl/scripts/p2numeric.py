@@ -16,6 +16,8 @@ checks
     simulator) reports every CacheFlex counter and all are zero.
 pair() compares the BL simulator's RVV_BL outputs with the CF simulator's RVV_BL and RVV_CF outputs (bitwise)."""
 import functools
+import math
+import operator
 import os
 import re
 import struct
@@ -92,15 +94,34 @@ def _gemm(wid):
     return c, expect, shape, ref
 
 
+def attention_rows(Q, K, V, tokens, heads, head_dim, rows):
+    """cforacle.numerics.attention_ref (non-causal, scale 1/sqrt(head_dim)) evaluated for the query rows `rows` of
+    every head only, [heads][rows][head_dim]: the same expression term by term (the full T x T reference is
+    impractical at T = 2048; tests/rtl checks this equals attention_ref element for element)."""
+    scale = 1.0 / math.sqrt(head_dim)
+    f = numerics.fp16_to_float
+    out = []
+    for h in range(heads):
+        base = h * tokens * head_dim
+        kr = [[f(b) for b in K[base + t * head_dim: base + (t + 1) * head_dim]] for t in range(tokens)]
+        vc = [[f(V[base + t * head_dim + d]) for t in range(tokens)] for d in range(head_dim)]
+        for i in rows:
+            qi = [f(b) for b in Q[base + i * head_dim: base + (i + 1) * head_dim]]
+            s = [scale * math.fsum(map(operator.mul, qi, kr[j])) for j in range(tokens)]
+            m = max(s)
+            w = [math.exp(x - m) for x in s]
+            denom = math.fsum(w)
+            for d in range(head_dim):
+                out.append(math.fsum(map(operator.mul, w, vc[d])) / denom)
+    return out
+
+
 @functools.lru_cache(maxsize=None)
 def _attn(wid):
-    c = p2workloads.attn_case()
-    if c["id"] != wid:
-        raise KeyError(wid)
+    c = p2workloads.attn_case(wid)
     Q, K, V = p2workloads.attn_inputs(c)
-    full = numerics.attention_ref(Q, K, V, c["tokens"], c["heads"], c["head_dim"])
     T, d = c["tokens"], c["head_dim"]
-    ref = [full[(h * T + i) * d + k] for h in range(c["heads"]) for i in c["rows"] for k in range(d)]
+    ref = attention_rows(Q, K, V, T, c["heads"], d, c["rows"])
     expect = dict(T=T, H=c["heads"], d=d, BR=c["br"], QBLOCKS=c["qblocks"], NSEL=len(c["rows"]))
     shape = numerics.attention_shape(T, c["heads"], d)
     return c, expect, shape, ref
@@ -140,8 +161,9 @@ def check(run, test, vlen, variant):
         out.update(verdict="FAIL", failures=["no result buffer dumped (sim verdict %s)" % run["verdict"]])
         return out
     hdr, recs, (nchk, nfail) = records(run)
-    modes = ["RVV_BL"] + (["RVV_CF"] if variant == "CF" and not test.get("idle") else [])
-    fused = [0, 1] if test["kind"] == "attention" else [0]
+    modes = list(test.get("cf_modes", ["RVV_BL", "RVV_CF"])) if variant == "CF" and not test.get("idle") else \
+        ["RVV_BL"]
+    fused = list(test.get("algos", [0, 1])) if test["kind"] == "attention" else [0]
     want = sorted("%s/%s" % (ATTN_NAME[f] if test["kind"] == "attention" else "GEMM", m) for f in fused for m in modes)
     got = sorted(_key(r) for r in recs)
     if got != want or any(r["kind"] != test["kind"] for r in recs):

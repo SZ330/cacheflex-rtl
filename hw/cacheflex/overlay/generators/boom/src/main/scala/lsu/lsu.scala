@@ -224,6 +224,13 @@ class LSUCoreIO(implicit p: Parameters) extends BoomBundle()(p)
   // Tell the DCache to clear prefetches/speculating misses
   val fence_dmem   = Input(Bool())
 
+  // CacheFlex (hw/cacheflex overlay): the coherent write of an spm_wb bridge to this physical 64 B line completed
+  // (L1 copies were probed out before it and the L2 held the set throughout). The bridge is the oldest instruction
+  // in flight, so every valid LDQ entry is younger: loads of the line that already executed read the old data and
+  // are replayed through the memory-ordering mini-exception, as on a store-address search (O-06).
+  val cf_wb_install = Input(Valid(UInt(coreMaxAddrBits.W)))
+  val cf_wb_replay  = Output(Bool()) // that search replayed >= 1 load
+
   // Speculatively tell the IQs that we'll get load data back next cycle
   val spec_ld_wakeup = Output(Vec(memWidth, Valid(UInt(maxPregSz.W))))
   // Tell the IQs that the load we speculated last cycle was misspeculated
@@ -1697,6 +1704,10 @@ class LSU(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule()(p)
   val wb_forward_ld_addr  = RegNext(mem_forward_ld_addr)
   val wb_forward_stq_idx  = RegNext(mem_forward_stq_idx)
 
+  // CacheFlex spm_wb install search (LSUCoreIO.cf_wb_install)
+  val cf_wb_replays = WireInit(VecInit((0 until numLdqEntries).map(x=>false.B)))
+  io.core.cf_wb_replay := cf_wb_replays.asUInt.orR
+
   for (i <- 0 until numLdqEntries) {
     val l_valid = ldq(i).valid
     val l_bits  = ldq(i).bits
@@ -1706,6 +1717,16 @@ class LSU(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule()(p)
     val l_forwarders      = widthMap(w => wb_forward_valid(w) && wb_forward_ldq_idx(w) === i.U)
     val l_is_forwarding   = l_forwarders.reduce(_||_)
     val l_forward_stq_idx = Mux(l_is_forwarding, Mux1H(l_forwarders, wb_forward_stq_idx), l_bits.forward_stq_idx)
+
+    // a load of the installed line that issued to the D$ (or forwarded) before the install read stale data
+    when (io.core.cf_wb_install.valid && l_valid && l_bits.addr.valid && !l_bits.addr_is_virtual &&
+          !l_bits.uop.is_vec &&
+          (l_addr >> blockOffBits) === (io.core.cf_wb_install.bits >> blockOffBits) &&
+          (l_bits.executed || l_bits.succeeded || l_is_forwarding || s1_executing_loads(i))) {
+      ldq(i).bits.order_fail := true.B
+      failed_loads(i)        := true.B
+      cf_wb_replays(i)       := true.B
+    }
 
 
     val block_addr_matches = widthMap(w => lcam_addr(w) >> blockOffBits === l_addr >> blockOffBits)

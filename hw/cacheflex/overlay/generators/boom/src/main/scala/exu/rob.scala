@@ -93,7 +93,7 @@ class RobIo(
   val vxcpt_has_vstart = Input(Bool())
   val vxcpt_raw  = Input(Bool())          // CacheFlex: vxcpt is an spm_fault whose tval is vxcpt_tval (64-bit)
   val vxcpt_tval = Input(UInt(xLen.W))
-  // CacheFlex: spm_fault of the (unique, hence only) uopCFX in flight, raised by the CfUnit with its 64-bit tval
+  // CacheFlex: spm_fault of the uopCFX in flight (unique, hence the oldest), raised by the CfUnit with its 64-bit tval
   val cfxcpt      = Flipped(new ValidIO(new Exception()))
   val cfxcpt_tval = Input(UInt(xLen.W))
 
@@ -685,7 +685,8 @@ class Rob(
     (usingCacheFlex.B && IsOlder(io.vxcpt.bits.uop.rob_idx, io.lxcpt.bits.uop.rob_idx, rob_head_idx)))
   when (!(io.flush.valid || exception_thrown) && rob_state =/= s_rollback) {
     when (io.cfxcpt.valid) {
-      // the uopCFX is the only instruction in the ROB (unique): its exception is always the oldest
+      // the uopCFX is the oldest instruction in the ROB (unique: dispatched into an empty ROB, and nothing younger
+      // can reach the head before it completes): its exception is always the oldest
       r_xcpt_val              := true.B
       next_xcpt_uop           := io.cfxcpt.bits.uop
       next_xcpt_uop.exc_cause := io.cfxcpt.bits.cause
@@ -889,7 +890,8 @@ class Rob(
           rob_state := s_rollback
         } .otherwise {
           for (w <- 0 until coreWidth) {
-            when (io.enq_valids(w) && io.enq_uops(w).is_unique) {
+            // CacheFlex: a bridge (spm_cp/spm_wb) is unique only at dispatch; younger instructions follow it (O-09)
+            when (io.enq_valids(w) && io.enq_uops(w).is_unique && !io.enq_uops(w).is_cf_bridge) {
               rob_state := s_wait_till_empty
             }
           }
@@ -918,7 +920,8 @@ class Rob(
           ; //rob_state := s_rollback
         } .otherwise {
           for (w <- 0 until coreWidth) {
-            when (io.enq_valids(w) && io.enq_uops(w).is_unique) {
+            // CacheFlex: a bridge (spm_cp/spm_wb) is unique only at dispatch; younger instructions follow it (O-09)
+            when (io.enq_valids(w) && io.enq_uops(w).is_unique && !io.enq_uops(w).is_cf_bridge) {
               rob_state := s_wait_till_empty
             }
           }

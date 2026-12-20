@@ -14,6 +14,7 @@
 import glob
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -38,10 +39,61 @@ from cforacle import receipts as CR  # noqa: E402
 # ---- oracles ---------------------------------------------------------------------------------------------------
 def test_workload_generator_selftest():
     shapes = p2workloads.self_test()
-    assert sorted(shapes) == ["W%d" % i for i in range(1, 8)]
-    assert len(set(shapes.values())) == 7
-    for wid, (m, n, k) in shapes.items():
+    assert sorted(shapes) == ["A2048"] + ["W%d" % i for i in range(1, 8)]
+    gemm = {w: s for w, s in shapes.items() if w.startswith("W")}
+    assert len(set(gemm.values())) == 7
+    for wid, (m, n, k) in gemm.items():
         assert m * n * k <= p2workloads.ROI_MACS
+
+
+def test_attention_is_canonical_and_reuses_kv_beyond_the_normal_l2():
+    """BENCHMARK_PERF_SPEC.md section 2 CD-012: the RTL attention workload is a canonical CF_ATTN_CONFIGS entry with
+    T >= 2048 whose K/V bytes per head exceed the normal L2 left beside the SPM ways, reused by >= 2 query blocks;
+    both algorithms run, each in a CF image (RVV_CF) paired with a BL image (RVV_BL on the BL simulator)."""
+    canon = {a[0]: a[1:] for a in p2workloads.attn_workloads()}
+    att = [t for t in p2catalog.TESTS if t.get("kind") == "attention"]
+    assert {t["workload"] for t in att} == {"A2048"}
+    c = p2workloads.attn_case("A2048")
+    assert (c["tokens"], c["heads"], c["head_dim"]) == canon["A2048"] and c["tokens"] >= 2048
+    assert c["kv_bytes_per_head"] > c["normal_l2_bytes"] and c["qblocks"] >= 2
+    assert len({i // c["br"] for i in c["rows"]}) == c["qblocks"]
+    for algo in (0, 1):
+        pair = [t for t in att if t["algos"] == [algo]]
+        assert sorted(t["variants"][0] for t in pair) == ["BL", "CF"] and len({t["pair"] for t in pair}) == 1
+        assert all(t["cf_modes"] == ["RVV_CF"] for t in pair)
+
+
+def test_attention_rows_equal_the_oracle_reference():
+    Q, K, V = numerics.attention_inputs(0x1234, 40, 2, 8)
+    full = numerics.attention_ref(Q, K, V, 40, 2, 8)
+    rows = [0, 1, 17, 39]
+    want = [full[(h * 40 + i) * 8 + k] for h in range(2) for i in rows for k in range(8)]
+    assert p2numeric.attention_rows(Q, K, V, 40, 2, 8, rows) == want
+
+
+def _attn_rec(test, mode, fused):
+    _, expect, _, ref = p2numeric.case(test)
+    info = dict.fromkeys(p2numeric.ATTN_INFO, 0)
+    info.update(expect)
+    out = [numerics.float_to_fp16(x) for x in ref]
+    m = {"RVV_BL": 1, "RVV_CF": 2}[mode]
+    words = [info[k] for k in p2numeric.ATTN_INFO] + [0] * (p2numeric.INFO_WORDS - len(p2numeric.ATTN_INFO))
+    data = struct.pack("<%dQ" % p2numeric.INFO_WORDS, *words) + struct.pack("<%dH" % len(out), *out)
+    return (p2numeric.REC_WORKLOAD, [p2numeric.WL_ATTN | m << 8 | fused << 16, 1000, 900, 0], data)
+
+
+def test_numeric_judge_split_attention_images(tmp_path):
+    cf_t, bl_t = (p2catalog.by_name([n])[0] for n in ("attn_a2048_fused", "attn_a2048_fused_bl"))
+    cf_run = _run(tmp_path, [_case("a", 3), _attn_rec(cf_t, "RVV_CF", 1), _case("(end)", 4)], CF_COUNTERS, "cf.bin")
+    bl_run = _run(tmp_path, [_case("a", 2), _attn_rec(bl_t, "RVV_BL", 1), _case("(end)", 3)], None, "bl.bin")
+    chk = p2numeric.check(cf_run, cf_t, 128, "CF")
+    assert chk["verdict"] == "PASS", chk["failures"]
+    assert p2numeric.check(bl_run, bl_t, 128, "BL")["verdict"] == "PASS"
+    assert p2numeric.pair(cf_run, bl_run, tuple(cf_t["cf_modes"]))["verdict"] == "PASS"
+    # an unfused record in the fused image, or a missing RVV_CF record, is a FAIL
+    wrong = _run(tmp_path, [_case("a", 3), _attn_rec(cf_t, "RVV_CF", 0), _case("(end)", 4)], CF_COUNTERS, "w.bin")
+    assert p2numeric.check(wrong, cf_t, 128, "CF")["verdict"] == "FAIL"
+    assert p2numeric.check(bl_run, cf_t, 128, "CF")["verdict"] == "FAIL"
 
 
 def _buf(path, recs, vlenb=16, test_id=24):
@@ -175,6 +227,24 @@ def test_rtl_cf_flow_runs_the_qualification_in_order():
     assert 'flow="scripts/flows/rtl_${kind}.sh"' in text and 'exec bash "$flow" "$width" "$profile"' in text
     mk = (REPO_ROOT / "Makefile").read_text()
     assert "RTL_CF := $(addprefix rtl-cf-,$(WIDTHS))" in mk and "bash scripts/run_rtl.sh cf $*" in mk
+
+
+@pytest.mark.parametrize("prev", [None, "FAIL", "BLOCKED"])
+def test_qualify_width_refuses_unless_the_predecessor_width_passed(tmp_path, prev):
+    """SPEC.md sections 4 / 7 ascending order: VLEN 256 is refused (exit 2, before anything is touched) when the
+    VLEN 128 width receipt is missing or not PASS; run in a sandbox copy so the real results are never read."""
+    for rel in ("experiments/phase1_bl_qual/env.sh", "experiments/phase2_cf_rtl/env.sh",
+                "experiments/phase2_cf_rtl/scripts/qualify_width.sh"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO_ROOT / rel, tmp_path / rel)
+    if prev:
+        (tmp_path / "results/phase2/vlen_128").mkdir(parents=True)
+        (tmp_path / "results/phase2/vlen_128/manifest.json").write_text(json.dumps(dict(status=prev)))
+    env = dict(os.environ, P1_OUT=str(tmp_path / "out1"), P2_OUT=str(tmp_path / "out2"))
+    r = subprocess.run(["bash", str(tmp_path / "experiments/phase2_cf_rtl/scripts/qualify_width.sh"), "256",
+                        "--order-check-only"], capture_output=True, text=True, env=env)
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert ("not PASS" if prev else "has no width receipt") in r.stderr
 
 
 @pytest.mark.parametrize("args", [["512", "U50CacheBaselineVLEN512"], ["4096"], []])

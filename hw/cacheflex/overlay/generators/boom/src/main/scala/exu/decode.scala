@@ -544,7 +544,11 @@ object VDecode extends DecodeConstants with VectorInstructions
 /**
  * CacheFlex SPM instructions (hw/cacheflex overlay; encodings from the registry-generated CacheFlexContracts).
  *  - spm_config/spm_allocate/spm_deallocate (custom-1, S-mode) and spm_cp/spm_wb (custom-0) are executed by the
- *    CfUnit: uopCFX on the CSR port, serialized (unique, ROB and STQ drained) and flushed on commit.
+ *    CfUnit: uopCFX on the CSR port, dispatched into an empty ROB with a drained STQ (unique). The management ops
+ *    are serializing (nothing younger dispatches until they commit, flushed on commit); the bridges are not:
+ *    younger instructions dispatch and execute while a bridge is in flight (MicroOp.is_cf_bridge, O-09), the
+ *    bridge stays unsafe (PNR) until the CfUnit completes it, and an spm_wb install replays younger loads of its
+ *    destination line that already executed (LSU cf_wb_install).
  *  - spm_ld/spm_st (custom-0) are vector instructions (EEW = SEW, EMUL = 1) executed by the SPM vector path of the
  *    OVI wrapper; they use neither the regular LDQ nor STQ.
  */
@@ -555,8 +559,8 @@ object CFDecode extends DecodeConstants
   BitPat(I.SPM_CONFIG_BITPAT)     ->List(Y, N, X, uopCFX,  IQT_INT, FU_CSR, RT_X,   RT_FIX, RT_FIX, N, IS_X, N, N, N, N, N, M_X, 0.U, N, N, N, Y, Y, CSR.N, N),
   BitPat(I.SPM_ALLOCATE_BITPAT)   ->List(Y, N, X, uopCFX,  IQT_INT, FU_CSR, RT_FIX, RT_FIX, RT_X,   N, IS_X, N, N, N, N, N, M_X, 0.U, N, N, N, Y, Y, CSR.N, N),
   BitPat(I.SPM_DEALLOCATE_BITPAT) ->List(Y, N, X, uopCFX,  IQT_INT, FU_CSR, RT_FIX, RT_FIX, RT_X,   N, IS_X, N, N, N, N, N, M_X, 0.U, N, N, N, Y, Y, CSR.N, N),
-  BitPat(I.SPM_CP_BITPAT)         ->List(Y, N, X, uopCFX,  IQT_INT, FU_CSR, RT_X,   RT_FIX, RT_FIX, N, IS_X, N, N, N, N, N, M_X, 0.U, N, N, N, Y, Y, CSR.N, N),
-  BitPat(I.SPM_WB_BITPAT)         ->List(Y, N, X, uopCFX,  IQT_INT, FU_CSR, RT_X,   RT_FIX, RT_FIX, N, IS_X, N, N, N, N, N, M_X, 0.U, N, N, N, Y, Y, CSR.N, N),
+  BitPat(I.SPM_CP_BITPAT)         ->List(Y, N, X, uopCFX,  IQT_INT, FU_CSR, RT_X,   RT_FIX, RT_FIX, N, IS_X, N, N, N, N, N, M_X, 0.U, N, N, N, Y, N, CSR.N, N),
+  BitPat(I.SPM_WB_BITPAT)         ->List(Y, N, X, uopCFX,  IQT_INT, FU_CSR, RT_X,   RT_FIX, RT_FIX, N, IS_X, N, N, N, N, N, M_X, 0.U, N, N, N, Y, N, CSR.N, N),
   BitPat(I.SPM_LD_BITPAT)         ->List(Y, N, X, uopVEC,  IQT_VEC, FU_VEC, RT_VEC, RT_FIX, RT_X,   N, IS_X, N, N, N, N, N, M_X, 0.U, N, N, N, N, N, CSR.N, Y),
   BitPat(I.SPM_ST_BITPAT)         ->List(Y, N, X, uopVEC,  IQT_VEC, FU_VEC, RT_X,   RT_FIX, RT_X,   N, IS_X, N, N, N, N, N, M_X, 0.U, N, N, N, N, N, CSR.N, Y)
   )

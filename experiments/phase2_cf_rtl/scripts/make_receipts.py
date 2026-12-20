@@ -68,13 +68,13 @@ SUMMARY, SUMMARY_DETAILS = "cf_qualification_summary.json", "cf_qualification_su
 WIDTH_GATES = ["TT-06", "TT-07", "BUILD-03", "BUILD-04", "SIM-002", "IT-102", "IT-106", "IT-107",
                "IT-108", "IT-113", "IT-114"]
 ORDERING_IDS = ["O-%02d" % i for i in range(1, 13)]
-O09_REASON = ("O-09 (bridge on (a, A) + unrelated (b, B): unrelated accesses progress without a false global stall) is "
-              "not met by this implementation: spm_cp / spm_wb are executed by the CfUnit as unique, flush-on-commit "
-              "uops (ROB and STQ drained before, younger instructions refetched after), i.e. every bridge is a global "
-              "pipeline serialization point; the other orderings hold through that serialization")
-O09_PREREQ = ("a non-serializing dual-LSQ bridge coordinator: bridges retire into a retained-bridge queue whose "
-              "(a, A) records hold only conflicting younger regular / SPM accesses (O-02/03/06/07/08) and fences / "
-              "context switches (O-10)")
+# hardware evidence an ordering id needs beyond its functional cases (CfUnit counters of the cf_bridge run; the
+# catalog's expect_counters make the image FAIL without them)
+ORDERING_COUNTERS = {
+    "O-06": ("cnt_bridge_ld_replays", "spm_wb installs that replayed younger loads of the destination line which had "
+                                      "already executed (LSU memory-ordering mini-exception)"),
+    "O-09": ("cnt_bridge_overlap_loads", "cycles in which a younger load wrote back while a bridge was in flight"),
+}
 COUNTER_KEYS = ("spm_reads", "spm_writes", "spm_bridge_ops", "spm_lsq_ops")
 TIMEOUT_POLICY = ("deterministic cycle watchdogs; a timeout after launch is FAIL: +max-cycles (catalog budget), "
                   "+stall cycles without a progress-word change (HANG), BOOM's idle-pipeline assertion, plus a "
@@ -339,7 +339,8 @@ def not_run(W, t, path, cls, base, errors, why=None):
 def workload_numbers(W, t, r):
     """Correctness / measurement blocks of a GEMM or attention receipt: the records of the receipt's mode (CF
     images: RVV_CF; BL images: RVV_BL), one combined SW-009 comparison over every computed element of every
-    algorithm, the per-record detail, the in-image RVV_BL == RVV_CF check and the BL-sim vs CF-sim pairing."""
+    algorithm, the per-record detail and the BL-sim vs CF-sim pairing (BL-sim RVV_BL against every CF-sim mode of
+    the image: RVV_BL == RVV_CF in-image as well where the CF image runs both)."""
     variant = t["variants"][0]
     mode = "RVV_CF" if variant == "CF" and not t.get("idle") else "RVV_BL"
     _, recs, _ = p2numeric.records(r)
@@ -370,7 +371,8 @@ def workload_numbers(W, t, r):
         blt = [b for b in W.tests if b.get("pair") == t["pair"] and b["variants"] == ["BL"]]
         blr = W.run(blt[0]) if blt else None
         if blr and blr.get("dump") and os.path.isfile(blr["dump"]):
-            pair = p2numeric.pair(r, blr, ("RVV_BL",) if t.get("idle") else ("RVV_BL", "RVV_CF"))
+            pair = p2numeric.pair(r, blr, ("RVV_BL",) if t.get("idle") else tuple(t.get("cf_modes",
+                                                                                         ("RVV_BL", "RVV_CF"))))
             pair["bl_run"] = dict(dump_sha256=blr.get("dump_sha256"), simulator_sha256=blr.get("simulator_sha256"))
         corr["cross_simulator"] = pair or dict(verdict="NOT_RUN", failures=["no BL-simulator run of the pair"])
     info = [dict(mode=x["mode"], algorithm=p2numeric._key(x).split("/")[0], cycles=x["cycles"],
@@ -471,12 +473,20 @@ def test_receipt(W, t, errors):
                                         % (c["id"], c["operator"], c["roi"]["M"], c["roi"]["N"], c["roi"]["K"],
                                            c["M"], c["N"], c["K"], c["roi"]["divisor"]))
         else:
+            algos = " and ".join(p2numeric.ATTN_NAME[a] for a in t.get("algos", [0, 1]))
             workload.update(shape=shape, layout="Q/K/V/O [heads][tokens][head_dim] row-major",
                             rows_computed=c["rows"], query_block=dict(br=c["br"], qblocks=c["qblocks"]),
-                            description="attention %s T=%d H=%d d=%d, UNFUSED_ATTN and FUSED_FLASH_ATTN, query-block "
-                                        "sampling: %d of %d rows computed (every K/V block streamed or pinned per "
-                                        "computed block)" % (c["id"], c["tokens"], c["heads"], c["head_dim"],
-                                                             len(c["rows"]), c["tokens"]))
+                            kv_reuse=dict(kv_bytes_per_head=c["kv_bytes_per_head"],
+                                          normal_l2_bytes=c["normal_l2_bytes"], spm_ways=c["spm_ways"],
+                                          kv_passes=c["qblocks"],
+                                          exceeds_normal_l2=c["kv_bytes_per_head"] > c["normal_l2_bytes"],
+                                          rule="BENCHMARK_PERF_SPEC.md section 2 CD-012"),
+                            description="attention %s T=%d H=%d d=%d, %s, query-block sampling: %d of %d rows "
+                                        "computed in %d blocks (every K/V block streamed or pinned per computed "
+                                        "block: %d KiB of K/V per head > %d KiB normal L2 beside %d SPM ways)" % (
+                                            c["id"], c["tokens"], c["heads"], c["head_dim"], algos, len(c["rows"]),
+                                            c["tokens"], c["qblocks"], c["kv_bytes_per_head"] // 1024,
+                                            c["normal_l2_bytes"] // 1024, c["spm_ways"]))
         workload.update(precision="fp16 inputs/outputs, fp32 accumulation", seed="0x%08X" % c["seed"],
                         output_sha256=rep["output_sha256"], dump_sha256=r.get("dump_sha256"))
         ways = max([x["info"].get("spm_ways_used", 0) for x in mine] or [0]) if rv == "CF" else 0
@@ -711,33 +721,36 @@ def width_receipt(W, build, cells, order, errors):
 
 
 def ordering_receipt(W, cells, errors):
-    """TT-08 / O-01..O-12 cell of the width: the functional verdict of every O-xx case of the cf_bridge image (its
-    receipt and oracle verdict are the evidence) and O-09, which this implementation does not meet (BLOCKED on a
-    non-serializing bridge coordinator; FAIL if any functional ordering case fails)."""
+    """TT-08 / O-01..O-12 cell of the width: the verdict of every O-xx case of the cf_bridge image (its receipt and
+    oracle verdict are the evidence), plus the hardware evidence of ORDERING_COUNTERS (O-06 replays of younger loads
+    by an spm_wb install, O-09 younger loads completing under a bridge) and the O-09 progress measurement (completion
+    cycles of a DRAM-cold spm_cp, of unrelated L1-miss loads, and of both back to back)."""
     path = os.path.join(W.res, "receipts", "ordering.json")
     c = next(x for x in cells if x["name"] == "cf_bridge")
     rb = load(c["receipt"])
     ver = os.path.join(W.res, "verdicts", "cf_bridge.json")
     cases = (load(ver).get("cases") if os.path.isfile(ver) else None) or {}
+    run = W.run(p2catalog.by_name(["cf_bridge"])[0]) or {}
+    counters = run.get("counters") or {}
     per = {}
     for o in ORDERING_IDS:
         cs = {k: v.get("verdict") for k, v in cases.items() if k.startswith(o + "/")}
         ok = bool(cs) and all(v == "PASS" for v in cs.values()) and c["status"] == "PASS"
-        per[o] = dict(cases=cs, functional="PASS" if ok else ("NOT_RUN" if not cs else "FAIL"),
-                      status="PASS" if ok else ("NOT_RUN" if not cs else "FAIL"))
-    per["O-09"].update(status="BLOCKED", reason=O09_REASON)
-    failing = [o for o, v in per.items() if v["functional"] != "PASS"]
-    status = "FAIL" if failing else "BLOCKED"
-    blockers = [dict(reason=O09_REASON, prerequisite=O09_PREREQ,
-                     evidence="hw/cacheflex/overlay/generators/boom/src/main/scala/exu/decode.scala (CFDecode: "
-                              "uopCFX unique + flush_on_commit for spm_cp/spm_wb); cf_bridge.json case "
-                              "O-09/unrelated_progress (functional only)",
-                     next_action="implement the retained-bridge coordinator in CfUnit / LSU / SPM LSQ; rerun "
-                                 "cf_bridge with an O-09 progress measurement")]
-    if failing:
-        blockers.append(dict(reason="ordering cases not passing: %s" % ", ".join(failing),
-                             prerequisite="every O-xx case of cf_bridge PASS", evidence="cf_bridge.json",
-                             next_action="see the cf_bridge receipt blockers"))
+        per[o] = dict(cases=cs, functional="PASS" if ok else ("NOT_RUN" if not cs else "FAIL"))
+        if o in ORDERING_COUNTERS:
+            name, what = ORDERING_COUNTERS[o]
+            val = sum(v for k, v in counters.items() if k.endswith("." + name))
+            per[o]["hardware_evidence"] = dict(counter=name, value=val, meaning=what)
+            ok = ok and val > 0
+        per[o]["status"] = "PASS" if ok else ("NOT_RUN" if not cs else "FAIL")
+    timing = (load(ver).get("o09_timing") if os.path.isfile(ver) else None)
+    per["O-09"]["progress"] = timing
+    failing = [o for o, v in per.items() if v["status"] != "PASS"]
+    status = "FAIL" if failing else "PASS"
+    blockers = [dict(reason="ordering cells not passing: %s" % ", ".join(failing),
+                     prerequisite="every O-xx case of cf_bridge PASS with its hardware evidence",
+                     evidence="cf_bridge.json, cf_bridge counters", next_action="see the cf_bridge receipt blockers")
+                ] if failing else []
     base = common(W, "CF", classification(W.vlen, "directed"), (rb.get("execution") or {}).get("git") or
                   dict(parent=W.prov.get("parent")))
     arts = [W.art(os.path.dirname(path), c["receipt"], "receipt", "cf_bridge receipt (O-xx cases)")]
@@ -756,9 +769,10 @@ def ordering_receipt(W, cells, errors):
                        dict(argv=None, cwd=None, timeout_s=None, exit_code=None, start_utc=None, end_utc=None)),
         correctness=dict(oracle=(rb.get("correctness") or {}).get("oracle"), tolerances=numerics.exact_policy(),
                          atol=0.0, rtol=0.0, norm_error=0.0, checksums=(rb.get("correctness") or {}).get("checksums"),
-                         verdict="FAIL" if failing else "NOT_RUN", orderings=per,
-                         verdict_note="O-01..O-08 / O-10..O-12 functional verdicts from cf_bridge; O-09's progress "
-                                      "invariant is not demonstrable on serializing bridges"),
+                         verdict="FAIL" if failing else "PASS", orderings=per,
+                         verdict_note="O-01..O-12 verdicts from the cf_bridge oracle replay; O-06 / O-09 also need "
+                                      "their CfUnit counters nonzero; bridges complete before they retire, so O-10's "
+                                      "retained records are never outstanding at a fence / context switch"),
         measurements=dict(cycles=None, duration_s=None, clock_hz=None, gflops=None, bandwidth_gbps=None,
                           counters=(rb.get("measurements") or {}).get("counters"), repetition_index=0,
                           roi="cf_bridge ordering cases"),

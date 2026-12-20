@@ -1,9 +1,10 @@
 // Phase-2 RTL FP16 attention image (BENCHMARK_PERF_SPEC.md section 2 attention / CD-T08, VERIFICATION_SPEC
 // SIM-T11, SIM-T12, IT-114): the shared SW kernel cf_attn_run (sw/kernels/attention_fp16.c) in UNFUSED_ATTN and
-// FUSED_FLASH_ATTN, on the configuration of scripts/p2workloads.py ATTN with query-block sampling (every K/V block
-// is still streamed / pinned for each computed query block).
-//   BL build (CF_VARIANT_CF = 0, Phase-1 BL simulator): RVV_BL.   CF build: RVV_BL then RVV_CF (K/V blocks pinned in
-//   SPM), same binary.
+// FUSED_FLASH_ATTN, on a canonical configuration sampled by scripts/p2workloads.py ATTN_RTL (query-block sampling:
+// every K/V block is still streamed / pinned for each computed query block).
+//   WL_ALGOS (bit 0 UNFUSED_ATTN, bit 1 FUSED_FLASH_ATTN) selects the algorithms of the image.
+//   BL build (CF_VARIANT_CF = 0, Phase-1 BL simulator): RVV_BL.   CF build: the modes of WL_CF_MODES (bit 0 RVV_BL,
+//   bit 1 RVV_CF: K/V blocks pinned in SPM), same binary.
 // Every computed output row is logged (CF_REC_WORKLOAD) and judged by scripts/p2numeric.py (FP64 oracle, SW-009,
 // reduction length max(head_dim, tokens); bitwise between modes / simulators); the image checks return codes,
 // untouched unselected rows and RVV_BL == RVV_CF per algorithm.
@@ -11,6 +12,13 @@
 #include "cf_util.h"
 #include "cf_sw_platform.h"
 #include CF_WL_HEADER
+
+#ifndef WL_ALGOS
+#define WL_ALGOS 3u
+#endif
+#ifndef WL_CF_MODES
+#define WL_CF_MODES 3u
+#endif
 
 #define NQB ((WL_T + WL_BR - 1) / WL_BR)
 #define NSEL (WL_QBLOCKS < NQB ? WL_QBLOCKS * WL_BR : WL_T)   // first blocks (qb_first = 0, qb_step = NQB / qblocks)
@@ -27,13 +35,16 @@ int main(void) {
   uint16_t *O[2][2] = {{0, 0}, {0, 0}};
   cf_rt_init(P1_TEST_ID);
   const unsigned vlenb = (unsigned)cf_read_vlenb();
-  p1_printf("[cf] attention %s VLEN=%d vlenb=%u T=%d H=%d d=%d br=%d qblocks=%d rows=%d variant=%s\n", WL_ID,
-            VLEN_BITS, vlenb, WL_T, WL_H, WL_D, WL_BR, WL_QBLOCKS, NSEL, CF_VARIANT_CF ? "CF" : "BL");
+  p1_printf("[cf] attention %s VLEN=%d vlenb=%u T=%d H=%d d=%d br=%d qblocks=%d rows=%d variant=%s algos=%u modes=%u\n",
+            WL_ID, VLEN_BITS, vlenb, WL_T, WL_H, WL_D, WL_BR, WL_QBLOCKS, NSEL, CF_VARIANT_CF ? "CF" : "BL",
+            (unsigned)WL_ALGOS, CF_VARIANT_CF ? (unsigned)WL_CF_MODES : 1u);
   P1_CHECK(cf_sw_init(), "SW platform probe (FP16 vector ops / CacheFlex presence)");
   P1_CHECK(NQB % (WL_QBLOCKS < NQB ? WL_QBLOCKS : 1) == 0 || WL_QBLOCKS >= NQB, "query-block sampling layout");
   for (unsigned f = 0; f < 2; f++) {
+    if (!((WL_ALGOS >> f) & 1u)) continue;
     cf_case(f ? "SIM-T12/attention_fused" : "SIM-T12/attention_unfused");
-    for (unsigned m = 0; m < (CF_VARIANT_CF ? 2u : 1u); m++) {
+    for (unsigned m = 0; m < 2; m++) {
+      if (!(CF_VARIANT_CF ? (WL_CF_MODES >> m) & 1u : m == 0)) continue;
       cf_attn_args_t a;
       cf_attn_stats_t st;
       __builtin_memset(&a, 0, sizeof(a));
@@ -92,9 +103,11 @@ int main(void) {
           if (row_selected(i)) p1_memcpy(o + (s++) * WL_D, O[f][m] + (h * WL_T + i) * WL_D, WL_D * 2u);
     }
 #if CF_VARIANT_CF
-    uint64_t diff = 0;
-    for (size_t e = 0; e < n; e++) diff += O[f][0][e] != O[f][1][e];
-    P1_CHECK(diff == 0, "%s RVV_BL vs RVV_CF: %lu elements differ", f ? "fused" : "unfused", (unsigned long)diff);
+    if ((WL_CF_MODES & 3u) == 3u) {
+      uint64_t diff = 0;
+      for (size_t e = 0; e < n; e++) diff += O[f][0][e] != O[f][1][e];
+      P1_CHECK(diff == 0, "%s RVV_BL vs RVV_CF: %lu elements differ", f ? "fused" : "unfused", (unsigned long)diff);
+    }
 #endif
   }
   P1_CHECK(cf_sw_teardown() == 0, "SPM teardown");

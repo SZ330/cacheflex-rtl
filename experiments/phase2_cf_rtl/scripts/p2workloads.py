@@ -9,11 +9,15 @@ Single source for the image build (generated input headers) and the numerical ch
   independently for its own shape (so distinct workloads keep distinct shapes, CD-012).  Input values are the
   top-left corner of the full workload's canonical stream (A at row*K + col, B at M*K + row*N + col), as in
   gemm_bench.
-* Attention: one configuration (tokens, heads, head_dim) with query-block sampling (the first `qblocks` blocks of
-  `br` rows), Q/K/V from the canonical attention stream (cforacle.numerics.attention_inputs layout).
+* Attention: the canonical configurations of sw/kernels/cf_workloads.h CF_ATTN_CONFIGS (parsed) that ATTN_RTL
+  samples for rtl_sim: query-block sampling (`qblocks` blocks of `br` rows spread over T, every K/V block streamed
+  or pinned for each), Q/K/V from the canonical attention stream (cforacle.numerics.attention_inputs layout).
+  CD-012: at T >= 2048 the K/V bytes of a head exceed the normal L2 left beside the SPM partition and >= 2 query
+  blocks reuse them (self_test checks both).
 
 The canonical stream is the SplitMix64 counter stream of cforacle.numerics.gen_fp16 / sw cf_gen_f16: element i is
 mix(seed + (i + 1) * gamma); stream_at() computes it directly and self_test() checks it against gen_fp16."""
+import json
 import os
 import re
 import sys
@@ -30,7 +34,9 @@ MASK64 = (1 << 64) - 1
 ROI_MACS = 1 << 18                    # rtl_sim sampled-ROI MAC budget (gemm_bench CF_GEMM_ROI_MACS)
 ROI_MACS_MIN = 1 << 16                # gemm_bench CF_GEMM_ROI_MACS_MIN
 GEMM_SPM_WAYS = 2                     # gemm_bench CF_SPM_WAYS (the CF/2 profile)
-ATTN = dict(id="A256", tokens=256, heads=1, head_dim=64, br=16, qblocks=1, spm_ways=4)
+# rtl_sim sampling of the canonical attention configurations: br = 16 query rows per block (the kernel's query tile
+# at rtl_sim; CF_ATTN_BR_DEFAULT = 64 on the board), qblocks = 2 blocks (K/V reused once)
+ATTN_RTL = {"A2048": dict(br=16, qblocks=2)}
 
 
 def _sw(path):
@@ -87,8 +93,34 @@ def gemm_inputs(c):
     return A, B
 
 
-def attn_case():
-    c = dict(ATTN)
+def attn_workloads():
+    """[(id, tokens, heads, head_dim)] from sw/kernels/cf_workloads.h CF_ATTN_CONFIGS."""
+    txt = _sw("kernels/cf_workloads.h")
+    body = txt[txt.index("#define CF_ATTN_CONFIGS"):]
+    rows = re.findall(r"X\((A\w+), (\d+), (\d+), (\d+)\)", body)
+    if not rows:
+        raise RuntimeError("cf_workloads.h: no CF_ATTN_CONFIGS rows")
+    return [(r[0], int(r[1]), int(r[2]), int(r[3])) for r in rows]
+
+
+def kernel_param(name):
+    """An unsigned #define of sw/kernels/cf_kernels.h (e.g. CF_ATTN_DEFAULT_SPM_WAYS)."""
+    m = re.search(r"#define\s+%s\s+(\d+)u?\b" % name, _sw("kernels/cf_kernels.h"))
+    if not m:
+        raise RuntimeError("cf_kernels.h: no %s" % name)
+    return int(m.group(1))
+
+
+def attn_case(wid):
+    cfg = {a[0]: a for a in attn_workloads()}
+    if wid not in cfg or wid not in ATTN_RTL:
+        raise KeyError(wid)
+    _, T, H, d = cfg[wid]
+    with open(os.path.join(p2lib.ROOT, "contracts", "interface_registry.json")) as f:
+        geo = json.load(f)["spm"]["geometry"]
+    c = dict(id=wid, tokens=T, heads=H, head_dim=d, spm_ways=kernel_param("CF_ATTN_DEFAULT_SPM_WAYS"), **ATTN_RTL[wid])
+    c["kv_bytes_per_head"] = 2 * T * d * 2            # K and V, FP16
+    c["normal_l2_bytes"] = (geo["l2_ways"] - c["spm_ways"]) * geo["way_bytes"]
     c["seed"] = seed()
     # query-block sampling of tests/cf_attn.c row_selected() (cf_attn_args qb_first = 0, qb_step = nqb / qblocks)
     nqb = -(-c["tokens"] // c["br"])
@@ -122,7 +154,7 @@ def emit_header(kind, wid, path):
                   "#define WL_RK %d" % r["K"], "#define WL_DIV %d" % r["divisor"],
                   "#define WL_SPM_WAYS %d" % c["spm_ways"], _c_array("wl_A", A), _c_array("wl_B", B)]
     else:
-        c = attn_case()
+        c = attn_case(wid)
         Q, K, V = attn_inputs(c)
         lines += ['#define WL_ID "%s"' % c["id"], "#define WL_T %d" % c["tokens"], "#define WL_H %d" % c["heads"],
                   "#define WL_D %d" % c["head_dim"], "#define WL_BR %d" % c["br"],
@@ -141,6 +173,12 @@ def self_test():
         r = gemm_roi(w[2], w[4], w[3])
         assert r[:3] not in shapes.values(), "CD-012: %s collapses onto %s" % (w[0], shapes)
         shapes[w[0]] = r[:3]
+    for wid in ATTN_RTL:
+        c = attn_case(wid)
+        if c["tokens"] >= 2048:
+            assert c["kv_bytes_per_head"] > c["normal_l2_bytes"] and c["qblocks"] >= 2, \
+                "CD-012: %s K/V reuse does not exceed the normal L2 (%s)" % (wid, c)
+        shapes[wid] = (c["tokens"], c["heads"], c["head_dim"])
     return shapes
 
 

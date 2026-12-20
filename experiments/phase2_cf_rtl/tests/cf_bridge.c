@@ -54,6 +54,95 @@ static void stslot(uint64_t off, uint64_t salt) {
   }
 }
 
+// O-06: spm_wb(a -> A) whose very next instructions load all eight dwords of A. Bridges do not serialize the
+// pipeline, so the loads issue while the bridge is in flight and first read the old line; the install replays
+// them (LSU memory-ordering mini-exception), and the logged values - the record's destination line, compared with
+// the model's coherent memory by the checker - must be the new line.
+static void wb_then_load_now(uint64_t off, uint8_t *A) {
+  static uint64_t got[8] __attribute__((aligned(64)));
+  cf_op_t o = {0};
+  o.word = CF_ENCODE_SPM_WB(CF_X_RS1, CF_X_RS2);
+  o.kind = CF_K_WB;
+  o.a0 = off;
+  o.a1 = VA(A);
+  o.a2_before = o.a2_after = CF_RD_SENTINEL;
+  o.trap_count_before = cf_trap.count;
+  register uint64_t a0 __asm__("a0") = off;
+  register uint64_t a1 __asm__("a1") = VA(A);
+  uint64_t d0, d1, d2, d3, d4, d5, d6, d7;
+  __asm__ volatile(".word %[wb]\n\tld %0, 0(a1)\n\tld %1, 8(a1)\n\tld %2, 16(a1)\n\tld %3, 24(a1)\n\t"
+                   "ld %4, 32(a1)\n\tld %5, 40(a1)\n\tld %6, 48(a1)\n\tld %7, 56(a1)"
+                   : "=&r"(d0), "=&r"(d1), "=&r"(d2), "=&r"(d3), "=&r"(d4), "=&r"(d5), "=&r"(d6), "=&r"(d7),
+                     "+r"(a0), "+r"(a1)
+                   : [wb] "i"(CF_ENCODE_SPM_WB(CF_X_RS1, CF_X_RS2))
+                   : "memory");
+  got[0] = d0, got[1] = d1, got[2] = d2, got[3] = d3, got[4] = d4, got[5] = d5, got[6] = d6, got[7] = d7;
+  o.line = (const uint8_t *)got;
+  o.line_valid = 1;
+  cf_log_op(&o);
+}
+
+// O-09: completion time (mcycle; csrr dispatches into an empty ROB, so each bracket waits for everything before
+// it) of an spm_cp from a DRAM-cold line alone, of O9_N independent loads of unrelated L2-resident lines alone,
+// and of the copy immediately followed by the same loads. A serializing bridge adds the two; here the loads run
+// while the copy is in flight.
+#define O9_N 8
+#define O9_B(i) line(40 + (i))
+#define O9_LOADS                                                                                         \
+  "ld t0, 0(%[b])\n\tld t1, 64(%[b])\n\tld t2, 128(%[b])\n\tld t3, 192(%[b])\n\tld t4, 256(%[b])\n\t" \
+  "ld t5, 320(%[b])\n\tld t6, 384(%[b])\n\tld a2, 448(%[b])\n\t"                                       \
+  "add t0, t0, t1\n\tadd t2, t2, t3\n\tadd t4, t4, t5\n\tadd t6, t6, a2\n\tadd t0, t0, t2\n\t"         \
+  "add t4, t4, t6\n\tadd %[s], t0, t4\n\t"
+static void o9_prepare(uint8_t *A) {
+  cf_l2_flush_line(VA(A));                            // the copy source is an outer Get
+  for (int i = 0; i < O9_N; i++) l1_evict(O9_B(i));   // the loads are L1 misses / L2 hits
+}
+static void o9_log_cp(uint8_t *A, uint64_t off) {
+  cf_op_t o = {0};
+  o.word = CF_ENCODE_SPM_CP(CF_X_RS1, CF_X_RS2);
+  o.kind = CF_K_CP;
+  o.a0 = VA(A);
+  o.a1 = off;
+  o.a2_before = o.a2_after = CF_RD_SENTINEL;
+  o.trap_count_before = cf_trap.count;
+  cf_log_op(&o);
+}
+static uint64_t __attribute__((noinline)) o9_cp(uint8_t *A, uint64_t off) {
+  o9_prepare(A);
+  register uint64_t a0 __asm__("a0") = VA(A);
+  register uint64_t a1 __asm__("a1") = off;
+  uint64_t c0 = p1_rdcycle();
+  __asm__ volatile(".word %[cp]" : "+r"(a0), "+r"(a1) : [cp] "i"(CF_ENCODE_SPM_CP(CF_X_RS1, CF_X_RS2)) : "memory");
+  uint64_t c1 = p1_rdcycle();
+  o9_log_cp(A, off);
+  return c1 - c0;
+}
+static uint64_t __attribute__((noinline)) o9_loads(uint8_t *A, uint64_t *sum) {
+  o9_prepare(A);
+  uint64_t s;
+  uint64_t c0 = p1_rdcycle();
+  __asm__ volatile(O9_LOADS : [s] "=r"(s) : [b] "r"(O9_B(0)) : "t0", "t1", "t2", "t3", "t4", "t5", "t6", "a2",
+                   "memory");
+  uint64_t c1 = p1_rdcycle();
+  *sum = s;
+  return c1 - c0;
+}
+static uint64_t __attribute__((noinline)) o9_cp_loads(uint8_t *A, uint64_t off, uint64_t *sum) {
+  o9_prepare(A);
+  register uint64_t a0 __asm__("a0") = VA(A);
+  register uint64_t a1 __asm__("a1") = off;
+  uint64_t s;
+  uint64_t c0 = p1_rdcycle();
+  __asm__ volatile(".word %[cp]\n\t" O9_LOADS
+                   : [s] "=r"(s), "+r"(a0), "+r"(a1)
+                   : [cp] "i"(CF_ENCODE_SPM_CP(CF_X_RS1, CF_X_RS2)), [b] "r"(O9_B(0))
+                   : "t0", "t1", "t2", "t3", "t4", "t5", "t6", "a2", "memory");
+  uint64_t c1 = p1_rdcycle();
+  o9_log_cp(A, off);
+  *sum = s;
+  return c1 - c0;
+}
+
 static void v008(void) {
   cf_case("V-008/cp_l1_hit");
   wline(line(0), 0x800);
@@ -222,6 +311,11 @@ static void ordering(void) {
   wline(line(15), 0x1061);
   cf_spm_wb(WAY_OFF(1, 25), VA(line(15)), 0);
   cf_obs(VA(line(15)), 64);
+  cf_case("O-06/wb_then_immediate_loads");
+  stslot(WAY_OFF(1, 37), 0x1062);
+  wline(line(29), 0x1063);                            // A dirty in L1: the loads hit the old line first
+  wb_then_load_now(WAY_OFF(1, 37), line(29));
+  cf_obs(VA(line(29)), 64);
   cf_case("O-07/wb_then_store");
   stslot(WAY_OFF(1, 26), 0x107);
   cf_spm_wb(WAY_OFF(1, 26), VA(line(16)), 0);
@@ -251,6 +345,23 @@ static void ordering(void) {
   P1_CHECK(bad == 0, "unrelated traffic");
   cf_note(0x09, c1 - c0, 0, 0);
   ldslot(WAY_OFF(1, 29));
+  cf_case("O-09/loads_overlap_bridge");
+  wline(line(30), 0x1092);
+  for (int i = 0; i < O9_N; i++) wline(O9_B(i), 0x1093 + i);
+  uint64_t want = 0;
+  for (int i = 0; i < O9_N; i++) want += *(volatile uint64_t *)O9_B(i);
+  uint64_t tb = 0, tl = 0, tbl = 0, s1 = 0, s2 = 0;
+  for (int it = 0; it < 2; it++) {                    // the second round is measured (warm I$ / branch state)
+    tb = o9_cp(line(30), WAY_OFF(1, 38));
+    tl = o9_loads(line(30), &s1);
+    tbl = o9_cp_loads(line(30), WAY_OFF(1, 38), &s2);
+  }
+  cf_note(0x0109, tb, tl, tbl);
+  P1_CHECK(s1 == want && s2 == want, "O-09 unrelated load values");
+  P1_CHECK(tl >= 32, "O-09 the unrelated loads are L1 misses (measurable)");
+  const uint64_t shorter = tb < tl ? tb : tl;          // hidden = tb + tl - tbl must be >= half of the shorter
+  P1_CHECK(tbl <= tb + tl && 2 * (tb + tl - tbl) >= shorter, "O-09 unrelated loads overlap the bridge");
+  ldslot(WAY_OFF(1, 38));
   cf_case("O-10/bridge_then_fence_ecall");
   stslot(WAY_OFF(1, 30), 0x110);
   cf_spm_wb(WAY_OFF(1, 30), VA(line(20)), 0);

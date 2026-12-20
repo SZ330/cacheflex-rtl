@@ -1773,6 +1773,16 @@ class BoomCore(cfEdge: Option[freechips.rocketchip.tilelink.TLEdgeOut] = None)(i
     cf.io.ptbr         := csr.io.ptbr
     cf.io.sfence       := io.ifu.sfence
     io.ptw_tlb         <> cf.io.ptw
+    // non-serializing bridges (O-09): an spm_wb install replays younger loads of its line (LSU); load writebacks
+    // during a bridge are counted as evidence of younger progress
+    io.lsu.cf_wb_install.valid := cf.io.wbInstall.valid
+    io.lsu.cf_wb_install.bits  := cf.io.wbInstall.bits
+    cf.io.ldReplay     := io.lsu.cf_wb_replay
+    cf.io.ldWb         := mem_resps.map(_.valid).reduce(_||_)
+  }
+  if (cfunit.isEmpty) {
+    io.lsu.cf_wb_install.valid := false.B
+    io.lsu.cf_wb_install.bits  := 0.U
   }
 
   //-------------------------------------------------------------

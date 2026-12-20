@@ -5,8 +5,13 @@
 //   semantics (ENABLE/PRESERVE_DEFAULT/OWNER_ID RW, ACTIVE_WAYS RO, FAULTS W1C + hardware-set on spm_fault,
 //   base/bound [5:0] WARL 0, spm_status RO);
 // * the scalar SPM ops (uopCFX: spm_config, spm_allocate, spm_deallocate, spm_cp, spm_wb). They are unique
-//   (dispatched into an empty ROB with a drained STQ, nothing younger enters until they commit), so every fault is
-//   precise and state changes only on success (spm_deallocate's spill keeps the committed prefix by design);
+//   (dispatched into an empty ROB with a drained STQ), so each is the oldest instruction while the CfUnit runs it,
+//   every fault is precise and state changes only on success (spm_deallocate's spill keeps the committed prefix by
+//   design). The management ops also hold younger dispatch until they commit; a bridge does not (O-09): younger
+//   instructions execute meanwhile, younger vector/SPM memory ops wait behind it at the PNR (uopCFX is unsafe until
+//   completion), and an spm_wb's install replays younger loads of its destination line that already executed
+//   (wbInstall -> LSU). A bridge completes (installation done) before it retires, so no retired-but-pending bridge
+//   record ever exists: fences / CSR accesses / context switches are unique and find PENDING_BRIDGES = 0;
 // * a private Sv39 TLB (PTW port core.io.ptw_tlb) with PMP/PMA for the bridges and the 4 KiB spill page checks;
 // * the single master of the core <-> L2 SPM sideband (sifive.blocks.inclusivecache.CacheFlexSpm), shared with the
 //   SPM vector path of the OVI wrapper (spm_ld/spm_st).
@@ -87,6 +92,10 @@ class CfUnitIO(implicit p: Parameters) extends BoomBundle {
 
   val vec       = Flipped(new SpmVecIO)
   val busy      = Output(Bool())                           // CF op or SPM sideband transaction in flight
+
+  val wbInstall = Valid(UInt(paddrBits.W))                 // an spm_wb's coherent line write completed (to the LSU)
+  val ldReplay  = Input(Bool())                            // ... and the LSU replayed younger loads of that line
+  val ldWb      = Input(Bool())                            // a load wrote back (counted while a bridge is in flight)
 }
 
 class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
@@ -113,6 +122,10 @@ class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
   val bound    = RegInit(0.U(64.W))
   val backing  = RegInit(0.U(64.W))
 
+  // bridges in flight (issued, not yet completed); bridges complete before they retire, so a CSR read (unique: it
+  // dispatches into an empty ROB) always finds 0
+  val pendingBridges = Wire(UInt(8.W))
+
   val ctlValue = (enable.asUInt << Csr.SPM_CTL_ENABLE_LSB) |
                  (active << Csr.SPM_CTL_ACTIVE_WAYS_LSB) |
                  (preserve.asUInt << Csr.SPM_CTL_PRESERVE_DEFAULT_LSB) |
@@ -121,7 +134,7 @@ class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
   val statusValue = (vlenb.U(64.W) << Csr.SPM_STATUS_VLENB_LSB) |
                     (Csr.SPM_STATUS_MAX_WAYS_VALUE.U(64.W) << Csr.SPM_STATUS_MAX_WAYS_LSB) |
                     (active.pad(64) << Csr.SPM_STATUS_ACTIVE_WAYS_LSB) |
-                    (0.U(64.W) << Csr.SPM_STATUS_PENDING_BRIDGES_LSB) | // bridges complete before they retire
+                    (pendingBridges.pad(64) << Csr.SPM_STATUS_PENDING_BRIDGES_LSB) |
                     (Csr.SPM_STATUS_ISA_VER_VALUE.U(64.W) << Csr.SPM_STATUS_ISA_VER_LSB) |
                     (Csr.SPM_STATUS_NUM_SETS_LOG2_VALUE.U(64.W) << Csr.SPM_STATUS_NUM_SETS_LOG2_LSB)
 
@@ -165,8 +178,11 @@ class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
   val cnt_spm_lsq_ops  = RegInit(0.U(64.W))
   val cnt_tlb_flushes  = RegInit(0.U(64.W))
   val cnt_tlb_misses   = RegInit(0.U(64.W))
+  val cnt_bridge_overlap_loads = RegInit(0.U(64.W)) // O-09: cycles a younger load wrote back while a bridge ran
+  val cnt_bridge_ld_replays    = RegInit(0.U(64.W)) // O-06: spm_wb installs that replayed younger executed loads
   Seq(cnt_spm_config, cnt_spm_alloc, cnt_spm_dealloc, cnt_spm_cp, cnt_spm_wb, cnt_spm_ld, cnt_spm_st, cnt_spm_faults,
-      cnt_spm_lsq_ops, cnt_tlb_flushes, cnt_tlb_misses).foreach(dontTouch(_))
+      cnt_spm_lsq_ops, cnt_tlb_flushes, cnt_tlb_misses, cnt_bridge_overlap_loads, cnt_bridge_ld_replays)
+    .foreach(dontTouch(_))
   when (io.vec.ldDone) { cnt_spm_ld := cnt_spm_ld + 1.U }
   when (io.vec.stDone) { cnt_spm_st := cnt_spm_st + 1.U }
   when (io.trap.valid) { cnt_spm_faults := cnt_spm_faults + 1.U }
@@ -255,6 +271,7 @@ class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
   val pageAddr = Reg(UInt(65.W))
   val pageEnd  = Reg(UInt(65.W))
   val bPa      = Reg(UInt(paddrBits.W))
+  io.wbInstall.valid := false.B
 
   // translation request
   val tlbPassthrough = st === Sc.page
@@ -291,6 +308,10 @@ class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
 
   io.wb.valid := st === Sc.done
   io.busy := st =/= Sc.idle || sbBusy
+  val bridgeInFlight = st =/= Sc.idle && !isMgmt
+  pendingBridges := bridgeInFlight.asUInt
+  when (bridgeInFlight && io.ldWb) { cnt_bridge_overlap_loads := cnt_bridge_overlap_loads + 1.U }
+  when (io.ldReplay) { cnt_bridge_ld_replays := cnt_bridge_ld_replays + 1.U }
   // spm_cp/spm_wb count completed (committed, non-faulting) bridges; the SPM LSQ counter covers every
   // completed SPM load/store/bridge (the oracle's spm_lsq_ops)
   val bridgeDone = io.wb.fire && !isMgmt
@@ -409,6 +430,7 @@ class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
         st := eret
         // bridges: a denied/corrupt bus response faults (no conversion/installation happened)
         when (eret === Sc.done && !sbResp.ok) { fault(Fault.BUS_DENIED_CORRUPT, sbResp.pa) }
+        io.wbInstall.valid := eret === Sc.done && sbResp.ok && !isMgmt && !isCp
       }
     }
     is (Sc.done) { when (io.wb.fire) { st := Sc.idle } }
@@ -419,6 +441,8 @@ class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
   when (io.flush && st === Sc.waitFlush) { st := Sc.idle }
 
   // ------------------------------------------------------------------ sideband arbitration (scalar FSM / vector path)
+  io.wbInstall.bits := bPa
+
   val scalarReq = st === Sc.eng
   sbReqBits := Mux(scalarReq, ereq, io.vec.req.bits)
   when (!scalarReq) {
