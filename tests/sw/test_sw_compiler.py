@@ -1042,7 +1042,7 @@ def test_build_configuration_is_a_prerequisite(built, tmp_path):
     assert len(mk("rtl_sim")) == len(sim) and stamped()[0].endswith("-rtl_sim")
 
 
-def test_linker_script_matches_dtb_map(memmap):
+def test_linker_script_matches_dtb_map(built, memmap):
     """baremetal.ld links into DRAM; UART, CLINT, L2 control and PLIC stay outside the image region."""
     ld = (SW / "compiler" / "baremetal.ld").read_text()
     assert "INCLUDE cf_memmap.ld" in ld and not re.search(r"0x[0-9A-Fa-f]{6,}", ld), "hardcoded address in ld"
