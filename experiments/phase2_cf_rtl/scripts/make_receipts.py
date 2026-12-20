@@ -756,6 +756,20 @@ def ordering_receipt(W, cells, errors):
     arts = [W.art(os.path.dirname(path), c["receipt"], "receipt", "cf_bridge receipt (O-xx cases)")]
     if os.path.isfile(ver):
         arts.append(W.art(os.path.dirname(path), ver, "oracle_verdict", "cf_bridge oracle verdict (per case)"))
+    # the RTL assertion summary of the cf_bridge run (written by its cell receipt) and the ordering coverage
+    alog = os.path.join(W.res, "logs", "cf_bridge.assertions.log")
+    if os.path.isfile(alog):
+        arts.append(W.art(os.path.dirname(path), alog, "assertion_log", "RTL assertion summary of the cf_bridge run"))
+    cov = os.path.join(W.res, "coverage", "ordering.txt")
+    os.makedirs(os.path.dirname(cov), exist_ok=True)
+    with open(cov, "w") as f:
+        f.write("# ordering coverage of VLEN=%d: per O-xx status, oracle-checked cf_bridge cases and the hardware "
+                "evidence counters\n" % W.vlen)
+        for o, v in per.items():
+            f.write("%-8s %s cases=%s evidence=%s\n" % (v["status"], o, ",".join(sorted(v["cases"])) or "-",
+                                                       v.get("hardware_evidence")))
+        f.write("# O-09 progress (cycles): %s\n" % timing)
+    arts.append(W.art(os.path.dirname(path), cov, "coverage_log", "ordering coverage: O-xx cases + counters"))
     rec = dict(
         base, run_id="p2-cf-%d-ordering-%s" % (W.vlen, compact(rb.get("timestamp_utc") or now())), test_id="TT-08",
         cell_id="%s/CF/ordering" % W.cf["id"], timestamp_utc=rb.get("timestamp_utc") or now(),
@@ -768,7 +782,8 @@ def ordering_receipt(W, cells, errors):
                                                              "end_utc")} if rb.get("execution") else
                        dict(argv=None, cwd=None, timeout_s=None, exit_code=None, start_utc=None, end_utc=None)),
         correctness=dict(oracle=(rb.get("correctness") or {}).get("oracle"), tolerances=numerics.exact_policy(),
-                         atol=0.0, rtol=0.0, norm_error=0.0, checksums=(rb.get("correctness") or {}).get("checksums"),
+                         atol=0.0, rtol=0.0, norm_error=0.0, nan_inf_count=0, failing_elements=len(failing),
+                         checksums=(rb.get("correctness") or {}).get("checksums"),
                          verdict="FAIL" if failing else "PASS", orderings=per,
                          verdict_note="O-01..O-12 verdicts from the cf_bridge oracle replay; O-06 / O-09 also need "
                                       "their CfUnit counters nonzero; bridges complete before they retire, so O-10's "
