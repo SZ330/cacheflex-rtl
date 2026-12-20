@@ -378,15 +378,28 @@ def test_abi_stamp_mismatch_fails_closed(built, reg, tmp_path):
     assert not rep["pass"] and any("build_id" in x for x in rep["errors"]), rep["errors"]
 
 
-def test_build_report_provenance_fails_closed(built, tmp_path):
+def test_build_report_provenance_fails_closed(built, reg, tmp_path):
     """IC-001: build_manifest.json reports exactly this build's images, each carrying the build's
     source SHA / build id in its ABI stamp and CFIM manifest; an image of another build, or a manifest
     of another ELF, fails the aggregate report, and files outside the image list are never reported."""
+    profiles = set()
     for im in built["images"]:
-        st = cfasm.abi_stamp(cfasm.Elf(str(BUILD / im["path"])))
+        elf = BUILD / im["path"]
+        st = cfasm.abi_stamp(cfasm.Elf(str(elf)))
         assert im["provenance_pass"], im["path"]
         assert (st["source_sha"], st["build_id"]) == (im["source_sha"], im["build_id"]) == \
             (built["source_sha"], built["build_id"]), im["path"]
+        # every width x variant x opt: the CFIM manifest packages cleanly and states the stamped provenance
+        man = json.loads(elf.with_suffix(".manifest.json").read_text())
+        assert all(man[k] == st[k] for k in ("source_sha", "build_id", "schema_version")), im["path"]
+        assert not cfasm.manifest_errors(man, str(elf)), (im["path"], cfasm.manifest_errors(man, str(elf)))
+        if im["profile"] not in profiles:  # once per hardware profile: another build's provenance is refused
+            profiles.add(im["profile"])
+            for field, val in (("build_id", "cfsw-000000000000-u50_board"), ("source_sha", "f" * 40),
+                               ("schema_version", "0.0.0")):
+                errs = cfasm.manifest_errors(dict(man, **{field: val}), str(elf))
+                assert any("ABI stamp %s" % field in e for e in errs), (im["path"], field, errs)
+    assert len(profiles) == len(reg["hardware_profiles"]["profiles"])
     rel = pathlib.Path("elf") / "cf-512" / "O3"
     d = tmp_path / rel
     d.mkdir(parents=True)
@@ -920,6 +933,16 @@ def test_selftest_host(host_suite, reg, variant, vlenb):
     if variant == "cf":
         assert {"cf_runtime", "osk012_ctx_switch", "osk012_refused_switch", "osk012_window_holes",
                 "osk004_grant_generation"} <= set(secs)
+        # IC-004 / OSK-004..008 at every VLEN: a foreign handle on the same absolute way and every
+        # release that is not the current context's live grant are refused with EPERM
+        busy = next(r for r in res if r["kind"] == "selftest_ctx_busy")
+        assert busy["foreign_release"] == busy["ungranted_release"] == "EPERM", busy
+        assert busy["rc_spill"] == busy["rc_retain"] == "EBUSY", busy
+        grant = next(r for r in res if r["kind"] == "selftest_grant")
+        assert {grant[k] for k in ("partial", "zero", "unissued", "double", "stale")} == {"EPERM"}, grant
+    else:  # no SPM: no grants, no context switches, every cf_spm_* is NOT_SUPPORTED
+        assert secs.get("bl_not_supported") and not any(
+            r["kind"] in ("selftest_grant", "selftest_ctx_busy", "selftest_ctx_holes") for r in res), secs
     ban = next(r for r in res if r["kind"] == "banner")
     caps = ban["caps"]
     assert caps["ok"] and caps["vlen_bits"] == vlenb * 8
