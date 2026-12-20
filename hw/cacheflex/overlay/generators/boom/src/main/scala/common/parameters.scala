@@ -157,7 +157,7 @@ class BoomCustomCSRs(implicit p: Parameters) extends freechips.rocketchip.tile.C
 
   // CacheFlex SPM CSRs: registered with the CSRFile only for address legality/privilege decode (mask 0); the live
   // state, read data and write semantics (W1C FAULTS, RO ACTIVE_WAYS, WARL base/bound) live in boom.cacheflex.CfUnit.
-  def spmCSRs: Seq[CustomCSR] = if (boomParams.cacheflex) {
+  def spmCSRs: Seq[CustomCSR] = if (tileParams.core.asInstanceOf[BoomCoreParams].cacheflex) {
     val C = _root_.cacheflex.contracts.CacheFlexContracts.Csr
     Seq(C.SPM_CTL, C.SPM_BASE, C.SPM_BOUND, C.SPM_BACKING_PTR, C.SPM_STATUS).map(a => CustomCSR(a, BigInt(0), Some(BigInt(0))))
   } else Nil

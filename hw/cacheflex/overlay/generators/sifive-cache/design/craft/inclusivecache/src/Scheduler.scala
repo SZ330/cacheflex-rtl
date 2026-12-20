@@ -64,7 +64,8 @@ class InclusiveCacheBankScheduler(params: InclusiveCacheParameters) extends Modu
   val cf = params.micro.cacheflex && params.control
   require (!params.micro.cacheflex || params.control, "CacheFlex SPM control requests use the L2 control (X) path")
   val engine = if (cf) Some(Module(new SpmEngine(params))) else None
-  def spmKindOf(r: QueuedRequest): UInt = if (cf) Mux(r.control, r.param(1, 0), 0.U) else 0.U
+  def spmKindOf(r: QueuedRequest): UInt = spmKindOfF(r.control, r.param)
+  def spmKindOfF(control: Bool, param: UInt): UInt = if (cf) Mux(control, param(1, 0), 0.U) else 0.U
 
   // X requests: SPM engine or MMIO flush, one control request in flight at a time (responses carry no id)
   val xreq = Wire(Decoupled(new FullRequest(params)))
@@ -310,7 +311,8 @@ class InclusiveCacheBankScheduler(params: InclusiveCacheParameters) extends Modu
   val mshr_uses_directory_assuming_no_bypass = schedule.reload && may_pop && lb_tag_mismatch
   val mshr_uses_directory_for_lb = will_pop && lb_tag_mismatch
   val mshr_uses_directory = will_reload && (scheduleTag =/= Mux(bypass, request.bits.tag, requests.io.data.tag) ||
-    scheduleSpm || spmKindOf(Mux(bypass, request.bits, requests.io.data)) =/= 0.U)
+    scheduleSpm || spmKindOfF(Mux(bypass, request.bits.control, requests.io.data.control),
+                              Mux(bypass, request.bits.param, requests.io.data.param)) =/= 0.U)
 
   // Is there an MSHR free for this request?
   val mshr_validOH = Cat(mshrs.map(_.io.status.valid).reverse)
@@ -329,9 +331,11 @@ class InclusiveCacheBankScheduler(params: InclusiveCacheParameters) extends Modu
   directory.io.read.valid := mshr_uses_directory || alloc_uses_directory
   directory.io.read.bits.set := Mux(mshr_uses_directory_for_lb, scheduleSet,          request.bits.set)
   directory.io.read.bits.tag := Mux(mshr_uses_directory_for_lb, requests.io.data.tag, request.bits.tag)
-  val dirReadReq = Mux(mshr_uses_directory_for_lb, requests.io.data, request.bits)
-  directory.io.read.bits.force := spmKindOf(dirReadReq) === CacheFlexSpm.X_FLUSHWAY
-  directory.io.read.bits.forceWay := dirReadReq.offset(params.wayBits - 1, 0)
+  val dirReadCtl    = Mux(mshr_uses_directory_for_lb, requests.io.data.control, request.bits.control)
+  val dirReadParam  = Mux(mshr_uses_directory_for_lb, requests.io.data.param,   request.bits.param)
+  val dirReadOffset = Mux(mshr_uses_directory_for_lb, requests.io.data.offset,  request.bits.offset)
+  directory.io.read.bits.force := spmKindOfF(dirReadCtl, dirReadParam) === CacheFlexSpm.X_FLUSHWAY
+  directory.io.read.bits.forceWay := dirReadOffset(params.wayBits - 1, 0)
   directory.io.spmWays := engine.map(_.io.activeWays).getOrElse(0.U)
 
   // Enqueue the request if not bypassed directly into an MSHR

@@ -1098,9 +1098,10 @@ class BoomCore(cfEdge: Option[freechips.rocketchip.tilelink.TLEdgeOut] = None)(i
       Causes.store_page_fault.U,
       Causes.fetch_page_fault.U))
 
+  val tval_enc = Reg(UInt(vaddrBitsExtended.W))
+  tval_enc := encodeVirtualAddress(rob.io.com_xcpt.bits.badvaddr, rob.io.com_xcpt.bits.badvaddr)
   csr.io.tval := Mux(tval_valid,
-    Mux(cf_tval_cause, RegNext(rob.io.com_xcpt.bits.badvaddr),
-      Sext(RegNext(encodeVirtualAddress(rob.io.com_xcpt.bits.badvaddr, rob.io.com_xcpt.bits.badvaddr)), xLen)), 0.U)
+    Mux(cf_tval_cause, RegNext(rob.io.com_xcpt.bits.badvaddr), Sext(tval_enc, xLen)), 0.U)
 
   // TODO move this function to some central location (since this is used elsewhere).
   def encodeVirtualAddress(a0: UInt, ea: UInt) =

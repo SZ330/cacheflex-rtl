@@ -19,4 +19,6 @@ if [ -z "${P2_OUT:-}" ]; then
 fi
 P2_CY="$P2_OUT/chipyard"
 export P2_DIR P2_ROOT P2_HW P2_OUT P2_CY
+# Phase-2 firtool front shim (drops SFC-applied BoringUtils wiring annotations, then the Phase-1 shim).
+export PATH="$P2_DIR/scripts/bin:$PATH"
 mkdir -p "$P2_OUT"
