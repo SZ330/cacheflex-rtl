@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Emit RESULT_SCHEMA (VERIFICATION_SPEC.md section 6) receipts for one qualified VLEN.
 
-  make_receipts.py --vlen N
+  make_receipts.py --vlen N [--out $P1_OUT] [--res results/phase1]
 
 Inputs: $P1_OUT/vlen_N (build products, timing, test manifest, dumps) and
 results/phase1/vlen_N/{run_results.json,verdicts/,logs/}. Outputs under
@@ -27,10 +27,14 @@ Verdict levels (owner rulings SPE-113..116, manager directives):
   Widths run after a width whose full-RVV verdict is FAIL are diagnostic
   characterization only (sys22.run_mode).
 
-Rerun hygiene (SPE-149/150): this width's receipts and the parent aggregates are
-removed before any receipt is written; if manifest.json changes, every wider width's
-receipts and run records are removed too (their SYS-22 record names the old one);
-the aggregates are then regenerated (make_report.py). qualification.json records
+Rerun hygiene (SPE-149/150): the build cache and run record are opened first; a
+missing input refuses the reissue (exit 2) before anything is removed. Then this
+width's receipts and the parent aggregates are removed before any receipt is written;
+if manifest.json changes, or the reissue aborts before rewriting it, every wider
+width's receipts and run records are removed too (their SYS-22 record names the old
+one), and an aborted reissue also removes this width's partial receipt set (no
+aggregates are published then); otherwise the aggregates are regenerated
+(make_report.py). qualification.json records
 the path and SHA-256 of every receipt it summarizes (source_receipts);
   make_receipts.py --vlen N --rebind-only
 records them without rewriting any receipt.
@@ -54,8 +58,8 @@ P1_DIR = os.path.dirname(HERE)
 ROOT = os.path.dirname(os.path.dirname(P1_DIR))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "contracts"))
-from run_suite import (ALL_TESTS, CONFIGS, GEN_TESTS, WIDTHS, invalidate, publish_aggregates,  # noqa: E402
-                       remove_aggregates, sha256)
+from run_suite import (ALL_TESTS, CONFIGS, GEN_TESTS, RES_ROOT, WIDTHS, invalidate,  # noqa: E402
+                       publish_aggregates, remove_aggregates, sha256)
 from cfcontracts import minischema  # noqa: E402
 from cfcontracts.receipt import validate_receipt  # noqa: E402
 from cfcontracts.registry import GENERATED_DIR, REGISTRY_PATH, load_registry  # noqa: E402
@@ -258,17 +262,27 @@ def gz(src, dst):
 
 
 class Width:
-    def __init__(self, vlen, out):
+    """Width N's build cache ($P1_OUT/vlen_N) and run record. Opened before anything is invalidated:
+    a missing or unreadable input raises here, with the results tree untouched."""
+    def __init__(self, vlen, out, res_root=RES_ROOT):
         self.vlen, self.cfg = vlen, CONFIGS[vlen]
         self.prof = PROFILE[vlen]
         self.w = os.path.join(out, f"vlen_{vlen}")
-        self.res = os.path.join(ROOT, "results", "phase1", f"vlen_{vlen}")
+        self.res = os.path.join(res_root, f"vlen_{vlen}")
         self.long = f"chipyard.TestHarness.{self.cfg}"
         self.gen = os.path.join(self.w, "generated-src", self.long)
         self.sim = os.path.join(self.w, f"simulator-{self.cfg}")
         self.timing = json.load(open(os.path.join(self.w, "build_timing.json")))
         self.man = json.load(open(os.path.join(self.w, "tests", "tests_manifest.json")))
         self.runs = json.load(open(os.path.join(self.res, "run_results.json")))
+
+    def missing_inputs(self):
+        """Build products the receipts hash; [] when all are present."""
+        need = [os.path.join(self.gen, self.long + x) for x in (".fir", ".sfc.fir", ".dts", ".l2.json")] + [self.sim]
+        return [p for p in need if not os.path.isfile(p)] + \
+            ([] if self.timing.get("history") else [os.path.join(self.w, "build_timing.json") + " (no history)"])
+
+    def make_dirs(self):
         for d in ("receipts", "logs", "coverage"):
             os.makedirs(os.path.join(self.res, d), exist_ok=True)
 
@@ -695,7 +709,7 @@ def sys22(W):
     """Ordering evidence: this width's build stages and run vs the previous width's."""
     def info(v):
         w = os.path.join(os.path.dirname(W.w), f"vlen_{v}")
-        rr = os.path.join(ROOT, "results", "phase1", f"vlen_{v}", "run_results.json")
+        rr = os.path.join(os.path.dirname(W.res), f"vlen_{v}", "run_results.json")
         tm = json.load(open(os.path.join(w, "build_timing.json"))) if os.path.exists(os.path.join(w, "build_timing.json")) else {}
         run = json.load(open(rr)) if os.path.exists(rr) else {}
         hist = tm.get("history", [])
@@ -905,26 +919,56 @@ def source_receipts(res):
             for n in names]
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--vlen", type=int, required=True, choices=WIDTHS)
     ap.add_argument("--out", default=os.environ.get("P1_OUT"))
+    ap.add_argument("--res", default=RES_ROOT, help="results tree (default results/phase1)")
     ap.add_argument("--rebind-only", action="store_true",
                     help="only record qualification.json's source receipts (receipts unchanged) and republish "
                          "the aggregates")
-    a = ap.parse_args()
-    res = os.path.join(ROOT, "results", "phase1", f"vlen_{a.vlen}")
+    a = ap.parse_args(argv)
+    res = os.path.join(a.res, f"vlen_{a.vlen}")
     if a.rebind_only:
-        remove_aggregates()
+        remove_aggregates(a.res)
         qp = os.path.join(res, "qualification.json")
         q = json.load(open(qp))
         q.update(source_receipts=source_receipts(res), sources_bound_utc=now())
         json.dump(q, open(qp, "w"), indent=1)
-        return publish_aggregates("make_receipts")
+        return publish_aggregates("make_receipts", a.res)
+    # open the build cache and the run record before anything is removed: a missing input refuses the
+    # reissue with this width's receipts, and the wider widths' bound to its manifest.json, left in place
+    try:
+        W = Width(a.vlen, a.out, a.res)
+        missing = W.missing_inputs()
+    except (OSError, ValueError, TypeError, KeyError) as e:
+        missing = [f"{type(e).__name__}: {e}"]
+    if missing:
+        print(f"[make_receipts] VLEN={a.vlen}: refused, nothing invalidated; missing or unreadable inputs "
+              f"{missing[:4]}", file=sys.stderr)
+        return 2
     pm = os.path.join(res, "manifest.json")
     old_manifest = sha256(pm) if os.path.isfile(pm) else None
-    invalidate(a.vlen, wider=False)     # this width's receipts and the parent aggregates; run records kept
-    W = Width(a.vlen, a.out)
+    invalidate(a.vlen, wider=False, res=a.res)     # this width's receipts and the parent aggregates; run records kept
+    rc = None
+    try:
+        rc = reissue(W, a)
+    finally:
+        new_manifest = sha256(pm) if os.path.isfile(pm) else None
+        if rc is None or new_manifest != old_manifest:
+            # the wider widths ran against the previous manifest.json (SYS-22): stale once it changed or is gone.
+            # An aborted reissue also removes this width's partial receipt set (its run records are kept).
+            gone = invalidate(a.vlen, receipts=rc is None, res=a.res)
+            print(f"[make_receipts] VLEN={a.vlen} manifest.json "
+                  f"{'not reissued (aborted)' if rc is None else 'changed'}: invalidated {len(gone)} outputs "
+                  f"of this and wider widths", file=sys.stderr)
+    publish_aggregates("make_receipts", a.res)
+    return rc
+
+
+def reissue(W, a):
+    """Write width W's receipts and qualification.json (its previous receipts are already removed)."""
+    W.make_dirs()
     inv = W.runs.get("invocations") or [{}]
     git0 = inv[0].get("git") or {}
     cls_full = W.prof["default_classification"]
@@ -950,11 +994,6 @@ def main():
                           validation_errors=len(errors))))
     for e in errors:
         print("INVALID", e, file=sys.stderr)
-    if old_manifest and old_manifest != sha256(pm):
-        # wider widths ran against the previous manifest.json: stale dependents (SYS-22)
-        gone = invalidate(a.vlen, receipts=False)
-        print(f"[make_receipts] VLEN={a.vlen} manifest.json changed: invalidated {len(gone)} wider-width outputs")
-    publish_aggregates("make_receipts")
     return 1 if errors else 0
 
 

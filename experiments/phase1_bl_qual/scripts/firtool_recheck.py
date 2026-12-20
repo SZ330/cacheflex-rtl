@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Determinism evidence for the firtool lowering (owner ruling 3).
 
-  firtool_recheck.py --vlen N [--cpu C]      (source env.sh first)
+  firtool_recheck.py --vlen N [--cpu C] [--out $P1_OUT] [--res results/phase1]   (source env.sh first)
 
 Re-runs the build's exact firtool step twice, through the same shim
 (scripts/bin/firtool) and with the same Chipyard common.mk options, on copies of
@@ -16,6 +16,14 @@ Writes results/phase1/vlen_N/firtool_determinism.json:
   vs_build       - each re-emitted file compared with the build's
                    gen-collateral file of the same name (Chipyard's later
                    uniquify step rewrites some files in place; listed)
+
+Rerun hygiene (SPE-150): the report is a hashed artifact of vlen_N/build_receipt.json,
+which vlen_N/manifest.json binds and the wider widths' SYS-22 records name. Once the
+inputs are found, and before firtool runs, run_suite.invalidate removes width N's
+receipts, every wider width's receipts and run records, and the parent aggregates
+(width N's run records, build products and out/ archives are kept); reissue them
+with make_receipts.py --vlen N, then rerun the wider widths in order. Missing inputs
+refuse the recheck (exit 2) with nothing removed.
 """
 import argparse
 import hashlib
@@ -28,7 +36,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from run_suite import CONFIGS, ROOT, sha256  # noqa: E402
+from run_suite import CONFIGS, RES_ROOT, ROOT, WIDTHS, invalidate, sha256  # noqa: E402
 
 FIRTOOL = "/workspace/local_tools/firtool-1.99.1/bin/firtool"
 # Chipyard common.mk (pinned 0e7b024) firtool recipe; MFC_LOWERING_OPTIONS as set by common.mk for the
@@ -47,24 +55,36 @@ def tree(d):
     return h.hexdigest(), shas
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--vlen", type=int, required=True)
+    ap.add_argument("--vlen", type=int, required=True, choices=WIDTHS)
     ap.add_argument("--cpu", default="0")
     ap.add_argument("--keep", action="store_true")
-    a = ap.parse_args()
+    ap.add_argument("--out", default=os.environ.get("P1_OUT"))
+    ap.add_argument("--res", default=RES_ROOT, help="results tree (default results/phase1)")
+    a = ap.parse_args(argv)
     cfg = CONFIGS[a.vlen]
     long = f"chipyard.TestHarness.{cfg}"
-    w = os.path.join(os.environ["P1_OUT"], f"vlen_{a.vlen}")
+    w = os.path.join(a.out or "", f"vlen_{a.vlen}")
     gen = os.path.join(w, "generated-src", long)
+    shim = os.path.join(os.path.dirname(HERE), "scripts", "bin", "firtool")
+    anno_src = os.path.join(gen, f"{long}.sfc.anno.json")
+    missing = [p for p in (os.path.join(gen, f"{long}.sfc.fir"), anno_src, shim, FIRTOOL)
+               if not a.out or not os.path.isfile(p)]
+    if missing:
+        print(f"[firtool_recheck] VLEN={a.vlen}: refused, nothing invalidated; missing inputs {missing}",
+              file=sys.stderr)
+        return 2
+    gone = invalidate(a.vlen, res=a.res)
+    print(f"[firtool_recheck] VLEN={a.vlen}: invalidated {len(gone)} dependent receipts/aggregates before the "
+          f"recheck; reissue with make_receipts.py --vlen {a.vlen}, then rerun the wider widths in order",
+          file=sys.stderr)
     scratch = os.path.join(w, "firtool_recheck")
     shutil.rmtree(scratch, ignore_errors=True)
     os.makedirs(os.path.join(scratch, "in"))
     fir = os.path.join(scratch, "in", f"{long}.sfc.fir")
     shutil.copy(os.path.join(gen, f"{long}.sfc.fir"), fir)
-    anno_src = os.path.join(gen, f"{long}.sfc.anno.json")
     annos = json.load(open(anno_src))
-    shim = os.path.join(os.path.dirname(HERE), "scripts", "bin", "firtool")
     runs = []
     for k in (1, 2):
         rd = os.path.join(scratch, f"run{k}")
@@ -113,7 +133,7 @@ def main():
             differ.append(f)
     for r in runs:
         r.pop("_shas")
-    res = dict(vlen=a.vlen, config=cfg, cpu_affinity=a.cpu, firtool=FIRTOOL, firtool_sha256=sha256(FIRTOOL),
+    rep = dict(vlen=a.vlen, config=cfg, cpu_affinity=a.cpu, firtool=FIRTOOL, firtool_sha256=sha256(FIRTOOL),
                shim=os.path.relpath(shim, ROOT), shim_sha256=sha256(shim),
                fix_annos_sha256=sha256(os.path.join(os.path.dirname(shim), "p1_fix_annos.py")),
                inputs=dict(sfc_fir_sha256=sha256(fir), sfc_anno_sha256=sha256(anno_src)),
@@ -123,12 +143,14 @@ def main():
                              note="the build's gen-collateral is post-processed in place by Chipyard "
                                   "(uniquify-module-names.py, MacroCompiler); files it rewrites differ"),
                utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-    dst = os.path.join(ROOT, "results", "phase1", f"vlen_{a.vlen}", "firtool_determinism.json")
+    dst = os.path.join(a.res, f"vlen_{a.vlen}", "firtool_determinism.json")
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    json.dump(res, open(dst, "w"), indent=1)
+    with open(dst + ".partial", "w") as f:
+        json.dump(rep, f, indent=1)
+    os.replace(dst + ".partial", dst)
     if not a.keep:
         shutil.rmtree(scratch, ignore_errors=True)
-    print(json.dumps({k: res[k] for k in ("vlen", "deterministic")} |
+    print(json.dumps({k: rep[k] for k in ("vlen", "deterministic")} |
                      dict(seconds=[r["seconds"] for r in runs], vs_build=dict(identical=same, differ=len(differ),
                                                                             missing=len(missing)))))
     return 0 if det else 1

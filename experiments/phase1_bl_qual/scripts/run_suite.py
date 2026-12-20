@@ -392,9 +392,9 @@ def order_check(vlen, res=RES_ROOT):
     return prev_receipt, None
 
 
-def publish_aggregates(tag="run_suite"):
+def publish_aggregates(tag="run_suite", res=RES_ROOT):
     """Regenerate the parent aggregates from the receipts present; unrun cells are NOT_RUN."""
-    p = subprocess.run([sys.executable, os.path.join(HERE, "make_report.py"), "--allow-partial"],
+    p = subprocess.run([sys.executable, os.path.join(HERE, "make_report.py"), "--allow-partial", "--res", res],
                        capture_output=True, text=True)
     last = (p.stdout.strip().splitlines() or [p.stderr.strip()[-300:]])[-1]
     print(f"[{tag}] aggregates regenerated (make_report rc={p.returncode}): {last}", flush=True)

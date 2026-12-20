@@ -41,7 +41,11 @@ owner rulings SPE-149/150 on aggregates):
    follows from its per-width statuses, and a width is NOT_RUN there iff it has no
    receipts; the summary's per-test statuses match qualification.json;
 8. every recorded path (cell receipt, source receipt) is the expected one inside the
-   results tree; a malformed document is a reported problem, never a crash.
+   results tree; a malformed document is a reported problem, never a crash;
+9. the report's cell table gives every required cell once with its receipt's status,
+   core status, path and SHA-256, and the whole report is exactly what
+   make_report.render produces from the checked summary, matrix and receipts
+   (check_report: no edited status anywhere in the report).
 
   check_results.py --gates   also prints the Phase-1 gate status derived from the receipts
 
@@ -299,6 +303,45 @@ def check_cells(res, S, problems):
             problems.append(f"{name}: claims {c.get('status')} but its receipt {CELL_FILES[c['cell']]} is missing")
 
 
+REPORT_CELL = re.compile(r"^\| (\d+) \| `([a-z0-9_]+)` \| ([A-Z_]*) \| ([A-Z_/]*) \| `([^`]*)` \| `([^`]*)` \|$", re.M)
+
+
+def check_report(res, S, RM, report, problems):
+    """bl_qualification_report.md (SPE-150): its *Cells and source receipts* table gives every required
+    cell exactly once with its receipt's status, the core status qualification.json records, the receipt
+    path and SHA-256 (NOT_RUN / '—' where there is no receipt); every other line is what
+    make_report.render produces from the checked summary, readiness matrix and per-width receipts, so no
+    status in the verdict, per-test or readiness tables can differ from the receipts either."""
+    rows = {}
+    for m in REPORT_CELL.finditer(report):
+        rows.setdefault((int(m.group(1)), m.group(2)), []).append(m.groups()[2:])
+    for k in sorted(set(rows) - {(vl, c) for vl in WIDTHS for c in CELLS}, key=str):
+        problems.append(f"bl_qualification_report.md lists unknown cell {k}")
+    for vl in WIDTHS:
+        d = os.path.join(res, f"vlen_{vl}")
+        qp = os.path.join(d, "qualification.json")
+        q = json.load(open(qp)) if os.path.isfile(qp) else None
+        for c in CELLS:
+            p = os.path.join(d, CELL_FILES[c])
+            want = (json.load(open(p)).get("status") if os.path.isfile(p) else "NOT_RUN",
+                    ((q["tests"][c]["core_status"] if q else "NOT_RUN") if c in ALL_TESTS else ""),
+                    os.path.join(RES_REL, f"vlen_{vl}", CELL_FILES[c]), sha256(p) if os.path.isfile(p) else "—")
+            got = rows.get((vl, c)) or []
+            if len(got) != 1:
+                problems.append(f"bl_qualification_report.md lists cell vlen_{vl}/{c} {len(got)} times (once required)")
+            elif got[0] != want:
+                problems.append(f"bl_qualification_report.md cell vlen_{vl}/{c} (status, core, receipt, SHA-256) "
+                                f"{got[0]} != {want} from its receipt")
+    import make_report     # imports this module: loaded here, not at the top
+    want = make_report.render(S, make_report.load_widths(res), RM).splitlines()
+    got = report.splitlines()
+    if got != want:
+        i = next((i for i, (x, y) in enumerate(zip(got, want)) if x != y), min(len(got), len(want)))
+        problems.append(f"bl_qualification_report.md line {i + 1} is not what make_report.py renders from the summary, "
+                        f"readiness matrix and receipts: {got[i] if i < len(got) else '<end of file>'!r} "
+                        f"(expected {want[i] if i < len(want) else '<end of file>'!r})")
+
+
 def answer_of(vals):
     """Readiness answer from per-width statuses (make_report.readiness rule)."""
     return "YES" if all(x == "PASS" for x in vals) else ("NO" if "FAIL" in vals else "UNKNOWN")
@@ -411,6 +454,7 @@ def _check(res, allow_partial, problems):
             if got != exp:
                 problems.append(f"summary vlen_{vl} test {t} (full, core) {got} != qualification.json {exp}")
     check_readiness(RM, Q, problems)
+    check_report(res, S, RM, report, problems)
     for name, doc in (("bl_qualification_summary.json", S), ("readiness_matrix.json", RM)):
         if doc.get("g1_gate") != ("OPEN" if g1_open else "PASS"):
             problems.append(f"{name} g1_gate={doc.get('g1_gate')} but full-RVV verdicts say "

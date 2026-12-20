@@ -3,7 +3,7 @@
 results/phase1/bl_qualification_summary.json, results/phase1/readiness_matrix.json
 and results/phase1/bl_qualification_report.md, then run check_results.py on the tree.
 
-  make_report.py [--allow-partial]
+  make_report.py [--allow-partial] [--res DIR]
 
 Completeness and receipt binding (VERIFICATION_SPEC section 6, owner rulings
 SPE-149/150): the summary, readiness matrix and report account for every
@@ -12,7 +12,8 @@ at every width) with an explicit status, NOT_RUN where no receipt exists (e.g. a
 width invalidated for a rerun), and record the path and SHA-256 of every source
 receipt they were generated from (source_receipts; the report lists them all).
 check_results.py rejects them if a cell is missing or a source is missing or
-differs. Exit status is check_results.py's.
+differs, and re-renders the report (render) from the checked summary, matrix and
+receipts: any edited status or line is a problem. Exit status is check_results.py's.
 """
 import argparse
 import collections
@@ -69,12 +70,14 @@ def cell_table(res, W, src):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--allow-partial", action="store_true", help="passed to check_results.py")
+    ap.add_argument("--res", default=RES_ROOT, help="results tree (default results/phase1)")
     args = ap.parse_args()
-    return generate(RES_ROOT, args.allow_partial)
+    return generate(args.res, args.allow_partial)
 
 
-def generate(res, allow_partial=False):
-    src = Sources(res)
+def load_widths(res, src=None):
+    """Per-width documents render() reads (also used by check_results.py to re-render the report)."""
+    src = Sources(res) if src is None else src
     W = {}
     for vl in WIDTHS:
         d = os.path.join(res, f"vlen_{vl}")
@@ -82,6 +85,12 @@ def generate(res, allow_partial=False):
         W[vl] = dict(q=q, m=src.load(os.path.join(d, "manifest.json")),
                      b=src.load(os.path.join(d, "build_receipt.json")),
                      vstart=src.load(os.path.join(d, "verdicts", "vstart.json")) if q else None)
+    return W
+
+
+def generate(res, allow_partial=False):
+    src = Sources(res)
+    W = load_widths(res, src)
     cells = cell_table(res, W, src)
     g1_open = any(not W[vl]["q"] or W[vl]["q"]["full_rvv"] != "PASS" for vl in WIDTHS)
     order = []
@@ -465,6 +474,14 @@ RUN_NOTES = """Run notes:
   rebuild a width's simulator or test images (a simulator rebuild also drops that width's firtool
   determinism report), and `qualify_width.sh` runs the SYS-22 order check (`run_suite.py
   --order-check-only`) before it invalidates anything, so a refused rerun leaves the tree as it was.
+  `make_receipts.py` opens the width's build cache and run record before it removes anything (a missing
+  input refuses the reissue and leaves every receipt in place); if the reissued `manifest.json` differs,
+  or the reissue aborts before writing it, the wider widths' receipts and run records are removed too
+  (an aborted reissue also removes the width's partial receipts and publishes no aggregates).
+  `firtool_recheck.py` rewrites a determinism report only after removing the receipts that hash it (the
+  width's receipts, every wider width's receipts and run records) and these aggregates.
+  `check_results.py` re-renders this report from the checked summary, readiness matrix and receipts and
+  rejects any line that differs, so no status here can disagree with its receipt.
 - Immutable archives: each width's completed run (its receipts, run records, verdicts, logs and the raw
   result dumps) is copied once into `out/<date>/<run_id>/<profile>/` with `SHA256SUMS`
   (`archive_run.py`, called by `qualify_width.sh`; files read-only, never modified or removed by a
