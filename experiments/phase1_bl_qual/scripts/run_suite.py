@@ -352,6 +352,25 @@ def remove_aggregates(res=RES_ROOT):
     return removed
 
 
+DETAILS_SUFFIX = ".details.json"
+ARCHIVE_DIRS = ("out",)
+
+
+def orphan_details(res=RES_ROOT):
+    """Every <name>.details.json under `res` whose cforacle-aggregate/1 parent <name>.json is gone, e.g.
+    after the landed cforacle.invalidate_for_rerun removed the parent (it does not know the companions).
+    Immutable out/<date>/<run_id>/ archives and symlinks are not looked at. -> sorted paths."""
+    found = []
+    for dirpath, dirnames, filenames in os.walk(res):
+        dirnames[:] = [d for d in dirnames if d not in ARCHIVE_DIRS and not os.path.islink(os.path.join(dirpath, d))]
+        for fn in filenames:
+            p = os.path.join(dirpath, fn)
+            if (fn.endswith(DETAILS_SUFFIX) and not os.path.islink(p)
+                    and not os.path.lexists(p[:-len(DETAILS_SUFFIX)] + ".json")):
+                found.append(p)
+    return sorted(found)
+
+
 def invalidate(vlen, receipts=True, runs=False, wider=True, res=RES_ROOT, build=False):
     """Remove the outputs a rerun or receipt rewrite of width `vlen` makes stale, in the
     mutable results tree, before anything new is written: always the parent aggregates
@@ -364,7 +383,9 @@ def invalidate(vlen, receipts=True, runs=False, wider=True, res=RES_ROOT, build=
     Kill-safe order: a file goes only after every file that names it -- the aggregates,
     then the widest width first (a width's receipts and run record name the previous
     width's manifest.json, SYS-22), and within a width WIDTH_RECEIPTS in order, the
-    receipt-derived logs, then the run records. Build products, the other widths'
+    receipt-derived logs, then the run records. Last, any *.details.json companion left
+    without its parent aggregate (orphan_details: SPE-150, owner ruling on companion
+    details) goes too. Build products, the other widths'
     firtool_determinism.json and immutable out/<date>/<run_id>/ archives
     (archive_run.py) are never touched. -> removed paths."""
     removed = remove_aggregates(res)
@@ -381,6 +402,8 @@ def invalidate(vlen, receipts=True, runs=False, wider=True, res=RES_ROOT, build=
                 _rm(p, removed)
         if build and v == vlen:
             _rm(os.path.join(d, "firtool_determinism.json"), removed)
+    for p in orphan_details(res):
+        _rm(p, removed)
     return removed
 
 

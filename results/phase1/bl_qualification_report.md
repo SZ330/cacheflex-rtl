@@ -303,11 +303,14 @@ Run notes:
 - Consistency and rerun hygiene (owner rulings SPE-149/150): a snapshot of the tree taken while 1024 was
   being rerun held a stale 1024 `core_subset.json` (whose build receipt, run record and test receipts had
   already been cleared) and the pre-rerun summary and report. Now, before a width is rerun or its receipts
-  are rewritten, `run_suite.invalidate()` removes, in this order, this summary, the readiness matrix and this
-  report, then that width's receipts and the receipt-derived files under its `logs/` (assertion summaries,
-  build-log copies, DTS; also on a partial `--tests` rerun), and its run records for a full rerun, then the
-  receipts and run records
-  of every wider width (their SYS-22 record names that width's receipt). A partial `--tests` rerun then drops
+  are rewritten, `run_suite.invalidate()` removes, in this order, this report, the summary and readiness
+  matrix (their `*.details.json` companions, then their `cforacle-aggregate/1` documents), then that width's
+  receipts (`qualification.details.json` and `qualification.json` first) and the receipt-derived files under
+  its `logs/` (assertion summaries, build-log copies, DTS; also on a partial `--tests` rerun), and its run
+  records for a full rerun, then the receipts and run records
+  of every wider width (their SYS-22 record names that width's receipt), and last any `*.details.json`
+  companion left without its aggregate (`run_suite.orphan_details()`, e.g. after the landed
+  `cforacle.invalidate_for_rerun` removed the aggregate). A partial `--tests` rerun then drops
   those tests' records from `run_results.json` (`run_suite.retract_runs()`, an atomic replace) before their
   verdicts, logs and result dumps are removed or overwritten. The aggregates are then republished
   at once with those cells `NOT_RUN`, so a mid-run tree never omits a cell or claims a stale one. Build

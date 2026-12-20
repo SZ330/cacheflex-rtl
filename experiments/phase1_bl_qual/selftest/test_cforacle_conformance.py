@@ -13,7 +13,9 @@ SPE-150; tests/oracle/cforacle/receipts.py).
 3. A width without receipts is accounted for cell by cell (NOT_RUN, receipt null) in the republished
    aggregates, which the landed validator accepts with the full 70-cell scope.
 4. run_suite.invalidate leaves nothing that cforacle.invalidate_for_rerun (the landed reference rule for
-   in-place reruns) would still remove, for every width and rerun kind.
+   in-place reruns) would still remove, for every width and rerun kind, and no *.details.json companion
+   whose parent aggregate is gone -- also after the landed rule removed the parents but not their companions
+   -- while immutable out/<date>/<run_id>/ archives stay untouched.
 5. make_receipts.py --rebind-only converts a width published in the pre-cforacle layout (one detailed
    qualification.json carrying source_receipts) without touching a receipt.
 """
@@ -177,6 +179,34 @@ def test_invalidation_covers_the_landed_rerun_rule(res, vlen, kw):
     left = classified(res)
     assert not any(k == "aggregate" for p, k in left.items() if os.sep not in p)            # parent aggregates gone
     assert not any(os.path.exists(os.path.join(res, n)) for n in run_suite.AGGREGATES)
+    assert run_suite.orphan_details(res) == []
+
+
+def all_details(res):
+    return sorted(os.path.relpath(p, res) for p in glob.glob(os.path.join(res, "**", "*" + run_suite.DETAILS_SUFFIX),
+                                                             recursive=True))
+
+
+@pytest.mark.parametrize("vlen", run_suite.WIDTHS)
+def test_details_orphaned_by_the_landed_rule_are_removed_but_archives_kept(res, vlen):
+    # an immutable archive holding a details document without its aggregate (never swept)
+    arch = os.path.join(res, "out", "2026-12-19", f"p1-vlen{vlen}")
+    os.makedirs(arch)
+    shutil.copy(os.path.join(res, f"vlen_{vlen}", p1agg.WIDTH_DETAILS), arch)
+    kept = {p: run_suite.sha256(p) for p in glob.glob(os.path.join(arch, "*"))}
+    # the landed rule removes the parent and width aggregates but leaves their *.details.json companions
+    gone = {os.path.relpath(p, os.path.realpath(res)) for p in
+            CR.invalidate_for_rerun(res, os.path.join(res, f"vlen_{vlen}"))}
+    assert {p1agg.SUMMARY, p1agg.MATRIX, f"vlen_{vlen}/qualification.json"} <= gone
+    orphans = {os.path.relpath(p, res) for p in run_suite.orphan_details(res)}
+    assert {p1agg.SUMMARY_DETAILS, p1agg.MATRIX_DETAILS, f"vlen_{vlen}/{p1agg.WIDTH_DETAILS}"} <= orphans
+    assert not any(p.startswith("out" + os.sep) for p in orphans)
+    removed = {os.path.relpath(os.path.join(run_suite.ROOT, p), res) for p in run_suite.invalidate(vlen, res=res)}
+    assert orphans <= removed and run_suite.orphan_details(res) == []
+    # what survives: the narrower widths' companions (with their aggregates) and the archive's copy
+    assert all_details(res) == sorted([f"vlen_{v}/{p1agg.WIDTH_DETAILS}" for v in run_suite.WIDTHS if v < vlen] +
+                                      [os.path.relpath(os.path.join(arch, p1agg.WIDTH_DETAILS), res)])
+    assert {p: run_suite.sha256(p) for p in kept} == kept
 
 
 # --- 5 --------------------------------------------------------------------------------
