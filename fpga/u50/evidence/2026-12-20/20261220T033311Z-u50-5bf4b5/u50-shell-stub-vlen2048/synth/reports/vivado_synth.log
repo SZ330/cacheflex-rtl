@@ -1,0 +1,623 @@
+#-----------------------------------------------------------
+# Vivado v2025.1 (64-bit)
+# SW Build 6140274 on Wed May 21 22:58:25 MDT 2025
+# IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+# SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+# Start of session at: Sat Dec 19 19:41:24 2026
+# Process ID         : 563882
+# Current directory  : /workspace/tmp/cf_u50_vivado/20261220T033311Z-u50-5bf4b5/vlen2048
+# Command line       : vivado -mode batch -nojournal -log /workspace/tmp/cf_u50_vivado/20261220T033311Z-u50-5bf4b5/vlen2048/vivado_synth.log -source /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/tcl/synth_u50.tcl -tclargs root=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13 out=/workspace/tmp/cf_u50_vivado/20261220T033311Z-u50-5bf4b5/vlen2048 vlen=2048 cf=1 part=xcu50-fsvh2104-2-e threads=8
+# Log file           : /workspace/tmp/cf_u50_vivado/20261220T033311Z-u50-5bf4b5/vlen2048/vivado_synth.log
+# Journal file       : 
+# Running On         : build-host.local
+# Platform           : AlmaLinux
+# Operating System   : AlmaLinux release 8.10 (Cerulean Leopard)
+# Processor Detail   : AMD EPYC 9374F 32-Core Processor
+# CPU Frequency      : 3849.993 MHz
+# CPU Physical cores : 64
+# CPU Logical cores  : 128
+# Host memory        : 810606 MB
+# Swap memory        : 206997 MB
+# Total Virtual      : 1017603 MB
+# Available Virtual  : 870358 MB
+#-----------------------------------------------------------
+INFO: [Common 17-1239] XILINX_LOCAL_USER_DATA is set to 'no'.
+source /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/tcl/synth_u50.tcl
+# set script_dir [file dirname [file normalize [info script]]]
+# source "$script_dir/u50_common.tcl"
+## proc cf_parse_args {argv defaults} {
+##   global CF
+##   array set CF $defaults
+##   foreach a $argv {
+##     set i [string first "=" $a]
+##     if {$i < 1} { error "argument '$a' is not key=value" }
+##     set CF([string range $a 0 [expr {$i - 1}]]) [string range $a [expr {$i + 1}] end]
+##   }
+##   foreach {k v} $defaults {
+##     if {$CF($k) eq ""} { error "missing required argument $k=" }
+##   }
+## }
+## proc cf_rtl_files {root} {
+##   set fh [open "$root/fpga/u50/rtl/cf_u50_files.f" r]
+##   set files {}
+##   foreach line [split [read $fh] "\n"] {
+##     set line [string trim $line]
+##     if {$line ne "" && [string index $line 0] ne "#"} { lappend files "$root/fpga/u50/rtl/$line" }
+##   }
+##   close $fh
+##   return $files
+## }
+## proc cf_json_str {s} {
+##   return "\"[string map {"\\" "\\\\" "\"" "\\\"" "\n" "\\n"} $s]\""
+## }
+## proc cf_write_json {path items} {
+##   set fh [open $path w]
+##   puts $fh "\{"
+##   set n [llength $items]
+##   set i 0
+##   foreach it $items {
+##     lassign $it k v kind
+##     incr i
+##     switch -- $kind {
+##       str     { set val [cf_json_str $v] }
+##       default { set val $v }
+##     }
+##     puts -nonewline $fh "  [cf_json_str $k]: $val"
+##     if {$i < $n} { puts $fh "," } else { puts $fh "" }
+##   }
+##   puts $fh "\}"
+##   close $fh
+## }
+## proc cf_json_list {items} {
+##   set out {}
+##   foreach it $items { lappend out [cf_json_str $it] }
+##   return "\[[join $out ", "]\]"
+## }
+## proc cf_reports {out stage} {
+##   report_utilization -file "$out/utilization_${stage}.rpt"
+##   foreach pb [get_pblocks -quiet] {
+##     report_utilization -pblocks $pb -file "$out/utilization_[get_property NAME $pb]_${stage}.rpt"
+##   }
+##   report_utilization -hierarchical -file "$out/utilization_hier_${stage}.rpt"
+##   report_timing_summary -max_paths 10 -report_unconstrained -file "$out/timing_summary_${stage}.rpt"
+##   check_timing -verbose -file "$out/check_timing_${stage}.rpt"
+##   report_clocks -file "$out/clocks_${stage}.rpt"
+##   report_clock_interaction -file "$out/clock_interaction_${stage}.rpt"
+##   report_cdc -details -file "$out/cdc_${stage}.rpt"
+##   report_drc -file "$out/drc_${stage}.rpt"
+## }
+## proc cf_facts {} {
+##   set bb [get_cells -hierarchical -quiet -filter {IS_BLACKBOX == 1}]
+##   set clocks [get_clocks -quiet]
+##   set setup [get_timing_paths -quiet -max_paths 1 -nworst 1 -setup]
+##   set hold  [get_timing_paths -quiet -max_paths 1 -nworst 1 -hold]
+##   set wns [expr {[llength $setup] ? [get_property SLACK $setup] : "null"}]
+##   set whs [expr {[llength $hold] ? [get_property SLACK $hold] : "null"}]
+##   if {$wns eq ""} { set wns null }
+##   if {$whs eq ""} { set whs null }
+##   set periods {}
+##   foreach c $clocks { lappend periods "[get_property NAME $c]=[get_property PERIOD $c]" }
+##   set pb {}
+##   foreach p [get_pblocks -quiet] { lappend pb "[get_property NAME $p]:[llength [get_cells -quiet -of_objects $p]]" }
+##   return [list \
+##     [list black_boxes [llength $bb] num] \
+##     [list black_box_cells [cf_json_list $bb] raw] \
+##     [list clocks [cf_json_list $periods] raw] \
+##     [list pblock_cells [cf_json_list $pb] raw] \
+##     [list wns_ns $wns num] \
+##     [list whs_ns $whs num] \
+##     [list leaf_cells [llength [get_cells -hierarchical -quiet -filter {IS_PRIMITIVE == 1}]] num]]
+## }
+# cf_parse_args $argv {root "" out "" vlen "" cf "" part "" threads 8}
+# set_param general.maxThreads $CF(threads)
+# file mkdir $CF(out)
+# set root $CF(root)
+# read_verilog -sv [cf_rtl_files $root]
+# read_xdc "$root/fpga/u50/xdc/u50_kernel_timing.xdc"
+# read_xdc "$root/fpga/u50/xdc/u50_cdc.xdc"
+# synth_design -top cf_u50_shell_top -part $CF(part) -mode out_of_context -flatten_hierarchy rebuilt \
+#   -generic VLEN_BITS=$CF(vlen) -generic CF_ENABLE=1'b$CF(cf)
+Command: synth_design -top cf_u50_shell_top -part xcu50-fsvh2104-2-e -mode out_of_context -flatten_hierarchy rebuilt -generic VLEN_BITS=2048 -generic CF_ENABLE=1'b1
+Starting synth_design
+Attempting to get a license for feature 'Synthesis' and/or device 'xcu50'
+INFO: [Common 17-349] Got license for feature 'Synthesis' and/or device 'xcu50'
+INFO: [Device 21-403] Loading part xcu50-fsvh2104-2-e
+INFO: [Synth 8-7079] Multithreading enabled for synth_design using a maximum of 7 processes.
+INFO: [Synth 8-7078] Launching helper process for spawning children vivado processes
+INFO: [Synth 8-7075] Helper process launched with PID 564062
+---------------------------------------------------------------------------------
+Starting RTL Elaboration : Time (s): cpu = 00:00:02 ; elapsed = 00:00:02 . Memory (MB): peak = 3410.570 ; gain = 269.773 ; free physical = 434862 ; free virtual = 827142
+---------------------------------------------------------------------------------
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_shell_top' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_shell_top.sv:25]
+	Parameter VLEN_BITS bound to: 32'b00000000000000000000100000000000 
+	Parameter CF_ENABLE bound to: 1'b1 
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_guest_stub' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_guest_stub.sv:26]
+	Parameter VLEN_BITS bound to: 32'b00000000000000000000100000000000 
+	Parameter DATA_W bound to: 32'b00000000000000000000000100000000 
+	Parameter ID_W bound to: 32'b00000000000000000000000000000001 
+INFO: [Synth 8-294] found qualifier unique on case statement: implementing as parallel_case [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_guest_stub.sv:216]
+INFO: [Synth 8-294] found qualifier unique on case statement: implementing as parallel_case [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_guest_stub.sv:250]
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_guest_stub' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_guest_stub.sv:26]
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_cattrip_safe' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_cattrip_safe.sv:14]
+	Parameter HAS_HBM_IP bound to: 1'b0 
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_cattrip_safe' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_cattrip_safe.sv:14]
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_sync' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_sync.sv:4]
+	Parameter STAGES bound to: 32'b00000000000000000000000000000010 
+	Parameter RESET_VALUE bound to: 1'b0 
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_sync' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_sync.sv:4]
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_sync__parameterized0' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_sync.sv:4]
+	Parameter STAGES bound to: 32'b00000000000000000000000000000010 
+	Parameter RESET_VALUE bound to: 1'b1 
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_sync__parameterized0' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_sync.sv:4]
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_hreg_ctrl' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_hreg_ctrl.sv:29]
+	Parameter VLEN_BITS bound to: 32'b00000000000000000000100000000000 
+	Parameter CAPABILITIES bound to: 32'b00000000000000000000000000011100 
+	Parameter HOST_REG_BASE bound to: 32'b00000000000000000000000000000000 
+	Parameter CTRL_ADDR_W bound to: 32'b00000000000000000000000000001100 
+	Parameter DRAM_BASE bound to: 64'b0000000000000000000000000000000010000000000000000000000000000000 
+	Parameter DRAM_SIZE bound to: 64'b0000000000000000000000000000000010000000000000000000000000000000 
+	Parameter ADDR_ALIGN_LOG2 bound to: 32'b00000000000000000000000000001100 
+	Parameter SPM_INC_W bound to: 32'b00000000000000000000000000001000 
+	Parameter BYTES_INC_W bound to: 32'b00000000000000000000000000100000 
+INFO: [Synth 8-294] found qualifier unique on case statement: implementing as parallel_case [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_hreg_ctrl.sv:185]
+INFO: [Synth 8-294] found qualifier unique on case statement: implementing as parallel_case [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_hreg_ctrl.sv:365]
+INFO: [Synth 8-294] found qualifier unique on case statement: implementing as parallel_case [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_hreg_ctrl.sv:395]
+INFO: [Synth 8-294] found qualifier unique on case statement: implementing as parallel_case [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_hreg_ctrl.sv:438]
+INFO: [Synth 8-294] found qualifier unique on case statement: implementing as parallel_case [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_hreg_ctrl.sv:451]
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_hreg_ctrl' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_hreg_ctrl.sv:29]
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_xreg' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_xreg.sv:5]
+	Parameter W bound to: 32'b00000000000000000000000101000001 
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_xreg' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_xreg.sv:5]
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_xreg__parameterized0' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_xreg.sv:5]
+	Parameter W bound to: 32'b00000000000000000000000010111100 
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_xreg__parameterized0' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_xreg.sv:5]
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_axi_slice' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_axi_slice.sv:11]
+	Parameter ADDR_W bound to: 32'b00000000000000000000000001000000 
+	Parameter DATA_W bound to: 32'b00000000000000000000000100000000 
+	Parameter ID_W bound to: 32'b00000000000000000000000000000001 
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_axi_pipe' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_axi_pipe.sv:4]
+	Parameter W bound to: 32'b00000000000000000000000001010101 
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_axi_pipe' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_axi_pipe.sv:4]
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_axi_pipe__parameterized0' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_axi_pipe.sv:4]
+	Parameter W bound to: 32'b00000000000000000000000100100001 
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_axi_pipe__parameterized0' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_axi_pipe.sv:4]
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_axi_pipe__parameterized1' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_axi_pipe.sv:4]
+	Parameter W bound to: 32'b00000000000000000000000000000011 
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_axi_pipe__parameterized1' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_axi_pipe.sv:4]
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_axi_pipe__parameterized2' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_axi_pipe.sv:4]
+	Parameter W bound to: 32'b00000000000000000000000100000100 
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_axi_pipe__parameterized2' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_axi_pipe.sv:4]
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_axi_slice' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_axi_slice.sv:11]
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_hbm_guard' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_hbm_guard.sv:22]
+	Parameter ADDR_W bound to: 32'b00000000000000000000000001000000 
+	Parameter DATA_W bound to: 32'b00000000000000000000000100000000 
+	Parameter ID_W bound to: 32'b00000000000000000000000000000001 
+	Parameter DRAM_BASE bound to: 64'b0000000000000000000000000000000010000000000000000000000000000000 
+	Parameter DRAM_SIZE bound to: 64'b0000000000000000000000000000000010000000000000000000000000000000 
+	Parameter HBM_BASE bound to: 64'b0000000000000000000000000000000000000000000000000000000000000000 
+	Parameter MAX_OUTSTANDING bound to: 32'b00000000000000000000000000010000 
+	Parameter RESP_TIMEOUT bound to: 32'b00000000000100000000000000000000 
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_hbm_guard' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_hbm_guard.sv:22]
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_shell_top' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/rtl/cf_u50_shell_top.sv:25]
+WARNING: [Synth 8-7129] Port guest_spm_enabled_i in module cf_u50_hreg_ctrl is either unconnected or has no load
+WARNING: [Synth 8-7129] Port dram_0_stat_cattrip in module cf_u50_cattrip_safe is either unconnected or has no load
+WARNING: [Synth 8-7129] Port dram_1_stat_cattrip in module cf_u50_cattrip_safe is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[63] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[62] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[61] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[60] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[59] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[58] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[57] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[56] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[55] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[54] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[53] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[52] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[51] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[50] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[49] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[48] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[47] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[46] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[45] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[44] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[43] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[42] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[41] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[40] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[39] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[38] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[37] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[36] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[35] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[34] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[33] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[32] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[31] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[30] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[29] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[28] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[27] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[26] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[25] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[24] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[23] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[22] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[21] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[20] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[19] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[18] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[17] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[16] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[15] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[14] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[13] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[12] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[11] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[10] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[9] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[8] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[7] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[6] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[5] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[4] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[3] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[2] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[1] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_addr_i[0] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[63] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[62] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[61] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[60] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[59] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[58] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[57] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[56] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[55] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[54] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[53] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[52] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[51] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[50] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[49] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[48] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[47] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[46] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[45] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[44] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[43] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[42] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[41] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[40] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[39] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[38] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[37] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[36] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[35] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[34] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[33] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[32] in module cf_u50_guest_stub is either unconnected or has no load
+WARNING: [Synth 8-7129] Port image_size_i[31] in module cf_u50_guest_stub is either unconnected or has no load
+INFO: [Common 17-14] Message 'Synth 8-7129' appears 100 times and further instances of the messages will be disabled. Use the Tcl command set_msg_config to change the current settings.
+---------------------------------------------------------------------------------
+Finished RTL Elaboration : Time (s): cpu = 00:00:03 ; elapsed = 00:00:04 . Memory (MB): peak = 3518.508 ; gain = 377.711 ; free physical = 434747 ; free virtual = 827029
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Handling Custom Attributes
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Handling Custom Attributes : Time (s): cpu = 00:00:04 ; elapsed = 00:00:04 . Memory (MB): peak = 3533.352 ; gain = 392.555 ; free physical = 434736 ; free virtual = 827017
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished RTL Optimization Phase 1 : Time (s): cpu = 00:00:04 ; elapsed = 00:00:04 . Memory (MB): peak = 3533.352 ; gain = 392.555 ; free physical = 434736 ; free virtual = 827017
+---------------------------------------------------------------------------------
+Netlist sorting complete. Time (s): cpu = 00:00:00.08 ; elapsed = 00:00:00.07 . Memory (MB): peak = 3533.352 ; gain = 0.000 ; free physical = 434743 ; free virtual = 827024
+INFO: [Project 1-570] Preparing netlist for logic optimization
+
+Processing XDC Constraints
+Initializing timing engine
+Parsing XDC File [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/xdc/u50_kernel_timing.xdc]
+INFO: [Constraints 18-483] create_clock: no pin(s)/port(s)/net(s) specified as objects, only virtual clock 'hbm_status_vclk' will be created. If you don't want this, please specify pin(s)/ports(s)/net(s) as objects to the command. [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/xdc/u50_kernel_timing.xdc:21]
+Finished Parsing XDC File [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/xdc/u50_kernel_timing.xdc]
+Parsing XDC File [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/xdc/u50_cdc.xdc]
+Finished Parsing XDC File [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/xdc/u50_cdc.xdc]
+Completed Processing XDC Constraints
+
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 3682.230 ; gain = 0.000 ; free physical = 433624 ; free virtual = 825912
+INFO: [Project 1-111] Unisim Transformation Summary:
+No Unisim elements were transformed.
+
+Constraint Validation Runtime : Time (s): cpu = 00:00:00.11 ; elapsed = 00:00:00.05 . Memory (MB): peak = 3682.266 ; gain = 0.000 ; free physical = 433684 ; free virtual = 825972
+---------------------------------------------------------------------------------
+Finished Constraint Validation : Time (s): cpu = 00:00:11 ; elapsed = 00:00:11 . Memory (MB): peak = 3682.266 ; gain = 541.469 ; free physical = 433677 ; free virtual = 825966
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Loading Part and Timing Information
+---------------------------------------------------------------------------------
+Loading part: xcu50-fsvh2104-2-e
+INFO: [Synth 8-6742] Reading net delay rules and data
+---------------------------------------------------------------------------------
+Finished Loading Part and Timing Information : Time (s): cpu = 00:00:11 ; elapsed = 00:00:11 . Memory (MB): peak = 3690.234 ; gain = 549.438 ; free physical = 433677 ; free virtual = 825966
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Applying 'set_property' XDC Constraints
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished applying 'set_property' XDC Constraints : Time (s): cpu = 00:00:11 ; elapsed = 00:00:12 . Memory (MB): peak = 3690.234 ; gain = 549.438 ; free physical = 433677 ; free virtual = 825966
+---------------------------------------------------------------------------------
+INFO: [Synth 8-802] inferred FSM for state register 'state_q_reg' in module 'cf_u50_hreg_ctrl'
+---------------------------------------------------------------------------------------------------
+                   State |                     New Encoding |                Previous Encoding 
+---------------------------------------------------------------------------------------------------
+                  R_IDLE |                              001 |                               00
+                   R_RUN |                              100 |                               01
+                  R_STOP |                              010 |                               10
+---------------------------------------------------------------------------------------------------
+INFO: [Synth 8-3354] encoded FSM with state register 'state_q_reg' using encoding 'one-hot' in module 'cf_u50_hreg_ctrl'
+---------------------------------------------------------------------------------
+Finished RTL Optimization Phase 2 : Time (s): cpu = 00:00:12 ; elapsed = 00:00:13 . Memory (MB): peak = 3690.234 ; gain = 549.438 ; free physical = 433668 ; free virtual = 825960
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start RTL Component Statistics 
+---------------------------------------------------------------------------------
+Detailed RTL Component Info : 
++---Adders : 
+	   2 Input   65 Bit       Adders := 2     
+	   3 Input   65 Bit       Adders := 2     
+	   3 Input   64 Bit       Adders := 2     
+	   2 Input   64 Bit       Adders := 16    
+	   2 Input   32 Bit       Adders := 1     
+	  31 Input   32 Bit       Adders := 1     
+	   2 Input   22 Bit       Adders := 1     
+	   2 Input    9 Bit       Adders := 3     
+	   2 Input    8 Bit       Adders := 2     
+	   3 Input    7 Bit       Adders := 1     
+	   2 Input    7 Bit       Adders := 1     
+	   4 Input    5 Bit       Adders := 3     
+	   2 Input    4 Bit       Adders := 3     
+	   2 Input    2 Bit       Adders := 2     
+	   3 Input    2 Bit       Adders := 1     
++---XORs : 
+	   2 Input    512 Bit         XORs := 1     
+	   2 Input     32 Bit         XORs := 9     
++---Registers : 
+	              512 Bit    Registers := 1     
+	              321 Bit    Registers := 1     
+	              289 Bit    Registers := 4     
+	              260 Bit    Registers := 4     
+	              256 Bit    Registers := 1     
+	              188 Bit    Registers := 1     
+	               85 Bit    Registers := 8     
+	               65 Bit    Registers := 6     
+	               64 Bit    Registers := 33    
+	               32 Bit    Registers := 20    
+	               16 Bit    Registers := 1     
+	               12 Bit    Registers := 1     
+	                8 Bit    Registers := 26    
+	                7 Bit    Registers := 2     
+	                5 Bit    Registers := 5     
+	                4 Bit    Registers := 8     
+	                3 Bit    Registers := 12    
+	                2 Bit    Registers := 12    
+	                1 Bit    Registers := 68    
++---Muxes : 
+	   2 Input  512 Bit        Muxes := 2     
+	  16 Input  512 Bit        Muxes := 1     
+	   2 Input  289 Bit        Muxes := 2     
+	   2 Input  260 Bit        Muxes := 2     
+	   2 Input  256 Bit        Muxes := 2     
+	   2 Input   85 Bit        Muxes := 4     
+	   4 Input   65 Bit        Muxes := 2     
+	   2 Input   64 Bit        Muxes := 12    
+	  16 Input   64 Bit        Muxes := 6     
+	   5 Input   64 Bit        Muxes := 1     
+	   3 Input   64 Bit        Muxes := 2     
+	   2 Input   32 Bit        Muxes := 21    
+	  16 Input   32 Bit        Muxes := 3     
+	   7 Input   32 Bit        Muxes := 2     
+	   2 Input    8 Bit        Muxes := 5     
+	  16 Input    8 Bit        Muxes := 2     
+	   3 Input    8 Bit        Muxes := 2     
+	   2 Input    7 Bit        Muxes := 2     
+	  16 Input    7 Bit        Muxes := 1     
+	   4 Input    7 Bit        Muxes := 1     
+	   2 Input    5 Bit        Muxes := 2     
+	  16 Input    5 Bit        Muxes := 1     
+	   2 Input    4 Bit        Muxes := 6     
+	   7 Input    4 Bit        Muxes := 1     
+	   3 Input    4 Bit        Muxes := 1     
+	   3 Input    3 Bit        Muxes := 1     
+	   2 Input    3 Bit        Muxes := 4     
+	   2 Input    2 Bit        Muxes := 9     
+	   7 Input    2 Bit        Muxes := 1     
+	   5 Input    2 Bit        Muxes := 1     
+	   3 Input    2 Bit        Muxes := 2     
+	   2 Input    1 Bit        Muxes := 115   
+	  16 Input    1 Bit        Muxes := 17    
+	   7 Input    1 Bit        Muxes := 7     
+	   6 Input    1 Bit        Muxes := 1     
+	   3 Input    1 Bit        Muxes := 17    
+	   5 Input    1 Bit        Muxes := 4     
+---------------------------------------------------------------------------------
+Finished RTL Component Statistics 
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Part Resource Summary
+---------------------------------------------------------------------------------
+Part Resources:
+DSPs: 5952 (col length:93)
+BRAMs: 2688 (col length: RAMB18 192 RAMB36 96)
+---------------------------------------------------------------------------------
+Finished Part Resource Summary
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Cross Boundary and Area Optimization
+---------------------------------------------------------------------------------
+WARNING: [Synth 8-7080] Parallel synthesis criteria is not met
+WARNING: [Synth 8-3917] design cf_u50_shell_top has port hbm_cattrip_ls driven by constant 0
+---------------------------------------------------------------------------------
+Finished Cross Boundary and Area Optimization : Time (s): cpu = 00:00:25 ; elapsed = 00:00:26 . Memory (MB): peak = 3706.242 ; gain = 565.445 ; free physical = 433580 ; free virtual = 825907
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Applying XDC Timing Constraints
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Applying XDC Timing Constraints : Time (s): cpu = 00:00:29 ; elapsed = 00:00:30 . Memory (MB): peak = 4116.996 ; gain = 976.199 ; free physical = 433503 ; free virtual = 825842
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Timing Optimization
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Timing Optimization : Time (s): cpu = 00:00:31 ; elapsed = 00:00:32 . Memory (MB): peak = 4183.613 ; gain = 1042.816 ; free physical = 433488 ; free virtual = 825828
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Technology Mapping
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Technology Mapping : Time (s): cpu = 00:00:32 ; elapsed = 00:00:34 . Memory (MB): peak = 4199.629 ; gain = 1058.832 ; free physical = 433786 ; free virtual = 826125
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start IO Insertion
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Flattening Before IO Insertion
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Flattening Before IO Insertion
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Final Netlist Cleanup
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Final Netlist Cleanup
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished IO Insertion : Time (s): cpu = 00:00:35 ; elapsed = 00:00:37 . Memory (MB): peak = 4336.441 ; gain = 1195.645 ; free physical = 433718 ; free virtual = 826059
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Renaming Generated Instances
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Renaming Generated Instances : Time (s): cpu = 00:00:35 ; elapsed = 00:00:37 . Memory (MB): peak = 4336.441 ; gain = 1195.645 ; free physical = 433702 ; free virtual = 826042
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Rebuilding User Hierarchy
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Rebuilding User Hierarchy : Time (s): cpu = 00:00:35 ; elapsed = 00:00:37 . Memory (MB): peak = 4336.441 ; gain = 1195.645 ; free physical = 433654 ; free virtual = 825995
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Renaming Generated Ports
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Renaming Generated Ports : Time (s): cpu = 00:00:35 ; elapsed = 00:00:37 . Memory (MB): peak = 4336.441 ; gain = 1195.645 ; free physical = 433654 ; free virtual = 825995
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Handling Custom Attributes
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Handling Custom Attributes : Time (s): cpu = 00:00:35 ; elapsed = 00:00:37 . Memory (MB): peak = 4336.441 ; gain = 1195.645 ; free physical = 433654 ; free virtual = 825995
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Renaming Generated Nets
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Renaming Generated Nets : Time (s): cpu = 00:00:35 ; elapsed = 00:00:37 . Memory (MB): peak = 4336.441 ; gain = 1195.645 ; free physical = 433654 ; free virtual = 825995
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Writing Synthesis Report
+---------------------------------------------------------------------------------
+
+Report BlackBoxes: 
++-+--------------+----------+
+| |BlackBox name |Instances |
++-+--------------+----------+
++-+--------------+----------+
+
+Report Cell Usage: 
++------+-------+------+
+|      |Cell   |Count |
++------+-------+------+
+|1     |CARRY8 |   244|
+|2     |LUT1   |   320|
+|3     |LUT2   |  1598|
+|4     |LUT3   |  1659|
+|5     |LUT4   |   875|
+|6     |LUT5   |   906|
+|7     |LUT6   |   838|
+|8     |MUXF7  |    35|
+|9     |MUXF8  |    15|
+|10    |FDRE   |  6748|
+|11    |FDSE   |    38|
++------+-------+------+
+---------------------------------------------------------------------------------
+Finished Writing Synthesis Report : Time (s): cpu = 00:00:35 ; elapsed = 00:00:37 . Memory (MB): peak = 4336.441 ; gain = 1195.645 ; free physical = 433650 ; free virtual = 825991
+---------------------------------------------------------------------------------
+Synthesis finished with 0 errors, 0 critical warnings and 171 warnings.
+Synthesis Optimization Runtime : Time (s): cpu = 00:00:31 ; elapsed = 00:00:33 . Memory (MB): peak = 4336.441 ; gain = 1046.730 ; free physical = 433714 ; free virtual = 826054
+Synthesis Optimization Complete : Time (s): cpu = 00:00:36 ; elapsed = 00:00:38 . Memory (MB): peak = 4336.441 ; gain = 1195.645 ; free physical = 433714 ; free virtual = 826054
+INFO: [Project 1-571] Translating synthesized netlist
+Netlist sorting complete. Time (s): cpu = 00:00:00.05 ; elapsed = 00:00:00.06 . Memory (MB): peak = 4336.441 ; gain = 0.000 ; free physical = 433859 ; free virtual = 826201
+INFO: [Netlist 29-17] Analyzing 294 Unisim elements for replacement
+INFO: [Netlist 29-28] Unisim Transformation completed in 0 CPU seconds
+INFO: [Project 1-570] Preparing netlist for logic optimization
+Parsing XDC File [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/xdc/u50_kernel_timing.xdc]
+INFO: [Constraints 18-483] create_clock: no pin(s)/port(s)/net(s) specified as objects, only virtual clock 'hbm_status_vclk' will be created. If you don't want this, please specify pin(s)/ports(s)/net(s) as objects to the command. [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/xdc/u50_kernel_timing.xdc:21]
+Finished Parsing XDC File [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/xdc/u50_kernel_timing.xdc]
+Parsing XDC File [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/xdc/u50_cdc.xdc]
+Finished Parsing XDC File [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/xdc/u50_cdc.xdc]
+INFO: [Opt 31-138] Pushed 0 inverter(s) to 0 load pin(s).
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.01 . Memory (MB): peak = 4364.770 ; gain = 0.000 ; free physical = 434051 ; free virtual = 826391
+INFO: [Project 1-111] Unisim Transformation Summary:
+No Unisim elements were transformed.
+
+Synth Design complete | Checksum: 8644e16c
+INFO: [Common 17-83] Releasing license: Synthesis
+55 Infos, 102 Warnings, 0 Critical Warnings and 0 Errors encountered.
+synth_design completed successfully
+synth_design: Time (s): cpu = 00:00:47 ; elapsed = 00:00:48 . Memory (MB): peak = 4364.805 ; gain = 2531.477 ; free physical = 434051 ; free virtual = 826391
+INFO: [Common 17-2834] synth_design peak Physical Memory [PSS] (MB): overall = 3525.150; main = 3525.150; forked = 342.150
+INFO: [Common 17-2834] synth_design peak Virtual Memory [VSS] (MB): overall = 5714.504; main = 4364.773; forked = 1598.504
+# source "$root/fpga/u50/xdc/u50_slr_pblocks.xdc"
+## create_pblock pblock_slr0
+## resize_pblock [get_pblocks pblock_slr0] -add SLR0
+## add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells {u_hreg u_guard u_slr_hbm u_xreg_from_guest u_sync_cal u_sync_cattrip}]
+## add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells -quiet {rst_n_q_reg hbm_ready_q_reg}]
+## create_pblock pblock_slr1
+## resize_pblock [get_pblocks pblock_slr1] -add SLR1
+## add_cells_to_pblock [get_pblocks pblock_slr1] [get_cells {u_slr_guest u_xreg_to_guest g_guest_stub.u_guest}]
+# cf_reports $CF(out) synth
+INFO: [Constraints 18-483] create_clock: no pin(s)/port(s)/net(s) specified as objects, only virtual clock 'hbm_status_vclk' will be created. If you don't want this, please specify pin(s)/ports(s)/net(s) as objects to the command. [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-13/fpga/u50/xdc/u50_kernel_timing.xdc:21]
+INFO: [Timing 38-35] Done setting XDC timing constraints.
+INFO: [Timing 38-91] UpdateTimingParams: Speed grade: -2, Temperature grade: E, Delay Type: min_max.
+INFO: [Timing 38-191] Multithreading enabled for timing update using a maximum of 8 CPUs
+WARNING: [Timing 38-242] The property HD.CLK_SRC of clock port "ap_clk" is not set. In out-of-context mode, this prevents timing estimation for clock delay/skew
+Resolution: Set the HD.CLK_SRC property of the out-of-context port to the location of the clock buffer instance in the top-level design
+report_timing_summary: Time (s): cpu = 00:00:16 ; elapsed = 00:00:15 . Memory (MB): peak = 5415.969 ; gain = 1051.164 ; free physical = 432821 ; free virtual = 825169
+INFO: [Timing 38-91] UpdateTimingParams: Speed grade: -2, Temperature grade: E, Delay Type: max.
+INFO: [Timing 38-191] Multithreading enabled for timing update using a maximum of 8 CPUs
+WARNING: [Timing 38-164] This design has multiple clocks. Inter clock paths are considered valid unless explicitly excluded by timing constraints such as set_clock_groups or set_false_path.
+INFO: [Timing 38-91] UpdateTimingParams: No interconnect No Cell Dly, Speed grade: -2, Temperature grade: E, Delay Type: max.
+INFO: [Timing 38-191] Multithreading enabled for timing update using a maximum of 8 CPUs
+INFO: [Timing 38-314] The report_cdc command only analyzes and reports clock domain crossing paths where clocks have been defined on both source and destination sides. Ports with no input delay constraint are skipped. Please run check_timing to verify there are no missing clock definitions in your design, nor any unconstrained input port.
+Command: report_drc -file /workspace/tmp/cf_u50_vivado/20261220T033311Z-u50-5bf4b5/vlen2048/drc_synth.rpt
+INFO: [IP_Flow 19-234] Refreshing IP repositories
+INFO: [IP_Flow 19-1704] No user IP repositories specified
+INFO: [IP_Flow 19-2313] Loaded Vivado IP repository '/opt/eda_tools/AMD/2025.1/Vivado/data/ip'.
+INFO: [DRC 23-27] Running DRC with 8 threads
+WARNING: [DRC 23-814] Not all possible (connectivity based) DRCs may have been run because this design is seen as Out of Context.
+INFO: [Vivado_Tcl 2-168] The results of DRC are in file /workspace/tmp/cf_u50_vivado/20261220T033311Z-u50-5bf4b5/vlen2048/drc_synth.rpt.
+report_drc completed successfully
+# write_verilog -mode funcsim -force "$CF(out)/cf_u50_shell_top_synth_funcsim.v"
+# write_checkpoint -force "$CF(out)/synth.dcp"
+INFO: [Timing 38-480] Writing timing data to binary archive.
+Write ShapeDB Complete: Time (s): cpu = 00:00:00.03 ; elapsed = 00:00:00.01 . Memory (MB): peak = 5447.984 ; gain = 0.000 ; free physical = 432470 ; free virtual = 824822
+INFO: [Common 17-1381] The checkpoint '/workspace/tmp/cf_u50_vivado/20261220T033311Z-u50-5bf4b5/vlen2048/synth.dcp' has been generated.
+# set facts [cf_facts]
+# lappend facts [list stage synth str] [list part $CF(part) str] [list top cf_u50_shell_top str] \
+#   [list vlen_bits $CF(vlen) num] [list cf_enable $CF(cf) num] [list vivado_version [version -short] str]
+# cf_write_json "$CF(out)/facts_synth.json" $facts
+# puts "CF_U50_SYNTH_DONE vlen=$CF(vlen)"
+CF_U50_SYNTH_DONE vlen=2048
+INFO: [Common 17-206] Exiting Vivado at Sat Dec 19 19:42:35 2026...
