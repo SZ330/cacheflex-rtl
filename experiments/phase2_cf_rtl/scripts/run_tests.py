@@ -45,9 +45,9 @@ def run_one(vlen, variant, t, man, rundir, git=None):
 
 
 def wall_timeout_s(vlen):
-    """Per-image wall guard (the cycle budget is the real bound; the wide simulators run at ~0.7-1.3 kHz, where the
-    attention image's ~8M cycles take > 3 h)."""
-    return 4 * 3600 if vlen <= 512 else 8 * 3600
+    """Per-image wall guard (the cycle budget is the real bound; the simulators run at ~3 kHz (128) down to ~0.7 kHz
+    (2048), where an A2048 attention image's ~11-30M cycles take ~2.5-5 h)."""
+    return 6 * 3600 if vlen <= 512 else 10 * 3600
 
 
 def cost(t, variant):
