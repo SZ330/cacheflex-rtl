@@ -226,10 +226,12 @@ endef
 $(foreach v,$(VARIANTS),$(foreach p,$(PROGS),$(eval $(call HOST_PROG_RULE,$(v),$(p)))))
 
 # ---- aggregate reports ----------------------------------------------------------------------------
-$(B)/build_manifest.json: $(ALL_CHECKS) $(SW)/compiler/build_report.py $(CFG_GUEST) $(CFG_PROV)
+# exactly this build's images (never a glob of $(B)/elf: leftovers of another configuration are not
+# this build); every image's stamp and manifest must carry this build's provenance (IC-001)
+$(B)/build_manifest.json: $(ALL_CHECKS) $(SW)/compiler/build_report.py $(SW)/compiler/cacheflex_asm.py $(CFG_GUEST) $(CFG_PROV)
 	$(PYTHON) $(SW)/compiler/build_report.py --build $(B) --cc $(CC) --cflags "$(GUEST_CFLAGS)" \
 	  --ldflags "$(LDFLAGS_G)" --opts "$(OPTS)" --env $(ENV) --source-sha $(SOURCE_SHA) --build-id $(BUILD_ID) \
-	  --out $@
+	  --out $@ $(ALL_ELFS)
 $(B)/capability_report.json: $(B)/build_manifest.json $(CFG_GUEST)
 	$(ASM_PY) capability-report --march $(MARCH) --mabi $(MABI) --cflags "$(GUEST_CFLAGS)" \
 	  --receipt $(B)/build_manifest.json --out $@

@@ -19,6 +19,7 @@ import math
 import os
 import pathlib
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -377,6 +378,46 @@ def test_abi_stamp_mismatch_fails_closed(built, reg, tmp_path):
     assert not rep["pass"] and any("build_id" in x for x in rep["errors"]), rep["errors"]
 
 
+def test_build_report_provenance_fails_closed(built, tmp_path):
+    """IC-001: build_manifest.json reports exactly this build's images, each carrying the build's
+    source SHA / build id in its ABI stamp and CFIM manifest; an image of another build, or a manifest
+    of another ELF, fails the aggregate report, and files outside the image list are never reported."""
+    for im in built["images"]:
+        st = cfasm.abi_stamp(cfasm.Elf(str(BUILD / im["path"])))
+        assert im["provenance_pass"], im["path"]
+        assert (st["source_sha"], st["build_id"]) == (im["source_sha"], im["build_id"]) == \
+            (built["source_sha"], built["build_id"]), im["path"]
+    rel = pathlib.Path("elf") / "cf-512" / "O3"
+    d = tmp_path / rel
+    d.mkdir(parents=True)
+    (tmp_path / "gen").mkdir()
+    shutil.copy(BUILD / "gen" / "cf_memmap.ld", tmp_path / "gen")
+    for suffix in (".elf", ".verify.json", ".manifest.json"):
+        shutil.copy(BUILD / rel / ("gemm_bench" + suffix), d)
+    shutil.copy(BUILD / rel / "gemm_bench.elf", d / "leftover.elf")  # not in the image list
+    out = tmp_path / "build_manifest.json"
+
+    def report(source_sha, build_id):
+        r = subprocess.run([sys.executable, str(SW / "compiler" / "build_report.py"), "--build", str(tmp_path),
+                            "--cc", tool("gcc"), "--cflags", "", "--ldflags", "", "--opts", "O3", "--env", "rtl_sim",
+                            "--source-sha", source_sha, "--build-id", build_id, "--out", str(out),
+                            str(d / "gemm_bench.elf")], env=_env(), capture_output=True, text=True)
+        return r, json.loads(out.read_text())
+
+    r, rep = report(built["source_sha"], built["build_id"])
+    assert r.returncode == 0 and rep["pass"], r.stdout + r.stderr
+    assert [i["path"] for i in rep["images"]] == [str(rel / "gemm_bench.elf")]
+    for sha, bid, field in ((built["source_sha"], "cfsw-000000000000-u50_board", "build_id"),
+                            ("f" * 40, built["build_id"], "source_sha")):
+        r, rep = report(sha, bid)
+        assert r.returncode == 1 and not rep["pass"] and not rep["images"][0]["provenance_pass"], r.stdout
+        assert any("ABI stamp %s" % field in f and "manifest %s" % field in f for f in rep["failures"]), rep["failures"]
+    man = json.loads((d / "gemm_bench.manifest.json").read_text())
+    (d / "gemm_bench.manifest.json").write_text(json.dumps(dict(man, image_sha256="0" * 64)))
+    r, rep = report(built["source_sha"], built["build_id"])
+    assert r.returncode == 1 and any("image_sha256" in f for f in rep["failures"]), rep["failures"]
+
+
 # --------------------------------------------------------------------------------------------------
 # CC-T01 / CC-T05 / BE-03: 7-op encode/decode round trip, reserved-bit rejection, U-mode rejection
 # --------------------------------------------------------------------------------------------------
@@ -528,6 +569,11 @@ def test_osk012_context_switch_order(built, reg):
     # the runtime, and the monitor refuses a release that does not name the current context's grant
     assert busy["foreign_release"] == busy["ungranted_release"] == "EPERM", busy
     assert any(r.get("section") == "osk012_refused_switch" and r["pass"] for r in res)
+    # owner generation on every monitor release: partial mask, zero / never-issued id, double release
+    # and the id of an earlier grant of the same ways are all refused (ways stay allocated)
+    grant = next(r for r in res if r["kind"] == "selftest_grant")
+    assert {grant[k] for k in ("partial", "zero", "unissued", "double", "stale")} == {"EPERM"}, grant
+    assert any(r.get("section") == "osk004_grant_generation" and r["pass"] for r in res)
     # a handle released from the middle of a context's ways keeps that way parked, so the window
     # stays inside the context's ways and both retained and spilled restores verify (OSK-012)
     holes = next(r for r in res if r["kind"] == "selftest_ctx_holes")
@@ -872,7 +918,8 @@ def test_selftest_host(host_suite, reg, variant, vlenb):
     assert secs and all(secs.values()), secs
     assert {"tiles", "caps", "determinism"} <= set(secs)
     if variant == "cf":
-        assert {"cf_runtime", "osk012_ctx_switch", "osk012_refused_switch", "osk012_window_holes"} <= set(secs)
+        assert {"cf_runtime", "osk012_ctx_switch", "osk012_refused_switch", "osk012_window_holes",
+                "osk004_grant_generation"} <= set(secs)
     ban = next(r for r in res if r["kind"] == "banner")
     caps = ban["caps"]
     assert caps["ok"] and caps["vlen_bits"] == vlenb * 8

@@ -7,7 +7,8 @@
  *    neighbouring SPM bytes, bridge-path round trip, vector load/store, stale handles, capacity
  *    exhaustion classification, an OSK-012 spill/refill context switch through the monitor, a
  *    refused switch (incoming ways held by a retained context) that must leave the caller intact,
- *    and a handle released from the middle of a context's ways (window stays inside its ways);
+ *    a handle released from the middle of a context's ways (window stays inside its ways), and
+ *    monitor releases that do not name the current context's live grant (owner generation);
  *  - privileged CacheFlex ops and SPM CSR accesses from U-mode must trap (illegal instruction):
  *    their encodings are executed from a data buffer, so the image's executable sections never
  *    contain a privileged op (BE-04..06; the ELF verifier checks this);
@@ -296,6 +297,42 @@ static void test_ctx_window_holes(void) {
             act_mid, act_edge, cf_strerror((int)rc_keep), cf_strerror((int)rc_spill), (unsigned long)offn);
   section("osk012_window_holes", f0);
 }
+
+/* OSK-004..008 owner generation, checked by the monitor on every release: ways are freed only for
+ * the current context's live grant of exactly those ways.  A partial mask, a zero id, an id never
+ * issued, a second release of the same grant and the id of an earlier grant of the same ways
+ * (stale generation) are refused with EPERM before anything changes. */
+static void test_grant_generation(void) {
+  int f0 = g_fail;
+  cf_mon_spm_grant_t g1, g2;
+  uint64_t v = 0, ctl = 0, low;
+  long rc_partial, rc_zero, rc_unissued, rc_double, rc_stale;
+  __builtin_memset(&g1, 0, sizeof(g1));
+  __builtin_memset(&g2, 0, sizeof(g2));
+  CHECK(cf_mcall(CF_MCALL_SPM_ALLOC, 2, (uintptr_t)&g1, 0, &v) == CF_OK && g1.grant_id != 0);
+  low = g1.way_mask & (~g1.way_mask + 1u);
+  rc_partial = cf_mcall(CF_MCALL_SPM_RELEASE, low, 0, g1.grant_id, &v);
+  rc_zero = cf_mcall(CF_MCALL_SPM_RELEASE, g1.way_mask, 0, 0, &v);
+  rc_unissued = cf_mcall(CF_MCALL_SPM_RELEASE, g1.way_mask, 0, g1.grant_id + 1u, &v);
+  CHECK(rc_partial == CF_ERR_PERM && rc_zero == CF_ERR_PERM && rc_unissued == CF_ERR_PERM);
+  CHECK(cf_mcall(CF_MCALL_SPM_CTL, 0, 0, 0, &ctl) == CF_OK && CTL_FIELD(ctl, ACTIVE_WAYS) == g1.way_mask);
+  CHECK(cf_mcall(CF_MCALL_SPM_RELEASE, g1.way_mask, 0, g1.grant_id, &v) == CF_OK);
+  CHECK(cf_mcall(CF_MCALL_SPM_CTL, 0, 0, 0, &ctl) == CF_OK && CTL_FIELD(ctl, ACTIVE_WAYS) == 0u);
+  rc_double = cf_mcall(CF_MCALL_SPM_RELEASE, g1.way_mask, 0, g1.grant_id, &v);
+  CHECK(rc_double == CF_ERR_PERM);
+  CHECK(cf_mcall(CF_MCALL_SPM_ALLOC, 2, (uintptr_t)&g2, 0, &v) == CF_OK);
+  CHECK(g2.way_mask == g1.way_mask && g2.grant_id > g1.grant_id); /* same ways, new generation */
+  rc_stale = cf_mcall(CF_MCALL_SPM_RELEASE, g2.way_mask, 0, g1.grant_id, &v);
+  CHECK(rc_stale == CF_ERR_PERM);
+  CHECK(cf_mcall(CF_MCALL_SPM_CTL, 0, 0, 0, &ctl) == CF_OK && CTL_FIELD(ctl, ACTIVE_WAYS) == g2.way_mask);
+  CHECK(cf_mcall(CF_MCALL_SPM_RELEASE, g2.way_mask, 0, g2.grant_id, &v) == CF_OK);
+  CHECK(cf_mcall(CF_MCALL_SPM_CTL, 0, 0, 0, &ctl) == CF_OK && CTL_FIELD(ctl, ACTIVE_WAYS) == 0u);
+  cf_printf("CFRES {\"kind\":\"selftest_grant\",\"partial\":\"%s\",\"zero\":\"%s\",\"unissued\":\"%s\","
+            "\"double\":\"%s\",\"stale\":\"%s\"}\n",
+            cf_strerror((int)rc_partial), cf_strerror((int)rc_zero), cf_strerror((int)rc_unissued),
+            cf_strerror((int)rc_double), cf_strerror((int)rc_stale));
+  section("osk004_grant_generation", f0);
+}
 #endif
 
 #if CF_TARGET_RVV
@@ -405,6 +442,7 @@ int main(void) {
   test_ctx_switch();
   test_ctx_switch_busy();
   test_ctx_window_holes();
+  test_grant_generation();
 #else
   test_bl_notsup();
 #endif
