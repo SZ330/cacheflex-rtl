@@ -458,21 +458,16 @@ uint64_t cf_mix64(uint64_t z) {
   return z ^ (z >> 31);
 }
 
-uint16_t cf_gen_f16(uint64_t seed, uint32_t tensor_id, uint64_t index, uint32_t denom) {
-  uint64_t h = cf_mix64(seed * 0x9E3779B97F4A7C15ull + (uint64_t)tensor_id * 0xD1B54A32D192ED03ull + index);
-  int32_t q = (int32_t)((h >> 11) % (2u * CF_GEN_Q_MAX + 1u)) - (int32_t)CF_GEN_Q_MAX;
-  return cf_f32_to_f16((float)q / (float)denom); /* exact: |q| <= 1024, denom a power of two */
+uint16_t cf_gen_f16(uint64_t seed, uint64_t index, double lo, double hi) {
+  uint64_t z = cf_mix64(seed + index * 0x9E3779B97F4A7C15ull); /* stream state seed + (index + 1) * gamma */
+  double u = (double)(z >> 11) * 0x1p-53;                       /* exact: a 53-bit integer times 2^-53 */
+  return cf_f64_to_f16(lo + (hi - lo) * u);                      /* FP64 (no contraction), then RNE */
 }
 
-void cf_gen_fill_f16(uint16_t *dst, size_t rows, size_t cols, size_t ld, uint64_t seed, uint32_t tensor_id,
-                     size_t row0, size_t col0, size_t logical_cols, uint32_t denom) {
+void cf_gen_fill_f16(uint16_t *dst, size_t rows, size_t cols, size_t ld, uint64_t seed, uint64_t base,
+                     size_t row0, size_t col0, size_t logical_cols, double lo, double hi) {
   size_t r, c;
   for (r = 0; r < rows; r++)
     for (c = 0; c < cols; c++)
-      dst[r * ld + c] = cf_gen_f16(seed, tensor_id, (uint64_t)(row0 + r) * logical_cols + (col0 + c), denom);
-}
-
-uint32_t cf_gen_denominator(double range_hi) {
-  /* range_hi comes from the registry (0.25 / 0.5); the grid spans +/- CF_GEN_Q_MAX steps. */
-  return (uint32_t)((double)CF_GEN_Q_MAX / range_hi + 0.5);
+      dst[r * ld + c] = cf_gen_f16(seed, base + (uint64_t)(row0 + r) * logical_cols + (col0 + c), lo, hi);
 }

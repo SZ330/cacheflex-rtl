@@ -46,17 +46,17 @@ size_t cf_heap_mark(void);
 void cf_heap_release(size_t mark);
 size_t cf_heap_free_bytes(void);
 
-/* ---- deterministic seeded FP16 inputs (SW-009) ----------------------------------------------
- * value(seed, tensor, index) = q / denom with q = (mix64(seed, tensor, index) >> 11) % (2*1024+1)
- * - 1024, i.e. an exactly representable FP16 grid over [-1024/denom, +1024/denom].
- * denom = 1024 / range_hi: 4096 for GEMM ([-0.25, 0.25]) and 2048 for attention ([-0.5, 0.5]).
- * index is the logical row-major element index (row * logical_cols + col), independent of the
- * leading dimension, so strided/padded layouts hold identical values. */
-#define CF_GEN_Q_MAX 1024u
-uint64_t cf_mix64(uint64_t x);
-uint16_t cf_gen_f16(uint64_t seed, uint32_t tensor_id, uint64_t index, uint32_t denom);
-void cf_gen_fill_f16(uint16_t *dst, size_t rows, size_t cols, size_t ld, uint64_t seed, uint32_t tensor_id,
-                     size_t row0, size_t col0, size_t logical_cols, uint32_t denom);
-uint32_t cf_gen_denominator(double range_hi);
+/* ---- deterministic seeded FP16 inputs (SW-009; canonical oracle stream, VERIFICATION_SPEC §1) --
+ * One SplitMix64(seed) stream (cforacle.numerics.gen_fp16): stream element i uses the state
+ * seed + (i + 1) * 0x9E3779B97F4A7C15, z = mix(state), u = (z >> 11) * 2^-53 and the value
+ * RNE_fp16(lo + (hi - lo) * u) in FP64 arithmetic, [lo, hi] the registry input range.  GEMM draws
+ * A[M][K] then B[K][N] (B starts at stream index M*K); attention draws Q, K, V, each
+ * [heads][tokens][head_dim] (stream offsets 0, n, 2n with n = heads*tokens*head_dim).  The stream index
+ * is the logical row-major element index of the whole tensor, independent of the leading dimension, so
+ * strided/padded layouts and sampled sub-blocks hold exactly the canonical values. */
+uint64_t cf_mix64(uint64_t x); /* SplitMix64 output for the state x + 0x9E3779B97F4A7C15 */
+uint16_t cf_gen_f16(uint64_t seed, uint64_t index, double lo, double hi);
+void cf_gen_fill_f16(uint16_t *dst, size_t rows, size_t cols, size_t ld, uint64_t seed, uint64_t base,
+                     size_t row0, size_t col0, size_t logical_cols, double lo, double hi);
 
 #endif /* CF_UTIL_H */

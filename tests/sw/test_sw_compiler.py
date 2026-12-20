@@ -162,29 +162,40 @@ def c_int_define(path, name):
     return int(m.group(1), 0)
 
 
-# --- independent datagen + FP64 oracle (pure Python; mirrors the generator contract, not the kernels)
+# --- independent datagen + FP64 oracle (pure Python; mirrors the canonical oracle stream of
+# VERIFICATION_SPEC §1 / cforacle.numerics.gen_fp16, not the kernels)
 M64 = (1 << 64) - 1
+SM64_GAMMA = 0x9E3779B97F4A7C15
 
 
 def _mix64(z):
-    z = (z + 0x9E3779B97F4A7C15) & M64
+    z = (z + SM64_GAMMA) & M64
     z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & M64
     z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & M64
     return z ^ (z >> 31)
 
 
+def canonical_f16_bits(seed, index, lo, hi):
+    """element `index` of the single SplitMix64(seed) stream: uniform (z >> 11) * 2^-53 over [lo, hi] in
+    FP64, rounded to the nearest-even FP16 (struct 'e')"""
+    z = _mix64((seed + index * SM64_GAMMA) & M64)  # state seed + (index + 1) * gamma
+    return struct.unpack("<H", struct.pack("<e", lo + (hi - lo) * ((z >> 11) * 2.0 ** -53)))[0]
+
+
 class Gen:
-    def __init__(self, reg, kind):
+    """canonical inputs: GEMM A[M][K] then B[K][N]; attention Q, K, V ([heads][tokens][head_dim]) at
+    stream offsets 0, n, 2n.  `index` is the logical row-major element index within the tensor."""
+
+    def __init__(self, reg, kind, M=None, K=None, n=None):
         self.seed = c_int_define(SW / "apps" / "cf_app.h", "CF_SEED")
-        self.qmax = c_int_define(SW / "firmware" / "cf_util.h", "CF_GEN_Q_MAX")
-        hi = float(reg["numerical_tolerances"]["input_ranges"][kind][1])
-        self.denom = int(self.qmax / hi + 0.5)
-        self.tid = {n: c_int_define(SW / "apps" / "cf_app.h", "CF_TENSOR_" + n) for n in "ABQKV"}
+        self.lo, self.hi = (float(x) for x in reg["numerical_tolerances"]["input_ranges"][kind])
+        self.base = {"A": 0, "B": M * K} if kind == "gemm" else {"Q": 0, "K": n, "V": 2 * n}
+
+    def bits(self, tensor, index):
+        return canonical_f16_bits(self.seed, self.base[tensor] + index, self.lo, self.hi)
 
     def val(self, tensor, index):
-        h = _mix64((self.seed * 0x9E3779B97F4A7C15 + self.tid[tensor] * 0xD1B54A32D192ED03 + index) & M64)
-        q = int((h >> 11) % (2 * self.qmax + 1)) - self.qmax
-        return q / self.denom
+        return struct.unpack("<e", struct.pack("<H", self.bits(tensor, index)))[0]
 
     def row(self, tensor, r, cols):
         return [self.val(tensor, r * cols + c) for c in range(cols)]
@@ -1151,6 +1162,64 @@ def test_l2_plan_156_cells_and_c08_sizing(built, reg):
                   and p["env"] == "rtl_sim") == [0, 1, 2, 4]
 
 
+EMU_WRAP_HARNESS = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include "cf_emu.h"
+#include "cacheflex_isa.h"
+int main(int argc, char **argv) {
+  unsigned ways = (unsigned)strtoul(argv[1], 0, 0);
+  unsigned long long ptr = strtoull(argv[2], 0, 0), rd, before, after;
+  (void)argc;
+  cf_emu_reset(64);
+  cf_emu_spm_config(3, ptr);
+  cf_emu_spm_allocate(ways);
+  cf_emu_clear_faults();
+  before = (cf_emu_csr_read(CF_CSR_SPM_STATUS) & CF_SPM_STATUS_ACTIVE_WAYS_MASK) >> CF_SPM_STATUS_ACTIVE_WAYS_SHIFT;
+  rd = cf_emu_spm_deallocate(ways | CF_WAY_OPERAND_PRESERVE_MASK);
+  after = (cf_emu_csr_read(CF_CSR_SPM_STATUS) & CF_SPM_STATUS_ACTIVE_WAYS_MASK) >> CF_SPM_STATUS_ACTIVE_WAYS_SHIFT;
+  printf("%u %u 0x%llx 0x%llx 0x%llx 0x%llx\n", cf_emu_faults()->count, cf_emu_faults()->last_subcode,
+         (unsigned long long)cf_emu_faults()->last_tval, rd, before, after);
+  return 0;
+}
+"""
+
+
+def test_emu_preserve_backing_wrap_boundary(built, tmp_path):
+    """V-020 (approved edit) on the host model: spm_deallocate(preserve=1) of m ways checks the backing range
+    [ptr, ptr + m*64 KiB) - an exclusive end of exactly 2^64 passes the wrap check; ptr + m*64 KiB > 2^64,
+    or a misaligned ptr, raises BACKING_PMP_WRAP with the ways, rd and ACTIVE_WAYS unchanged."""
+    src = tmp_path / "wrap.c"
+    src.write_text(EMU_WRAP_HARNESS)
+    exe = tmp_path / "wrap"
+    r = subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Werror", "-I" + str(GENERATED), "-I" + str(SW / "hostemu"),
+                        "-DCF_HOST_EMU=1", str(src), str(SW / "hostemu" / "cf_emu.c"), "-o", str(exe)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    wrap = c_int_define(GENERATED / "cacheflex_isa.h", "CF_SPM_FAULT_BACKING_PMP_WRAP")
+    way = c_int_define(GENERATED / "cacheflex_isa.h", "CF_SPM_WAY_BYTES")
+    top = 1 << 64
+    cases = [  # (ways, ptr, faults)
+        (0x80, top - way, False),          # one way ending exactly at 2^64
+        (0x80, top - 0x1000, True),        # ... 60 KiB past 2^64
+        (0xC0, top - 2 * way, False),      # two ways ending exactly at 2^64
+        (0xC0, top - way, True),           # second way wraps
+        (0xE0, top - 3 * way + 0x1000, True),
+        (0x80, 0x80001000, False),         # ordinary 4 KiB-aligned buffer
+        (0x80, 0x80000800, True),          # misaligned
+    ]
+    for ways, ptr, faults in cases:
+        r = subprocess.run([str(exe), hex(ways), hex(ptr)], capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        count, sub, tval, rd, before, after = (int(x, 0) for x in r.stdout.split())
+        assert before == ways, (hex(ways), hex(ptr), r.stdout)
+        if faults:
+            assert (count, sub, rd, after) == (1, wrap, 0, ways), (hex(ways), hex(ptr), r.stdout)
+            assert tval & ((1 << 48) - 1) == ptr & ((1 << 48) - 1), (hex(ptr), hex(tval))
+        else:
+            assert (count, rd, after) == (0, 0, 0), (hex(ways), hex(ptr), r.stdout)
+
+
 @pytest.mark.parametrize("variant", VARIANTS)
 def test_l2_microbench_host(built, reg, variant):
     rc, out, res, last = run_host(variant, "l2_microbench", 64)
@@ -1298,7 +1367,7 @@ def _python_gemm_check(reg, dump, M, K, N, lda_pad, ldb_pad, ldc_pad, rows=None,
     """FP64 reference of C[i][j] = sum_{k < K_roi} A[i][k] B[k][j] on the whole workload's generator
     indices (row * K + k, k * N + j); roi = (M_roi, N_roi, K_roi) or None for the whole matrix.  Returns
     the SW-009 verdict and the number of sentinel violations in the band right of the computed columns."""
-    gen = Gen(reg, "gemm")
+    gen = Gen(reg, "gemm", M=M, K=K)
     ldc = N + ldc_pad
     mr, nr, kr = roi or (M, N, K)
     rows = list(range(mr)) if rows is None else rows
@@ -1315,6 +1384,75 @@ def _python_gemm_check(reg, dump, M, K, N, lda_pad, ldb_pad, ldc_pad, rows=None,
     band = range(nr, ldc if roi is None else min(ldc, nr + 64))
     pad_bad = sum(1 for i in rows for j in band if struct.unpack_from("<H", dump, 2 * (i * ldc + j))[0] != 0x7C01)
     return tolerance.evaluate(reg, out, ref, TOL_SMALL_K), pad_bad
+
+
+# the canonical oracle stream at CF_SEED, computed with cforacle.numerics.gen_fp16 (VERIFICATION_SPEC §1):
+# its first 8 GEMM / attention values, GEMM stream indices 100000..100003, and the GEMM input SHA-256 the
+# guest reports for two padded / misaligned edge cases
+CANONICAL_GEMM8 = (0x9DCD, 0x29BF, 0xB1DD, 0xB326, 0xAE9C, 0xB2FE, 0xB0BA, 0xB143)
+CANONICAL_ATTN8 = (0xA1CD, 0x2DBF, 0xB5DD, 0xB726, 0xB29C, 0xB6FE, 0xB4BA, 0xB543)
+CANONICAL_GEMM_AT_100000 = (0xAE46, 0x2DAE, 0x33A6, 0xB0B1)
+CANONICAL_GEMM_INPUT_SHA = {
+    "E-stride": "eed5f5278be6f562c3bf49053107c99aa3e33096fccc164ee03d7ac25d4863ec",
+    "E-misalign": "b063030c176c6b0da7c3487bee2b33c12dd6f7ef964f0549d86247ec57fec4d2",
+}
+
+
+def _sha_hex_u16(v):
+    return hashlib.sha256(struct.pack("<%dH" % len(v), *v)).hexdigest()
+
+
+def _canonical_input_sha(gen, tensors):
+    """guest input_sha256: SHA-256 over the concatenated hex SHA-256 of each tensor's logical elements"""
+    return hashlib.sha256("".join(_sha_hex_u16([gen.bits(t, i) for i in idx]) for t, idx in tensors).encode()).hexdigest()
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_inputs_are_the_canonical_oracle_stream(built, reg, variant):
+    """VERIFICATION_SPEC §1 (approved edit): the guest's GEMM and attention inputs are the canonical oracle
+    stream - one SplitMix64(seed) stream, uniform over the registry range in FP64, round-to-nearest-even
+    FP16, A then B (row-major) and Q then K then V ([heads][tokens][head_dim]) - so the independent oracle
+    regenerates them from the seed alone: the guest's input SHA-256 matches bit for bit for every edge case
+    (strides, padding, misalignment), a sampled W3 ROI (B at stream offset M*K of the whole workload) and
+    an attention configuration."""
+    seed = c_int_define(SW / "apps" / "cf_app.h", "CF_SEED")
+    rng = reg["numerical_tolerances"]["input_ranges"]
+    (glo, ghi), (alo, ahi) = (tuple(float(x) for x in rng[k]) for k in ("gemm", "attention"))
+    assert seed == 0x5EEDC0DE and (glo, ghi, alo, ahi) == (-0.25, 0.25, -0.5, 0.5)
+    assert tuple(canonical_f16_bits(seed, i, glo, ghi) for i in range(8)) == CANONICAL_GEMM8
+    assert tuple(canonical_f16_bits(seed, i, alo, ahi) for i in range(8)) == CANONICAL_ATTN8
+    assert tuple(canonical_f16_bits(seed, 100000 + i, glo, ghi) for i in range(4)) == CANONICAL_GEMM_AT_100000
+    rc, out, res, last = run_host(variant, "gemm_bench", 64, CF_GEMM_CASES=GEMM_EDGE_MASK)
+    assert rc == 0 and last == "PASS", out[-2000:]
+    got = {}
+    for r in res:
+        if r["kind"] == "gemm":
+            got.setdefault(r["id"], set()).add(r["input_sha256"])
+    dims = _gemm_case_dims()
+    assert set(got) == set(dims) and all(len(v) == 1 for v in got.values()), got
+    for cid, (M, K, N, *_pads) in dims.items():
+        want = _canonical_input_sha(Gen(reg, "gemm", M=M, K=K), (("A", range(M * K)), ("B", range(K * N))))
+        assert got[cid] == {want}, cid
+    for cid, sha in CANONICAL_GEMM_INPUT_SHA.items():
+        assert got[cid] == {sha}, cid
+    # sampled (rtl_sim default) ROI: the top-left corner of the whole W3 matrices' streams
+    M, K, N = header_workloads()["W3"]
+    rc, out, res, last = run_host(variant, "gemm_bench", 64, CF_GEMM_CASES=1 << 2, CF_GEMM_FULL=0)
+    assert rc == 0 and last == "PASS", out[-2000:]
+    rec = [r for r in res if r["kind"] == "gemm" and r["id"] == "W3"]
+    roi = rec[0]["sampled_roi"]
+    assert rec and roi["divisor"] > 1, rec
+    mr, nr, kr = roi["M"], roi["N"], roi["K"]
+    want = _canonical_input_sha(Gen(reg, "gemm", M=M, K=K), (
+        ("A", [i * K + k for i in range(mr) for k in range(kr)]), ("B", [k * N + j for k in range(kr) for j in range(nr)])))
+    assert {r["input_sha256"] for r in rec} == {want}
+    # attention A256H2: Q, K, V at stream offsets 0, n, 2n
+    rc, out, res, last = run_host(variant, "attn_bench", 64, CF_ATTN_CONFIGS_MASK=4, CF_ATTN_QBLOCKS=1)
+    assert rc == 0 and last == "PASS", out[-2000:]
+    T, H, d = 256, 2, 128
+    n = H * T * d
+    want = _canonical_input_sha(Gen(reg, "attention", n=n), [(t, range(n)) for t in "QKV"])
+    assert {r["input_sha256"] for r in res if r["kind"] == "attention" and r["id"] == "A256H2"} == {want}
 
 
 @pytest.mark.parametrize("variant", VARIANTS)
@@ -1430,7 +1568,7 @@ def test_attention_independent_python_oracle(built, reg, variant, tmp_path):
     T, H, d = 256, 2, 128
     m = re.search(r"X\(A256H2,\s*(\d+),\s*(\d+),\s*(\d+)\)", (SW / "kernels" / "cf_workloads.h").read_text())
     assert m and tuple(int(x) for x in m.groups()) == (T, H, d)
-    gen = Gen(reg, "attention")
+    gen = Gen(reg, "attention", n=H * T * d)
     Q = [gen.row("Q", r, d) for r in range(H * T)]
     K = [gen.row("K", r, d) for r in range(H * T)]
     V = [gen.row("V", r, d) for r in range(H * T)]

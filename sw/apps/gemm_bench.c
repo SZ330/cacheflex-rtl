@@ -169,7 +169,6 @@ static int run_case(size_t ci, unsigned modes_mask) {
   /* sentinel band: whole C (incl. ldc padding) for a full run; for a ROI its rows plus one guard row
    * and up to 64 guard columns, so sampling never touches (or pays for) the whole C */
   const size_t crows = CF_MIN(c->M, roi.M + 1u), ccols = full ? ldc : CF_MIN(ldc, roi.N + 64u);
-  const uint32_t denom = cf_gen_denominator(CF_INPUT_RANGE_GEMM_HI);
   const unsigned vlenb = (unsigned)cf_read_vlenb();
   static const unsigned all_modes[2] = {CF_ALGO_RVV_BL, CF_ALGO_RVV_CF};
   uint16_t *A, *B, *Cm[2] = {0, 0};
@@ -195,11 +194,13 @@ static int run_case(size_t ci, unsigned modes_mask) {
   }
   if (!nm) return 1;
   /* inputs: the computed rows of A / columns of B, laid out on the true strides; values are the
-   * top-left corner of the full workload (logical index row * cols + col of the whole matrix) */
+   * top-left corner of the full workload's canonical stream (A at row * K + col, B at M * K +
+   * row * N + col of the whole matrices) */
   A = (uint16_t *)cf_app_alloc((roi.M * lda + 64u) * 2u) + c->misalign;
   B = (uint16_t *)cf_app_alloc((roi.K * ldb + 64u) * 2u) + c->misalign;
-  cf_gen_fill_f16(A, roi.M, roi.K, lda, CF_SEED, CF_TENSOR_A, 0, 0, c->K, denom);
-  cf_gen_fill_f16(B, roi.K, roi.N, ldb, CF_SEED, CF_TENSOR_B, 0, 0, c->N, denom);
+  cf_gen_fill_f16(A, roi.M, roi.K, lda, CF_SEED, 0, 0, 0, c->K, CF_INPUT_RANGE_GEMM_LO, CF_INPUT_RANGE_GEMM_HI);
+  cf_gen_fill_f16(B, roi.K, roi.N, ldb, CF_SEED, (uint64_t)c->M * c->K, 0, 0, c->N, CF_INPUT_RANGE_GEMM_LO,
+                  CF_INPUT_RANGE_GEMM_HI);
   cf_sha256_init(&sh);
   cf_sha256_hex_2d_u16(A, roi.M, roi.K, lda, tmp);
   cf_sha256_update(&sh, tmp, 64);

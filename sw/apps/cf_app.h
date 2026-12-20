@@ -22,12 +22,6 @@
 #define CF_SEED 0x5EEDC0DEull
 #endif
 
-#define CF_TENSOR_A 1u
-#define CF_TENSOR_B 2u
-#define CF_TENSOR_Q 3u
-#define CF_TENSOR_K 4u
-#define CF_TENSOR_V 5u
-
 uint64_t cf_app_param(const char *name, uint64_t dflt);
 const char *cf_app_env(void);
 unsigned cf_app_vlen_bits(void);

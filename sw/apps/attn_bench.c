@@ -44,7 +44,6 @@ static int row_selected(const cf_attn_args_t *a, size_t br, size_t i) {
 }
 
 static int run_cfg(const acfg_t *c) {
-  const uint32_t denom = cf_gen_denominator(CF_INPUT_RANGE_ATTENTION_HI);
   const size_t n = c->H * c->T * c->d, br = CF_ATTN_BR_DEFAULT, nqb = CF_DIV_UP(c->T, br);
   const size_t qblocks = (size_t)cf_app_param("CF_ATTN_QBLOCKS", CF_ATTN_QBLOCKS);
   const size_t check_rows = (size_t)cf_app_param("CF_ATTN_CHECK_ROWS", CF_ATTN_CHECK_ROWS);
@@ -64,9 +63,13 @@ static int run_cfg(const acfg_t *c) {
   V = (uint16_t *)cf_app_alloc(n * 2u);
   ref = (double *)cf_app_alloc(c->d * sizeof(double));
   scratch = (double *)cf_app_alloc(c->T * sizeof(double));
-  cf_gen_fill_f16(Q, c->H * c->T, c->d, c->d, CF_SEED, CF_TENSOR_Q, 0, 0, c->d, denom);
-  cf_gen_fill_f16(K, c->H * c->T, c->d, c->d, CF_SEED, CF_TENSOR_K, 0, 0, c->d, denom);
-  cf_gen_fill_f16(V, c->H * c->T, c->d, c->d, CF_SEED, CF_TENSOR_V, 0, 0, c->d, denom);
+  /* one canonical stream: Q, then K, then V, each [heads][tokens][head_dim] */
+  cf_gen_fill_f16(Q, c->H * c->T, c->d, c->d, CF_SEED, 0, 0, 0, c->d, CF_INPUT_RANGE_ATTENTION_LO,
+                  CF_INPUT_RANGE_ATTENTION_HI);
+  cf_gen_fill_f16(K, c->H * c->T, c->d, c->d, CF_SEED, n, 0, 0, c->d, CF_INPUT_RANGE_ATTENTION_LO,
+                  CF_INPUT_RANGE_ATTENTION_HI);
+  cf_gen_fill_f16(V, c->H * c->T, c->d, c->d, CF_SEED, 2u * (uint64_t)n, 0, 0, c->d, CF_INPUT_RANGE_ATTENTION_LO,
+                  CF_INPUT_RANGE_ATTENTION_HI);
   cf_sha256_init(&sh);
   cf_sha256_hex(Q, n * 2u, tmp);
   cf_sha256_update(&sh, tmp, 64);

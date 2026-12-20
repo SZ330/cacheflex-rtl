@@ -370,9 +370,8 @@ static void test_determinism(void) {
   uint16_t *C = (uint16_t *)cf_app_alloc(M * N * 2u);
   char h1[65], h2[65];
   unsigned mode = CF_VARIANT_CF ? CF_ALGO_RVV_CF : CF_ALGO_RVV_BL;
-  uint32_t denom = cf_gen_denominator(CF_INPUT_RANGE_GEMM_HI);
-  cf_gen_fill_f16(A, M, K, K, CF_SEED, CF_TENSOR_A, 0, 0, K, denom);
-  cf_gen_fill_f16(B, K, N, N, CF_SEED, CF_TENSOR_B, 0, 0, N, denom);
+  cf_gen_fill_f16(A, M, K, K, CF_SEED, 0, 0, 0, K, CF_INPUT_RANGE_GEMM_LO, CF_INPUT_RANGE_GEMM_HI);
+  cf_gen_fill_f16(B, K, N, N, CF_SEED, (uint64_t)M * K, 0, 0, N, CF_INPUT_RANGE_GEMM_LO, CF_INPUT_RANGE_GEMM_HI);
   CHECK(cf_gemm_fp16(A, B, C, M, N, K, K, N, N, mode, (void *)0, 0) == CF_OK);
   cf_sha256_hex(C, M * N * 2u, h1);
   __builtin_memset(C, 0, M * N * 2u);

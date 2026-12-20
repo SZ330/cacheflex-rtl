@@ -196,7 +196,9 @@ uint64_t cf_emu_spm_deallocate(uint64_t rs1) {
   }
   if (preserve) {
     uint64_t span = (uint64_t)popcount8(ways) * CF_SPM_WAY_BYTES;
-    if (E.backing % CF_SPM_BACKING_PTR_ALIGN_BYTES || E.backing + span < E.backing) {
+    /* V-020: the spill range [backing, backing + span) may end exactly at 2^64; it wraps only when
+     * backing + span > 2^64, i.e. span > 2^64 - backing (backing != 0) */
+    if (E.backing % CF_SPM_BACKING_PTR_ALIGN_BYTES || (E.backing && span > (uint64_t)0 - E.backing)) {
       fault(CF_SPM_FAULT_BACKING_PMP_WRAP, CF_OP_ID_SPM_DEALLOCATE, E.backing);
       return 0;
     }
