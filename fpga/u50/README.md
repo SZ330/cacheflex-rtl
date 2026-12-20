@@ -116,7 +116,13 @@ utilization after synthesis and from `report_utilization -slr` after routing.
 * START (HREG v1, ABI `0x00010000`): `ENTRY_PC` 4-byte aligned inside the image, `IMAGE_ADDR` /
   `RESULT_ADDR` 4 KiB aligned, non-zero wrap-free sizes inside the DRAM window, and no IMAGE / RESULT
   overlap at all (v1 has no in-place declaration) -> otherwise `ERROR_CODE 0x02`
-  (`contracts/interface_registry.json` `host_registers.control_rules`, `host/src/u50_mock.c`).
+  (`contracts/interface_registry.json` `host_registers.control_rules`, `host/src/u50_mock.c`).  The state
+  checks come first: `BUSY`, sticky `DONE` or `!HBM_READY` -> `0x01`; with sticky `FAULT` the START (like
+  any rejected command) leaves the latched fault code and `FAULT_PC` untouched until `CLEAR_DONE_ERROR` /
+  `SOFT_RESET` (spec section 3 HREG-01..07).
+* HREG-08..13 overlap split: the card can only see the IMAGE / RESULT registers, so the RTL enforces the
+  strict ABI v1 IMAGE / RESULT non-overlap (`0x02`); a separately declared input buffer overlapping RESULT
+  is rejected before START by the host library (`U50_E_OVERLAP`, `host/src/u50_host.c`, HOST-T10).
 * `HBM_CATTRIP_LS`: J18, HP bank 68, **SLR1** (HBM2 is in SLR0), `LVCMOS18`, `PULLDOWN` (UG1371 /
   AR#72607).  Under Flow A the static shell owns the pin and no kernel XDC touches it; the Flow B board
   templates must still be checked against the installed UG1371 master XDC on the U50 host during U50-B03,
