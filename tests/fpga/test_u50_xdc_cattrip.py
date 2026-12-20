@@ -84,7 +84,7 @@ def test_board_xdcs_placed_on_both_parts():
     facts = _placed_facts()
     assert facts, "no Vivado board-xdc evidence under fpga/u50/evidence (run run_u50_flow.py board-xdc)"
     latest = facts[-2:] if len(facts) >= 2 else facts
-    parts = {json.loads(f.read_text())["part"] for f in latest}
+    parts = {json.loads(f.read_text())["part"].lower() for f in latest}  # Vivado reports "...-2LV-e"
     assert parts == {"xcu50-fsvh2104-2-e", "xcu50-fsvh2104-2lv-e"}, parts
     r = h.run_py([AUDIT] + sum([["--facts", f] for f in latest], []))
     assert r.returncode == 0, r.stdout
