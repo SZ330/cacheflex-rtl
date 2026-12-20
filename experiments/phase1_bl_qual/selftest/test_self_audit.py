@@ -15,6 +15,11 @@ A6  check_results.py gaps: a cell's recorded receipt path, source paths outside 
     readiness rows/answers/levels, the summary's per-test statuses, classification rulings,
     receipt-vs-run-record status, the core subset's ext-gap reconciliation, a stale
     determinism report, and malformed documents (crash instead of a reported problem).
+A7  SPE-150 (approved text: "all dependent mutable aggregate summaries ... wherever they are
+    published"): a partial (--tests) rerun kept the receipt-derived files under vlen_N/logs/ --
+    the width-wide assertions.log summary, per-test assertion summaries, build-log copies, DTS.
+A8  SPE-150 on the width receipts themselves: manifest.json / core_subset.json aggregate the
+    test receipts, so each must bind every source receipt and list every test with its status.
 """
 import json
 import os
@@ -271,3 +276,35 @@ def test_a6_gate_lines_repeat_the_receipts():
     for vl, line in zip(check_results.WIDTHS, lines[1:]):
         assert f"full RVV {s['widths'][str(vl)]['full_rvv']} ({check_results.CLASSIFICATION['full'][vl]})" in line
     assert lines[-1].startswith("TT-06, TT-07, BUILD-04 (CacheFlex RTL): NOT_RUN")
+
+
+# --- A7 -------------------------------------------------------------------------------
+def test_a7_partial_rerun_removes_receipt_derived_logs_and_keeps_run_logs(res):
+    logs = os.path.join(res, "vlen_512", "logs")
+    derived = {"assertions.log", "vmem.assertions.log", "build_verilate.log.gz", "dts.txt",
+               "firtool_donttouch_remap_report.txt"}
+    run_logs = {"vmem.log", "vmem.oracle.log", "traps.log"}
+    assert derived | run_logs <= set(os.listdir(logs))
+    removed = {os.path.relpath(os.path.join(check_results.ROOT, p), res)
+               for p in run_suite.invalidate(512, runs=False, res=res)}           # a --tests rerun of 512
+    assert {f"vlen_512/logs/{n}" for n in derived} <= removed
+    left = set(os.listdir(logs))
+    assert not left & derived and not any(n.endswith(".assertions.log") or n.startswith("build_") for n in left)
+    assert run_logs <= left and os.path.isfile(os.path.join(res, "vlen_512", "run_results.json"))
+    assert os.path.isdir(os.path.join(res, "vlen_512", "verdicts"))
+    assert os.path.isfile(os.path.join(res, "vlen_256", "logs", "assertions.log"))   # narrower widths untouched
+
+
+# --- A8 -------------------------------------------------------------------------------
+@pytest.mark.parametrize("name", ["manifest.json", "core_subset.json"])
+def test_a8_width_receipt_must_bind_and_list_every_test_receipt(res, name):
+    doc = jload(res, "vlen_2048", name)
+    doc["artifacts"] = [a for a in doc["artifacts"] if a["path"] != "receipts/arith_div.json"]
+    del doc["qualification"]["tests"]["strip"]
+    doc["qualification"]["tests"]["vmem"]["full_status"] = "PASS"
+    jsave(doc, res, "vlen_2048", name)
+    problems = check_results.check(res)
+    assert any(f"vlen_2048/{name}: does not record source receipts ['receipts/arith_div.json']" in p
+               for p in problems)
+    assert any(f"vlen_2048/{name}: lists tests" in p for p in problems)
+    assert any(f"vlen_2048/{name}: test vmem status 'PASS' is not its receipt's FAIL" in p for p in problems)

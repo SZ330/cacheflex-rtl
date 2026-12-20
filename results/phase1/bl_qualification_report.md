@@ -1,6 +1,6 @@
 # Phase 1: BL (SZ330 Ocelot) RVV qualification in Verilator
 
-Generated 2026-12-20T02:39:56Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
+Generated 2026-12-20T03:59:50Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
 
 Sources: parent `1ea455f783f97a7386800d92c9fa4eeb59b93875` (commit the runs used), Chipyard `0e7b02473accdf99ce06bf4e4b1036bcf86e6f78`, Ocelot (nested `generators/boom`) `419cb9491079f2362eb6d404791c2f588dc84243`. No Chipyard, BOOM or Ocelot source was modified.
 
@@ -304,7 +304,9 @@ Run notes:
   being rerun held a stale 1024 `core_subset.json` (whose build receipt, run record and test receipts had
   already been cleared) and the pre-rerun summary and report. Now, before a width is rerun or its receipts
   are rewritten, `run_suite.invalidate()` removes, in this order, this summary, the readiness matrix and this
-  report, then that width's receipts (and its run records for a full rerun), then the receipts and run records
+  report, then that width's receipts and the receipt-derived files under its `logs/` (assertion summaries,
+  build-log copies, DTS; also on a partial `--tests` rerun), and its run records for a full rerun, then the
+  receipts and run records
   of every wider width (their SYS-22 record names that width's receipt). The aggregates are then republished
   at once with those cells `NOT_RUN`, so a mid-run tree never omits a cell or claims a stale one. Build
   products and immutable `out/<date>/<run_id>/` archives are never touched. `check_results.py` rejects any

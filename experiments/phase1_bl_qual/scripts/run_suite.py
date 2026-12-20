@@ -316,6 +316,10 @@ AGGREGATES = ("bl_qualification_summary.json", "readiness_matrix.json", "bl_qual
 WIDTH_RECEIPTS = ("manifest.json", "core_subset.json", "qualification.json", "build_receipt.json", "receipts",
                   "coverage")
 RUN_RECORDS = ("run_results.json", "verdicts", "logs")
+# files under logs/ that make_receipts.py derives from the run records (receipt artifacts, incl. the
+# width-wide assertion summary): stale with the receipts even when the run logs are kept (--tests rerun)
+RECEIPT_LOGS = ("assertions.log", "*.assertions.log", "build_*.log.gz", "firtool_argv.log.gz",
+                "firtool_donttouch_remap_report.txt", "dts.txt")
 
 
 def _rm(p, removed):
@@ -338,8 +342,9 @@ def remove_aggregates(res=RES_ROOT):
 def invalidate(vlen, receipts=True, runs=False, wider=True, res=RES_ROOT, build=False):
     """Remove the outputs a rerun or receipt rewrite of width `vlen` makes stale, in the
     mutable results tree, before anything new is written: always the parent aggregates
-    (summary, readiness matrix, report); with receipts, width `vlen`'s receipts (and its
-    run records with runs; kept for a partial --tests rerun); with wider, the receipts and
+    (summary, readiness matrix, report); with receipts, width `vlen`'s receipts and the
+    receipt-derived files under logs/ (RECEIPT_LOGS: assertion summaries, build-log copies,
+    DTS), and its run records with runs (kept for a partial --tests rerun); with wider, the receipts and
     run records of every wider width (their SYS-22 record names this width's receipt);
     with build (a rebuild of width `vlen`'s simulator), also width `vlen`'s
     firtool_determinism.json, which was computed on the previous build's input.
@@ -351,7 +356,8 @@ def invalidate(vlen, receipts=True, runs=False, wider=True, res=RES_ROOT, build=
         if v < vlen or (v == vlen and not receipts) or (v > vlen and not wider):
             continue
         d = os.path.join(res, f"vlen_{v}")
-        for p in [os.path.join(d, n) for n in WIDTH_RECEIPTS] + glob.glob(os.path.join(d, "manifest*.json")):
+        for p in [os.path.join(d, n) for n in WIDTH_RECEIPTS] + glob.glob(os.path.join(d, "manifest*.json")) + \
+                sorted(p for g in RECEIPT_LOGS for p in glob.glob(os.path.join(d, "logs", g))):
             _rm(p, removed)
         if runs or build or v > vlen:
             for p in [os.path.join(d, n) for n in RUN_RECORDS] + glob.glob(os.path.join(d, "diag_*.json")):

@@ -34,7 +34,9 @@ owner rulings SPE-149/150 on aggregates):
    receipt is never better than its run record (PASS needs a run record that PASSed
    with at least one launch); a core-subset PASS reconciles every excluded check to
    the six SPE-113..116 ext gaps (EXT_GAPS); a firtool determinism report belongs to
-   the build it is attached to;
+   the build it is attached to; each width receipt (manifest.json, core_subset.json)
+   binds every test receipt, the build receipt and the run record as hashed artifacts
+   and lists every test with the status its receipt has (SPE-150);
 7. the readiness matrix holds every Phase-1 row (READINESS_ROWS), each answer/level
    follows from its per-width statuses, and a width is NOT_RUN there iff it has no
    receipts; the summary's per-test statuses match qualification.json;
@@ -197,6 +199,25 @@ def ruling_problems(d, vl, present):
         unrec = [u for u in ex.get("unclassified") or [] if u.get("status") != "PASS"]
         if cs.get("status") == "PASS" and (ex.get("reconciled") is not True or unrec):
             out.append(f"vlen_{vl}/core_subset.json: PASS with unreconciled excluded checks {unrec[:4]}")
+    # the width receipts aggregate the test receipts (SPE-150): each binds every source receipt as a hashed
+    # artifact (receipt_problems checks the hashes) and lists every test with the status its receipt has
+    sources = {"build_receipt.json", "run_results.json"} | {f"receipts/{t}.json" for t in ALL_TESTS}
+    for n in ("manifest.json", "core_subset.json"):
+        if n not in present:
+            continue
+        doc = json.load(open(os.path.join(d, n)))
+        missing = sorted(sources - {a.get("path") for a in doc.get("artifacts") or []})
+        if missing:
+            out.append(f"vlen_{vl}/{n}: does not record source receipts {missing}")
+        qt = (doc.get("qualification") or {}).get("tests") or {}
+        if set(qt) != set(ALL_TESTS):
+            out.append(f"vlen_{vl}/{n}: lists tests {sorted(qt)}, not every test of the suite")
+        for t in sorted(set(qt) & set(ALL_TESTS)):
+            p = os.path.join(d, "receipts", f"{t}.json")
+            got = (qt[t] or {}).get("full_status")
+            want = json.load(open(p)).get("status") if os.path.isfile(p) else "NOT_RUN"
+            if got not in STATUSES or got != want:
+                out.append(f"vlen_{vl}/{n}: test {t} status {got!r} is not its receipt's {want}")
     if "build_receipt.json" in present:
         b = json.load(open(os.path.join(d, "build_receipt.json")))["build"]
         det = (b.get("lowering") or {}).get("determinism")

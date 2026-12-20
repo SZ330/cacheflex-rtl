@@ -451,7 +451,9 @@ RUN_NOTES = """Run notes:
   being rerun held a stale 1024 `core_subset.json` (whose build receipt, run record and test receipts had
   already been cleared) and the pre-rerun summary and report. Now, before a width is rerun or its receipts
   are rewritten, `run_suite.invalidate()` removes, in this order, this summary, the readiness matrix and this
-  report, then that width's receipts (and its run records for a full rerun), then the receipts and run records
+  report, then that width's receipts and the receipt-derived files under its `logs/` (assertion summaries,
+  build-log copies, DTS; also on a partial `--tests` rerun), and its run records for a full rerun, then the
+  receipts and run records
   of every wider width (their SYS-22 record names that width's receipt). The aggregates are then republished
   at once with those cells `NOT_RUN`, so a mid-run tree never omits a cell or claims a stale one. Build
   products and immutable `out/<date>/<run_id>/` archives are never touched. `check_results.py` rejects any
