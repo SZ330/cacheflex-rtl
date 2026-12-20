@@ -8,7 +8,7 @@
 
 No specification, elaboration, synthesis, or figure constitutes functional proof. Maintain four independent oracle layers:
 1. **Architectural Instruction Reference Model (`SIM-003`):** Standalone sequential interpreter/TLM modeling all seven CacheFlex instructions, 64 B slots, sub-slot 128/256 byte-enables, owner/bounds checks, lazy conversion, bridge ordering, and zero-effect-on-fault traps—independently tested against hand-calculated vectors.
-2. **Numerical Oracle:** Independent FP32/FP64 scalar FP16 GEMM/attention reference reporting `atol`, guarded `rtol`, norm error, NaN/Inf count, and SHA-256 against Phase-0 ratified tolerances (`COMPILER_SW_SPEC.md` §3).
+2. **Numerical Oracle:** Independent FP32/FP64 scalar FP16 GEMM/attention reference reporting `atol`, guarded `rtol`, norm error, NaN/Inf count, and SHA-256 against Phase-0 ratified tolerances (`COMPILER_SW_SPEC.md` §3). Canonical oracle FP16 inputs draw from a single `splitmix64(seed)` stream -> uniform in configured range -> round-to-nearest-even FP16 in row-major `A -> B` order for GEMM and `Q -> K -> V` order for attention (`cforacle.numerics.gen_fp16`); canonical attention computes `softmax(Q K^T * 1/sqrt(head_dim)) V` in FP64 on `[heads][tokens][head_dim]` row-major tensors (non-causal unless explicitly stated).
 3. **Memory-Order Scoreboard (`SIM-006`):** Address-keyed transaction history across regular LSU, SPM LSQ, ROB/PNR, vector regfile, L2 `X`/owner tags, AXI/TileLink, and host DMA.
 4. **Arm Reference Comparator (`SIM-004`):** Unmodified `3rdparty/cacheflex-ae` 5% JSON comparator + `CHECKSUM_LOGICAL*` receipts for the 191-cell Arm gem5 suite only.
 
