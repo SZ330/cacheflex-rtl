@@ -3,7 +3,7 @@
 //   V-019 Sv39 bridge remap / revoke / permission + sfence.vma and satp switch (no stale PTE reuse),
 //   V-011 faulting bridge VA (BRIDGE_XLATE, zero effect), V-002 SPM ops bypass the regular TLB,
 //   V-023 medeleg[24] delegation of spm_fault to S (scause/stval/sepc), V-016 preemption (timer IRQs) around
-//   bridges + owner switch / isolation.
+//   bridges + owner switch / isolation, V-024 page-table walks racing vector LSU traffic.
 #include "cf_rt.h"
 
 #define CTL_EN CF_SPM_CTL_ENABLE_MASK
@@ -82,6 +82,36 @@ static void build_tables(void) {
   cf_poke_rec(VA(l1t2), l1t2, 4096);
   cf_poke_rec(VA(l0t), l0t, 4096);
   cf_poke_rec(VA(l0t2), l0t2, 4096);
+}
+
+// V-024: every step flushes the TLBs (sfence.vma), then an LMUL=8 vle8 group (P0, 4 KiB page) streams its D-cache
+// requests while a younger scalar load misses the DTLB (identity gigapage): its address waits on a dependent mul
+// chain whose length sweeps with the step, so the walker's D-cache request lands at every point of the vector
+// group's request window. A D-cache port taken by a vector request must not lose the walker's request
+// (hw/cacheflex/overlay/.../lsu/lsu.scala, hellacache port ownership).
+static uint8_t vgrp[8 * 256] __attribute__((aligned(64)));
+static volatile uint64_t gsum[64];
+static void s_ptw_vec(void) {
+  cf_case("V-024/ptw_vector_lsu");
+  const uint64_t n = 8 * vb, span = 4096 - n + 64;   // LMUL=8 group bytes; offsets keep the group inside P0
+  int bad = 0;
+  uint64_t s = 0;
+  for (int i = 0; i < 256; i++) {
+    const uint64_t off = ((uint64_t)i * 192) % span & ~63ull;
+    uint64_t d = (uint64_t)i | 1, idx;
+    __asm__ volatile("sfence.vma" ::: "memory");
+    cf_vsetvl(n, CF_VTYPE(CF_E8, 3));
+    __asm__ volatile("vle8.v v8, (%0)" ::"r"(TVA(0) + off) : "memory");
+    for (int k = 0; k < (i % 64); k++) __asm__ volatile("mul %0, %0, %0" : "+r"(d));
+    __asm__ volatile("andi %0, %1, 0" : "=r"(idx) : "r"(d));
+    s += gsum[(i & 63) + idx];                        // DTLB miss on the gigapage, address ready after the chain
+    __asm__ volatile("vse8.v v8, (%0)" ::"r"(vgrp) : "memory");
+    gsum[(i * 7) & 63] = s + (uint64_t)i;
+    bad += p1_memcmp(vgrp, pages[0] + off, n) != 0;   // P0 -> X: the same bytes through the identity map
+  }
+  cf_vsetvl(vb, CF_VTYPE(CF_E8, CF_M1));
+  P1_CHECK(bad == 0, "ptw_vector_lsu: %d vector groups differ from page X", bad);
+  cf_note(0x24, s, 0, 0);
 }
 
 static void s_v019(void) {
@@ -190,6 +220,7 @@ int main(void) {
   p1_csrw(satp, (8ull << 60) | (VA(root) >> 12));
   __asm__ volatile("sfence.vma" ::: "memory");
   cf_sync_rec();
+  cf_run_in(CF_PRIV_S, s_ptw_vec);
   cf_run_in(CF_PRIV_S, s_v019);
   p1_csrs(mstatus, 1ull << 18);                      // SUM
   cf_sync_rec();

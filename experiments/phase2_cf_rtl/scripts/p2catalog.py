@@ -24,7 +24,7 @@ TESTS = [
          ["O-%02d" % i for i in range(1, 13) if i != 9],   # O-09 not met (serializing bridges): TT-08 cell BLOCKED
          plusargs=["+cf_dram_watch=81900000", "+cf_dram_watch=81910040"]),   # tests/cf_bridge.c DW_X, DW_Y
     dict(name="cf_vm", id=5, srcs=["tests/cf_vm.c"], variants=["CF"], budget=40_000_000, stall=4_000_000,
-         ids=["V-010", "V-011", "V-016", "V-019", "V-023", "V-002"]),
+         ids=["V-010", "V-011", "V-016", "V-019", "V-023", "V-002", "V-024"]),
     dict(name="cf_faults", id=6, srcs=["tests/cf_faults.c"], variants=["CF"], budget=40_000_000, stall=4_000_000,
          ids=["V-020"],
          plusargs=["+cf_bus_fault=81800000:denied:get+put", "+cf_bus_fault=81800040:corrupt:get+put",
