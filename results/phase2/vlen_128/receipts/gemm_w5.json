@@ -6,16 +6,16 @@
  "build_profile": "U50CacheFlexVLEN128",
  "variant": "CF",
  "source_revisions": {
-  "parent": "10e9fca3b8b1814fca41a302d08693d02f556882",
+  "parent": "e3e53fb7db8deaf0df7c44e7c32e31073a2eac24",
   "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
   "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
-  "patch_hash": "f7bd4c03c059c2fe0f3f5c561c3099f95e57d504a6a2b3d05884d292e7308306",
+  "patch_hash": "7b646861c1dbfa9075fa0ed91e32363d55ad43d7706b50729caf59cdabb6a9ec",
   "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
   "rocket_chip": "25230cf0477ed7ad8e91642fc109dc4f87dc1c79",
   "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
-  "rtl_built_at_parent": "8343a98e7615ea9c15168f81d61b0e1206ddef36",
+  "rtl_built_at_parent": "c4ad62440a0e4eab2cc2e697c281b95630d5644f",
   "phase2_inputs_dirty_at_run": false,
-  "receipts_generated_at_parent": "c5849d28f5f5617145a7b5a8190deaf8d7de57b9",
+  "receipts_generated_at_parent": "e3e53fb7db8deaf0df7c44e7c32e31073a2eac24",
   "patch_note": "CacheFlex RTL = pinned 3rdparty/chipyard + versioned overlay hw/cacheflex/overlay (patch_hash = overlay tree SHA-256, cacheflex_provenance.json); 3rdparty untouched"
  },
  "spec_revisions": {
@@ -25,12 +25,12 @@
  },
  "tools": {
   "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
-  "simulator": "unavailable: [Errno 2] No such file or directory: 'verilator'",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
   "vivado_xrt": null,
   "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
   "firtool": "CIRCT firtool-1.99.1",
   "chisel": "3.5.6 (3rdparty/chipyard/build.sbt)",
-  "host_cxx": "g++ (GCC) 8.5.0 20210514 (Red Hat 8.5.0-28)"
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)"
  },
  "vector": {
   "VLEN_bits": 128,
@@ -95,10 +95,10 @@
   },
   "dram": "0x80000000 + 256 MiB (testchipip SimDRAM, Phase-2 AXI model harness/p2_dram.cc)"
  },
- "run_id": "p2-cf-128-gemm_w5-20261220112008",
+ "run_id": "p2-cf-128-gemm_w5-20261220145136",
  "test_id": "P2-CF-gemm_w5",
  "cell_id": "U50CacheFlexVLEN128/CF/gemm_w5",
- "timestamp_utc": "2026-12-20T11:30:48Z",
+ "timestamp_utc": "2026-12-20T15:02:00Z",
  "environment": "rtl_sim",
  "runtime_mode": "bare_metal",
  "status": "PASS",
@@ -118,7 +118,7 @@
   "flat_bin_sha256": "16d4439b8661ea2b969f805d497d9dd1e95ede7c0eadfb01fdafd832beb4369d",
   "image_provenance": "source ELF (riscv64-unknown-elf-gcc 13.2.0; experiments/phase2_cf_rtl/scripts/build_tests.sh) -> flat image of its PT_LOAD contents at 0x80000000 -> +loadmem hex preloaded into the SimDRAM backing store; the run record's elf/image SHA-256 are re-checked against the test manifest and the files on disk",
   "binding_errors": [],
-  "simulator_sha256": "2d365ed917b77ed11f8a6a72534c1cfb2a6cd6399dd60021561829a4734ef42d",
+  "simulator_sha256": "8fe6e4282380cf83f120a1bf28952bc0748527fb764d6494fd533b6538ed5cf8",
   "sources": [
    "tests/common/cf_sw_platform.c",
    "tests/cf_gemm.c"
@@ -166,8 +166,8 @@
   "cwd": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_128/runs/CF",
   "timeout_s": 14400,
   "exit_code": 0,
-  "start_utc": "2026-12-20T11:20:08Z",
-  "end_utc": "2026-12-20T11:30:48Z",
+  "start_utc": "2026-12-20T14:51:36Z",
+  "end_utc": "2026-12-20T15:02:00Z",
   "timeout_cycles": 200000000,
   "stall_cycles": 50000000,
   "timeout_policy": "deterministic cycle watchdogs; a timeout after launch is FAIL: +max-cycles (catalog budget), +stall cycles without a progress-word change (HANG), BOOM's idle-pipeline assertion, plus a wall-clock guard per launch (execution.timeout_s)",
@@ -175,7 +175,7 @@
   "plusargs": [],
   "git": {
    "inputs_dirty": false,
-   "parent": "10e9fca3b8b1814fca41a302d08693d02f556882"
+   "parent": "e3e53fb7db8deaf0df7c44e7c32e31073a2eac24"
   }
  },
  "correctness": {
@@ -258,7 +258,7 @@
  },
  "measurements": {
   "cycles": 699197,
-  "duration_s": 640.2,
+  "duration_s": 623.3,
   "clock_hz": null,
   "gflops": null,
   "bandwidth_gbps": null,
@@ -295,7 +295,7 @@
   },
   "repetition_index": 0,
   "roi": "mcycle around cf_gemm_run of the RVV_CF records (sum over algorithms); sim_cycles = whole program",
-  "sim_khz": 2.958,
+  "sim_khz": 3.038,
   "instret": 714384,
   "sim_cycles": 1893517,
   "kernels": [
@@ -382,7 +382,7 @@
   },
   {
    "path": "../logs/gemm_w5.log",
-   "sha256": "bda64be999ee8c3c3a14fdfec388f9501e9841a59e104d1c031901f1201392e0",
+   "sha256": "aa66a09b730c3840dd26e340f94d36cf703ba82813b6238b9c968abcaac2cab7",
    "kind": "sim_log",
    "description": "simulator stdout/stderr"
   },
