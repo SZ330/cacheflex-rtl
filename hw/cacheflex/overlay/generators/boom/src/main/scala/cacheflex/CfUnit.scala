@@ -35,6 +35,7 @@ object CF {
   val Spm   = CacheFlexContracts.Spm
   val Insn  = CacheFlexContracts.Insn
   val WayOp = CacheFlexContracts.WayOperand
+  val MemMap = CacheFlexContracts.MemMap
 
   /** spm_fault tval: SUBCODE[63:56] | OP_ID[55:52] | RESERVED[51:48] = 0 | OPERAND[47:0] */
   def tval(sub: UInt, op: UInt, operand: UInt): UInt =
@@ -273,6 +274,13 @@ class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
   val vmOn = io.ptbr.mode(io.ptbr.mode.getWidth - 1) && io.status.prv <= PRV.S.U
   val vaCanonical = bVa(63, vaddrBits - 1).andR || !bVa(63, vaddrBits - 1).orR
   val paInRange = (bVa >> paddrBits) === 0.U
+  // PMA: bridge lines and spill pages must be main memory, i.e. the region of the elaborated SoC that holds the
+  // registry's DRAM_BASE (sized by the configuration: 256 MiB in rtl_sim). Other cacheable regions (the serial-TL
+  // lbwif RAM) and unmapped space are not DRAM -> BACKING_PMP_WRAP.
+  private val dramSets = edge.manager.managers.filter(_.address.exists(_.contains(BigInt(MemMap.DRAM_BASE))))
+    .flatMap(_.address)
+  require(dramSets.nonEmpty, "CfUnit: no TileLink manager covers DRAM_BASE")
+  def inDram(pa: UInt): Bool = dramSets.map(_.contains(pa)).reduce(_ || _)
 
   // bounds check of a 64 B slot span (the way of every touched slot must exist and be active)
   def boundsOk(off: UInt, span: Int): Bool = {
@@ -360,7 +368,9 @@ class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
     is (Sc.xlate) {
       when (tlbHit) {
         when (tlbPf) { fault(Fault.BRIDGE_XLATE, bVa) }
-        .elsewhen (tlbAe || !tlb.io.resp.cacheable) { fault(Fault.BACKING_PMP_WRAP, tlb.io.resp.paddr) }
+        .elsewhen (tlbAe || !tlb.io.resp.cacheable || !inDram(tlb.io.resp.paddr)) {
+          fault(Fault.BACKING_PMP_WRAP, tlb.io.resp.paddr)
+        }
         .otherwise {
           bPa := tlb.io.resp.paddr
           callEng(Mux(isCp, CacheFlexSpm.OP_CP, CacheFlexSpm.OP_WB), bWay, bSet, 0.U, tlb.io.resp.paddr, Sc.done)
@@ -368,7 +378,7 @@ class CfUnit(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule
       }
     }
     is (Sc.page) { // spill phase 0: every 4 KiB backing page must be cacheable DRAM, PMP-writable at S
-      when ((pageAddr >> paddrBits) =/= 0.U) { fault(Fault.BACKING_PMP_WRAP, pageAddr) }
+      when ((pageAddr >> paddrBits) =/= 0.U || !inDram(pageAddr)) { fault(Fault.BACKING_PMP_WRAP, pageAddr) }
       .elsewhen (tlbHit) {
         when (tlb.io.resp.ae.st || !tlb.io.resp.cacheable) { fault(Fault.BACKING_PMP_WRAP, pageAddr) }
         .otherwise {

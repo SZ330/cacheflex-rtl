@@ -4,15 +4,19 @@
 // spm_ld/spm_st reach the VPU as unit-stride vle<SEW>/vse<SEW> (EMUL = 1) so that the VPU performs the register
 // read/write, mask/vstart/tail handling and completion; their memory side is served here instead of LoadGen/StoreGen
 // and the regular LSU:
-//   1. consume the VPU mask items of a masked op (ceil((vl - vstart) / 64) items, bit j of item k = v0[vstart+64k+j])
-//      and, for spm_st with vl > vstart, the one store-data beat (the whole register, element i at byte i * EEW/8);
+//   1. consume the VPU mask items of a masked op with vstart < vl (ceil((vl - vstart) / 64) items, bit j of item k =
+//      v0[vstart+64k+j]) and, for spm_st, the store-data beat the VPU store buffer sends (the whole register, element i
+//      at byte i * EEW/8): one beat whenever vl != 0 and the register is not below the vstart register group --
+//      including vstart >= vl (tt_store_buffer.sv: enq_past_vl only covers vl == 0, ignore_idx_replay the group);
 //   2. ordered pre-checks: ENABLE -> OWNER_DISABLED(off), off % VLENB -> ALIGN(off), span [off, off + VLENB) inside
 //      [spm_base, spm_bound) and in active SPM ways -> BOUNDS(off), read-only owner check of every slot of the span
 //      -> OWNER_DISABLED(off); any fault is reported before any SPM state changes (precise, vstart untouched);
 //   3. per 64 B slot of the span with >= 1 active element: full-line sideband VREAD (lazy conversion) / byte-masked
 //      VWRITE (byte enables limited to active elements, conversion zero-fills the slot first);
 //   4. load data returns to the VPU (one return per slot-sized element chunk, element count summing to vl; chunks
-//      without active elements return fake data, which the VPU does not merge), then memop_sync_end.
+//      without active elements return fake data, which the VPU does not merge), then memop_sync_end. An op with no
+//      element (vl == 0 or vstart >= vl) returns exactly one masked-off chunk of vl elements, like LoadGen's bypass
+//      packet.
 //------------------------------------------------------------------------------
 package boom.cacheflex
 
@@ -35,6 +39,7 @@ class SpmVecCmd(vLen: Int) extends Bundle {
 class SpmVecReturn(oviWidth: Int) extends Bundle {
   val seqId = UInt(34.W)
   val data  = UInt(oviWidth.W)
+  val fake  = Bool()   // masked-off return (MemReturnMaskValid with an all-zero mask): the VPU writes no element
 }
 
 class SpmVecFault extends Bundle {
@@ -104,12 +109,17 @@ class SpmVecGen(vLen: Int, oviWidth: Int) extends Module {
                  else (byteEn.pad(lineBytes) << subOff)(lineBytes - 1, 0)
   val lineData = if (vlenb >= lineBytes) (st_data >> (lineIdx << (lgLine + 3)))(8 * lineBytes - 1, 0)
                  else (st_data(8 * vlenb - 1, 0).pad(8 * lineBytes) << (subOff << 3))(8 * lineBytes - 1, 0)
-  // load return chunk of this slot: elements [e0, e0 + count)
+  // load return chunk of this slot: elements [e0, e0 + count); no element at all -> one fake chunk of vl elements
+  val noElem = cmd.vl === 0.U || cmd.vstart >= cmd.vl
   val epl    = (spanBytes.U >> cmd.sew)
   val e0     = lineIdx * epl
   val remain = cmd.vl - e0
-  val count  = Mux(remain < epl, remain, epl)
-  val chunkValid = e0 < cmd.vl
+  val count  = Mux(noElem, cmd.vl, Mux(remain < epl, remain, epl))
+  val chunkValid = e0 < cmd.vl && !noElem
+
+  // the VPU store buffer sends register 0 of an EMUL = 1 store iff vl != 0 and its vstart register group
+  // (vstart >> log2(VLENB / EEW), 3 bits, tt_store_buffer.sv store_buffer_dec) is 0
+  def vdbBeat(c: SpmVecCmd): Bool = !c.isLoad && c.vl =/= 0.U && (c.vstart >> (lgVlenb.U - c.sew))(2, 0) === 0.U
 
   // ---------------------------------------------------------------- pre-checks
   val end   = cmd.off +& vlenb.U
@@ -138,6 +148,7 @@ class SpmVecGen(vLen: Int, oviWidth: Int) extends Module {
   io.ret.valid := false.B
   io.ret.bits.seqId := Cat(cmd.sbId, count(6, 0), 0.U(6.W), e0.pad(11)(10, 0), cmd.vreg)
   io.ret.bits.data := Mux(faulted || !lineMask.orR, 0.U, (rdata >> (subOff << 3)).pad(oviWidth))
+  io.ret.bits.fake := noElem
   io.syncEnd.valid := st === S.sync
   io.syncEnd.bits := cmd.sbId
   io.spm.req.valid := false.B
@@ -163,14 +174,14 @@ class SpmVecGen(vLen: Int, oviWidth: Int) extends Module {
         items := 0.U
         val need = !c.vm && c.vl =/= 0.U && c.vstart < c.vl
         nItems := ((c.vl - c.vstart) +& 63.U) >> 6
-        st := Mux(need, S.mask, Mux(!c.isLoad && c.vl > c.vstart, S.vdb, S.pre))
+        st := Mux(need, S.mask, Mux(vdbBeat(c), S.vdb, S.pre))
       }
     }
     is (S.mask) {
       when (io.mask.fire) {
         maskRel(items) := io.mask.bits(63, 0)
         items := items + 1.U
-        when (items + 1.U === nItems) { st := Mux(!cmd.isLoad && cmd.vl > cmd.vstart, S.vdb, S.pre) }
+        when (items + 1.U === nItems) { st := Mux(vdbBeat(cmd), S.vdb, S.pre) }
       }
     }
     is (S.vdb) {
@@ -214,8 +225,8 @@ class SpmVecGen(vLen: Int, oviWidth: Int) extends Module {
         when (!cmd.isLoad && lineIdx =/= (nLines - 1).U) { lineIdx := lineIdx + 1.U; st := S.line }
       }
     }
-    is (S.ret) { // load data (or fake) return of the current chunk; vl == 0 returns one empty chunk
-      val emit = chunkValid || (cmd.vl === 0.U && lineIdx === 0.U)
+    is (S.ret) { // load data (or fake) return of the current chunk; no element -> one fake chunk
+      val emit = chunkValid || (noElem && lineIdx === 0.U)
       io.ret.valid := emit
       when (io.ret.fire || !emit) {
         val last = lineIdx === (nLines - 1).U

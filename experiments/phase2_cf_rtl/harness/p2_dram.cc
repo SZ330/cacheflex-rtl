@@ -8,6 +8,12 @@
 // (corrupt), writes BRESP=DECERR (TLToAXI4: non-OKAY B -> TileLink denied). A write whose strobes are all zero is a
 // "probe" (the SPM engine's zero-mask PutPartial write-permission probe), any other write is a "put".
 // <count> = number of faulting responses (default: persistent). Every injected fault is logged on stderr.
+//
+//   +cf_dram_watch=<hex pa>                                            (repeatable)
+//
+// counts the AXI read (AR) and write (AW) transactions on the 64 B line containing pa and logs the running totals
+// ("[p2] dram_watch line=0x.. reads=N writes=M") - the outer-memory evidence for the non-allocating SPM bypass
+// (V-021 / HW-BYPASS-01: a line spm_cp read around the L2 still misses the L2 afterwards).
 #include <vpi_user.h>
 #include <svdpi.h>
 #include <stdint.h>
@@ -25,6 +31,17 @@ struct p2_rtxn { uint64_t addr; int resp; };
 struct p2_wtxn { uint64_t addr; unsigned strb_or; bool done; int resp; };
 static std::deque<p2_rtxn> p2_rq;
 static std::deque<p2_wtxn> p2_wq;   // AW accepted, W in progress / complete waiting for B (in order)
+struct p2_watch { uint64_t line; unsigned long reads, writes; };
+static std::vector<p2_watch> p2_watches;
+
+static void p2_watch_event(uint64_t addr, bool write) {
+  for (auto &w : p2_watches) {
+    if (w.line != (addr & ~63ULL)) continue;
+    (write ? w.writes : w.reads)++;
+    fprintf(stderr, "[p2] dram_watch line=0x%llx reads=%lu writes=%lu\n", (unsigned long long)w.line, w.reads,
+            w.writes);
+  }
+}
 
 static void p2_parse_fault(const std::string &spec) {
   p2_fault f{0, true, true, true, true, -1};
@@ -79,6 +96,11 @@ extern "C" void *memory_init(long long int mem_size, long long int word_size,
         p2_loadmem_file = arg.substr(strlen("+loadmem="));
       else if (arg.find("+cf_bus_fault=") == 0)
         p2_parse_fault(arg.substr(strlen("+cf_bus_fault=")));
+      else if (arg.find("+cf_dram_watch=") == 0) {
+        uint64_t line = strtoull(arg.substr(strlen("+cf_dram_watch=")).c_str(), NULL, 16) & ~63ULL;
+        p2_watches.push_back({line, 0, 0});
+        fprintf(stderr, "[p2] dram_watch armed line=0x%llx\n", (unsigned long long)line);
+      }
     }
     p2_args_parsed = true;
   }
@@ -104,6 +126,10 @@ extern "C" void memory_tick(void *channel, unsigned char reset,
                             unsigned char *b_valid, unsigned char b_ready, int *b_id,
                             int *b_resp) {
   mm_t *mm = (mm_t *)channel;
+  if (!p2_watches.empty() && !reset) {
+    if (ar_valid && mm->ar_ready()) p2_watch_event((uint32_t)ar_addr, false);
+    if (aw_valid && mm->aw_ready()) p2_watch_event((uint32_t)aw_addr, true);
+  }
   if (!p2_faults.empty() && !reset) {
     // handshakes of this cycle (the ready/valid outputs the model presented in the previous tick)
     if (mm->r_valid() && r_ready && mm->r_last() && !p2_rq.empty()) p2_rq.pop_front();

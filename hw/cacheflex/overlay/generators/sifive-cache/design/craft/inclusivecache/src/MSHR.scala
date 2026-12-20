@@ -394,7 +394,15 @@ class MSHR(params: InclusiveCacheParameters) extends Module
     eviction(S_TRUNK_CD,  c)      // dirty release then reacquire
   }
 
-  when ((!s_writeback && no_wait) && io.schedule.ready) {
+  // CacheFlex X_WRITE (spm_wb write-around) that succeeded: the engine wrote the whole line to the outer level
+  // after every inner copy was probed toN, so the entry is dropped from any state (including dirty ones, whose data
+  // the full-line write supersedes) -- a transition the upstream table (probe/flush-only invalidation) does not know
+  val spm_write_inval = req_spm_write && spm_ok
+  when ((!s_writeback && no_wait) && io.schedule.ready && spm_write_inval) {
+    assert(after === S_INVALID.code, "CacheFlex X_WRITE must invalidate the line")
+  }
+
+  when ((!s_writeback && no_wait) && io.schedule.ready && !spm_write_inval) {
     transition(S_INVALID,  S_BRANCH,   b && m) // only MMIO can bring us to BRANCH state
     transition(S_INVALID,  S_BRANCH_C, b && c) // C state is only possible if there are inner caches
     transition(S_INVALID,  S_TIP,      m)      // MMIO read

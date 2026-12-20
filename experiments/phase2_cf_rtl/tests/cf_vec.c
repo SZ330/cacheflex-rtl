@@ -177,6 +177,9 @@ static void v022(void) {
     cf_vsetvl(vl / 2 ? vl / 2 : 1, vt);
     cf_st_v8(off, vl - 1);               // vstart >= vl: no element, vstart := 0
     cf_ld_v16(off, vl - 1);
+    cf_st_v8_m(off, vl - 1);             // masked: no mask items either
+    cf_ld_v16_m(off, vl - 1);
+    cf_ld_v24(off, 0);                   // the slot is unchanged
     off += vb;
   }
   cf_spm_deallocate(0x10);

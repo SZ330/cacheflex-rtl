@@ -1,7 +1,7 @@
 // Phase-2 CacheFlex bridge / ordering image (M-mode, bare addressing).
 //   V-008 spm_cp from L1 hit / L2 hit / DRAM miss (non-destructive), V-009 spm_wb over cached copies,
 //   V-011 faulting bridge PA (zero effect), V-012 squashed bridge (exception + mispredicted path),
-//   V-021 spm_cp non-allocation + preserve-spill coherence, O-01..O-12 cross-domain ordering, SIM-T06 aliases.
+//   V-021 spm_cp non-allocation / spm_wb write-around (DRAM-watch proof) + preserve-spill coherence, O-01..O-12 cross-domain ordering, SIM-T06 aliases.
 #include "cf_rt.h"
 
 #define CTL_EN CF_SPM_CTL_ENABLE_MASK
@@ -9,10 +9,12 @@
 #define PRESERVE CF_WAY_OPERAND_PRESERVE_MASK
 #define WAY_OFF(w, s) ((uint64_t)(w) * CF_WAY_BYTES + (uint64_t)(s) * CF_LINE)
 #define VA(p) ((uint64_t)(uintptr_t)(p))
+#define DW_X 0x81900000ull     // cold DRAM lines outside the image (first 16 MiB), watched by the harness
+#define DW_Y 0x81910040ull
+#define CF_NOTE_DRAM_WATCH 0x2101
 
 static uint8_t mem[64 * 64] __attribute__((aligned(4096)));            // regular lines A, B, ...
 static uint8_t evict[65536] __attribute__((section(".noinit"), aligned(65536)));
-static uint8_t setfill[8 * 65536] __attribute__((section(".noinit"), aligned(65536)));
 static uint8_t backing[65536] __attribute__((section(".noinit"), aligned(4096)));
 static uint8_t tmp[256] __attribute__((aligned(64)));
 static uint64_t vb;
@@ -50,14 +52,6 @@ static void stslot(uint64_t off, uint64_t salt) {
     CF_VLOAD(8, tmp);
     cf_st_v8(off + c, 0);
   }
-}
-static uint64_t ld_cycles(volatile uint64_t *p) {
-  cf_fence();
-  uint64_t t0 = p1_rdcycle();
-  uint64_t v = *p;
-  __asm__ volatile("" ::"r"(v));
-  cf_fence();
-  return p1_rdcycle() - t0;
 }
 
 static void v008(void) {
@@ -149,34 +143,23 @@ static void v012(void) {
 
 static void v021(void) {
   cf_case("V-021/cp_non_allocating");
-  // set 9 of the 7 normal ways: 7 resident lines; a cp from a DRAM-missing line of the same set must not
-  // evict any of them (they stay L2 hits: latency well below a DRAM miss)
-  volatile uint64_t *f = (volatile uint64_t *)setfill;
-  for (int i = 0; i < 7; i++) f[(i * 65536 + 9 * 64) / 8] = 0x2100 + i;
-  for (int i = 0; i < 7; i++) l1_evict(setfill + i * 65536 + 9 * 64);
-  wline(setfill + 7 * 65536 + 9 * 64, 0x2108);
-  cf_l2_flush_line(VA(setfill + 7 * 65536 + 9 * 64));
-  uint64_t miss = ld_cycles(f + (7 * 65536 + 9 * 64) / 8 + 1);   // calibration: one DRAM miss (then flush)
-  cf_l2_flush_line(VA(setfill + 7 * 65536 + 9 * 64));
-  uint64_t hit = ld_cycles(f + (6 * 65536 + 9 * 64) / 8);
-  uint64_t thr = (miss + hit) / 2, resident = 0;
-  for (int i = 0; i < 7; i++) {                       // which lines are L2-resident before the copy
-    l1_evict(setfill + i * 65536 + 9 * 64);
-    if (ld_cycles(f + (i * 65536 + 9 * 64) / 8) < thr) resident |= 1u << i;
-  }
-  for (int i = 0; i < 7; i++) l1_evict(setfill + i * 65536 + 9 * 64);
-  cf_spm_cp(VA(setfill + 7 * 65536 + 9 * 64), WAY_OFF(1, 9), 0);
-  uint64_t worst = 0, after = 0;
-  for (int i = 0; i < 7; i++) {
-    uint64_t c = ld_cycles(f + (i * 65536 + 9 * 64) / 8);
-    if (c < thr) after |= 1u << i;
-    if (((resident >> i) & 1) && c > worst) worst = c;
-  }
-  cf_note(0x21, miss, hit, worst | resident << 32 | after << 40);
-  P1_CHECK(resident != 0 && (after & resident) == resident,
-           "spm_cp allocated in L2: resident %lx after %lx (hit %lu miss %lu worst %lu)", resident, after, hit,
-           miss, worst);
+  // Outer-memory proof (harness +cf_dram_watch on DW_X / DW_Y, scripts/p2catalog.py; cfcheck.py compares the
+  // logged AXI transaction counts with the CF_NOTE_DRAM_WATCH expectations):
+  //   DW_X: store (write-allocate miss: 1 read), L2 flush (1 write) -> cold line with known data; spm_cp reads it
+  //         around the L2 (read 2); the normal read afterwards must miss the L2 again (read 3): the copy allocated
+  //         no normal L2 way, hence evicted none.  An allocating copy would leave reads == 2.
+  //   DW_Y: spm_wb of a cold line writes around the L2 (1 write); the normal read afterwards misses (1 read).
+  wline((uint8_t *)(uintptr_t)DW_X, 0x2108);
+  cf_l2_flush_line(DW_X);
+  cf_spm_cp(DW_X, WAY_OFF(1, 9), 0);
   ldslot(WAY_OFF(1, 9));
+  cf_obs(DW_X, 64);
+  cf_note(CF_NOTE_DRAM_WATCH, DW_X, 3, 1);
+  cf_case("V-021/wb_write_around");
+  stslot(WAY_OFF(1, 10), 0x2109);
+  cf_spm_wb(WAY_OFF(1, 10), DW_Y, 1);
+  cf_obs(DW_Y, 64);
+  cf_note(CF_NOTE_DRAM_WATCH, DW_Y, 1, 1);
   cf_case("V-021/preserve_spill_coherence");
   uint64_t ptr = VA(backing);
   cf_spm_config(CF_SPM_CONFIG_SEL_SPM_BACKING_PTR, ptr);

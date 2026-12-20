@@ -3,7 +3,7 @@
 
 Each image: name, numeric id, sources (relative to experiments/phase2_cf_rtl), extra -D flags, the simulator
 variants it runs on ("CF" = U50CacheFlexVLEN<N>Config, "BL" = Phase-1 supplied BL simulator), the cycle budget
-(+max-cycles), the stall watchdog, harness plusargs (DRAM bus-fault injection) and the VERIFICATION_SPEC ids
+(+max-cycles), the stall watchdog, harness plusargs (DRAM bus-fault injection, DRAM line watch) and the VERIFICATION_SPEC ids
 whose cases it carries (case names in the image are "<ID>/<detail>")."""
 import argparse
 import hashlib
@@ -11,8 +11,6 @@ import json
 import os
 import subprocess
 import sys
-
-BUSFAULT_PA = 0x80F00000          # tests/cf_faults.c CF_BUSFAULT_PA (line used by the injected-fault cases)
 
 TESTS = [
     dict(name="cf_smoke", id=1, srcs=["tests/cf_smoke.c"], variants=["CF"], budget=4_000_000, stall=1_000_000,
@@ -23,7 +21,8 @@ TESTS = [
          ids=["V-002", "V-004", "V-005", "V-006", "V-007", "V-022", "SIM-T04", "SIM-T05"]),
     dict(name="cf_bridge", id=4, srcs=["tests/cf_bridge.c"], variants=["CF"], budget=40_000_000,
          stall=4_000_000, ids=["V-008", "V-009", "V-011", "V-012", "V-021", "SIM-T06"] +
-         ["O-%02d" % i for i in range(1, 13)]),
+         ["O-%02d" % i for i in range(1, 13)],
+         plusargs=["+cf_dram_watch=81900000", "+cf_dram_watch=81910040"]),   # tests/cf_bridge.c DW_X, DW_Y
     dict(name="cf_vm", id=5, srcs=["tests/cf_vm.c"], variants=["CF"], budget=40_000_000, stall=4_000_000,
          ids=["V-010", "V-011", "V-016", "V-019", "V-023", "V-002"]),
     dict(name="cf_faults", id=6, srcs=["tests/cf_faults.c"], variants=["CF"], budget=40_000_000, stall=4_000_000,

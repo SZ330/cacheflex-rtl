@@ -183,8 +183,8 @@ int main(void) {
   wline(VA(pages[6]), 0x196);                        // Z
   wline(VA(pages[7]) + 64, 0x197);
 
-  cf_case("V-010/setup");
   cf_run_in(CF_PRIV_U, u_mode);
+  cf_case("V-010/no_state_change");
   cf_csr_x0(CF_CSRRS, CF_CSR_SPM_CTL);               // unchanged by the U-mode attempts
 
   p1_csrw(satp, (8ull << 60) | (VA(root) >> 12));

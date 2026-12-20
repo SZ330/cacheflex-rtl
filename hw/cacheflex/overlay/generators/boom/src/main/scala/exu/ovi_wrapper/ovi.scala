@@ -655,7 +655,7 @@ spmGen.foreach { g =>
     seqElOff := r.seqId(21, 16)
     seqElId := r.seqId(15, 5)
     seqVreg := r.seqId(4, 0)
-    MemReturnMaskValid := false.B
+    MemReturnMaskValid := r.fake   // no-element op: presented like LoadGen's bypass packet (all masked off)
     MemReturnMask := 0.U
   }
   

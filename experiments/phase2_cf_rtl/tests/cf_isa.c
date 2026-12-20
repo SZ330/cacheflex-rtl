@@ -118,6 +118,7 @@ static void v013_v017(void) {
   volatile uint64_t *b = (volatile uint64_t *)backing;
   for (int i = 0; i < 64; i++) b[i * 8 + 1] = 0xA5A50000ull + i;
   cf_fence();
+  cf_poke_rec((uint64_t)(uintptr_t)backing, backing, 64 * 64);   // the model sees the same memory (V-017 reuses it)
   int bad = 0;
   for (int i = 0; i < 64; i++) bad += b[i * 8 + 1] != 0xA5A50000ull + i;
   P1_CHECK(bad == 0, "normal traffic after dealloc: %d bad", bad);

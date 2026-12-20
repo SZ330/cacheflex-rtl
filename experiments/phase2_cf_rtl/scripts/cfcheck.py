@@ -12,6 +12,7 @@ simulator verdict is PASS (exit 0, no RTL assertion), the image's own checks pas
 
 GEMM/attention images are judged by the numerical oracle (scripts/p2numeric.py)."""
 import os
+import re
 import struct
 import sys
 
@@ -27,6 +28,8 @@ LMUL_NAME = {0: "m1", 1: "m2", 2: "m4", 3: "m8", 5: "mf8", 6: "mf4", 7: "mf2"}
 SENTINEL = 0x5A5AC0DEC0DE5A5A
 CAUSE_ILLEGAL = 2
 MSTATUS_SYNC_MASK = (3 << 9) | (1 << 18) | (1 << 19)   # VS, SUM, MXR
+NOTE_DRAM_WATCH = 0x2101                                # tests/cf_bridge.c CF_NOTE_DRAM_WATCH (pa, reads, writes)
+DRAM_WATCH_RE = re.compile(r"\[p2\] dram_watch line=0x([0-9a-f]+) reads=(\d+) writes=(\d+)")
 
 
 def perms(mask):
@@ -44,6 +47,7 @@ class Replay(object):
         self.illegal_tval_zero = 0
         self.last_checks = None
         self.busfaults = []
+        self.dram_watch = []          # (case, line, reads, writes) the image expects from the harness DRAM watch
 
     def _case(self):
         return self.cases.setdefault(self.case, dict(ops=0, compared=0, mismatches=[], traps=0))
@@ -98,7 +102,8 @@ class Replay(object):
             pa = meta[0]
             self.cmp("observed memory @%x" % pa, bytes(data), m.coherent_read(pa, len(data)))
         elif rid == REC_NOTE:
-            pass
+            if meta[0] == NOTE_DRAM_WATCH:
+                self.dram_watch.append((self.case, meta[1] & ~63, meta[2], meta[3]))
         elif rid == REC_OP:
             self.op(meta, data)
         else:
@@ -204,6 +209,24 @@ def check_isa(run, vlen):
                      int(f[3], 0) if len(f) > 3 and f[3] else (1 << 64) - 1))
     if inj != set(rp.busfaults):
         failures.append("bus faults declared %s != injected %s" % (sorted(rp.busfaults), sorted(inj)))
+    # outer-memory (AXI) transaction counts of the watched DRAM lines: final logged totals vs the image's expectation
+    watched = {int(a.split("=", 1)[1], 16) & ~63 for a in run.get("argv", []) if a.startswith("+cf_dram_watch=")}
+    if watched != {w[1] for w in rp.dram_watch}:
+        failures.append("DRAM watch lines declared %s != armed %s" % (sorted(hex(w[1]) for w in rp.dram_watch),
+                                                                     sorted(hex(w) for w in watched)))
+    if rp.dram_watch:
+        final = {}
+        for m in DRAM_WATCH_RE.finditer(open(run["log"], errors="replace").read()):
+            final[int(m.group(1), 16)] = (int(m.group(2)), int(m.group(3)))
+        for case, line, reads, writes in rp.dram_watch:
+            c = rp.cases.setdefault(case, dict(ops=0, compared=0, mismatches=[], traps=0))
+            c["compared"] += 1
+            got = final.get(line, (0, 0))
+            c.setdefault("dram_watch", []).append(dict(line=hex(line), reads=got[0], writes=got[1],
+                                                       expect_reads=reads, expect_writes=writes))
+            if got != (reads, writes):
+                c["mismatches"].append("DRAM line %x: reads/writes %d/%d, expected %d/%d" %
+                                       (line, got[0], got[1], reads, writes))
     if hdr["vlenb"] != vlen // 8:
         failures.append("vlenb %d != VLEN/8" % hdr["vlenb"])
     for name, c in rp.cases.items():

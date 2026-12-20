@@ -25,7 +25,7 @@
 static uint8_t region[REG_BYTES] __attribute__((section(".noinit"), aligned(4096)));
 static uint8_t hammer[HAM_BYTES] __attribute__((section(".noinit"), aligned(4096)));
 static uint64_t shadow[1024];
-static uint8_t backing[2 * 65536] __attribute__((section(".noinit"), aligned(4096)));
+static uint8_t backing[8 * 65536] __attribute__((section(".noinit"), aligned(4096)));   // spill of up to 8 ways
 static uint64_t root[512] __attribute__((section(".noinit"), aligned(4096)));
 static uint64_t l1t[512] __attribute__((section(".noinit"), aligned(4096)));
 static uint64_t l0t[512] __attribute__((section(".noinit"), aligned(4096)));
