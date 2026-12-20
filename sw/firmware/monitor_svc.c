@@ -4,7 +4,8 @@
  * The monitor owns every privileged SPM operation for non-preemptive bring-up (OSK-001..003):
  * way allocation (never overcommitting, always leaving >= 1 normal way), the owner window CSRs,
  * spill backing buffers from the CF_SPILL_BACKING pool, cooperative context switches through the
- * OSK-012 helpers, and the 32-byte capability record.  CF builds compile this file with
+ * OSK-012 helpers, the 32-byte capability record, and the release of every way on the halt path
+ * (cf_mon_spm_teardown, SW-010..013).  CF builds compile this file with
  * CF_PRIVILEGED; baseline builds compile it without SPM support (every SPM call -> NOT_SUPPORTED).
  */
 #include "monitor.h"
@@ -299,6 +300,47 @@ void cf_mon_reset(void) {
     (void)cf_csr_swap_spm_backing(backing_of(0));
     (void)cf_csr_swap_spm_ctl(cf_spm_ctl_compose(0u, 0u, (unsigned)owner_of(0)));
   }
+#endif
+}
+
+/* SW-010..013 (and HREG-01..07: the guest cleans / fences before DONE): every halt path - normal exit,
+ * fatal trap, monitor or boot failure - returns the SPM to the cache before the run reports DONE or
+ * TRAPPED.  Bridges are drained, then every way still allocated in hardware (ACTIVE_WAYS: the current
+ * context's live and parked ways and those of retained contexts alike) is deallocated with preserve = 0,
+ * so its X-state slots are wiped and no SPM data outlives the run, and the monitor state is reset
+ * (window closed, SPM disabled).  It runs once: a later call (cf_platform_exit after fatal_trap) returns
+ * the first result, and a call re-entered from a trap taken inside the teardown fails. */
+int cf_mon_spm_teardown(uint8_t *released) {
+#if CF_VARIANT_CF
+  static int state, result; /* state: 0 not run, 1 running, 2 done */
+  static uint8_t freed;
+  cf_priv_fault_t f;
+  uint64_t ctl;
+  if (state == 1) {
+    *released = 0;
+    return 1;
+  }
+  if (state == 0) {
+    state = 1;
+    if (cf_platform_hwinfo()->cf_present) {
+      if (cf_spm_drain_bridges(1u << 20) != CF_OK) result |= 1;
+      freed = (uint8_t)CF_SPM_CTL_FIELD(cf_csr_read_spm_ctl(), ACTIVE_WAYS);
+      if (freed) {
+        cf_priv_guard_begin();
+        (void)cf_spm_deallocate(CF_WAY_OPERAND(freed, 0));
+        if (cf_priv_guard_end(&f)) result |= 2;
+      }
+      cf_mon_reset();
+      ctl = cf_csr_read_spm_ctl();
+      if (CF_SPM_CTL_FIELD(ctl, ACTIVE_WAYS) || CF_SPM_CTL_FIELD(ctl, ENABLE)) result |= 4;
+    }
+    state = 2;
+  }
+  *released = freed;
+  return result;
+#else
+  *released = 0;
+  return 0;
 #endif
 }
 

@@ -31,6 +31,10 @@ uintptr_t cf_platform_backing_base(void);
 /* monitor services */
 long cf_mon_dispatch(long n, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t *val);
 void cf_mon_reset(void);
+/* SW-010..013: halt-path SPM cleanup (every platform exit, before DONE / TRAPPED is published).
+ * Returns nonzero if the SPM could not be released; *released = ways returned to the cache. */
+int cf_mon_spm_teardown(uint8_t *released);
+#define CF_EXIT_SPM_TEARDOWN 0x301 /* exit code of an otherwise passing run whose SPM teardown failed */
 int cf_mon_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 #endif /* CF_MONITOR_H */

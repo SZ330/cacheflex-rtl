@@ -223,6 +223,94 @@ def test_toolchain_and_flags(built):
     assert "rtl-sim (V3)" in built["on_target_execution"]["owners"]
 
 
+TOOLCHAIN_COMPONENTS = {"driver", "cc1", "collect2", "lto-wrapper", "as", "ld", "libgcc"}
+
+
+def _fake_toolchain(root):
+    """the real toolchain with its own copy of the gcc driver (everything else symlinked), so the driver at
+    this path can be replaced by another build without touching the shared installation"""
+    real = pathlib.Path(tool("gcc")).parent.parent
+    (root / "bin").mkdir(parents=True)
+    for e in real.iterdir():
+        if e.name != "bin":
+            (root / e.name).symlink_to(e)
+    for e in (real / "bin").iterdir():
+        if e.name == "riscv64-unknown-elf-gcc":
+            shutil.copy2(e, root / "bin" / e.name)
+        else:
+            (root / "bin" / e.name).symlink_to(e)
+    return root / "bin" / "riscv64-unknown-elf-gcc"
+
+
+def test_toolchain_identity_is_exact(built, tmp_path):
+    """CC-001..005: the build records the exact compiler - the target triple the driver reports (checked,
+    never hardcoded), its version, the commit it records (none for this toolchain, said so explicitly) and
+    the SHA-256 of every component it runs or links - and keys its products on that identity.  The
+    reviewer's case: another GCC build installed at the same path that prints the same version changes the
+    configuration stamp and recompiles every object; a report against a build whose objects came from
+    another toolchain fails closed; a toolchain that cannot be identified fails the build."""
+    t = built["toolchain"]
+    dumpmachine = subprocess.run([tool("gcc"), "-dumpmachine"], capture_output=True, text=True).stdout.strip()
+    assert t["target_triple"] == dumpmachine == "riscv64-unknown-elf" and t["version"] == "13.2.0", t
+    assert set(t["components"]) == TOOLCHAIN_COMPONENTS, t["components"]
+    for name, c in t["components"].items():
+        assert hashlib.sha256(pathlib.Path(c["path"]).read_bytes()).hexdigest() == c["sha256"], name
+    assert t["toolchain_sha256"] == hashlib.sha256("".join(
+        "%s %s\n" % (k, t["components"][k]["sha256"]) for k in sorted(t["components"])).encode()).hexdigest()
+    assert t["commit"] is None and "records no VCS commit" in t["commit_note"] and t["pkgversion"] == "g", t
+    assert cfasm.toolchain_stamp(t) in (BUILD / "config" / "guest.txt").read_text()
+    cap = json.loads((BUILD / "capability_report.json").read_text())
+    assert cap["toolchain"]["gcc"]["toolchain_sha256"] == t["toolchain_sha256"]
+    assert cap["toolchain"]["target_triple"] == dumpmachine
+    with pytest.raises(ValueError, match="target triple"):
+        cfasm.toolchain_identity(tool("gcc"), triple="x86_64-linux-gnu")
+    # the reviewer's case, on a private copy of the driver
+    gcc = _fake_toolchain(tmp_path / "tc")
+    b = tmp_path / "build"
+    elf = b / "elf" / "cf-512" / "O3" / "gemm_bench.elf"
+    man = elf.with_suffix(".manifest.json")
+
+    def mk(**kw):
+        r = subprocess.run(["make", "-C", str(SW), "-j%d" % JOBS, "B=%s" % b, "RISCV_BIN=%s" % gcc.parent, str(man)]
+                           + ["%s=%s" % kv for kv in kw.items()], env=_env(), capture_output=True, text=True)
+        return r, [ln for ln in r.stdout.splitlines() if str(gcc) in ln and " -c " in ln]
+
+    r, first = mk()
+    assert r.returncode == 0 and first, (r.stdout + r.stderr)[-4000:]
+    stamp0 = (b / "config" / "guest.txt").read_text()
+    assert cfasm.toolchain_stamp(t) in stamp0  # a byte-identical driver is the same toolchain
+    assert mk()[1] == []  # same toolchain: nothing recompiled
+    version = subprocess.run([str(gcc), "--version"], capture_output=True, text=True).stdout
+    with open(gcc, "ab") as f:
+        f.write(b"\0another gcc build")  # still runs, same --version output
+    assert subprocess.run([str(gcc), "--version"], capture_output=True, text=True).stdout == version
+    ident = cfasm.toolchain_identity(str(gcc), ["-march=rv64imafdv", "-mabi=lp64d"], "riscv64-unknown-elf")
+    assert ident["version_line"] == t["version_line"] and ident["toolchain_sha256"] != t["toolchain_sha256"]
+    assert ident["components"]["driver"]["sha256"] != t["components"]["driver"]["sha256"]
+    assert {k for k in ident["components"] if ident["components"][k]["sha256"] != t["components"][k]["sha256"]} == {"driver"}
+    st = cfasm.abi_stamp(cfasm.Elf(str(elf)))
+    out = tmp_path / "report.json"
+    r = _report_cli(b, out, [elf], st["source_sha"], st["build_id"], cc=gcc)  # objects of the old build
+    rep = json.loads(out.read_text())
+    assert r.returncode == 1 and rep["status"] == "FAIL", r.stdout
+    assert any("is not the toolchain recorded in" in f for f in rep["failures"]), rep["failures"]
+    r, again = mk()
+    assert r.returncode == 0 and "configuration changed: %s" % (b / "config" / "guest.txt") in r.stdout, r.stdout[-3000:]
+    assert len(again) == len(first), (len(again), len(first))  # every object recompiled
+    assert cfasm.toolchain_stamp(ident) in (b / "config" / "guest.txt").read_text()
+    r = _report_cli(b, out, [elf], st["source_sha"], st["build_id"], cc=gcc)
+    rep = json.loads(out.read_text())
+    assert r.returncode == 0 and rep["status"] == "PASS", rep["failures"]
+    assert rep["toolchain"]["toolchain_sha256"] == ident["toolchain_sha256"] != t["toolchain_sha256"]
+    # an unidentifiable toolchain fails the build before anything is compiled
+    r = subprocess.run(["make", "-C", str(SW), "-j%d" % JOBS, "B=%s" % (tmp_path / "none"),
+                        "RISCV_BIN=%s" % (tmp_path / "missing"), str(tmp_path / "none" / "elf" / "cf-512" / "O3" /
+                                                                   "gemm_bench.elf")],
+                       env=_env(), capture_output=True, text=True)
+    assert r.returncode != 0 and "unidentified toolchain" in r.stderr, (r.stdout + r.stderr)[-3000:]
+    assert not (tmp_path / "none" / "obj").exists()
+
+
 def test_all_profiles_opts_programs_built_and_verified(built, reg):
     want = {("%s-%d" % (p["mode"].lower(), p["vlen_bits"]), o, g)
             for p in reg["hardware_profiles"]["profiles"] for o in OPTS for g in PROGS}
@@ -615,20 +703,14 @@ def test_build_report_provenance_fails_closed(built, reg, tmp_path):
                 assert any("ABI stamp %s" % field in e for e in errs), (im["path"], field, errs)
     assert len(profiles) == len(reg["hardware_profiles"]["profiles"])
     rel = pathlib.Path("elf") / "cf-512" / "O3"
-    d = tmp_path / rel
-    d.mkdir(parents=True)
-    (tmp_path / "gen").mkdir()
-    shutil.copy(BUILD / "gen" / "cf_memmap.ld", tmp_path / "gen")
+    d = _scratch_build(tmp_path, rel)
     for suffix in (".elf", ".verify.json", ".manifest.json"):
         shutil.copy(BUILD / rel / ("gemm_bench" + suffix), d)
     shutil.copy(BUILD / rel / "gemm_bench.elf", d / "leftover.elf")  # not in the image list
     out = tmp_path / "build_manifest.json"
 
     def report(source_sha, build_id):
-        r = subprocess.run([sys.executable, str(SW / "compiler" / "build_report.py"), "--build", str(tmp_path),
-                            "--cc", tool("gcc"), "--cflags", "", "--ldflags", "", "--opts", "O3", "--env", "rtl_sim",
-                            "--source-sha", source_sha, "--build-id", build_id, "--out", str(out),
-                            str(d / "gemm_bench.elf")], env=_env(), capture_output=True, text=True)
+        r = _report_cli(tmp_path, out, [d / "gemm_bench.elf"], source_sha, build_id)
         return r, json.loads(out.read_text())
 
     r, rep = report(built["source_sha"], built["build_id"])
@@ -653,6 +735,24 @@ def test_build_report_provenance_fails_closed(built, reg, tmp_path):
     assert any("verify-elf result image_sha256" in f for f in rep["failures"]), rep["failures"]
 
 
+def _scratch_build(root, rel):
+    """a scratch build directory: the generated memory map and the guest configuration stamp (which names
+    the toolchain the objects were compiled with) of the real build, plus an empty image directory"""
+    for sub, name in (("gen", "cf_memmap.ld"), ("config", "guest.txt")):
+        (root / sub).mkdir(exist_ok=True)
+        shutil.copy(BUILD / sub / name, root / sub)
+    (root / rel).mkdir(parents=True)
+    return root / rel
+
+
+def _report_cli(build, out, images, source_sha, build_id, cc=None):
+    return subprocess.run([sys.executable, str(SW / "compiler" / "build_report.py"), "--build", str(build),
+                           "--cc", str(cc or tool("gcc")), "--triple", "riscv64-unknown-elf", "--march", "rv64imafdv",
+                           "--mabi", "lp64d", "--cflags", "", "--ldflags", "", "--opts", "O3", "--env", "rtl_sim",
+                           "--source-sha", source_sha, "--build-id", build_id, "--out", str(out)]
+                          + [str(i) for i in images], env=_env(), capture_output=True, text=True)
+
+
 def _check_report(report, build, images):
     return subprocess.run([sys.executable, str(SW / "compiler" / "build_report.py"), "--check", str(report),
                            "--build", str(build)] + [str(i) for i in images], env=_env(), capture_output=True, text=True)
@@ -675,10 +775,7 @@ def test_build_report_accounts_for_every_image_and_receipt(built, tmp_path):
     assert r.returncode == 0 and "valid (report status PASS)" in r.stdout, r.stdout + r.stderr
     # a scratch build directory with two images
     rel = pathlib.Path("elf") / "cf-512" / "O3"
-    d = tmp_path / rel
-    d.mkdir(parents=True)
-    (tmp_path / "gen").mkdir()
-    shutil.copy(BUILD / "gen" / "cf_memmap.ld", tmp_path / "gen")
+    d = _scratch_build(tmp_path, rel)
     for prog in ("gemm_bench", "attn_bench"):
         for suffix in (".elf", ".verify.json", ".manifest.json"):
             shutil.copy(BUILD / rel / (prog + suffix), d)
@@ -686,10 +783,7 @@ def test_build_report_accounts_for_every_image_and_receipt(built, tmp_path):
     out = tmp_path / "build_manifest.json"
 
     def report():
-        r = subprocess.run([sys.executable, str(SW / "compiler" / "build_report.py"), "--build", str(tmp_path),
-                            "--cc", tool("gcc"), "--cflags", "", "--ldflags", "", "--opts", "O3", "--env", "rtl_sim",
-                            "--source-sha", built["source_sha"], "--build-id", built["build_id"], "--out", str(out)]
-                           + [str(i) for i in imgs], env=_env(), capture_output=True, text=True)
+        r = _report_cli(tmp_path, out, imgs, built["source_sha"], built["build_id"])
         return r, json.loads(out.read_text())
 
     r, rep = report()
@@ -1411,6 +1505,125 @@ def test_emu_preserve_backing_wrap_boundary(built, tmp_path):
             assert tval & ((1 << 48) - 1) == ptr & ((1 << 48) - 1), (hex(ptr), hex(tval))
         else:
             assert (count, rd, after) == (0, 0, 0), (hex(ways), hex(ptr), r.stdout)
+
+
+# --------------------------------------------------------------------------------------------------
+# SW-010..013: the halt path (exit, fatal trap, monitor / boot failure) releases the SPM
+# --------------------------------------------------------------------------------------------------
+TEARDOWN_HARNESS = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "cacheflex_rt.h"
+#include "cf_emu.h"
+
+static unsigned long long active(void) {
+  return (cf_emu_csr_read(CF_CSR_SPM_CTL) & CF_SPM_CTL_ACTIVE_WAYS_MASK) >> CF_SPM_CTL_ACTIVE_WAYS_SHIFT;
+}
+
+static void at_exit(void) { /* runs inside cf_platform_exit's exit(), after the monitor's halt path */
+  uint64_t off;
+  unsigned conv = 0;
+  for (off = 0; off < CF_SPM_L2_BYTES; off += CF_SPM_SLOT_BYTES) conv += cf_emu_slot_converted(off) != 0;
+  printf("AT_EXIT active=0x%llx enable=%llu converted=%u base=0x%llx bound=0x%llx\n", active(),
+         (unsigned long long)(cf_emu_csr_read(CF_CSR_SPM_CTL) & CF_SPM_CTL_ENABLE_MASK), conv,
+         (unsigned long long)cf_emu_csr_read(CF_CSR_SPM_BASE), (unsigned long long)cf_emu_csr_read(CF_CSR_SPM_BOUND));
+  fflush(stdout);
+}
+
+int cf_app_main(void) {
+  static unsigned char buf[4096];
+  const char *mode = getenv("TEARDOWN_MODE");
+  cf_spm_handle_t a, b;
+  uint64_t v;
+  memset(buf, 0x5A, sizeof buf);
+  atexit(at_exit);
+  if (cf_spm_alloc(CF_SPM_WAY_BYTES, 0, &a) != CF_OK || cf_spm_copy_in(a, 0, buf, sizeof buf) != CF_OK) return 90;
+  if (!strcmp(mode, "two_contexts")) { /* context 0 retained (its way stays allocated), context 1 allocates */
+    if (cf_mcall(CF_MCALL_CTX_SWITCH, 1, 0, 0, &v) != CF_OK) return 91;
+    if (cf_spm_alloc(CF_SPM_WAY_BYTES, 0, &b) != CF_OK || cf_spm_copy_in(b, 0, buf, sizeof buf) != CF_OK) return 92;
+  }
+  printf("BEFORE active=0x%llx\n", active());
+  fflush(stdout);
+  if (!strcmp(mode, "exit")) cf_exit(7);
+  return 0; /* "return": main returns with its ways allocated */
+}
+"""
+
+
+def test_halt_path_releases_spm_host_model(built, tmp_path):
+    """SW-010..013 / HREG-01..07 on the host model (the monitor, runtime and platform objects of the host
+    twins): a CF program that allocates ways and fills SPM slots, then returns from main, calls cf_exit, or
+    leaves a retained context holding a way, ends with every way deallocated (preserve = 0, after its last
+    SPM op), no converted slot left, SPM disabled and the window closed; the exit status is unchanged."""
+    obj = BUILD / "host" / "cf" / "obj"
+    objs = sorted(str(o) for o in obj.glob("*.o") if o.stem not in PROGS)  # every object but the programs'
+    src = tmp_path / "teardown.c"
+    src.write_text(TEARDOWN_HARNESS)
+    exe = tmp_path / "teardown"
+    incs = [REPO / "contracts" / "generated", SW / "compiler", SW / "firmware", SW / "runtime", SW / "kernels",
+            SW / "apps", BUILD / "gen", SW / "hostemu"]
+    r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-Wall", "-Werror", "-DCF_HOST_EMU=1", "-DCF_VARIANT_CF=1"]
+                       + ["-I%s" % i for i in incs] + [str(src)] + objs + ["-lm", "-o", str(exe)],
+                       env=_env(), capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    user_ops = {"spm_cp", "spm_wb", "spm_ld", "spm_st", "spm_allocate"}
+    for mode, code, nways in (("return", 0, 1), ("exit", 7, 1), ("two_contexts", 0, 2)):
+        r = subprocess.run([str(exe)], env=_env(dict(TEARDOWN_MODE=mode, CF_VLENB=64, CF_EMU_TRACE=1)),
+                           capture_output=True, text=True)
+        assert r.returncode == code, (mode, r.returncode, r.stdout[-2000:], r.stderr)
+        before = int(re.search(r"^BEFORE active=(0x[0-9a-f]+)$", r.stdout, re.M).group(1), 16)
+        assert bin(before).count("1") == nways, (mode, hex(before))
+        at_exit = re.search(r"^AT_EXIT (.*)$", r.stdout, re.M).group(1)
+        assert at_exit == "active=0x0 enable=0 converted=0 base=0x0 bound=0x0", (mode, at_exit)
+        tr = [ln[len("CFTRACE "):].split() for ln in r.stdout.splitlines() if ln.startswith("CFTRACE ")]
+        dealloc = [i for i, ev in enumerate(tr) if ev[0] == "spm_deallocate"]
+        assert dealloc, (mode, "no spm_deallocate in the trace")
+        last = tr[dealloc[-1]]
+        rs1 = int(dict(t.split("=", 1) for t in last[1:] if "=" in t)["rs1"], 0)
+        assert rs1 & 0xFF == before and not rs1 & 0x100, (mode, last, hex(before))  # every way, wiped
+        assert not any(ev[0] in user_ops for ev in tr[dealloc[-1] + 1:]), (mode, tr[dealloc[-1]:])
+
+
+def _dis_functions(path):
+    """function name -> instruction lines of an objdump -d listing"""
+    funcs, cur = {}, None
+    for ln in pathlib.Path(path).read_text().splitlines():
+        m = re.match(r"^[0-9a-f]+ <([^>]+)>:$", ln)
+        if m:
+            cur = funcs.setdefault(m.group(1), [])
+        elif cur is not None and ln.strip():
+            cur.append(ln)
+    return funcs
+
+
+def _first(lines, needle):
+    return next((i for i, ln in enumerate(lines) if needle in ln), None)
+
+
+def test_halt_path_releases_spm_in_every_image(built):
+    """SW-010..013 / HREG-01..07 in the guest images (no RVV simulator here: the call order is checked in the
+    disassembly of all 80 images): cf_platform_exit, which every halt reaches (CF_MCALL_EXIT, fatal trap,
+    monitor failure), calls cf_mon_spm_teardown before it publishes the exit (tohost, mailbox state); the
+    fatal-trap path and the boot fail-closed path call it before publishing TRAPPED / MISMATCH and exiting;
+    in CF images the teardown issues spm_deallocate."""
+    for im in built["images"]:
+        f = _dis_functions(BUILD / im["disassembly"])
+        td = f.get("cf_mon_spm_teardown")
+        assert td, im["path"]
+        assert any("spm_deallocate" in ln for ln in td) == (im["variant"] == "CF"), im["path"]
+        ex = f["cf_platform_exit"]
+        call = _first(ex, "<cf_mon_spm_teardown>")
+        assert call is not None and call < _first(ex, "<tohost>"), (im["path"], ex[:40])
+        if _first(ex, "<cf_mb_set_state>") is not None:
+            assert call < _first(ex, "<cf_mb_set_state>"), im["path"]
+        assert any("<cf_platform_exit>" in ln for ln in f["cf_mon_dispatch"]), im["path"]  # CF_MCALL_EXIT
+        for name in ("fatal_trap" if "fatal_trap" in f else "cf_trap_handler", "fail_closed"):
+            body = f[name]
+            call = _first(body, "<cf_mon_spm_teardown>")
+            assert call is not None and call < _first(body, "<cf_platform_exit>"), (im["path"], name)
+            nxt = _first(body[call:], "<cf_mb_set_state>")  # -O0: the TRAPPED / MISMATCH publish follows it
+            assert nxt is not None or im["opt"] == "O3", (im["path"], name)
 
 
 @pytest.mark.parametrize("variant", VARIANTS)

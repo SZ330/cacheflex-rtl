@@ -8,7 +8,8 @@
  *    and fatal traps that capture mcause/mepc/mtval/vl/vtype/vstart/spm_ctl/pending bridges into the
  *    mailbox (a trap never yields PASS);
  *  - console: mailbox log ring always, plus HTIF syscalls (RTL simulation, fesvr) or the UART;
- *  - exit: mailbox DONE + exit code and HTIF tohost = (code << 1) | 1.
+ *  - exit: SPM drained and every way released (SW-010..013), then mailbox DONE + exit code and HTIF
+ *    tohost = (code << 1) | 1; fatal traps release the SPM before publishing TRAPPED.
  */
 #include "cacheflex_memmap.h"
 #include "cacheflex_profiles.h"
@@ -111,11 +112,18 @@ void cf_platform_write(const char *s, size_t n) {
 }
 
 /* ---- exit ---------------------------------------------------------------------------------------- */
+/* Every halt (CF_MCALL_EXIT, fatal trap, monitor or boot failure) ends here.  SW-010..013 / HREG-01..07:
+ * the SPM is drained and released (cf_mon_spm_teardown; a no-op when fatal_trap already did it) before
+ * DONE is published, and a run whose SPM could not be released never reports PASS. */
 void cf_platform_exit(long code) {
   uint32_t c = (uint32_t)code;
+  uint8_t released;
+  int bad = cf_mon_spm_teardown(&released);
+  if (bad && c == 0) c = CF_EXIT_SPM_TEARDOWN;
   cf_mb_write32(CF_MB_EXIT_CODE_OFFSET, c);
   if (cf_mb_read32(CF_MB_STATE_OFFSET) == CF_MB_STATE_RUNNING) cf_mb_set_state(CF_MB_STATE_DONE);
-  cf_mon_printf("[cf-monitor] exit code %u (%s)\n", (unsigned)c, c == 0 ? "PASS" : "FAIL");
+  cf_mon_printf("[cf-monitor] exit code %u (%s), SPM ways released 0x%02x%s\n", (unsigned)c, c == 0 ? "PASS" : "FAIL",
+                (unsigned)released, bad ? " (SPM teardown FAILED)" : "");
   __asm__ volatile("fence rw, rw" ::: "memory");
   tohost = ((uint64_t)c << 1) | 1u;
   for (;;) __asm__ volatile("wfi");
@@ -179,6 +187,7 @@ static uint64_t insn_len(uint64_t epc) {
 
 static void fatal_trap(cf_trap_frame_t *f) {
   uint64_t vl, vtype, vstart, spm_ctl = 0, pending = 0;
+  uint8_t released;
   if (g_in_fatal) { /* a trap while reporting a trap: stop immediately */
     tohost = (0xFFull << 1) | 1u;
     for (;;) __asm__ volatile("wfi");
@@ -199,6 +208,9 @@ static void fatal_trap(cf_trap_frame_t *f) {
   cf_mb_write64(CF_MB_VSTART_OFFSET, vstart);
   cf_mb_write64(CF_MB_SPM_CTL_OFFSET, spm_ctl);
   cf_mb_write64(CF_MB_PENDING_BRIDGES_OFFSET, pending);
+  /* SW-010..013: with the trap-time spm_ctl / pending-bridge snapshot recorded, release the SPM
+   * before TRAPPED is published */
+  (void)cf_mon_spm_teardown(&released);
   cf_mb_set_state(CF_MB_STATE_TRAPPED);
   cf_mon_printf("[cf-monitor] TRAP mcause=0x%lx mepc=0x%lx mtval=0x%lx priv=%lu vl=%lu vtype=0x%lx vstart=%lu "
                 "spm_ctl=0x%lx pending_bridges=%lu\n",
@@ -238,7 +250,9 @@ void cf_trap_handler(cf_trap_frame_t *f) {
 
 /* ---- boot ----------------------------------------------------------------------------------------- */
 static void fail_closed(const char *why) {
+  uint8_t released;
   cf_mon_printf("[cf-monitor] MISMATCH: %s (fail closed, IC-001/BE-01)\n", why);
+  (void)cf_mon_spm_teardown(&released); /* SW-010..013: before MISMATCH, as before DONE / TRAPPED */
   cf_mb_set_state(CF_MB_STATE_MISMATCH);
   cf_platform_exit(0x200);
 }

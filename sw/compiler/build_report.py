@@ -6,6 +6,11 @@ another configuration are never reported as this build) with its SHA-256, the ve
 (CacheFlex op histogram, privilege placement, scalar-FP16 scan), the CFIM manifest, and the exact
 toolchain / flags / linker script, plus the BL-vs-CF histogram summary per (opt, prog).
 
+CC-001..005: the toolchain is recorded exactly (cacheflex_asm.toolchain_identity: the target triple the
+driver reports, version, recorded commit, and the SHA-256 of every component it runs or links), and it
+must be the toolchain the build's objects were compiled with (the toolchain_sha256 in config/guest.txt),
+or the report fails closed.
+
 IC-001: the report's source_sha / build_id describe every listed image - each ELF's ABI stamp and its
 CFIM manifest must carry them, and the manifest and the verify-elf result must both hash to that ELF -
 or the report fails closed.
@@ -21,7 +26,6 @@ import argparse
 import hashlib
 import json
 import pathlib
-import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -78,6 +82,21 @@ def aggregate_errors(report: dict, build: pathlib.Path, images: list) -> list:
     return errs
 
 
+def toolchain_record(cc: str, flags: list, triple: str, build: pathlib.Path) -> tuple:
+    """(exact toolchain identity, errors): the compiler at `cc` now, which must be the one whose identity
+    the guest configuration stamp recorded when this build's objects were compiled"""
+    try:
+        ident = cfasm.toolchain_identity(cc, flags, triple)
+    except ValueError as e:
+        return {"cc": cc, "error": str(e)}, ["toolchain: %s" % e]
+    stamp = build / "config" / "guest.txt"
+    text = stamp.read_text() if stamp.is_file() else ""
+    if cfasm.toolchain_stamp(ident) not in text:
+        return ident, ["toolchain: %s (%s) is not the toolchain recorded in %s; rebuild" % (
+            cc, cfasm.toolchain_stamp(ident), stamp)]
+    return ident, []
+
+
 def provenance_errors(elf: pathlib.Path, man: dict, source_sha: str, build_id: str) -> list:
     st = cfasm.abi_stamp(cfasm.Elf(str(elf)))
     if st is None:
@@ -99,7 +118,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--build", required=True)
     ap.add_argument("--check", metavar="REPORT", help="validate an existing report against the image list")
-    for opt in ("--cc", "--cflags", "--ldflags", "--opts", "--env", "--source-sha", "--build-id", "--out"):
+    for opt in ("--cc", "--triple", "--march", "--mabi", "--cflags", "--ldflags", "--opts", "--env", "--source-sha",
+                "--build-id", "--out"):
         ap.add_argument(opt)
     ap.add_argument("images", nargs="+", help="<build>/elf/<profile>/<opt>/<prog>.elf of this build")
     a = ap.parse_args()
@@ -113,12 +133,14 @@ def main() -> int:
         print("build_report --check %s: %s" % (a.check, "valid (report status %s)" % rep.get("status") if not errs
                                                   else "INVALID:\n  " + "\n  ".join(errs)))
         return 0 if not errs else 1
-    missing = [o for o in ("cc", "cflags", "ldflags", "opts", "env", "source_sha", "build_id", "out") if getattr(a, o) is None]
+    missing = [o for o in ("cc", "triple", "march", "mabi", "cflags", "ldflags", "opts", "env", "source_sha", "build_id",
+                           "out") if getattr(a, o) is None]
     if missing:
         ap.error("missing --%s" % ", --".join(m.replace("_", "-") for m in missing))
     sw = pathlib.Path(__file__).resolve().parent.parent
-    gcc_v = subprocess.run([a.cc, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
     images, failures = [], []
+    toolchain, terr = toolchain_record(a.cc, ["-march=" + a.march, "-mabi=" + a.mabi], a.triple, b)
+    failures.extend(terr)
     summary = {}
     for elf in sorted({pathlib.Path(p).resolve() for p in a.images}):
         profile, opt, prog = elf.parent.parent.name, elf.parent.name, elf.stem
@@ -158,7 +180,7 @@ def main() -> int:
         "environment": a.env,
         "source_sha": a.source_sha,
         "build_id": a.build_id,
-        "toolchain": {"cc": a.cc, "version": gcc_v, "target_triple": "riscv64-unknown-elf"},
+        "toolchain": toolchain,
         "cflags": a.cflags,
         "ldflags": a.ldflags,
         "opts": a.opts.split(),

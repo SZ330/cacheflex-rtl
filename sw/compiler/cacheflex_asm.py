@@ -25,6 +25,8 @@ Subcommands
                               are the exact PT_LOADs the U50 loader matches; written only if the ELF
                               also passes verify-elf for the profile and its ISA, stamp and provenance
                               match (fail closed: no manifest otherwise)
+  toolchain-id --cc CC ...    exact compiler identity: target triple, version, recorded commit and the
+                              SHA-256 of every component the driver runs or links (CC-001..005)
   capability-report ...       toolchain / op support report (CC-016..017)
 """
 
@@ -34,12 +36,13 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 from collections import Counter
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -772,6 +775,83 @@ def cmd_manifest(args) -> int:
 
 
 # --------------------------------------------------------------------------------------------------
+# toolchain identity (CC-001..005)
+# --------------------------------------------------------------------------------------------------
+TOOLCHAIN_PROGS = ("cc1", "collect2", "lto-wrapper", "as", "ld")
+
+
+def _file_sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def toolchain_identity(cc: str, flags: Sequence[str] = (), triple: Optional[str] = None) -> Dict[str, Any]:
+    """CC-001..005: the exact compiler behind a build.  A version line does not identify one (another GCC
+    commit installed at the same path can print the same `--version`), so the identity is the SHA-256 of
+    every component the driver runs or links for `flags` - the driver, cc1, collect2, lto-wrapper, as, ld
+    and the multilib libgcc - with the target triple the driver reports (-dumpmachine, checked against
+    `triple`), its version and the VCS commit it records in its pkgversion (None when the toolchain was
+    built without one; toolchain_sha256 then identifies the build).  Raises ValueError if any is missing."""
+    def run(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([cc, *args], capture_output=True, text=True, check=True)
+
+    def resolve(p: str) -> str:
+        p = p if os.sep in p else (shutil.which(p) or "")  # a host gcc names tools found on PATH bare
+        if not p or not os.path.isfile(p):
+            raise ValueError("%s: toolchain component %r not found" % (cc, p))
+        return os.path.realpath(p)
+
+    try:
+        got = run("-dumpmachine").stdout.strip()
+        version = run("-dumpfullversion").stdout.strip()
+        version_line = run("--version").stdout.splitlines()[0].strip()
+        verbose = run("-v").stderr
+        comps = {"driver": resolve(cc)}
+        for prog in TOOLCHAIN_PROGS:
+            comps[prog] = resolve(run("-print-prog-name=" + prog).stdout.strip())
+        comps["libgcc"] = resolve(run(*flags, "-print-libgcc-file-name").stdout.strip())
+    except (OSError, subprocess.CalledProcessError, IndexError) as e:
+        raise ValueError("%s: cannot identify the toolchain: %s" % (cc, e))
+    if triple is not None and got != triple:
+        raise ValueError("%s: target triple %r != %r" % (cc, got, triple))
+    m = re.search(r"^gcc version \S+ \(([^)]*)\)", verbose, re.M)
+    pkg = m.group(1) if m else ""
+    c = re.fullmatch(r"g?([0-9a-f]{7,40})(?:-dirty)?", pkg)
+    cfg = re.search(r"^Configured with: (.*)$", verbose, re.M)
+    files = {k: {"path": p, "sha256": _file_sha256(p)} for k, p in comps.items()}
+    return {
+        "cc": cc, "target_triple": got, "version": version, "version_line": version_line, "pkgversion": pkg,
+        "commit": c.group(1) if c else None,
+        "commit_note": "recorded by the toolchain (pkgversion)" if c else
+        "the toolchain records no VCS commit (pkgversion %r); toolchain_sha256 identifies the exact build" % pkg,
+        "configured_with": cfg.group(1) if cfg else "", "flags": list(flags), "components": files,
+        "toolchain_sha256": hashlib.sha256("".join("%s %s\n" % (k, files[k]["sha256"])
+                                                  for k in sorted(files)).encode()).hexdigest(),
+    }
+
+
+def toolchain_stamp(ident: Dict[str, Any]) -> str:
+    """the configuration-stamp text of a toolchain identity (sw/Makefile CFG_GUEST / CFG_HOST)"""
+    return "triple=%s version=%s commit=%s toolchain_sha256=%s" % (
+        ident["target_triple"], ident["version"], ident["commit"] or "none", ident["toolchain_sha256"])
+
+
+def cmd_toolchain_id(args) -> int:
+    try:
+        ident = toolchain_identity(args.cc, args.cflags.split(), args.triple)
+    except ValueError as e:
+        print("toolchain-id: %s" % e, file=sys.stderr)
+        return 1
+    if args.json:
+        pathlib.Path(args.json).write_text(json.dumps(ident, indent=1, sort_keys=True) + "\n")
+    print(toolchain_stamp(ident))
+    return 0
+
+
+# --------------------------------------------------------------------------------------------------
 # capability report (CC-016..017)
 # --------------------------------------------------------------------------------------------------
 def cmd_capability(args) -> int:
@@ -783,9 +863,10 @@ def cmd_capability(args) -> int:
 
     table = load_table()
     rt = roundtrip_report(tool("gcc"))
+    ident = toolchain_identity(tool("gcc"), ["-march=" + args.march, "-mabi=" + args.mabi], args.triple)
     rep = {
-        "toolchain": {"gcc": ver([tool("gcc"), "--version"]), "binutils_objdump": ver([tool("objdump"), "--version"]),
-                      "target_triple": "riscv64-unknown-elf", "march": args.march, "mabi": args.mabi,
+        "toolchain": {"gcc": ident, "binutils_objdump": ver([tool("objdump"), "--version"]),
+                      "target_triple": ident["target_triple"], "march": args.march, "mabi": args.mabi,
                       "cflags": args.cflags, "linker_script": "sw/compiler/baremetal.ld"},
         "cacheflex_ops": [{"mnemonic": i["mnemonic"], "privilege": i["privilege"], "lowering": ".insn r (exact encoding, "
                            "operands from contracts/generated/cacheflex_isa.h)", "supported": True}
@@ -838,9 +919,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--build-id", required=True)
     p.add_argument("--out", required=True)
     p.set_defaults(fn=cmd_manifest)
+    p = sub.add_parser("toolchain-id")
+    p.add_argument("--cc", required=True)
+    p.add_argument("--cflags", default="", help="target flags selecting the multilib (e.g. -march / -mabi)")
+    p.add_argument("--triple", help="required target triple (-dumpmachine)")
+    p.add_argument("--json")
+    p.set_defaults(fn=cmd_toolchain_id)
     p = sub.add_parser("capability-report")
     p.add_argument("--march", default="rv64imafdv")
     p.add_argument("--mabi", default="lp64d")
+    p.add_argument("--triple", default="riscv64-unknown-elf")
     p.add_argument("--cflags", default="")
     p.add_argument("--receipt", action="append")
     p.add_argument("--out", required=True)

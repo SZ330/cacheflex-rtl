@@ -30,6 +30,9 @@ const cf_mon_hwinfo_t *cf_platform_hwinfo(void) { return &g_hw; }
 void cf_platform_write(const char *s, size_t n) { fwrite(s, 1, n, stdout); }
 
 void cf_platform_exit(long code) {
+  uint8_t released;
+  /* SW-010..013: the guest's halt-path SPM teardown, run on the model before the process exits */
+  if (cf_mon_spm_teardown(&released) && code == 0) code = CF_EXIT_SPM_TEARDOWN;
   fflush(stdout);
   exit((int)(code & 0xFF ? code & 0xFF : (code ? 1 : 0)));
 }
@@ -104,5 +107,5 @@ int main(void) {
     cf_emu_trace_enable(1);
     atexit(dump_trace);
   }
-  return cf_app_main();
+  cf_platform_exit(cf_app_main()); /* returning from main is an exit, as on the guest (crt0: CF_MCALL_EXIT) */
 }

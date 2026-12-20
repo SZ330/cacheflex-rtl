@@ -24,7 +24,8 @@ SW        := $(ROOT)/sw
 B         ?= $(SW)/build
 ENV       ?= rtl_sim
 RISCV_BIN ?= /opt/eda_tools/vortex_tools/riscv64-gnu-toolchain/bin
-CROSS     := $(RISCV_BIN)/riscv64-unknown-elf-
+TRIPLE    := riscv64-unknown-elf
+CROSS     := $(RISCV_BIN)/$(TRIPLE)-
 CC        := $(CROSS)gcc
 OBJDUMP   := $(CROSS)objdump
 PYTHON    ?= python3
@@ -71,19 +72,25 @@ LDFLAGS_G    = -march=$(MARCH) -mabi=$(MABI) -mcmodel=medany -nostdlib -nostartf
 # flags, environment or provenance text and is rewritten only when that text changes, so building
 # the same targets with another ENV, compiler, flag set or source SHA rebuilds them instead of
 # reusing products of a different configuration from the same build directory.
-CC_VERSION     := $(shell $(CC) --version 2>/dev/null | head -n 1)
-HOSTCC_VERSION := $(shell $(HOSTCC) --version 2>/dev/null | head -n 1)
+# The compiler is identified exactly (cacheflex_asm.py toolchain-id: target triple checked against
+# TRIPLE, version, recorded commit, and the SHA-256 of the driver, cc1, collect2, lto-wrapper, as, ld and
+# the linked libgcc), never by its path and version line: another GCC build installed at the same path
+# that prints the same version changes the stamp and rebuilds everything.  Evaluated only when a stamp
+# is refreshed; a toolchain that cannot be identified fails the build.
+CC_ID     = $(shell $(ASM_PY) toolchain-id --cc $(CC) --triple $(TRIPLE) --cflags "-march=$(MARCH) -mabi=$(MABI)" 2>&1 || echo UNIDENTIFIED)
+HOSTCC_ID = $(shell $(ASM_PY) toolchain-id --cc $(HOSTCC) 2>&1 || echo UNIDENTIFIED)
 CFG_GUEST := $(B)/config/guest.txt
 CFG_PROV  := $(B)/config/provenance.txt
 CFG_HOST  := $(B)/config/host.txt
-CFG_GUEST_TEXT = cc=$(CC) [$(CC_VERSION)] env=$(ENV) march=$(MARCH) mabi=$(MABI) cflags=$(GUEST_CFLAGS) ldflags=$(LDFLAGS_G)
+CFG_GUEST_TEXT = cc=$(CC) [$(CC_ID)] env=$(ENV) march=$(MARCH) mabi=$(MABI) cflags=$(GUEST_CFLAGS) ldflags=$(LDFLAGS_G)
 CFG_PROV_TEXT  = source_sha=$(SOURCE_SHA) build_id=$(BUILD_ID)
-CFG_HOST_TEXT  = hostcc=$(HOSTCC) [$(HOSTCC_VERSION)] cflags=$(HOST_CFLAGS)
+CFG_HOST_TEXT  = hostcc=$(HOSTCC) [$(HOSTCC_ID)] cflags=$(HOST_CFLAGS)
 
 # $(1)=stamp $(2)=name of the text variable
 define CFG_RULE
 $(1): FORCE
 	$$(shell mkdir -p $$(@D))$$(file >$$@.new,$$($(2)))
+	@if grep -q UNIDENTIFIED $$@.new; then cat $$@.new >&2; rm -f $$@.new; echo "[sw] CC-001: unidentified toolchain" >&2; exit 1; fi
 	@if cmp -s $$@.new $$@; then rm -f $$@.new; else mv -f $$@.new $$@; echo "[sw] configuration changed: $$@"; fi
 endef
 $(eval $(call CFG_RULE,$(CFG_GUEST),CFG_GUEST_TEXT))
@@ -239,12 +246,12 @@ $(foreach v,$(VARIANTS),$(foreach p,$(PROGS),$(eval $(call HOST_PROG_RULE,$(v),$
 # this build); every image's stamp and manifest must carry this build's provenance (IC-001), and the
 # report must account for every image and still match its receipts before anything consumes it
 $(B)/build_manifest.json: $(ALL_CHECKS) $(SW)/compiler/build_report.py $(SW)/compiler/cacheflex_asm.py $(CFG_GUEST) $(CFG_PROV)
-	$(PYTHON) $(SW)/compiler/build_report.py --build $(B) --cc $(CC) --cflags "$(GUEST_CFLAGS)" \
-	  --ldflags "$(LDFLAGS_G)" --opts "$(OPTS)" --env $(ENV) --source-sha $(SOURCE_SHA) --build-id $(BUILD_ID) \
-	  --out $@ $(ALL_ELFS)
+	$(PYTHON) $(SW)/compiler/build_report.py --build $(B) --cc $(CC) --triple $(TRIPLE) --march $(MARCH) \
+	  --mabi $(MABI) --cflags "$(GUEST_CFLAGS)" --ldflags "$(LDFLAGS_G)" --opts "$(OPTS)" --env $(ENV) \
+	  --source-sha $(SOURCE_SHA) --build-id $(BUILD_ID) --out $@ $(ALL_ELFS)
 $(B)/capability_report.json: $(B)/build_manifest.json $(CFG_GUEST)
 	$(PYTHON) $(SW)/compiler/build_report.py --check $< --build $(B) $(ALL_ELFS)
-	$(ASM_PY) capability-report --march $(MARCH) --mabi $(MABI) --cflags "$(GUEST_CFLAGS)" \
+	$(ASM_PY) capability-report --march $(MARCH) --mabi $(MABI) --triple $(TRIPLE) --cflags "$(GUEST_CFLAGS)" \
 	  --receipt $(B)/build_manifest.json --out $@
 
 .PHONY: all guest host probe clean gen
