@@ -42,10 +42,14 @@ owner rulings SPE-149/150 on aggregates):
    receipts; the summary's per-test statuses match qualification.json;
 8. every recorded path (cell receipt, source receipt) is the expected one inside the
    results tree; a malformed document is a reported problem, never a crash;
-9. the report's cell table gives every required cell once with its receipt's status,
-   core status, path and SHA-256, and the whole report is exactly what
-   make_report.render produces from the checked summary, matrix and receipts
-   (check_report: no edited status anywhere in the report).
+9. the summary and readiness matrix are, field for field, what make_report.aggregates
+   builds from the receipts present (check_rebuilt: e.g. a per-width build_status that
+   contradicts its build receipt); the report's cell table gives every required cell
+   once with its receipt's status, core status, path and SHA-256, and the whole report
+   is exactly what make_report.render produces from the checked summary, matrix and
+   receipts (check_report: no edited status anywhere in the report);
+10. a test receipt's own full_rvv_status, and its qualification.json status, equal its
+   status.
 
   check_results.py --gates   also prints the Phase-1 gate status derived from the receipts
 
@@ -253,7 +257,8 @@ def check_width(res, vl, reg, schema, problems):
     if q.get("classification") != dict(full_rvv=CLASSIFICATION["full"][vl], core_subset=CLASSIFICATION["core"][vl]):
         problems.append(f"vlen_{vl}: qualification.json classification {q.get('classification')} differs from "
                         f"the binding rulings")
-    for n, key in (("manifest.json", "full_rvv"), ("core_subset.json", "core_subset")):
+    for n, key in (("manifest.json", "full_rvv"), ("core_subset.json", "core_subset"), ("build_receipt.json",
+                                                                                        "build_status")):
         if n in present and json.load(open(os.path.join(d, n))).get("status") != q.get(key):
             problems.append(f"vlen_{vl}: {n} status differs from qualification.json {key}={q.get(key)}")
     for t in ALL_TESTS:
@@ -265,6 +270,12 @@ def check_width(res, vl, reg, schema, problems):
         if (rec.get("status"), core) != (qt.get("full_status"), qt.get("core_status")):
             problems.append(f"vlen_{vl}: receipts/{t}.json status/core {(rec.get('status'), core)} differs from "
                             f"qualification.json {(qt.get('full_status'), qt.get('core_status'))}")
+        # a receipt's own full-RVV verdict and the width record's copy of it are its status (no FAIL receipt
+        # counted as a passing cell)
+        full = (rec.get("qualification") or {}).get("full_rvv_status", rec.get("status"))
+        if full != rec.get("status") or qt.get("status", qt.get("full_status")) != qt.get("full_status"):
+            problems.append(f"vlen_{vl}: receipts/{t}.json status {rec.get('status')} but full_rvv_status {full}, "
+                            f"qualification.json status {qt.get('status')} / full_status {qt.get('full_status')}")
     rp = os.path.join(d, "run_results.json")
     if os.path.isfile(rp):
         problems += run_binding_problems(d, f"vlen_{vl}", json.load(open(rp)))
@@ -306,7 +317,36 @@ def check_cells(res, S, problems):
 REPORT_CELL = re.compile(r"^\| (\d+) \| `([a-z0-9_]+)` \| ([A-Z_]*) \| ([A-Z_/]*) \| `([^`]*)` \| `([^`]*)` \|$", re.M)
 
 
-def check_report(res, S, RM, report, problems):
+def json_diffs(got, want, path=""):
+    """[(path, got, want)] where two JSON documents differ (lists of equal length element-wise)."""
+    if isinstance(got, dict) and isinstance(want, dict):
+        out = []
+        for k in sorted(set(got) | set(want), key=str):
+            out += (json_diffs(got[k], want[k], f"{path}.{k}") if k in got and k in want else
+                    [(f"{path}.{k}", got.get(k, "<absent>"), want.get(k, "<absent>"))])
+        return out
+    if isinstance(got, list) and isinstance(want, list) and len(got) == len(want):
+        return [d for i, (g, w) in enumerate(zip(got, want)) for d in json_diffs(g, w, f"{path}[{i}]")]
+    return [] if got == want else [(path, got, want)]
+
+
+def check_rebuilt(res, S, RM, problems):
+    """bl_qualification_summary.json and readiness_matrix.json must be exactly what make_report.py builds
+    from the receipts present (every field: per-width build status, classifications, verdicts, per-test
+    statuses, cells, gates, sources; only generated_utc is taken as published). -> per-width documents."""
+    import make_report     # imports this module: loaded here, not at the top
+    want_S, want_RM, W = make_report.aggregates(res, S.get("generated_utc"))
+    for name, got, want in (("bl_qualification_summary.json", S, want_S), ("readiness_matrix.json", RM, want_RM)):
+        diffs = json_diffs(got, json.loads(json.dumps(want)))
+        for path, g, w in diffs[:8]:
+            problems.append(f"{name} {path.lstrip('.')}: {json.dumps(g)[:160]} but the receipts give "
+                            f"{json.dumps(w)[:160]} (stale or edited aggregate)")
+        if len(diffs) > 8:
+            problems.append(f"{name}: {len(diffs) - 8} more fields differ from the receipts")
+    return W
+
+
+def check_report(res, S, RM, W, report, problems):
     """bl_qualification_report.md (SPE-150): its *Cells and source receipts* table gives every required
     cell exactly once with its receipt's status, the core status qualification.json records, the receipt
     path and SHA-256 (NOT_RUN / '—' where there is no receipt); every other line is what
@@ -333,7 +373,7 @@ def check_report(res, S, RM, report, problems):
                 problems.append(f"bl_qualification_report.md cell vlen_{vl}/{c} (status, core, receipt, SHA-256) "
                                 f"{got[0]} != {want} from its receipt")
     import make_report     # imports this module: loaded here, not at the top
-    want = make_report.render(S, make_report.load_widths(res), RM).splitlines()
+    want = make_report.render(S, W, RM).splitlines()
     got = report.splitlines()
     if got != want:
         i = next((i for i, (x, y) in enumerate(zip(got, want)) if x != y), min(len(got), len(want)))
@@ -454,7 +494,8 @@ def _check(res, allow_partial, problems):
             if got != exp:
                 problems.append(f"summary vlen_{vl} test {t} (full, core) {got} != qualification.json {exp}")
     check_readiness(RM, Q, problems)
-    check_report(res, S, RM, report, problems)
+    W = check_rebuilt(res, S, RM, problems)
+    check_report(res, S, RM, W, report, problems)
     for name, doc in (("bl_qualification_summary.json", S), ("readiness_matrix.json", RM)):
         if doc.get("g1_gate") != ("OPEN" if g1_open else "PASS"):
             problems.append(f"{name} g1_gate={doc.get('g1_gate')} but full-RVV verdicts say "

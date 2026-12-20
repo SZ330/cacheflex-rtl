@@ -12,8 +12,10 @@ at every width) with an explicit status, NOT_RUN where no receipt exists (e.g. a
 width invalidated for a rerun), and record the path and SHA-256 of every source
 receipt they were generated from (source_receipts; the report lists them all).
 check_results.py rejects them if a cell is missing or a source is missing or
-differs, and re-renders the report (render) from the checked summary, matrix and
-receipts: any edited status or line is a problem. Exit status is check_results.py's.
+differs; it rebuilds the summary and matrix from the receipts (aggregates) and
+compares every field, and re-renders the report (render) from the checked summary,
+matrix and receipts: any edited status, field or line is a problem. Exit status is
+check_results.py's.
 """
 import argparse
 import collections
@@ -26,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from make_receipts import (BASELINE_GAPS, COUNTERS_NOTE, G1_STATUS, KNOWN_BL_GAPS, SYS22_EXCEPTION,  # noqa: E402
                            TIER_RULE, IMAGE_PROVENANCE, TIMEOUT_POLICY)
-from run_suite import ALL_TESTS, RES_ROOT, ROOT, WIDTHS, sha256  # noqa: E402
+from run_suite import ALL_TESTS, RES_ROOT, ROOT, WIDTHS, remove_aggregates, sha256  # noqa: E402
 import check_results  # noqa: E402
 from check_results import CELL_FILES, CELLS, RES_REL, STATUSES  # noqa: E402
 
@@ -89,6 +91,19 @@ def load_widths(res, src=None):
 
 
 def generate(res, allow_partial=False):
+    summary, rm, W = aggregates(res, datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    remove_aggregates(res)      # no mix of old and new aggregates if this process dies while writing
+    json.dump(summary, open(os.path.join(res, "bl_qualification_summary.json"), "w"), indent=1)
+    json.dump(rm, open(os.path.join(res, "readiness_matrix.json"), "w"), indent=1)
+    open(os.path.join(res, "bl_qualification_report.md"), "w").write(render(summary, W, rm))
+    print(json.dumps({vl: (summary["widths"][str(vl)]["full_rvv"], summary["widths"][str(vl)]["core_subset"])
+                      for vl in WIDTHS}))
+    return check_results.main(["--res", res] + (["--allow-partial"] if allow_partial else []))
+
+
+def aggregates(res, generated_utc):
+    """-> (summary, readiness matrix, per-width documents), built only from the receipts under res
+    (check_results.py rebuilds them to check the published ones field for field)."""
     src = Sources(res)
     W = load_widths(res, src)
     cells = cell_table(res, W, src)
@@ -103,7 +118,7 @@ def generate(res, allow_partial=False):
                           run_mode_reason=s.get("run_mode_reason")))
     summary = dict(
         task="Phase 1: independent qualification of the supplied SZ330 Ocelot BL RTL in Verilator",
-        generated_utc=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        generated_utc=generated_utc,
         order=WIDTHS, g1_gate="OPEN" if g1_open else "PASS",
         g1_status=G1_STATUS if g1_open else "G1 full-RVV qualification: PASS at every width",
         tier_rule=TIER_RULE, sys22_diagnostic_exception=SYS22_EXCEPTION,
@@ -138,12 +153,7 @@ def generate(res, allow_partial=False):
     )
     rm = readiness(W)
     rm["source_receipts"] = src.listing()
-    json.dump(summary, open(os.path.join(res, "bl_qualification_summary.json"), "w"), indent=1)
-    json.dump(rm, open(os.path.join(res, "readiness_matrix.json"), "w"), indent=1)
-    open(os.path.join(res, "bl_qualification_report.md"), "w").write(render(summary, W, rm))
-    print(json.dumps({vl: (summary["widths"][str(vl)]["full_rvv"], summary["widths"][str(vl)]["core_subset"])
-                      for vl in WIDTHS}))
-    return check_results.main(["--res", res] + (["--allow-partial"] if allow_partial else []))
+    return summary, rm, W
 
 
 # ---------------------------------------------------------------------------
@@ -475,13 +485,18 @@ RUN_NOTES = """Run notes:
   determinism report), and `qualify_width.sh` runs the SYS-22 order check (`run_suite.py
   --order-check-only`) before it invalidates anything, so a refused rerun leaves the tree as it was.
   `make_receipts.py` opens the width's build cache and run record before it removes anything (a missing
-  input refuses the reissue and leaves every receipt in place); if the reissued `manifest.json` differs,
-  or the reissue aborts before writing it, the wider widths' receipts and run records are removed too
-  (an aborted reissue also removes the width's partial receipts and publishes no aggregates).
+  input, or a run record made after another previous-width `manifest.json` than the current one, refuses
+  the reissue and leaves every receipt in place); it then removes these aggregates, every wider width's
+  receipts and run records (they name this width's `manifest.json`) and the width's own receipts before
+  writing any (an aborted reissue removes its partial receipts and publishes no aggregates).
   `firtool_recheck.py` rewrites a determinism report only after removing the receipts that hash it (the
-  width's receipts, every wider width's receipts and run records) and these aggregates.
-  `check_results.py` re-renders this report from the checked summary, readiness matrix and receipts and
-  rejects any line that differs, so no status here can disagree with its receipt.
+  width's receipts, every wider width's receipts and run records) and these aggregates. Every removal
+  runs widest width first and removes a file only after the files that name it, so a process killed at
+  any point leaves no receipt bound to a removed one. A run on another simulator, or one that read the
+  wrong `vlenb`, is FAIL in its receipt and in the width's full-RVV and core verdicts.
+  `check_results.py` rebuilds the summary and readiness matrix from the receipts and compares every
+  field, and re-renders this report and rejects any line that differs, so no status here can disagree
+  with its receipt.
 - Immutable archives: each width's completed run (its receipts, run records, verdicts, logs and the raw
   result dumps) is copied once into `out/<date>/<run_id>/<profile>/` with `SHA256SUMS`
   (`archive_run.py`, called by `qualify_width.sh`; files read-only, never modified or removed by a

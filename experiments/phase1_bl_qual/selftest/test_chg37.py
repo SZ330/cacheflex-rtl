@@ -72,7 +72,7 @@ def test_chg37_1_missing_build_cache_refuses_before_anything_is_removed(res, tmp
 
 class ReadyWidth:
     def __init__(self, vlen, out, res_root):
-        self.res = os.path.join(res_root, f"vlen_{vlen}")
+        self.vlen, self.res = vlen, os.path.join(res_root, f"vlen_{vlen}")
 
     def missing_inputs(self):
         return []
@@ -97,22 +97,8 @@ def test_chg37_1_aborted_reissue_leaves_no_receipt_bound_to_the_removed_manifest
         f"aggregates missing: {list(run_suite.AGGREGATES)} (rerun make_report.py)"]
 
 
-@pytest.mark.parametrize("changed", [False, True])
-def test_chg37_1_wider_widths_survive_a_reissue_only_with_an_identical_manifest(res, monkeypatch, changed):
-    pm = os.path.join(res, "vlen_128", "manifest.json")
-    old = open(pm, "rb").read()
-    published = []
-    monkeypatch.setattr(make_receipts, "Width", ReadyWidth)
-    monkeypatch.setattr(make_receipts, "publish_aggregates", lambda *a: published.append(a))
-
-    def rewrite(W, a):
-        assert not os.path.exists(pm)                                 # removed before the reissue writes
-        open(pm, "wb").write(old + (b"\n" if changed else b""))
-        return 0
-    monkeypatch.setattr(make_receipts, "reissue", rewrite)
-    assert make_receipts.main(["--vlen", "128", "--out", "unused", "--res", res]) == 0
-    assert all(has(res, vl, "manifest.json") and has(res, vl, "run_results.json") for vl in WIDER) is not changed
-    assert published == [("make_receipts", res)]
+# (CHG-39.1 replaced "wider widths survive a reissue with an identical manifest": they are now removed
+# before this width's manifest.json -- test_chg39.py)
 
 
 # --- CHG-37.2 -------------------------------------------------------------------------

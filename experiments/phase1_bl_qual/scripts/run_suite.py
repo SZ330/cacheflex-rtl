@@ -35,6 +35,10 @@ anything is run, invalidate() removes what this rerun makes stale in the mutable
 results/phase1 tree (the parent summary/readiness matrix/report, this width's
 receipts, and every wider width's receipts and run records), then
 publish_aggregates() regenerates the parent aggregates with those cells NOT_RUN.
+A file is removed only after every file that records its path or SHA-256 (the
+aggregates first, then the widest width down, then within a width the receipts
+before their artifacts and run records), so a process killed at any point leaves
+no receipt naming a removed one.
   run_suite.py --vlen N --invalidate-only [--clear-runs] [--build]   (only that step;
       --clear-runs: also N's run records, as before a full rerun or a rebuild of N's
       test images (build_tests.sh); --build: a rebuild of N's simulator (build_sim.sh),
@@ -313,7 +317,10 @@ def merge_run_records(prev_tests, results, man, sim_sha):
 
 RES_ROOT = os.path.join(ROOT, "results", "phase1")
 AGGREGATES = ("bl_qualification_summary.json", "readiness_matrix.json", "bl_qualification_report.md")
-WIDTH_RECEIPTS = ("manifest.json", "core_subset.json", "qualification.json", "build_receipt.json", "receipts",
+# in removal order: each entry is named (path / SHA-256) only by entries before it -- qualification.json binds
+# every receipt; manifest.json / core_subset.json bind the test and build receipts and run_results.json; the test
+# and build receipts bind coverage/, logs/ and verdicts/ files
+WIDTH_RECEIPTS = ("qualification.json", "manifest*.json", "core_subset.json", "receipts", "build_receipt.json",
                   "coverage")
 RUN_RECORDS = ("run_results.json", "verdicts", "logs")
 # files under logs/ that make_receipts.py derives from the run records (receipt artifacts, incl. the
@@ -348,19 +355,23 @@ def invalidate(vlen, receipts=True, runs=False, wider=True, res=RES_ROOT, build=
     run records of every wider width (their SYS-22 record names this width's receipt);
     with build (a rebuild of width `vlen`'s simulator), also width `vlen`'s
     firtool_determinism.json, which was computed on the previous build's input.
-    Receipts go before the run records they cite. Build products, the other widths'
+    Kill-safe order: a file goes only after every file that names it -- the aggregates,
+    then the widest width first (a width's receipts and run record name the previous
+    width's manifest.json, SYS-22), and within a width WIDTH_RECEIPTS in order, the
+    receipt-derived logs, then the run records. Build products, the other widths'
     firtool_determinism.json and immutable out/<date>/<run_id>/ archives
     (archive_run.py) are never touched. -> removed paths."""
     removed = remove_aggregates(res)
-    for v in WIDTHS:
+    for v in reversed(WIDTHS):
         if v < vlen or (v == vlen and not receipts) or (v > vlen and not wider):
             continue
         d = os.path.join(res, f"vlen_{v}")
-        for p in [os.path.join(d, n) for n in WIDTH_RECEIPTS] + glob.glob(os.path.join(d, "manifest*.json")) + \
-                sorted(p for g in RECEIPT_LOGS for p in glob.glob(os.path.join(d, "logs", g))):
+        e = glob.escape(d)
+        for p in [p for n in WIDTH_RECEIPTS for p in sorted(glob.glob(os.path.join(e, n)))] + \
+                sorted(p for g in RECEIPT_LOGS for p in glob.glob(os.path.join(e, "logs", g))):
             _rm(p, removed)
         if runs or build or v > vlen:
-            for p in [os.path.join(d, n) for n in RUN_RECORDS] + glob.glob(os.path.join(d, "diag_*.json")):
+            for p in [os.path.join(d, n) for n in RUN_RECORDS] + sorted(glob.glob(os.path.join(e, "diag_*.json"))):
                 _rm(p, removed)
         if build and v == vlen:
             _rm(os.path.join(d, "firtool_determinism.json"), removed)

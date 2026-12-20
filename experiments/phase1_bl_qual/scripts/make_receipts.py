@@ -28,13 +28,14 @@ Verdict levels (owner rulings SPE-113..116, manager directives):
   characterization only (sys22.run_mode).
 
 Rerun hygiene (SPE-149/150): the build cache and run record are opened first; a
-missing input refuses the reissue (exit 2) before anything is removed. Then this
-width's receipts and the parent aggregates are removed before any receipt is written;
-if manifest.json changes, or the reissue aborts before rewriting it, every wider
-width's receipts and run records are removed too (their SYS-22 record names the old
-one), and an aborted reissue also removes this width's partial receipt set (no
-aggregates are published then); otherwise the aggregates are regenerated
-(make_report.py). qualification.json records
+missing input, or a run record made after another width N-1 manifest.json than the
+current one (SYS-22), refuses the reissue (exit 2) before anything is removed. Then
+run_suite.invalidate removes the parent aggregates, every wider width's receipts and
+run records (their SYS-22 record names this width's manifest.json) and this width's
+receipts, widest first and each file only after the files that name it, so a process
+killed at any point leaves no receipt bound to a removed one. An aborted reissue
+removes its partial receipt set and publishes nothing; otherwise the aggregates are
+regenerated (make_report.py). qualification.json records
 the path and SHA-256 of every receipt it summarizes (source_receipts);
   make_receipts.py --vlen N --rebind-only
 records them without rewriting any receipt.
@@ -517,13 +518,15 @@ def test_receipt(W, base, t, r, build_sha, errors):
                              prerequisite="matching executable, image, dump and verdict hashes",
                              evidence="run_results.json", next_action="rerun this test on the current image"))
     vlenb_obs = vlenb_of(ver, att)
+    # a run on another simulator, or one that read the wrong vlenb, backs no verdict: the receipt status, the
+    # full-RVV status returned to the width receipts and the core status are all FAIL
     if r.get("simulator_sha256") != build_sha:
-        status, core = "FAIL", "FAIL"
+        status, full, core = "FAIL", "FAIL", "FAIL"
         blockers.append(dict(reason="run used a different simulator binary than the build receipt",
                              prerequisite="executable hash", evidence=str(r.get("simulator_sha256")),
                              next_action="rerun the suite on the current simulator"))
     if vlenb_obs != W.vlen // 8:
-        status, core = "FAIL", "FAIL"
+        status, full, core = "FAIL", "FAIL", "FAIL"
         blockers.append(dict(reason=f"vlenb read by the program = {vlenb_obs}, expected {W.vlen // 8}",
                              prerequisite="vlenb == VLEN_bits / 8", evidence=os.path.relpath(r["verdict_file"], rdir),
                              next_action="check the build configuration"))
@@ -792,7 +795,9 @@ def reconcile_excluded(W):
 def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
     rdir = W.res
     run = W.runs
-    full_ok = build_rec["status"] == "PASS" and all(tests[t]["full_status"] == "PASS" for t in ALL_TESTS)
+    # a test counts only if its receipt itself is PASS (test_receipt keeps full_status == status)
+    full_ok = build_rec["status"] == "PASS" and all(tests[t]["status"] == tests[t]["full_status"] == "PASS"
+                                                    for t in ALL_TESTS)
     core_tests = [t for t in ALL_TESTS if t not in ("vstart", "arith_div")]
     excluded = reconcile_excluded(W)
     core_ok = (build_rec["status"] == "PASS" and all(tests[t]["core_status"] == "PASS" for t in core_tests)
@@ -936,34 +941,45 @@ def main(argv=None):
         q.update(source_receipts=source_receipts(res), sources_bound_utc=now())
         json.dump(q, open(qp, "w"), indent=1)
         return publish_aggregates("make_receipts", a.res)
-    # open the build cache and the run record before anything is removed: a missing input refuses the
-    # reissue with this width's receipts, and the wider widths' bound to its manifest.json, left in place
+    # open the build cache and the run record before anything is removed: a missing input, or a run record
+    # made against another previous-width receipt, refuses the reissue with every receipt left in place
     try:
         W = Width(a.vlen, a.out, a.res)
-        missing = W.missing_inputs()
+        missing = W.missing_inputs() + run_order_problems(W)
     except (OSError, ValueError, TypeError, KeyError) as e:
         missing = [f"{type(e).__name__}: {e}"]
     if missing:
-        print(f"[make_receipts] VLEN={a.vlen}: refused, nothing invalidated; missing or unreadable inputs "
-              f"{missing[:4]}", file=sys.stderr)
+        print(f"[make_receipts] VLEN={a.vlen}: refused, nothing invalidated; {missing[:4]}", file=sys.stderr)
         return 2
-    pm = os.path.join(res, "manifest.json")
-    old_manifest = sha256(pm) if os.path.isfile(pm) else None
-    invalidate(a.vlen, wider=False, res=a.res)     # this width's receipts and the parent aggregates; run records kept
+    # every wider width's receipts and run record name this width's manifest.json (SYS-22): invalidate removes
+    # them, widest first, before this width's receipts, each file only after the files naming it, so a
+    # process killed at any point leaves no receipt bound to a removed one; this width's run records are kept
+    gone = invalidate(a.vlen, res=a.res)
+    print(f"[make_receipts] VLEN={a.vlen}: invalidated {len(gone)} outputs of this and wider widths",
+          file=sys.stderr)
     rc = None
     try:
         rc = reissue(W, a)
     finally:
-        new_manifest = sha256(pm) if os.path.isfile(pm) else None
-        if rc is None or new_manifest != old_manifest:
-            # the wider widths ran against the previous manifest.json (SYS-22): stale once it changed or is gone.
-            # An aborted reissue also removes this width's partial receipt set (its run records are kept).
-            gone = invalidate(a.vlen, receipts=rc is None, res=a.res)
-            print(f"[make_receipts] VLEN={a.vlen} manifest.json "
-                  f"{'not reissued (aborted)' if rc is None else 'changed'}: invalidated {len(gone)} outputs "
-                  f"of this and wider widths", file=sys.stderr)
+        if rc is None:     # aborted: remove the partial receipt set (run records kept), publish nothing
+            invalidate(a.vlen, wider=False, res=a.res)
     publish_aggregates("make_receipts", a.res)
     return rc
+
+
+def run_order_problems(W):
+    """SYS-22: width N's run record names the width N-1 manifest.json it ran after; receipts issued from
+    it are only valid while that is still the current one (check_results.py checks the same)."""
+    i = WIDTHS.index(W.vlen)
+    if not i:
+        return []
+    pm = os.path.join(os.path.dirname(W.res), f"vlen_{WIDTHS[i - 1]}", "manifest.json")
+    pr = ((W.runs.get("invocations") or [{}])[0] or {}).get("previous_width_receipt") or {}
+    cur = sha256(pm) if os.path.isfile(pm) else None
+    if cur is None or pr.get("sha256") != cur:
+        return [f"SYS-22: run_results.json ran after VLEN={WIDTHS[i - 1]} manifest.json {pr.get('sha256')}, the "
+                f"current one is {cur}: rerun VLEN={W.vlen}"]
+    return []
 
 
 def reissue(W, a):

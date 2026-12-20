@@ -1,6 +1,6 @@
 # Phase 1: BL (SZ330 Ocelot) RVV qualification in Verilator
 
-Generated 2026-12-20T05:07:52Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
+Generated 2026-12-20T05:22:12Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
 
 Sources: parent `1ea455f783f97a7386800d92c9fa4eeb59b93875` (commit the runs used), Chipyard `0e7b02473accdf99ce06bf4e4b1036bcf86e6f78`, Ocelot (nested `generators/boom`) `419cb9491079f2362eb6d404791c2f588dc84243`. No Chipyard, BOOM or Ocelot source was modified.
 
@@ -319,13 +319,18 @@ Run notes:
   determinism report), and `qualify_width.sh` runs the SYS-22 order check (`run_suite.py
   --order-check-only`) before it invalidates anything, so a refused rerun leaves the tree as it was.
   `make_receipts.py` opens the width's build cache and run record before it removes anything (a missing
-  input refuses the reissue and leaves every receipt in place); if the reissued `manifest.json` differs,
-  or the reissue aborts before writing it, the wider widths' receipts and run records are removed too
-  (an aborted reissue also removes the width's partial receipts and publishes no aggregates).
+  input, or a run record made after another previous-width `manifest.json` than the current one, refuses
+  the reissue and leaves every receipt in place); it then removes these aggregates, every wider width's
+  receipts and run records (they name this width's `manifest.json`) and the width's own receipts before
+  writing any (an aborted reissue removes its partial receipts and publishes no aggregates).
   `firtool_recheck.py` rewrites a determinism report only after removing the receipts that hash it (the
-  width's receipts, every wider width's receipts and run records) and these aggregates.
-  `check_results.py` re-renders this report from the checked summary, readiness matrix and receipts and
-  rejects any line that differs, so no status here can disagree with its receipt.
+  width's receipts, every wider width's receipts and run records) and these aggregates. Every removal
+  runs widest width first and removes a file only after the files that name it, so a process killed at
+  any point leaves no receipt bound to a removed one. A run on another simulator, or one that read the
+  wrong `vlenb`, is FAIL in its receipt and in the width's full-RVV and core verdicts.
+  `check_results.py` rebuilds the summary and readiness matrix from the receipts and compares every
+  field, and re-renders this report and rejects any line that differs, so no status here can disagree
+  with its receipt.
 - Immutable archives: each width's completed run (its receipts, run records, verdicts, logs and the raw
   result dumps) is copied once into `out/<date>/<run_id>/<profile>/` with `SHA256SUMS`
   (`archive_run.py`, called by `qualify_width.sh`; files read-only, never modified or removed by a
