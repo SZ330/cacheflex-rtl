@@ -86,8 +86,43 @@ def load_widths(res, src=None):
         q = src.load(os.path.join(d, "qualification.json"))
         W[vl] = dict(q=q, m=src.load(os.path.join(d, "manifest.json")),
                      b=src.load(os.path.join(d, "build_receipt.json")),
+                     vcfg=src.load(os.path.join(d, "receipts", "vcfg.json")) if q else None,
                      vstart=src.load(os.path.join(d, "verdicts", "vstart.json")) if q else None)
     return W
+
+
+def complete(W):
+    """Every width has receipts. The full-run narratives (G1_STATUS, KNOWN_BL_GAPS, the BASELINE_GAPS
+    triggers and RTL sites, RUN_NOTES, the root-cause notes) cite observations at named widths, so they are
+    published only then (check_results.narrative_problems)."""
+    return all(W[vl]["q"] for vl in WIDTHS)
+
+
+def unrun_widths(W):
+    return ", ".join(str(vl) for vl in WIDTHS if not W[vl]["q"])
+
+
+def g1_text(W):
+    """G1 status of an OPEN gate: the confirmed-gap narrative with the complete receipt set, else only what
+    the receipts present say."""
+    if complete(W):
+        return G1_STATUS
+    return ("G1 (SPEC.md section 7) full-RVV qualification gate: OPEN (" +
+            "; ".join([f"full RVV {W[vl]['q']['full_rvv']} at VLEN {vl}" for vl in WIDTHS if W[vl]["q"]] +
+                      [f"NOT_RUN at VLEN {unrun_widths(W)} (no receipts)"]) +
+            "). The per-gap failure narrative is published with the complete five-width receipt set. The "
+            "core-subset receipt reports the kernel-required subset separately and does not close G1")
+
+
+def pending(W):
+    return (f"published with the complete five-width receipt set (VLEN {unrun_widths(W)} NOT_RUN: no "
+            "receipts).")
+
+
+def baseline_gaps(W):
+    """BASELINE_GAPS; without the complete receipt set only the owner-ruled gap definitions (no observed
+    trigger or RTL site)."""
+    return BASELINE_GAPS if complete(W) else [dict(g, trigger=None, rtl_site=None) for g in BASELINE_GAPS]
 
 
 def generate(res, allow_partial=False):
@@ -120,10 +155,10 @@ def aggregates(res, generated_utc):
         task="Phase 1: independent qualification of the supplied SZ330 Ocelot BL RTL in Verilator",
         generated_utc=generated_utc,
         order=WIDTHS, g1_gate="OPEN" if g1_open else "PASS",
-        g1_status=G1_STATUS if g1_open else "G1 full-RVV qualification: PASS at every width",
+        g1_status=g1_text(W) if g1_open else "G1 full-RVV qualification: PASS at every width",
         tier_rule=TIER_RULE, sys22_diagnostic_exception=SYS22_EXCEPTION,
         image_provenance=IMAGE_PROVENANCE, timeout_policy=TIMEOUT_POLICY, counters_note=COUNTERS_NOTE,
-        known_bl_gaps=KNOWN_BL_GAPS, baseline_gaps=BASELINE_GAPS,
+        known_bl_gaps=KNOWN_BL_GAPS if complete(W) else [], baseline_gaps=baseline_gaps(W),
         sys22_ordering=order,
         required_cells=dict(widths=WIDTHS, cells=CELLS, statuses=STATUSES, count=len(WIDTHS) * len(CELLS),
                             rule="every cell is listed with an explicit status; NOT_RUN = no receipt (not run, or "
@@ -157,24 +192,51 @@ def aggregates(res, generated_utc):
 
 
 # ---------------------------------------------------------------------------
-def per_width(W, fn):
-    """Every width, NOT_RUN where it has no receipts (never omitted)."""
-    return {str(vl): fn(vl, W[vl]["q"]) if W[vl]["q"] else dict(core="NOT_RUN", full_rvv="NOT_RUN", gaps=[])
+def per_width(W, fn, extra=None):
+    """Every width, NOT_RUN where it has no receipts (never omitted); extra(vl): evidence fields read from
+    that width's receipts (also for a NOT_RUN width, where they record that there is none)."""
+    return {str(vl): dict(fn(vl, W[vl]["q"]) if W[vl]["q"] else dict(core="NOT_RUN", full_rvv="NOT_RUN", gaps=[]),
+                          **(extra(vl) if extra else {}))
             for vl in WIDTHS}
+
+
+def rollup(vals, ok=("PASS",)):
+    """Status of a set of test statuses: PASS if all pass, FAIL if any fails, NOT_RUN if the only
+    non-passing ones were not run (an unrun test is no failure)."""
+    bad = [v for v in vals if v not in ok]
+    return "PASS" if not bad else ("NOT_RUN" if all(v == "NOT_RUN" for v in bad) else "FAIL")
+
+
+def scaling_evidence(W, vl):
+    """CPU-03 evidence at one width, read from its receipts: build receipt status and the vlenb the vcfg
+    run read (None: no receipt or not run)."""
+    b, v = W[vl]["b"], W[vl]["vcfg"]
+    return dict(build_status=b["status"] if b else "NOT_RUN", vlenb_expected=vl // 8,
+                vlenb_observed=(((v or {}).get("correctness") or {}).get("vlenb_check") or {}).get("observed"))
+
+
+def scaling_note(per):
+    """CPU-03 note from the per-width evidence: a width is claimed only if its build passed and its vcfg run
+    read vlenb == VLEN/8."""
+    ok = [vl for vl, e in per.items() if e["build_status"] == "PASS" and e["vlenb_observed"] == e["vlenb_expected"]]
+    if len(ok) == len(WIDTHS):
+        return "all five supplied configs elaborate, build and report vlenb == VLEN/8"
+    return "; ".join(([f"build and report vlenb == VLEN/8 at VLEN {', '.join(ok)}"] if ok else []) +
+                     [f"VLEN {vl}: build {e['build_status']}, vlenb " +
+                      ("not observed" if e["vlenb_observed"] is None else
+                       f"{e['vlenb_observed']} (expected {e['vlenb_expected']})")
+                      for vl, e in per.items() if vl not in ok])
 
 
 def readiness(W):
     """Phase-1 evidence for the MICROARCH_HW_SPEC.md section 5 rows this phase owns (same answer/level
     vocabulary as contracts/readiness_matrix.json; that file is Phase-0 owned and is not edited here)."""
-    def tests_ok(q, ts, key="core_status"):
+    def row(rid, title, ts, gaps_fn, notes="", extra=None):
         # an ext-only test (arith_div, core_status N/A) has no core checks
-        return all(q["tests"][t][key] == "PASS" or (key == "core_status" and q["tests"][t][key] == "N/A")
-                   for t in ts)
-
-    def row(rid, title, ts, gaps_fn, notes=""):
-        per = per_width(W, lambda vl, q: dict(core=("PASS" if tests_ok(q, ts) else "FAIL"),
-                                              full_rvv=("PASS" if tests_ok(q, ts, "full_status") else "FAIL"),
-                                              gaps=gaps_fn(vl, q)))
+        per = per_width(W, lambda vl, q: dict(core=rollup([q["tests"][t]["core_status"] for t in ts], ("PASS", "N/A")),
+                                              full_rvv=rollup([q["tests"][t]["full_status"] for t in ts]),
+                                              gaps=gaps_fn(vl, q)), extra)
+        notes = notes(per) if callable(notes) else notes
         def answer(key):
             vals = [v[key] for v in per.values()]
             return "YES" if all(x == "PASS" for x in vals) else ("NO" if "FAIL" in vals else "UNKNOWN")
@@ -211,7 +273,7 @@ def readiness(W):
             "answer = full RVV; core_subset_answer = kernel-required subset (FUNCTIONAL_SUBSET); vstart != 0 "
             "store restart is a full-RVV gap (diagnostic probe)"),
         row("CPU-03", "Elaboration & datapath scaling across VLEN 128 -> 2048", ["vcfg"], gaps(["vcfg"]),
-            "all five supplied configs elaborate, build and report vlenb == VLEN/8"),
+            scaling_note, lambda vl: scaling_evidence(W, vl)),
         row("CPU-04", "Tails/masks/stripmining at all widths", ["arith_int", "arith_fp", "strip"],
             gaps(["arith_int", "arith_fp", "strip"])),
         row("CPU-14", "Revalidated 128 -> 2048 end-to-end RVV/FP16/multi-beat execution",
@@ -225,8 +287,9 @@ def readiness(W):
                 rule="answer = full RVV at every width (governs G1): YES only if PASS at all five widths, NO if "
                      "any width FAILs, else UNKNOWN (a width NOT_RUN); level RTL_SIM_READY only when that answer "
                      "is YES; core_subset_answer/core_subset_level = 100% core at every width (does not close G1)",
-                g1_gate="OPEN" if g1_open else "PASS", g1_status=G1_STATUS if g1_open else "PASS", items=rows,
-                known_bl_gaps=KNOWN_BL_GAPS, tier_rule=TIER_RULE, sys22_diagnostic_exception=SYS22_EXCEPTION)
+                g1_gate="OPEN" if g1_open else "PASS", g1_status=g1_text(W) if g1_open else "PASS", items=rows,
+                known_bl_gaps=KNOWN_BL_GAPS if complete(W) else [], tier_rule=TIER_RULE,
+                sys22_diagnostic_exception=SYS22_EXCEPTION)
 
 
 # ---------------------------------------------------------------------------
@@ -309,13 +372,16 @@ def render(S, W, rm):
       "(with SHA-256) and the RTL assertions observed.\n")
     a("| gap | excluded checks | " + " | ".join(str(vl) for vl in WIDTHS) + " | causal evidence | RTL site |")
     a("|---|---|" + "---|" * len(WIDTHS) + "---|---|")
-    for g in BASELINE_GAPS:
+    for g in S["baseline_gaps"]:
         cells = []
         for vl in WIDTHS:
             ex = (W[vl]["q"] or {}).get("excluded_from_core") or {}
             row = next((x for x in ex.get("gaps", []) if x["id"] == g["id"]), None)
             cells.append(f"{row['ext_failed']}/{row['ext_checks']}" if row else "—")
-        a(f"| {g['id']} | {g['excluded']} | " + " | ".join(cells) + f" | {g['trigger']} | {g['rtl_site']} |")
+        a(f"| {g['id']} | {g['excluded']} | " + " | ".join(cells) +
+          f" | {g['trigger'] or '—'} | {g['rtl_site'] or '—'} |")
+    if not complete(W):
+        a(f"\nCausal evidence and RTL sites: {pending(W)}")
     unc = {vl: (W[vl]["q"] or {}).get("excluded_from_core", {}).get("unclassified") for vl in WIDTHS}
     a("\nUnclassified ext checks: " + ("none" if not any(unc.values()) else
                                         "; ".join(f"{vl}: {len(u)}" for vl, u in unc.items() if u)) + ".\n")
@@ -348,8 +414,10 @@ def render(S, W, rm):
           f"{r['core_subset_level']} | {g} |")
     a("")
     a("### Known supplied-BL baseline gaps (confirmed)\n")
-    for k in KNOWN_BL_GAPS:
+    for k in S["known_bl_gaps"]:
         a(f"- **{k['id']}** (tier `{k['tier']}`): {k['gap']}. {k['policy']}. Evidence: {', '.join(k['evidence'])}.")
+    if not complete(W):
+        a(f"Confirmed gaps: {pending(W)}")
     a("")
     a("## Full-RVV gaps (ext tier and diagnostics) per width\n")
     for vl in WIDTHS:
@@ -377,9 +445,12 @@ def render(S, W, rm):
         if not any_ and not asserts:
             a("None.")
         a("")
-    a(DIV_NOTE)
-    a(LMUL8_NOTE)
-    a(VLSE_NOTE)
+    if complete(W):
+        a(DIV_NOTE)
+        a(LMUL8_NOTE)
+        a(VLSE_NOTE)
+    else:
+        a(f"Root-cause notes: {pending(W)}\n")
     a("## SYS-22 ordering evidence\n")
     a("| VLEN | build started | simulator compiled | last build change | suite run started | suite run finished | "
       "build after previous build | run after previous run | previous receipt captured first | run mode |")
@@ -395,7 +466,7 @@ def render(S, W, rm):
       "refuses to start width N until width N−1's `run_results.json` records a finished run and a status for "
       "every test and its `manifest.json` exists; it records that receipt's SHA-256 and status as "
       "`previous_width_receipt`.\n")
-    a(RUN_NOTES)
+    a(RUN_NOTES if complete(W) else f"Run notes: {pending(W)}\n")
     a("## Build, lowering and determinism\n")
     a("| VLEN | elab s | verilog s | verilate s | compile s | simulator SHA-256 | firtool re-run deterministic | "
       "re-emitted files identical to build |")
@@ -424,9 +495,8 @@ def render(S, W, rm):
         a(f"Synthesizability ({lo['synthesizability'].get('evidence_level', 'lint_elaboration_only')}, not "
           f"fpga_synthesis): {'. '.join(lo['synthesizability']['evidence'])}. Limits: "
           f"{lo['synthesizability']['limits']}.\n")
-        a("Elaboration at 256 and above reuses the Chipyard classes that sbt compiled during the first "
-          "(VLEN=128) build, so 128's elab time includes that Scala compile. Sources other than the harness "
-          "were not rebuilt for this rerun; the simulators are the ones the build receipts hash.\n")
+        if complete(W):
+            a(ELAB_NOTE)
     a("## vstart ≠ 0 diagnostic probe\n")
     a("| VLEN | kind | < 32 B: OK / CORRUPT / HANG | ≥ 32 B: OK / CORRUPT / HANG |")
     a("|---:|---|---|---|")
@@ -457,6 +527,11 @@ def render(S, W, rm):
     return "\n".join(L) + "\n"
 
 
+ELAB_NOTE = ("Elaboration at 256 and above reuses the Chipyard classes that sbt compiled during the first "
+             "(VLEN=128) build, so 128's elab time includes that Scala compile. Sources other than the harness "
+             "were not rebuilt for this rerun; the simulators are the ones the build receipts hash.\n")
+
+
 RUN_NOTES = """Run notes:
 
 - Builds: the simulators come from the original ascending-order builds. The timestamps above are taken
@@ -473,7 +548,9 @@ RUN_NOTES = """Run notes:
   report, then that width's receipts and the receipt-derived files under its `logs/` (assertion summaries,
   build-log copies, DTS; also on a partial `--tests` rerun), and its run records for a full rerun, then the
   receipts and run records
-  of every wider width (their SYS-22 record names that width's receipt). The aggregates are then republished
+  of every wider width (their SYS-22 record names that width's receipt). A partial `--tests` rerun then drops
+  those tests' records from `run_results.json` (`run_suite.retract_runs()`, an atomic replace) before their
+  verdicts, logs and result dumps are removed or overwritten. The aggregates are then republished
   at once with those cells `NOT_RUN`, so a mid-run tree never omits a cell or claims a stale one. Build
   products and immutable `out/<date>/<run_id>/` archives are never touched. `check_results.py` rejects any
   receipt whose artifacts are missing or whose hashes differ, any aggregate that omits a required cell,
@@ -488,7 +565,9 @@ RUN_NOTES = """Run notes:
   input, or a run record made after another previous-width `manifest.json` than the current one, refuses
   the reissue and leaves every receipt in place); it then removes these aggregates, every wider width's
   receipts and run records (they name this width's `manifest.json`) and the width's own receipts before
-  writing any (an aborted reissue removes its partial receipts and publishes no aggregates).
+  writing any (an aborted reissue removes its partial receipts and publishes no aggregates); it exits
+  non-zero when `check_results.py` rejects the republished tree. A test left out of a `--tests` run gets a
+  `NOT_RUN` receipt that credits no execution.
   `firtool_recheck.py` rewrites a determinism report only after removing the receipts that hash it (the
   width's receipts, every wider width's receipts and run records) and these aggregates. Every removal
   runs widest width first and removes a file only after the files that name it, so a process killed at
@@ -496,7 +575,10 @@ RUN_NOTES = """Run notes:
   wrong `vlenb`, is FAIL in its receipt and in the width's full-RVV and core verdicts.
   `check_results.py` rebuilds the summary and readiness matrix from the receipts and compares every
   field, and re-renders this report and rejects any line that differs, so no status here can disagree
-  with its receipt.
+  with its receipt. It also reads CPU-03's per-width evidence (build status, `vlenb` read) from the
+  receipt files itself, and while any width has no receipts it rejects the G1 gap narrative, the
+  confirmed gaps, the gap triggers and these run and root-cause notes, which cite observations at named
+  widths (they are published only with the complete five-width receipt set).
 - Immutable archives: each width's completed run (its receipts, run records, verdicts, logs and the raw
   result dumps) is copied once into `out/<date>/<run_id>/<profile>/` with `SHA256SUMS`
   (`archive_run.py`, called by `qualify_width.sh`; files read-only, never modified or removed by a

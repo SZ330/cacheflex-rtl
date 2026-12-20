@@ -1,6 +1,6 @@
 # Phase 1: BL (SZ330 Ocelot) RVV qualification in Verilator
 
-Generated 2026-12-20T05:22:12Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
+Generated 2026-12-20T05:43:14Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
 
 Sources: parent `1ea455f783f97a7386800d92c9fa4eeb59b93875` (commit the runs used), Chipyard `0e7b02473accdf99ce06bf4e4b1036bcf86e6f78`, Ocelot (nested `generators/boom`) `419cb9491079f2362eb6d404791c2f588dc84243`. No Chipyard, BOOM or Ocelot source was modified.
 
@@ -307,7 +307,9 @@ Run notes:
   report, then that width's receipts and the receipt-derived files under its `logs/` (assertion summaries,
   build-log copies, DTS; also on a partial `--tests` rerun), and its run records for a full rerun, then the
   receipts and run records
-  of every wider width (their SYS-22 record names that width's receipt). The aggregates are then republished
+  of every wider width (their SYS-22 record names that width's receipt). A partial `--tests` rerun then drops
+  those tests' records from `run_results.json` (`run_suite.retract_runs()`, an atomic replace) before their
+  verdicts, logs and result dumps are removed or overwritten. The aggregates are then republished
   at once with those cells `NOT_RUN`, so a mid-run tree never omits a cell or claims a stale one. Build
   products and immutable `out/<date>/<run_id>/` archives are never touched. `check_results.py` rejects any
   receipt whose artifacts are missing or whose hashes differ, any aggregate that omits a required cell,
@@ -322,7 +324,9 @@ Run notes:
   input, or a run record made after another previous-width `manifest.json` than the current one, refuses
   the reissue and leaves every receipt in place); it then removes these aggregates, every wider width's
   receipts and run records (they name this width's `manifest.json`) and the width's own receipts before
-  writing any (an aborted reissue removes its partial receipts and publishes no aggregates).
+  writing any (an aborted reissue removes its partial receipts and publishes no aggregates); it exits
+  non-zero when `check_results.py` rejects the republished tree. A test left out of a `--tests` run gets a
+  `NOT_RUN` receipt that credits no execution.
   `firtool_recheck.py` rewrites a determinism report only after removing the receipts that hash it (the
   width's receipts, every wider width's receipts and run records) and these aggregates. Every removal
   runs widest width first and removes a file only after the files that name it, so a process killed at
@@ -330,7 +334,10 @@ Run notes:
   wrong `vlenb`, is FAIL in its receipt and in the width's full-RVV and core verdicts.
   `check_results.py` rebuilds the summary and readiness matrix from the receipts and compares every
   field, and re-renders this report and rejects any line that differs, so no status here can disagree
-  with its receipt.
+  with its receipt. It also reads CPU-03's per-width evidence (build status, `vlenb` read) from the
+  receipt files itself, and while any width has no receipts it rejects the G1 gap narrative, the
+  confirmed gaps, the gap triggers and these run and root-cause notes, which cite observations at named
+  widths (they are published only with the complete five-width receipt set).
 - Immutable archives: each width's completed run (its receipts, run records, verdicts, logs and the raw
   result dumps) is copied once into `out/<date>/<run_id>/<profile>/` with `SHA256SUMS`
   (`archive_run.py`, called by `qualify_width.sh`; files read-only, never modified or removed by a

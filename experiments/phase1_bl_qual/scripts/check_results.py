@@ -39,7 +39,9 @@ owner rulings SPE-149/150 on aggregates):
    and lists every test with the status its receipt has (SPE-150);
 7. the readiness matrix holds every Phase-1 row (READINESS_ROWS), each answer/level
    follows from its per-width statuses, and a width is NOT_RUN there iff it has no
-   receipts; the summary's per-test statuses match qualification.json;
+   receipts or the row's tests were not run there; CPU-03's per-width evidence (build
+   status, vlenb read) is its receipt files' and its note claims no other width; the
+   summary's per-test statuses match qualification.json;
 8. every recorded path (cell receipt, source receipt) is the expected one inside the
    results tree; a malformed document is a reported problem, never a crash;
 9. the summary and readiness matrix are, field for field, what make_report.aggregates
@@ -49,7 +51,9 @@ owner rulings SPE-149/150 on aggregates):
    is exactly what make_report.render produces from the checked summary, matrix and
    receipts (check_report: no edited status anywhere in the report);
 10. a test receipt's own full_rvv_status, and its qualification.json status, equal its
-   status.
+   status;
+11. while a width has no receipts, no aggregate carries the full-run narratives that
+   cite observations at named widths (narrative_problems).
 
   check_results.py --gates   also prints the Phase-1 gate status derived from the receipts
 
@@ -147,7 +151,9 @@ def run_binding_problems(d, name, runs):
     simulator, the record is not stale (partial rerun), and a non-FAIL receipt comes from
     an oracle that exited 0 without error (CHG-26). A receipt is never better than its run
     record: PASS needs a record whose full-RVV status is PASS with at least one launch, a
-    core PASS needs the record's core PASS, and NOT_RUN means no record."""
+    core PASS needs the record's core PASS, and NOT_RUN means no record. A NOT_RUN receipt
+    without a record (a --tests run of other tests) is valid when it credits no execution:
+    no ELF/image hash, launch or artifact (VERIFICATION_SPEC section 6 NOT_RUN cell)."""
     out = []
     bp = os.path.join(d, "build_receipt.json")
     sim = json.load(open(bp))["build"]["simulator_sha256"] if os.path.isfile(bp) else None
@@ -158,8 +164,17 @@ def run_binding_problems(d, name, runs):
             continue
         rec = json.load(open(p))
         if not r:
-            out.append(f"{name}/receipts/{t}.json: no run record in run_results.json "
-                       f"({rec.get('status')} receipt; the width's run is incomplete)")
+            wl, ex = rec.get("workload") or {}, rec.get("execution") or {}
+            credits = [k for k, v in (("workload.binary_sha256", wl.get("binary_sha256")),
+                                      ("workload.loaded_image_sha256", wl.get("loaded_image_sha256")),
+                                      ("execution.argv", ex.get("argv")), ("execution.exit_code", ex.get("exit_code")),
+                                      ("artifacts", rec.get("artifacts"))) if v not in (None, [])]
+            if rec.get("status") != "NOT_RUN":
+                out.append(f"{name}/receipts/{t}.json: no run record in run_results.json "
+                           f"({rec.get('status')} receipt; the width's run is incomplete)")
+            elif credits:
+                out.append(f"{name}/receipts/{t}.json: NOT_RUN without a run record but it credits an execution "
+                           f"({', '.join(credits)})")
             continue
         wl = rec.get("workload") or {}
         if (wl.get("binary_sha256"), wl.get("loaded_image_sha256")) != (r.get("elf_sha256"), r.get("image_sha256")):
@@ -387,9 +402,44 @@ def answer_of(vals):
     return "YES" if all(x == "PASS" for x in vals) else ("NO" if "FAIL" in vals else "UNKNOWN")
 
 
-def check_readiness(RM, Q, problems):
+def status_of(vals, ok=("PASS",)):
+    """Per-width row status from its tests' statuses: an unrun test is NOT_RUN, never a FAIL or a PASS."""
+    if all(v in ok for v in vals):
+        return "PASS"
+    return "NOT_RUN" if all(v in ok or v == "NOT_RUN" for v in vals) else "FAIL"
+
+
+def receipt_doc(res, vl, n):
+    p = os.path.join(res, f"vlen_{vl}", n)
+    return json.load(open(p)) if os.path.isfile(p) else None
+
+
+def scaling_problems(res, item, problems):
+    """CPU-03 (MICROARCH_HW_SPEC section 5, YES + evidence): each width's evidence is what its receipt files
+    say (build_receipt.json status, the vlenb receipts/vcfg.json read; NOT_RUN / None without them), and the
+    note claims elaboration, build and vlenb == VLEN/8 only at widths whose receipts show both."""
+    ok = []
+    for vl in WIDTHS:
+        b, v = receipt_doc(res, vl, "build_receipt.json"), receipt_doc(res, vl, "receipts/vcfg.json")
+        want = dict(build_status=b.get("status") if b else "NOT_RUN", vlenb_expected=vl // 8,
+                    vlenb_observed=(((v or {}).get("correctness") or {}).get("vlenb_check") or {}).get("observed"))
+        got = {k: (item["per_width"][str(vl)] or {}).get(k, "<absent>") for k in want}
+        if got != want:
+            problems.append(f"readiness_matrix.json CPU-03 VLEN={vl}: evidence {got} but its receipts give {want}")
+        if want["build_status"] == "PASS" and want["vlenb_observed"] == vl // 8:
+            ok.append(vl)
+    note = item.get("notes") or ""
+    claimed = (set(WIDTHS) if "all five" in note else set()) | {
+        int(x) for m in re.finditer(r"vlenb == VLEN/8 at VLEN ([\d, ]+)", note) for x in m.group(1).split(",")}
+    if claimed - set(ok):
+        problems.append(f"readiness_matrix.json CPU-03 notes {note!r} claim VLEN {sorted(claimed - set(ok))}, "
+                        f"whose receipts do not show a passing build and vlenb == VLEN/8")
+
+
+def check_readiness(res, RM, Q, problems):
     """Every Phase-1 row; per-width statuses derived from qualification.json (NOT_RUN iff the width
-    has no receipts); answer and level follow from them (no readiness level without a YES)."""
+    has no receipts or the row's tests were not run there); answer and level follow from them (no
+    readiness level without a YES); CPU-03's evidence is its receipts' (scaling_problems)."""
     items = RM.get("items") or []
     ids = [i.get("id") for i in items]
     if sorted(ids, key=str) != sorted(READINESS_ROWS):
@@ -400,11 +450,13 @@ def check_readiness(RM, Q, problems):
                 v.get("full_rvv") not in STATUSES or v.get("core") not in STATUSES for v in pw.values()):
             problems.append(f"readiness_matrix.json {rid}: per_width must give every width an explicit status")
             continue
+        if rid == "CPU-03":
+            scaling_problems(res, item, problems)
         for vl in WIDTHS:
             q, v, ts = Q[vl], pw[str(vl)], item.get("tests") or []
             want = ("NOT_RUN", "NOT_RUN") if q is None else (
-                "PASS" if all(q["tests"][t]["full_status"] == "PASS" for t in ts) else "FAIL",
-                "PASS" if all(q["tests"][t]["core_status"] in ("PASS", "N/A") for t in ts) else "FAIL")
+                status_of([q["tests"][t]["full_status"] for t in ts]),
+                status_of([q["tests"][t]["core_status"] for t in ts], ("PASS", "N/A")))
             if (v["full_rvv"], v["core"]) != want:
                 problems.append(f"readiness_matrix.json {rid} VLEN={vl}: (full_rvv, core) "
                                 f"{(v['full_rvv'], v['core'])} != {want} from qualification.json")
@@ -415,6 +467,34 @@ def check_readiness(RM, Q, problems):
                                 f"statuses give {ans}")
             if item.get(lkey) == "RTL_SIM_READY" and ans != "YES":
                 problems.append(f"readiness_matrix.json {rid}: {lkey} RTL_SIM_READY without a YES {akey}")
+
+
+def narrative_problems(Q, S, RM, report, problems):
+    """Without the complete five-width receipt set (a width invalidated or not yet run) no aggregate carries
+    the full-run narratives, which cite observations at named widths: the G1_STATUS gap narrative, the
+    confirmed KNOWN_BL_GAPS, the BASELINE_GAPS triggers and RTL sites, and the report's run, elaboration and
+    root-cause notes (the per-width receipts keep their own copies)."""
+    missing = [vl for vl in WIDTHS if Q[vl] is None]
+    if not missing:
+        return
+    import make_report     # imports this module: loaded here, not at the top
+    name = f"without receipts at VLEN {missing}"
+    for doc, d in (("bl_qualification_summary.json", S), ("readiness_matrix.json", RM)):
+        if make_report.G1_STATUS in str(d.get("g1_status")):
+            problems.append(f"{doc} g1_status gives the full-run gap narrative {name}")
+        if d.get("known_bl_gaps"):
+            problems.append(f"{doc} lists confirmed known_bl_gaps {name}")
+    for g in S.get("baseline_gaps") or []:
+        if g.get("trigger") is not None or g.get("rtl_site") is not None:
+            problems.append(f"bl_qualification_summary.json baseline_gaps {g.get('id')} gives an observed trigger "
+                            f"or RTL site {name}")
+    notes = (make_report.RUN_NOTES + make_report.DIV_NOTE + make_report.LMUL8_NOTE + make_report.VLSE_NOTE +
+             make_report.ELAB_NOTE).splitlines()
+    texts = ([make_report.G1_STATUS] + [k["gap"] for k in make_report.KNOWN_BL_GAPS] +
+             [g["trigger"] for g in make_report.BASELINE_GAPS] + [x.strip() for x in notes if len(x.strip()) > 40])
+    for x in texts:
+        if x in report:
+            problems.append(f"bl_qualification_report.md gives full-run narrative {x[:80]!r} {name}")
 
 
 def check(res, allow_partial=False):
@@ -493,7 +573,8 @@ def _check(res, allow_partial, problems):
                    else ("NOT_RUN", "NOT_RUN"))
             if got != exp:
                 problems.append(f"summary vlen_{vl} test {t} (full, core) {got} != qualification.json {exp}")
-    check_readiness(RM, Q, problems)
+    check_readiness(res, RM, Q, problems)
+    narrative_problems(Q, S, RM, report, problems)
     W = check_rebuilt(res, S, RM, problems)
     check_report(res, S, RM, W, report, problems)
     for name, doc in (("bl_qualification_summary.json", S), ("readiness_matrix.json", RM)):

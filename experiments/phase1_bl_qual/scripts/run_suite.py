@@ -33,8 +33,10 @@ simulator no longer matches; make_receipts.py re-checks every binding.
 Rerun hygiene (VERIFICATION_SPEC section 6, owner rulings SPE-149/150): before
 anything is run, invalidate() removes what this rerun makes stale in the mutable
 results/phase1 tree (the parent summary/readiness matrix/report, this width's
-receipts, and every wider width's receipts and run records), then
-publish_aggregates() regenerates the parent aggregates with those cells NOT_RUN.
+receipts, and every wider width's receipts and run records), retract_runs() drops
+the selected tests' records from run_results.json (atomically) before their old
+verdicts, logs and dumps are removed or overwritten, then publish_aggregates()
+regenerates the parent aggregates with those cells NOT_RUN.
 A file is removed only after every file that records its path or SHA-256 (the
 aggregates first, then the widest width down, then within a width the receipts
 before their artifacts and run records), so a process killed at any point leaves
@@ -378,6 +380,41 @@ def invalidate(vlen, receipts=True, runs=False, wider=True, res=RES_ROOT, build=
     return removed
 
 
+def write_json(path, doc):
+    """Replace `path` atomically: a reader (or a kill) sees the old document or the new one, never a
+    truncated one."""
+    tmp = path + ".partial"
+    with open(tmp, "w") as f:
+        json.dump(doc, f, indent=1)
+    os.replace(tmp, path)
+
+
+def retract_runs(res_dir, tests, rundir=None):
+    """Before `tests` are rerun (a --tests rerun keeps the other run records): drop their records from
+    run_results.json first (atomically; the file goes when no record is left), and only then their
+    verdicts, run/oracle logs and (in rundir) result dumps, which the runner overwrites. A process killed
+    at any point leaves no record naming a removed or rewritten file (SPE-150). After invalidate(), which
+    has already removed every receipt naming these records. -> removed paths."""
+    removed, path = [], os.path.join(res_dir, "run_results.json")
+    doc = json.load(open(path)) if os.path.isfile(path) else {}
+    if set(tests) & set(doc.get("tests") or {}):
+        doc["tests"] = {k: v for k, v in doc["tests"].items() if k not in tests}
+        if doc["tests"]:
+            write_json(path, doc)
+        else:
+            os.remove(path)
+        removed.append(os.path.relpath(path, ROOT))
+    for t in tests:
+        own = re.compile(rf"{re.escape(t)}(\.r\d+)?\.(log|dump)$|{re.escape(t)}\.oracle\.log$")
+        _rm(os.path.join(res_dir, "verdicts", f"{t}.json"), removed)
+        for d in (os.path.join(res_dir, "logs"), rundir):
+            if d and os.path.isdir(d):
+                for n in sorted(os.listdir(d)):
+                    if own.fullmatch(n):
+                        _rm(os.path.join(d, n), removed)
+    return removed
+
+
 def order_check(vlen, res=RES_ROOT):
     """SYS-22 precondition for running width `vlen`: width N-1's run completed (run_results.json
     finished_utc and a status for every test) and its width receipt (manifest.json) exists.
@@ -412,12 +449,13 @@ def publish_aggregates(tag="run_suite", res=RES_ROOT):
     return p.returncode
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--vlen", type=int, required=True, choices=WIDTHS)
     ap.add_argument("--tests", default=",".join(ALL_TESTS))
     ap.add_argument("--jobs", type=int, default=int(os.environ.get("OCELOT_JOBS", "8")))
     ap.add_argument("--out", default=os.environ.get("P1_OUT"))
+    ap.add_argument("--res", default=RES_ROOT, help="results tree (default results/phase1)")
     ap.add_argument("--no-order-check", action="store_true", help="skip the SYS-22 previous-width check")
     ap.add_argument("--order-check-only", action="store_true",
                     help="only the SYS-22 previous-width check (exit 0: may run, 2: refused); nothing is touched")
@@ -426,36 +464,38 @@ def main():
     ap.add_argument("--clear-runs", action="store_true", help="with --invalidate-only: also this width's run records")
     ap.add_argument("--build", action="store_true",
                     help="with --invalidate-only: a simulator rebuild (also run records and firtool_determinism.json)")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     a.jobs = max(1, min(a.jobs, 8))   # server-safety cap
     unknown = [x for x in a.tests.split(",") if x and x not in ALL_TESTS]
     if unknown or not any(a.tests.split(",")):
         ap.error(f"--tests must name at least one of {ALL_TESTS} (unknown: {unknown})")
     if a.invalidate_only:
-        gone = invalidate(a.vlen, runs=a.clear_runs, build=a.build)
+        gone = invalidate(a.vlen, runs=a.clear_runs, build=a.build, res=a.res)
         print(f"[run_suite] VLEN={a.vlen} invalidated {len(gone)} stale outputs", flush=True)
-        return publish_aggregates()
-    prev_receipt, refused = order_check(a.vlen)
+        return publish_aggregates(res=a.res)
+    prev_receipt, refused = order_check(a.vlen, a.res)
     if a.order_check_only:
         print(f"[run_suite] VLEN={a.vlen} SYS-22 order check: {refused or 'ok'}", flush=True)
         return 2 if refused else 0
     if refused and not a.no_order_check:
         print(f"[run_suite] {refused}", file=sys.stderr, flush=True)
         return 2
-    gone = invalidate(a.vlen)
-    print(f"[run_suite] VLEN={a.vlen} invalidated {len(gone)} stale outputs before running", flush=True)
-    publish_aggregates()
     w = os.path.join(a.out, f"vlen_{a.vlen}")
     sim = os.path.join(w, f"simulator-{CONFIGS[a.vlen]}")
     man = json.load(open(os.path.join(w, "tests", "tests_manifest.json")))
     a.gen = os.path.join(w, "tests", "gen")
-    res_dir = os.path.join(ROOT, "results", "phase1", f"vlen_{a.vlen}")
+    res_dir = os.path.join(a.res, f"vlen_{a.vlen}")
     logdir, verdir, rundir = (os.path.join(res_dir, "logs"), os.path.join(res_dir, "verdicts"),
                               os.path.join(w, "runs"))
-    for d in (logdir, verdir, rundir):
-        os.makedirs(d, exist_ok=True)
     sim_sha = sha256(sim)
     tests = [x for x in a.tests.split(",") if x]
+    gone = invalidate(a.vlen, res=a.res)
+    # the selected tests' old records go before the runner deletes or rewrites their dumps, verdicts and logs
+    gone += retract_runs(res_dir, tests, rundir)
+    print(f"[run_suite] VLEN={a.vlen} invalidated {len(gone)} stale outputs before running", flush=True)
+    publish_aggregates(res=a.res)
+    for d in (logdir, verdir, rundir):
+        os.makedirs(d, exist_ok=True)
     started, gs = utc_now(), git_state()
     # longest first so the pool drains evenly
     order = sorted(tests, key=lambda x: -BUDGET[x])
@@ -485,7 +525,7 @@ def main():
                started_utc=min(i["started_utc"] for i in invocations),
                finished_utc=max(i["finished_utc"] for i in invocations),
                invocations=invocations, tests=dict(sorted(allt.items())))
-    json.dump(doc, open(path, "w"), indent=1)
+    write_json(path, doc)
     bad = [k for k in tests if results[k]["status"] not in ("PASS", "DIAGNOSTIC")]
     print(f"[run_suite] VLEN={a.vlen} done; non-passing: {bad}")
     return 1 if bad else 0

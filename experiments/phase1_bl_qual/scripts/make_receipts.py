@@ -35,7 +35,9 @@ run records (their SYS-22 record names this width's manifest.json) and this widt
 receipts, widest first and each file only after the files that name it, so a process
 killed at any point leaves no receipt bound to a removed one. An aborted reissue
 removes its partial receipt set and publishes nothing; otherwise the aggregates are
-regenerated (make_report.py). qualification.json records
+regenerated (make_report.py) and the exit status is non-zero if check_results.py
+rejects the tree. A test without a run record (left out of a --tests run) gets a
+NOT_RUN receipt that credits no execution. qualification.json records
 the path and SHA-256 of every receipt it summarizes (source_receipts);
   make_receipts.py --vlen N --rebind-only
 records them without rewriting any receipt.
@@ -963,8 +965,12 @@ def main(argv=None):
     finally:
         if rc is None:     # aborted: remove the partial receipt set (run records kept), publish nothing
             invalidate(a.vlen, wider=False, res=a.res)
-    publish_aggregates("make_receipts", a.res)
-    return rc
+    # the aggregates are regenerated and the tree checked (make_report.py runs check_results.py): a tree the
+    # checker rejects fails the reissue
+    crc = publish_aggregates("make_receipts", a.res)
+    if crc:
+        print(f"[make_receipts] VLEN={a.vlen}: check_results.py rejects the results tree (rc={crc})", file=sys.stderr)
+    return rc or (1 if crc else 0)
 
 
 def run_order_problems(W):
