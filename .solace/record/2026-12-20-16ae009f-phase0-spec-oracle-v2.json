@@ -1,0 +1,1123 @@
+{
+  "version": 2,
+  "details": "Implement and thoroughly verify the independent CacheFlex verification oracles and test suites under tests/oracle/ and tests/test_oracle.py (plus scripts/check_oracle.sh integration if needed) implementing VERIFICATION_SPEC.md §§1, 2, 3, 6 against contracts/interface_registry.json and ISA_ABI_SPEC.md §§1-4: (1) Standalone architectural instruction reference model (SIM-003) covering all 7 CacheFlex ops, 64B slots, 128/256 sub-slot byte-enables, owner/bounds/alignment checks, lazy clean/dirty conversion, non-allocating spm_cp, coherent preserve spill with per-4KiB-page PMP/wraparound check on deallocated ways only, TileLink denied/corrupt faulting, Sv39 TLB + sfence.vma/satp invalidation, full vstart!=0 (incl. vstart*SEW>=32B unmasked+masked), vl==0 fault parity, strict W1C spm_ctl.faults, unused rd/rs2/reserved illegal_instruction decode, live csrrw/csrrs/csrrc RMW, 64-bit mtval/stval, medeleg, and zero-effect-on-fault traps; (2) Independent FP32/FP64 numerical oracle for FP16 GEMM/attention reporting atol, guarded rtol (denom=max(|ref|,1e-4)), Frobenius norm error, NaN/Inf count, SHA-256 against contracts/interface_registry.json tolerances; (3) Cross-domain dual-LSQ memory-order scoreboard (SIM-006) verifying all O-01..O-12 hazards including post-retirement bridge draining and squashes; (4) Directed V-001..V-025 suites and seeded randomized differential fuzzer (V-025 cf_fuzz + cache-hammer + timer-IRQ preemption) across ascending VLEN 128->256->512->1024->2048; (5) RESULT_SCHEMA receipt validator (IC-T10) enforcing all conditional PASS rules and rejecting missing artifacts, hash mismatches, wrong environment, or failed numeric checks. Authoritative resolved semantics (do not emit spec questions on these): ENABLE gates only the 4 user SPM ops (not spm_allocate/spm_deallocate); spm_status (0x5C4) direct CSR writes raise illegal_instruction and spm_config selectors >=4 raise ILLEGAL_BITMAP_SELECTOR; V-015 in the sequential architectural oracle checks observable data integrity under concurrent normal-cache and SPM contention. Do NOT edit specs_cacheflex/ or contracts/interface_registry.json. Verify bash scripts/check_contracts.sh and bash scripts/check_oracle.sh pass cleanly on the committed tree.",
+  "depends_on": [
+    "Phase0-Contracts-Checks 2"
+  ],
+  "replaces": "Phase0-Spec-Oracle 2",
+  "implements": [
+    "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+    "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+    "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+    "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+  ],
+  "spec_edits": [
+    {
+      "id": "SPE-150",
+      "spec": "verification",
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "reason": "Revise SPE-149 per independent review: (1) require aggregate qualification summaries/matrices/reports to account for every required test/cell in their claimed scope with explicit statuses (including FAIL/NOT_RUN/BLOCKED/UNSUPPORTED, preventing silent omission in mid-run reports per SPEC.md:35,101,125 and VERIFICATION_SPEC.md:101,106) in addition to binding every source receipt's SHA-256; and (2) require in-place reruns to invalidate/remove stale dependent mutable aggregates wherever they are published (including parent summary/matrix/report directories such as results/phase1/ when rerunning results/phase1/vlen_N) while keeping immutable out/<date>/<run_id>/ archives intact per BUILD_REPRO_SPEC.md §4. Carried by Phase0-Spec-Oracle-V2.",
+      "approved_by": "agent:ses_mxv7a8urkvb2968ade37",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/VERIFICATION_SPEC.md\n+++ b/specs_cacheflex/VERIFICATION_SPEC.md\n@@ -113,3 +113,4 @@ Generate JSON schema & validator directly from this section. Every test/experime\n   - `linux_guest`: requires OpenSBI/Image/DTB/initramfs/ELF SHA-256, full PID-1 boot log, and (for CF) driver/UAPI/two-task preemption receipts.\n   - `arm_reference_gem5`: requires pinned `cacheflex-ae` SHA, `config.ini`, `stats.txt`, `CHECKSUM_LOGICAL*`, and 5% comparator log.\n   - Reject any `PASS` with missing artifacts, hash mismatch, wrong environment, or failed numeric check.\n+  - **Aggregate summaries, completeness & rerun invalidation:** Any aggregate qualification summary, readiness matrix, or multi-test report generated from per-test receipts MUST: (1) account for every required test/cell in its claimed scope with an explicit `status` (`PASS | FAIL | BLOCKED | NOT_RUN | UNSUPPORTED`, never silently omitting failures or unrun tests per `SPEC.md` `SYS-08`); and (2) record the path and SHA-256 of every source receipt it was built from, rejecting the aggregate if any required scope entry is missing or any referenced receipt is missing or its SHA-256 differs. While immutable historical run archives (`out/<date>/<run_id>/`) MUST remain preserved (`BUILD_REPRO_SPEC.md` §4), before an in-place rerun starts it MUST invalidate/remove stale dependent mutable receipts and all dependent mutable aggregate summaries, matrices, and reports wherever they are published (including parent/sibling publication directories such as `results/phase1/` when rerunning a width subdirectory `results/phase1/vlen_N`) so mid-run snapshots or stale published aggregates cannot survive a rerun."
+    },
+    {
+      "id": "SPE-167",
+      "spec": "verification",
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+      "reason": "Re-submit §1 edit (identical to SPE-163, confirmed clean by independent review against tests/oracle/cforacle/numerics.py:285-303,364-399) in a 3-section batch (§§1-3 only), dropping the §6 edit (leaving §6 as-is with already-approved SPE-150) so this batch does not touch receipt classification or SPEC.md:99/BENCHMARK_PERF_SPEC.md:90 publication rules. Carried by Phase0-Spec-Oracle-V2.",
+      "approved_by": "agent:ses_mxvat5brjhfdfb60a778",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/VERIFICATION_SPEC.md\n+++ b/specs_cacheflex/VERIFICATION_SPEC.md\n@@ -8,7 +8,7 @@\n \n No specification, elaboration, synthesis, or figure constitutes functional proof. Maintain four independent oracle layers:\n 1. **Architectural Instruction Reference Model (`SIM-003`):** Standalone sequential interpreter/TLM modeling all seven CacheFlex instructions, 64 B slots, sub-slot 128/256 byte-enables, owner/bounds checks, lazy conversion, bridge ordering, and zero-effect-on-fault traps—independently tested against hand-calculated vectors.\n-2. **Numerical Oracle:** Independent FP32/FP64 scalar FP16 GEMM/attention reference reporting `atol`, guarded `rtol`, norm error, NaN/Inf count, and SHA-256 against Phase-0 ratified tolerances (`COMPILER_SW_SPEC.md` §3).\n+2. **Numerical Oracle:** Independent FP32/FP64 scalar FP16 GEMM/attention reference reporting `atol`, guarded `rtol`, norm error, NaN/Inf count, and SHA-256 against Phase-0 ratified tolerances (`COMPILER_SW_SPEC.md` §3). Canonical oracle FP16 inputs draw from a single `splitmix64(seed)` stream -> uniform in configured range -> round-to-nearest-even FP16 in row-major `A -> B` order for GEMM and `Q -> K -> V` order for attention (`cforacle.numerics.gen_fp16`); canonical attention computes `softmax(Q K^T * 1/sqrt(head_dim)) V` in FP64 on `[heads][tokens][head_dim]` row-major tensors (non-causal unless explicitly stated).\n 3. **Memory-Order Scoreboard (`SIM-006`):** Address-keyed transaction history across regular LSU, SPM LSQ, ROB/PNR, vector regfile, L2 `X`/owner tags, AXI/TileLink, and host DMA.\n 4. **Arm Reference Comparator (`SIM-004`):** Unmodified `3rdparty/cacheflex-ae` 5% JSON comparator + `CHECKSUM_LOGICAL*` receipts for the 191-cell Arm gem5 suite only."
+    },
+    {
+      "id": "SPE-168",
+      "spec": "verification",
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+      "reason": "Re-submit §2 edit (identical to SPE-164, confirmed clean by independent review against ISA_ABI_SPEC.md:40,48,50) in a 3-section batch (§§1-3 only), dropping the §6 edit. Carried by Phase0-Spec-Oracle-V2.",
+      "approved_by": "agent:ses_mxvat5brjhfdfb60a778",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/VERIFICATION_SPEC.md\n+++ b/specs_cacheflex/VERIFICATION_SPEC.md\n@@ -39,7 +39,7 @@ All width-dependent verification runs in **ascending VLEN order `128 → 256 →\n | `V-017` | Preserve (spill/fill) vs discard backing policy | Exact preservation or wipe; zero cross-owner leak |\n | `V-018` | Scalar/non-SPM workload with CacheFlex idle | Identical results; zero spurious SPM counters |\n | `V-019` | Sv39 VA remap / permission revoke + `sfence.vma` on bridges | Second `spm_cp`/`spm_wb` observes new PA or faults (zero stale PTE reuse) |\n-| `V-020` | Intermediate-page PMP fault, 64-bit wrap, partial dealloc & TL `denied`/`corrupt` | Exact per-4KiB-page check on deallocated ways only; precise fault on PMP/wrap/`denied`/`corrupt` |\n+| `V-020` | Intermediate-page PMP fault, 64-bit wrap check (exclusive end `2^64` passes wrap check alone; wraps when `ptr + m*64 KiB > 2^64`), partial dealloc & TL `denied`/`corrupt` | Exact per-4KiB-page check on deallocated ways only; precise `BACKING_PMP_WRAP` on misalignment/PMP/PMA/wrap (`ptr + m*64 KiB > 2^64`) and `BUS_DENIED_CORRUPT` on TL `denied`/`corrupt` |\n | `V-021` | `spm_cp` non-allocation proof & `spm_deallocate(preserve)` cached-L2 coherence | `spm_cp` miss causes zero normal-L2 evictions; normal L2 read after `preserve` spill sees newest spilled data |\n | `V-022` | `vstart != 0` (`vstart*SEW >= 32 B`, unmasked + masked) & `vl == 0` fault parity | Exact resume with zero VPU hang; consistent bounds/alignment trap at `vl == 0` matching oracle |\n | `V-023` | Strict CSR/decode (`spm_ctl.faults` W1C, unused `rs2`, `csrrs`/`csrrc`, 64b `mtval`/`stval`, `medeleg`) | SW `1` write cannot forge fault; non-zero `rs2`/reserved traps; exact RMW, `mtval`/`stval`, `mepc`, S-mode delegation |"
+    },
+    {
+      "id": "SPE-169",
+      "spec": "verification",
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+      "reason": "Re-submit §3 edit (identical to SPE-165, confirmed clean by independent review) in a 3-section batch (§§1-3 only), dropping the §6 edit. Carried by Phase0-Spec-Oracle-V2.",
+      "approved_by": "agent:ses_mxvat5brjhfdfb60a778",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/VERIFICATION_SPEC.md\n+++ b/specs_cacheflex/VERIFICATION_SPEC.md\n@@ -52,7 +52,7 @@ Run both directed and seeded randomized variants; exercise at least `V-002/003/0\n \n ## 3. Cross-Domain Dual-LSQ Memory Ordering Suite (`O-01` – `O-12`)\n \n-Mandatory for `CACHEFLEX_MECHANISM_EQUIVALENT` (mark `BLOCKED` if OoO dual-LSQ is unimplemented rather than substituting software-serial tests):\n+Mandatory for `CACHEFLEX_MECHANISM_EQUIVALENT` (mark `BLOCKED` if OoO dual-LSQ is unimplemented rather than substituting software-serial tests). Transaction-level/scoreboard self-qualification of `O-01..O-12` (`environment = isa_model`) MUST use `test_id = \"SIM-006\"` with `cell_id = \"O-xx/...\"` (e.g., `\"O-01/tlm/vlen512\"`) and never claims `CACHEFLEX_MECHANISM_EQUIVALENT`; `test_id = \"O-01\"..\"O-12\"` receipts are reserved strictly for the hardware RTL dual-LSQ:\n \n | ID | Older Event → Newer Event | Required Ordering Invariant |\n |---|---|---|"
+    }
+  ],
+  "spec_reads": [
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "60177544f9eaf0d3d93b9d0d34853cc9aa53e9a1",
+      "lines": null,
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "lines": [
+        [
+          1,
+          70
+        ]
+      ],
+      "sections": [
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "compiler_sw",
+      "path": "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "blob": "05728b50cd4f0df84cd9fbd7233bf02467be9204",
+      "lines": [
+        [
+          35,
+          65
+        ]
+      ],
+      "sections": [
+        "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "microarch_hw",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "lines": [
+        [
+          14,
+          67
+        ]
+      ],
+      "sections": [
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019"
+      ],
+      "source": "observed",
+      "version": "3"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "60177544f9eaf0d3d93b9d0d34853cc9aa53e9a1",
+      "lines": [
+        [
+          7,
+          73
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "60177544f9eaf0d3d93b9d0d34853cc9aa53e9a1",
+      "lines": [
+        [
+          99,
+          116
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "lines": [
+        [
+          9,
+          67
+        ]
+      ],
+      "sections": [
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "lines": [
+        [
+          100,
+          104
+        ]
+      ],
+      "sections": [
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "system",
+      "path": "specs_cacheflex/SPEC.md",
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "lines": null,
+      "sections": [
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "lines": null,
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae/rounded-arm-reference-headline-values-comparator-sanity-only-not-fpga-thresholds"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "60177544f9eaf0d3d93b9d0d34853cc9aa53e9a1",
+      "lines": [
+        [
+          50,
+          116
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "60712b95c58cbc6c7c8938b70a1d066644cdb712",
+      "lines": [
+        [
+          7,
+          18
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles"
+      ],
+      "source": "delivery",
+      "version": "1"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "4c92ffe2a4d63e04027e89c98a4a326e59cf0b8f",
+      "lines": [
+        [
+          7,
+          18
+        ],
+        [
+          19,
+          52
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025"
+      ],
+      "source": "delivery",
+      "version": "1"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "lines": [
+        [
+          7,
+          18
+        ],
+        [
+          19,
+          52
+        ],
+        [
+          53,
+          73
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12"
+      ],
+      "source": "delivery",
+      "version": "1"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "lines": [
+        [
+          7,
+          73
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "lines": [
+        [
+          99,
+          116
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "1"
+    }
+  ],
+  "summary_for_later": "Verified at HEAD 8fbb5d7 (tree 1ed5a6ad1d), all fresh: `bash scripts/check_oracle.sh` (about 35 s; 211 + 623 tests/oracle + 10 tests/test_oracle.py), `bash scripts/check_contracts.sh`, and the sw-compiler/host-sw/linux-os/rtl-sim/fpga-u50 checks via run_check (JOB-168..174). Under scoped_check_cache, a change that touches none of a domain check's paths gets a cached result from another tree, which the exact-tree gate refuses; a trailing comment in that scripts/check_*.sh forces a fresh run. Key files: tests/oracle/cforacle/{receipts,archmodel,isa,numerics,lsqtlm,scoreboard,osuite,vsuite,fuzz,runner}.py, tests/oracle/test_oracle_*.py, tests/test_oracle.py, scripts/check_oracle.sh.",
+  "provisional_goals": [],
+  "sign_off": {
+    "kind": "change-approval",
+    "by": "coordinator",
+    "option": "approve",
+    "note": null,
+    "review": null
+  },
+  "flags": [
+    "scripts/check_fpga.sh",
+    "scripts/check_host_sw.sh",
+    "scripts/check_linux.sh",
+    "scripts/check_rtl.sh",
+    "scripts/check_sw.sh"
+  ],
+  "assigned_spec_snapshot": {
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+      "ref": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        7,
+        18
+      ],
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "version": 1,
+      "implements": true,
+      "repinned": 1797738099334
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+      "ref": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        19,
+        52
+      ],
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "version": 1,
+      "implements": true,
+      "repinned": 1797738099334
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+      "ref": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        53,
+        73
+      ],
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "version": 1,
+      "implements": true,
+      "repinned": 1797738099334
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "ref": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        99,
+        116
+      ],
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "version": 1,
+      "implements": true,
+      "repinned": 1797738099334
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions",
+      "ref": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        9,
+        22
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+      "ref": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        23,
+        41
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+      "ref": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        42,
+        52
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+      "ref": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        53,
+        67
+      ],
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "version": 5,
+      "implements": false
+    },
+    "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016": {
+      "section": "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016",
+      "ref": "spec:compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016",
+      "path": "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "lines": [
+        35,
+        65
+      ],
+      "blob": "05728b50cd4f0df84cd9fbd7233bf02467be9204",
+      "version": 2,
+      "implements": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01",
+      "ref": "spec:microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        14,
+        34
+      ],
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "version": 3,
+      "implements": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+      "ref": "spec:microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        35,
+        67
+      ],
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "version": 3,
+      "implements": false
+    }
+  },
+  "spec_fetch_status": {
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        7,
+        18
+      ],
+      "fetched": true,
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        19,
+        52
+      ],
+      "fetched": true,
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        53,
+        73
+      ],
+      "fetched": true,
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        99,
+        116
+      ],
+      "fetched": true,
+      "blob": "47809fb972a173d585dba600cdb4f886aa543427",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        9,
+        22
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        23,
+        41
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        42,
+        52
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        53,
+        67
+      ],
+      "fetched": true,
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "rebased": false
+    },
+    "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016": {
+      "section": "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016",
+      "path": "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "lines": [
+        35,
+        65
+      ],
+      "fetched": true,
+      "blob": "05728b50cd4f0df84cd9fbd7233bf02467be9204",
+      "rebased": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        14,
+        34
+      ],
+      "fetched": true,
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "rebased": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        35,
+        67
+      ],
+      "fetched": true,
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "rebased": false
+    }
+  },
+  "integration": {
+    "selected": [],
+    "candidate": "16ae009f1d75068ad6b80d091627c35987c06bdf",
+    "failures": [],
+    "reruns": 0
+  },
+  "worker": "Phase0-Spec-Oracle-V2",
+  "task": {
+    "id": "TASK-10",
+    "summary": "Implement and thoroughly verify the independent CacheFlex verification oracles and test suites under tests/oracle/ and …"
+  },
+  "engine": "claude-code/claude-opus-5-5",
+  "plan": {
+    "changes": [
+      "tests/oracle/**",
+      "tests/test_oracle.py",
+      "scripts/check_oracle.sh"
+    ],
+    "reads": [
+      "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions",
+      "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+      "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+      "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+      "spec:compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016",
+      "spec:microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01",
+      "spec:microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+      "file:contracts/interface_registry.json"
+    ],
+    "approved_by": "rules",
+    "widened": []
+  },
+  "read": [
+    {
+      "artifact": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions",
+      "version": "5",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+      "version": "5",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+      "version": "5",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+      "version": "5",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016",
+      "version": "3",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01",
+      "version": "3",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+      "version": "3",
+      "seen": "plan"
+    },
+    {
+      "artifact": "file:contracts/interface_registry.json",
+      "version": "8b3c305fa050160a941bd70ee7e9c2061d615133",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:verification",
+      "version": "1",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:isa_abi",
+      "version": "5",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:compiler_sw",
+      "version": "2",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:microarch_hw",
+      "version": "3",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:system",
+      "version": "1",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:benchmark_perf",
+      "version": "2",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/ISA_ABI_SPEC.md",
+      "version": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/COMPILER_SW_SPEC.md",
+      "version": "a1bcd366fdf23acb20cce03a06156e81bff346e4",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "version": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.solace/coordination.json",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/common.sh",
+      "version": "76bd7c1b95486943fd1393f92ce9feaa3d91c342",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/conftest.py",
+      "version": "7f02fb855663620f0a032a17b7efe311bd0f6a92",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/validate_receipt.py",
+      "version": "fec68fb1b58cf184eaa57ae648240623c024e2f7",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/receipt.py",
+      "version": "741660066415d0b7e217e1d1f9076a08e3bb5b26",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/tolerance.py",
+      "version": "eb9b975a69f030929947cefe35e1071cb7b633f5",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/isa.py",
+      "version": "217872c20ccf437e98e4075c9a36099823d43826",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/csr.py",
+      "version": "849307d74625ee7c2feafcb5f9aab2c5538f9b64",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/registry.py",
+      "version": "f224415cbbc28361981dfda6410c1c3479cc622a",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/minischema.py",
+      "version": "8c4812e177ef034d13facc432cd9c89d67c3a62e",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/*.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/*.json",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/test_receipt_schema.py",
+      "version": "d33e6f3610b2e412ac49a3413c7e34c6b5140610",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/SPEC.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/arm_reference_gem5/armref/grid.py",
+      "version": "57b6063ec23348564c5d7c89600a95442bb280d3",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/check_contracts.sh",
+      "version": "4b0d64d26759d3cfadcc5251f9547290fa011202",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "version": "fa8cee47a1deb34769a23550c6bd36005539c964",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:host",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:cforacle/fuzz.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:cforacle/archmodel.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:cforacle/vsuite.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:cforacle/flatmodel.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:test_oracle_receipts.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:cforacle/lsqtlm.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/source_lock.json",
+      "version": "5441c9273007c064d016e3dfc43d68cd6d2e0d46",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:cforacle/receipts.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:cforacle/numerics.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.gitignore",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/host/test_host_run.py",
+      "version": "f47eb60bc3cad315abec43fb193c012e95e98391",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file::!tests/oracle",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/preflight/test_rtl_preflight.py",
+      "version": "638eb49c77252449e7b738323a00228e89d79341",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/domain_check.sh",
+      "version": "dd7adf64663a196891b2fcfb174a8f43ac8be20c",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:solace/integration",
+      "version": null,
+      "seen": "observed"
+    }
+  ],
+  "wrote": [
+    "scripts/check_fpga.sh",
+    "scripts/check_host_sw.sh",
+    "scripts/check_linux.sh",
+    "scripts/check_oracle.sh",
+    "scripts/check_rtl.sh",
+    "scripts/check_sw.sh",
+    "specs_cacheflex/VERIFICATION_SPEC.md",
+    "tests/oracle/cforacle/__init__.py",
+    "tests/oracle/cforacle/archmodel.py",
+    "tests/oracle/cforacle/flatmodel.py",
+    "tests/oracle/cforacle/fuzz.py",
+    "tests/oracle/cforacle/isa.py",
+    "tests/oracle/cforacle/lsqtlm.py",
+    "tests/oracle/cforacle/numerics.py",
+    "tests/oracle/cforacle/osuite.py",
+    "tests/oracle/cforacle/receipts.py",
+    "tests/oracle/cforacle/registry.py",
+    "tests/oracle/cforacle/runner.py",
+    "tests/oracle/cforacle/scoreboard.py",
+    "tests/oracle/cforacle/vsuite.py",
+    "tests/oracle/test_oracle_archmodel.py",
+    "tests/oracle/test_oracle_fuzz.py",
+    "tests/oracle/test_oracle_isa.py",
+    "tests/oracle/test_oracle_numerics.py",
+    "tests/oracle/test_oracle_receipts.py",
+    "tests/oracle/test_oracle_scoreboard.py",
+    "tests/oracle/test_oracle_vsuite.py",
+    "tests/test_oracle.py"
+  ],
+  "checks": [
+    {
+      "id": "contracts",
+      "status": "pass",
+      "log_sha256": "eb94960361714b50909eb77ce3efdc18023a61cd085f7af30b31e878a4f92768"
+    },
+    {
+      "id": "verif-oracle",
+      "status": "pass",
+      "log_sha256": "45698c81a97a01a0a6eef985c511d7983330247b31fe6e097e0bb2963ace9470"
+    },
+    {
+      "id": "sw-compiler",
+      "status": "pass",
+      "log_sha256": "e9c39f4c069b3b265cfbc3c5c6de281dc28f134c21bfb6ed73cdd458e44efdb9"
+    },
+    {
+      "id": "host-sw",
+      "status": "pass",
+      "log_sha256": "f74436029272d7da26b20e8206738f64504564fc8fa69d36df79f95d82f06185"
+    },
+    {
+      "id": "linux-os",
+      "status": "pass",
+      "log_sha256": "b35c22c0e010dd63a784cebcd89cafd13a84bc1dca47bd80316ec0a90d5a45ed"
+    },
+    {
+      "id": "rtl-sim",
+      "status": "pass",
+      "log_sha256": "65054f95984b8aaa6a28baf3d6b97e1d529d04ec6ee4402741569142b974862c"
+    },
+    {
+      "id": "fpga-u50",
+      "status": "pass",
+      "log_sha256": "cc6766c4dae507046eb1af420de1ce3629ba6fde53f981a6d6fc14ea0d471b13"
+    }
+  ],
+  "guard": [
+    "contracts",
+    "verif-oracle"
+  ],
+  "decisions": [
+    {
+      "kind": "spec-question",
+      "question": "Phase0-Spec-Oracle-V2 asks about the spec: The description says spm_allocate raises OWNER_DISABLED when ENABLE=0, but the resolved semantics say ENABLE gates only the 4 user ops. The oracle follows the resolved semantics. Should the registry text be corrected? (isa.csrs.spm_ctl.fields.ENABLE.description) The aggregate summary / readiness matrix format is not frozen in the registry, so independent producers and validators cannot interoperate. Freeze one? (6 Aggregate summaries) Do correctness.atol/rtol report the tolerance applied by the policy or the measured error? The validators bound them by the policy maximum either way. (6 correctness; SW-009) 'deterministic seeded finite FP16 inputs' does not name a generator, so BL/CF/oracle input_sha256 cannot match across independent implementations. Freeze the generator? (SW-009 inputs) The attention definition (scale, causal masking, Q/K/V layout, softmax precision) is not frozen for the numerical oracle. (attention workload) No 'not applicable' convention exists for untimed isa_model fields (cycles, clock_hz, gflops, bandwidth_gbps, physical_lanes, bus_width_bits). The oracle reports 0 with an roi note. Is that acceptable? (6 RESULT_SCHEMA (isa_model)) How should SIM-006 scoreboard self-qualification over O-01..O-12 on a transaction-level model be labelled so it is never read as an O-xx mechanism-equivalence PASS? The oracle uses test_id SIM-006, cell_id 'O-xx/tlm/vlenN'. (3 / 6 receipt identity for scoreboard qualification) (a) The timeout rule cannot be checked per receipt. (b) Does 'VLEN 128/256 hardware runs are DIAGNOSTIC_BRINGUP' apply to isa_model? The oracle classifies them DIAGNOSTIC_BRINGUP. (6 status (timeout after launch = FAIL); consistency rule for VLEN 128/256) Is a backing range ending exactly at 2^64 (ptr + m*64KiB == 2^64) a wrap? The oracle treats it as legal (wrap only when end > 2^64); the operand is ptr either way. (spm_deallocate preserve spill wrap check) The differential tests found cfcontracts accepting NaN/Infinity in fields outside SW-009, impossible timestamps such as month 13, and sha256 strings with a trailing newline (re.match with $). Should the contracts owner harden it? (IC-T10 validator)",
+      "option": "answered",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "All 10 questions are resolved via SPE-155..158 on VERIFICATION_SPEC.md §§1, 2, 3, 6 (carried by Phase0-Spec-Oracle-V2) and the following rulings:\n1. `spm_ctl.ENABLE` description: Your oracle is right — `ENABLE` gates only the 4 user ops (`spm_ld`/`spm_st`/`spm_cp`/`spm_wb`), not `spm_allocate`/`spm_deallocate`/`spm_config`. Do NOT edit `contracts/interface_registry.json` or bump `registry_version` from `1.0.0` in this task (avoids overlap with `Phase4-U50-FPGA-Shell` and preserves landed receipts); that registry prose sync is scheduled for the post-landing contracts alignment pass.\n2. Aggregate summary format (`SPE-158`, §6): `tests/oracle/cforacle/receipts.py`'s aggregate JSON format (`{aggregate_schema, kind, scope{description, required}, entries[{ids, status, receipt|null (NOT_RUN only), note?}], source_receipts[{path, sha256}], totals, generated_utc}`) is ratified as the canonical `RESULT_SCHEMA` aggregate format satisfying `SPE-150`, while domain-specific summaries satisfying `SPE-150`'s completeness and source-receipt SHA-256 invariants remain valid.\n3. `correctness.atol`/`rtol` (`SPE-158`, §6): Bounded by policy maximum; `cforacle` reports applied tolerances (`<= policy`) in `atol`/`rtol` alongside measured errors in `max_abs_err`/`max_rel_err`/`norm_error`.\n4. SW-009 FP16 input generator (`SPE-155`, §1): Frozen for the canonical numerical oracle as `splitmix64(seed)` -> uniform in range -> round-to-nearest-even FP16, row-major `A` then `B` (`cforacle.numerics.gen_fp16`).\n5. Attention workload definition (`SPE-155`, §1): Frozen for the canonical numerical oracle as `softmax(Q K^T * 1/sqrt(head_dim)) V`, non-causal unless explicitly stated, `[heads][tokens][head_dim]` row-major, FP64 reference.\n6. Untimed `isa_model` fields (`SPE-158`, §6): `null` or `0` with `measurements.roi` documenting `\"untimed\"` is accepted for `cycles`, `clock_hz`, `gflops`, `bandwidth_gbps`, `physical_lanes`, and `bus_width_bits` when `environment == \"isa_model\"`.\n7. `SIM-006` scoreboard labelling (`SPE-157`, §3): Model/TLM self-qualification of `O-01..O-12` (`environment == \"isa_model\"`) MUST use `test_id = \"SIM-006\"` with `cell_id = \"O-xx/...\"` and never claims `CACHEFLEX_MECHANISM_EQUIVALENT`; `test_id = \"O-01\"..\"O-12\"` is reserved for hardware RTL dual-LSQ.\n8. Timeout & VLEN 128/256 `isa_model` (`SPE-158`, §6): (a) When `execution.timeout_s > 0` and valid `start_utc`/`end_utc` are present, `PASS` requires `end_utc - start_utc <= execution.timeout_s`; (b) RV64 `VLEN = 128/256` `isa_model` receipts use `DIAGNOSTIC_BRINGUP` (matching `SPEC.md` `SYS-23` and `contracts/cfcontracts/receipt.py`).\n9. `spm_deallocate(preserve)` wrap boundary (`SPE-156`, §2 `V-020`): Faults `BACKING_PMP_WRAP` iff `ptr + m*64 KiB > 2^64` (ending exactly at `2^64` does not wrap and is legal).\n10. `cfcontracts/receipt.py` hardening (`IC-T10`): Keep your stricter oracle validator and `STRICTER` differential test expectations in `tests/oracle/test_oracle_receipts.py` without modifying `contracts/cfcontracts/receipt.py` in this task; hardening `cfcontracts` (`re.fullmatch`, `datetime` parsing, finite-float check) will be bundled into the post-landing contracts alignment pass.\n\nResume, verify `bash scripts/check_oracle.sh` (and all tests under `tests/oracle/`), confirm clean git status with zero edits outside `sw/oracles/**` and `tests/oracle/**`, and submit for review.",
+      "reason": "Batched spec edits SPE-155..158 on VERIFICATION_SPEC.md §§1, 2, 3, 6 resolve items 2-9 cleanly, while items 1 and 10 are kept out of contracts/ in this task (and queued for the post-landing contracts alignment pass) so Phase0-Spec-Oracle-V2 can resume and land without file overlap."
+    },
+    {
+      "kind": "spec-question",
+      "question": "Phase0-Spec-Oracle-V2 asks about the spec: Ruling 8a and the manager's review distinguish single-launch from multi-launch receipts (timeout_s as a per-launch budget), but RESULT_SCHEMA has no field saying which applies or recording per-launch intervals. The oracle validator uses execution.launches=[{start_utc,end_utc[,timeout_s]}] or execution.timeout_scope='per_launch'. Should this be frozen so other producers (e.g. Phase-1 width qualification) emit it? (6. Machine-Readable Result Receipt Contract (`RESULT_SCHEMA`)) The branch also edits tests/test_oracle.py and scripts/check_oracle.sh, which the task names explicitly (end-to-end receipt test and its gate integration). Keep them, or drop them (which removes the end-to-end run from the oracle gate)? (owner update: 'zero edits outside sw/oracles/** and tests/oracle/**')",
+      "option": "answered",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "(1) VERIFICATION_SPEC.md §6 (RESULT_SCHEMA): SPE-183 has been proposed (carried by Phase0-Spec-Oracle-V2) freezing optional execution.timeout_scope ('run' | 'per_launch') and optional execution.launches ([{start_utc, end_utc, timeout_s?, exit_code?}]). Effective scope is timeout_scope when set, 'per_launch' when omitted with launches present, else 'run'. Under 'run', PASS requires 0 <= end_utc - start_utc <= execution.timeout_s (and if launches is present, every launch within [start_utc, end_utc] and <= launch.timeout_s ?? execution.timeout_s). Under 'per_launch', PASS requires either a non-empty launches array with every launch within [start_utc, end_utc] and <= launch.timeout_s ?? execution.timeout_s, or verified child receipt artifacts (by SHA-256) that each pass their own timeout check; empty launches or 'per_launch' with neither launches nor verified child receipts is rejected for PASS. Align the validator and tests with this rule and keep checking for SPE-183 review/commit on your branch. (2) Scope of tests/test_oracle.py and scripts/check_oracle.sh: KEEP BOTH — they are explicitly named in your task and usual_files as the end-to-end receipt test and verif-oracle gate integration; do NOT drop them.",
+      "reason": "SPE-183 has been proposed on VERIFICATION_SPEC.md §6 (carried by Phase0-Spec-Oracle-V2) to freeze execution.timeout_scope and execution.launches with fail-closed validation, and tests/test_oracle.py and scripts/check_oracle.sh are explicitly in-scope usual_files required for the verif-oracle gate and must be kept."
+    },
+    {
+      "kind": "spec-question",
+      "question": "Phase0-Spec-Oracle-V2 asks about the spec: SPE-183 accepts 'verified child receipt artifacts (by SHA-256)' as per_launch evidence but does not say how a child receipt artifact is identified. The oracle treats any artifact whose file matches its recorded SHA-256 and parses as a receipt JSON (schema_version, run_id, test_id, status) as a child, and checks each child's timeout whatever its status. Should a dedicated artifact kind be required? (6. Machine-Readable Result Receipt Contract (`RESULT_SCHEMA`)) Under scope 'run': (a) with timeout_s null or 0, must a PASS still carry valid start_utc/end_utc so that 0 <= end-start can be checked? The oracle requires it. (b) Is an explicit timeout_scope 'run' with launches: [] acceptable? The oracle accepts it, because 'empty launches ... rejected' is stated under per_launch. (6. Machine-Readable Result Receipt Contract (`RESULT_SCHEMA`))",
+      "option": "answered",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "VERIFICATION_SPEC.md §6 (RESULT_SCHEMA) together with the committed §6 edits (SPE-150/SPE-183) already answers all three points without adding a breaking artifact-kind restriction:\n1. Child receipt identification under `per_launch`: Do NOT require a dedicated `kind` (e.g. `child_receipt`). Section 6 defines `artifacts` as `[{path, sha256, kind, description}]` with an open `kind` string rather than a closed enum, so mandating `kind: \"child_receipt\"` would unnecessarily break already-landed receipt producers (`Phase0-Contracts-Checks 2`, `Phase4-Host-Control`, `Phase4-Arm-Gem5-Ref`, `Phase4-U50-FPGA-Shell`). Keep the oracle's current rule: any artifact whose file resolves relative to the parent receipt, matches its recorded `sha256`, and parses as a RESULT_SCHEMA receipt JSON (`schema_version`, `run_id`, `test_id`, `status`) is recognized as a child receipt (with the child's own artifacts resolved relative to the child receipt's directory), and every child receipt is checked against the timeout rule regardless of its `status` (per §6: `timeout after launch = FAIL` and reject any `PASS` with missing artifacts or failed checks).\n2. `timeout_scope: \"run\"` with `timeout_s` null or 0: YES, a `PASS` must still carry valid ISO-8601 UTC `start_utc` and `end_utc` satisfying `0 <= end_utc - start_utc`. Section 6 Mandatory Top-Level Keys explicitly requires `execution (argv, cwd, timeout, exit code, start/end)` on every receipt; `timeout_s` null or 0 means unbounded timeout, not omitted timestamps. Keep the oracle's current requirement.\n3. Explicit `timeout_scope: \"run\"` with `launches: []`: YES, acceptable. Under `run` scope, timeout compliance is checked against the run-level `start_utc`/`end_utc`/`timeout_s`, and the non-empty `launches` requirement applies only under `per_launch`. Keep the oracle's current acceptance.\n\nProceed with your existing oracle implementation, run checks, and submit so Phase0-Spec-Oracle-V2 can land and unblock Phase1-Ocelot-BL-Qual 3.",
+      "reason": "VERIFICATION_SPEC.md §6 and committed edits already resolve all three points (open artifacts[].kind without breaking landed producers, mandatory execution start/end timestamps even for unbounded timeout_s, and empty launches disallowed only under per_launch), matching the oracle's current implementation."
+    },
+    {
+      "kind": "change-approval",
+      "question": "Land Phase0-Spec-Oracle-V2's work: Implement and thoroughly verify the independent CacheFlex verification oracles and test suites under tests/oracle/ and …?",
+      "option": "approve",
+      "by": "coordinator",
+      "note": null,
+      "reason": "Autonomous fallback (manager-unanswered): auto-applied \"approve\"."
+    },
+    {
+      "kind": "change-approval",
+      "question": "Land Phase0-Spec-Oracle-V2's work: Implement and thoroughly verify the independent CacheFlex verification oracles and test suites under tests/oracle/ and …?",
+      "option": "approve",
+      "by": "coordinator",
+      "note": null,
+      "reason": "Autonomous fallback (manager-unanswered): auto-applied \"approve\"."
+    },
+    {
+      "kind": "task-blocked",
+      "question": "Phase0-Spec-Oracle-V2 is blocked: the agent is blocked: Gate refuses CHG-45 because the control plane reuses cached sw-compiler/host-sw/linux-os/rtl-sim/fpga-u50 jobs from trees 6b6dd44f76/945faca170 for candidate 2215bba9ab, and worker-side run_check cannot bypass the cache. Needs one of: (1) a forced, uncached run of those five checks on tree 2215bba9ab; (2) the gate accepting cache-key-equivalent reuse; or (3) manager authorization for a deliberate cache-busting edit outside tests/oracle (for example scripts/lib/common.sh).. What now?",
+      "option": "instruct",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "Authorized Option (3) to resolve the CHG-45 stale-tree cache-reuse gate refusal (the same way Phase4-U50-FPGA-Shell resolved CHG-34):\n1. Make a minimal, zero-behavior-change single-line comment update in `scripts/lib/common.sh` (shared by all check scripts) strictly to invalidate the stale check cache so all seven checks execute fresh on the exact candidate tree. Do not alter any executable logic, tests, or check assertions, and do not modify any other files outside your scope.\n2. Commit that minimal comment update.\n3. Run all seven checks (`contracts`, `verif-oracle`, `sw-compiler`, `host-sw`, `linux-os`, `rtl-sim`, `fpga-u50`) via `run_check` on the new committed HEAD and confirm that every check records a fresh PASS on the exact candidate tree SHA (not stale-tree cache reuse).\n4. Re-submit for integration once all seven fresh checks pass. (If `rtl-sim` or `linux-os` fails in `run_check` due to an empty `3rdparty/chipyard` submodule rather than passing fresh, stop and report back so I can add `3rdparty/chipyard` via `change_plan` instead of editing check scripts.)",
+      "reason": "Authorizing a minimal, zero-behavior-change comment update in scripts/lib/common.sh forces fresh uncached execution of all seven checks on the exact candidate tree SHA to resolve the CHG-45 stale-tree cache-reuse gate refusal without waiving or weakening any check."
+    },
+    {
+      "kind": "task-blocked",
+      "question": "Phase0-Spec-Oracle-V2 is blocked: the agent is blocked: CHG-45 gate cannot be satisfied from the worker side. With scoped_check_cache on, sw-compiler/host-sw/linux-os/rtl-sim/fpga-u50 are keyed only on sw/**, host/**, linux/** + firemarshal, hw/** + chipyard paths and fpga/** (plus their check_*.sh), none of which this branch touches, so run_check keeps reusing JOB-130/129/128/137/126 from trees 6b6dd44f76/945faca170 while the gate requires the exact candidate tree f2e0e9a7b4. The authorized common.sh comment edit only affects contracts/verif-oracle keys. Needs one of: (1) a forced uncached run of those five checks on tree f2e0e9a7b4; (2) the gate accepting scoped-cache-key-equivalent reuse; or (3) a components-map fix so tests/** and scripts/** feed every check. Also note the scoped map is unsound: the five checks run tests/preflight, tests/host, tests/fpga and source scripts/lib/common.sh, yet changes there don't invalidate their cache.. What now?",
+      "option": "instruct",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "Thank you for identifying the exact cache-key scope. Because `.solace/` and harness files must not be modified and `propose_check_change` cannot toggle `scoped_check_cache`, I authorize updating a single zero-behavior-change comment line in each of the five domain check scripts whose cache keys were stale (`scripts/check_sw.sh`, `scripts/check_host_sw.sh`, `scripts/check_linux.sh`, `scripts/check_rtl.sh`, `scripts/check_fpga.sh`):\n1. Revert the unneeded comment edit in `scripts/lib/common.sh` (unless needed for `contracts`/`verif-oracle` freshness on the new tree).\n2. Append a single benign comment line (e.g., `# fresh-check: Phase0-Spec-Oracle-V2`) at the end of each of `scripts/check_sw.sh`, `scripts/check_host_sw.sh`, `scripts/check_linux.sh`, `scripts/check_rtl.sh`, and `scripts/check_fpga.sh`. Change ZERO executable logic, flags, or assertions.\n3. Commit and run all seven checks (`contracts`, `verif-oracle`, `sw-compiler`, `host-sw`, `linux-os`, `rtl-sim`, `fpga-u50`) via `run_check` on the new committed HEAD, confirming every single check executes fresh and records PASS on the exact candidate tree SHA.\n4. Re-submit for integration so CHG-45 clears the gate and unblocks Phase1-Ocelot-BL-Qual 3.",
+      "reason": "Authorizing a zero-behavior-change comment line in each of the five repo-owned scripts/check_*.sh files forces fresh uncached execution of all seven checks on the exact candidate tree SHA to clear the CHG-45 scoped-cache gate refusal without modifying harness files or weakening any check."
+    },
+    {
+      "kind": "policy",
+      "question": "How should the coordination system resolve this? Phase0-Spec-Oracle-V2 changed files outside its usual files (tests/oracle/**, tests/test_oracle.py, scripts/check_oracle.sh): scripts/check_fpga.sh, scripts/check_host_sw.sh, scripts/check_linux.sh, scripts/check_rtl.sh, scripts/check_sw.sh.",
+      "option": "accept",
+      "by": "agent:ses_mxviclb6du055bf439e1",
+      "note": "Verified via git diff solace/integration...solace/task/TASK-10 (commit 8fbb5d7) that the 5 flagged edits to scripts/check_fpga.sh, scripts/check_host_sw.sh, scripts/check_linux.sh, scripts/check_rtl.sh, and scripts/check_sw.sh each append only a single trailing comment line ('# fresh-check: Phase0-Spec-Oracle-V2') with zero behavioral change, intentionally busting scoped_check_cache for fresh verification runs (matching the manager-authorized precedent merged in ac178b9 for TASK-16). Accepting is strictly cheapest ($0.00 agent_usd, 35.0 validation_minutes, 0 human_questions) and preserves correctness, whereas send_back ($3.75, 42.0 min) would incur unnecessary rework and undo the fresh-check trigger required by the gate, and ask ($1.25, 35.0 min, 1 human_question) is unwarranted."
+    },
+    {
+      "kind": "change-approval",
+      "question": "Land Phase0-Spec-Oracle-V2's work: Implement and thoroughly verify the independent CacheFlex verification oracles and test suites under tests/oracle/ and …?",
+      "option": "approve",
+      "by": "coordinator",
+      "note": null,
+      "reason": "Autonomous fallback (manager-unanswered): auto-applied \"approve\"."
+    }
+  ],
+  "spend": {
+    "usd": 32.23517640000001,
+    "tokens": {
+      "input": 542,
+      "output": 424293,
+      "reasoning": 0,
+      "cache": {
+        "read": 48591414,
+        "write": 1442115
+      }
+    },
+    "by_model": {
+      "claude-haiku-5-5": 0.00045340000000000007,
+      "claude-opus-5-5": 32.23472300000001
+    },
+    "by_source": {
+      "compact": 11.54929700769058,
+      "task": 19.152636592309417,
+      "rework": 1.5332428000000073
+    },
+    "inferred_usd": 0
+  },
+  "landed": {
+    "change": "CHG-48",
+    "candidate": "16ae009f1d75068ad6b80d091627c35987c06bdf",
+    "onto": "52eb9703d16262d9eb2aede793f9721093d9e7f9",
+    "at": "2026-12-20T07:13:58.274Z"
+  }
+}
