@@ -6,13 +6,13 @@
  "build_profile": "U50CacheBaselineVLEN512",
  "variant": "BL",
  "source_revisions": {
-  "parent": "3793a6421c8e77af987406da813334462fde810b",
+  "parent": "1ea455f783f97a7386800d92c9fa4eeb59b93875",
   "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
   "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
   "patch_hash": null,
   "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
   "phase1_scripts_dirty_at_run": false,
-  "receipts_generated_at_parent": "bb27a7b57df00fb6a546c004279a71a0b60788f9",
+  "receipts_generated_at_parent": "1ea455f783f97a7386800d92c9fa4eeb59b93875",
   "patch_note": "no Chipyard/BOOM/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual (firtool shim, Verilator flags, harness)"
  },
  "spec_revisions": {
@@ -74,10 +74,10 @@
   "dram": "0x80000000 + 256 MiB (testchipip SimDRAM); test images use the first 16 MiB",
   "profile_note": "build_profile U50CacheBaselineVLEN512 is realized by the supplied SmallBobcatV512Config (no separate <id>Config class yet)"
  },
- "run_id": "p1-bl-512-arith_div-20261219T070256Z",
+ "run_id": "p1-bl-512-arith_div-20261220T002548Z",
  "test_id": "P1-BL-arith_div",
  "cell_id": "U50CacheBaselineVLEN512/BL/arith_div",
- "timestamp_utc": "2026-12-19T07:04:17.432657Z",
+ "timestamp_utc": "2026-12-20T00:27:29.430495Z",
  "environment": "rtl_sim",
  "runtime_mode": "bare_metal",
  "status": "FAIL",
@@ -87,7 +87,7 @@
  "qualification": {
   "full_rvv_status": "FAIL",
   "core_status": "N/A",
-  "tier_rule": "core/ext per owner rulings SPE-113..116 and SPE-134..137: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core, including indexed, segment and fault-only-first loads",
+  "tier_rule": "core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8, misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core (indexed, segment and fault-only-first loads included)",
   "core": "0/0",
   "ext": "16/24",
   "diag": "n/a",
@@ -167,7 +167,9 @@
   "binary_sha256": "99b83f5207c593d93cbd27010ab6b368b7f580caec234bb9f3db42a51794c366",
   "loaded_image_sha256": "c640c45b401fbc998ef852c603b369b1c0c390a2e3a1970976447fdce455a949",
   "flat_bin_sha256": "ace7b8a9c5bc2eb6659492605f191d8b8597f1534316c2bf3d348b81167d9855",
-  "image_provenance": "source ELF (riscv64-unknown-elf-gcc 13.2.0, two-step compile with fixed object paths: byte-reproducible) -> flat image of its PT_LOAD contents at 0x80000000 (objcopy -O binary) -> 64-bit hex words (scripts/elf2hex.py) -> +loadmem=<hex> +loadmem_addr=80000000 preloads the testchipip SimDRAM backing store before reset; the program is started by a TSI (SerialAdapter) write of the hart's CLINT MSIP and tohost/fromhost are polled over TSI (experiments/phase1_bl_qual/harness/p1_tsi.cc). workload.binary_sha256 = source ELF, workload.loaded_image_sha256 = the +loadmem hex actually loaded.",
+  "image_provenance": "source ELF (riscv64-unknown-elf-gcc 13.2.0, two-step compile with fixed object paths: byte-reproducible) -> flat image of its PT_LOAD contents at 0x80000000 (objcopy -O binary) -> 64-bit hex words (scripts/elf2hex.py) -> +loadmem=<hex> +loadmem_addr=80000000 preloads the testchipip SimDRAM backing store before reset; the program is started by a TSI (SerialAdapter) write of the hart's CLINT MSIP and tohost/fromhost are polled over TSI (experiments/phase1_bl_qual/harness/p1_tsi.cc). workload.binary_sha256 = source ELF, workload.loaded_image_sha256 = the +loadmem hex actually loaded (measured at every launch). Every Phase-1 test is loaded with +loadmem, so every receipt carries both hashes and this conversion; no test transfers an ELF directly over TSI (that path would record the ELF SHA-256 only).",
+  "hash_source": "run record (results/phase1/vlen_N/run_results.json), re-checked against the current manifest, files, per-launch loaded-image hashes, dumps and verdict",
+  "binding_errors": [],
   "cases": 24
  },
  "execution": {
@@ -185,8 +187,8 @@
   "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3",
   "timeout_s": 21600,
   "exit_code": 0,
-  "start_utc": "2026-12-19T07:02:56.398906Z",
-  "end_utc": "2026-12-19T07:04:17.432657Z",
+  "start_utc": "2026-12-20T00:25:48.620565Z",
+  "end_utc": "2026-12-20T00:27:29.430495Z",
   "timeout_cycles": 30000000,
   "stall_cycles": 2000000,
   "timeout_policy": "deterministic cycle watchdogs, a timeout after launch is FAIL: +max-cycles per launch, +stall cycles without a progress-word change (HANG), BOOM's 8192-idle-cycle 'Pipeline has hung' assertion (core.scala:1479), plus a wall-clock guard per launch; a hung or asserting case is recorded FAIL and the image is relaunched past it (+poke gen_first / traps_skip)",
@@ -204,8 +206,8 @@
      "+max-cycles=30000000",
      "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.dump"
     ],
-    "start_utc": "2026-12-19T07:02:56.398906Z",
-    "end_utc": "2026-12-19T07:03:06.130996Z",
+    "start_utc": "2026-12-20T00:25:48.620565Z",
+    "end_utc": "2026-12-20T00:25:58.815119Z",
     "verdict": "RTL_ASSERT_STORM",
     "exit_code": -1,
     "cycles": 19430,
@@ -226,8 +228,8 @@
      "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r1.dump",
      "+poke=80000280:156"
     ],
-    "start_utc": "2026-12-19T07:03:06.156237Z",
-    "end_utc": "2026-12-19T07:03:13.632671Z",
+    "start_utc": "2026-12-20T00:25:58.843616Z",
+    "end_utc": "2026-12-20T00:26:07.685938Z",
     "verdict": "RTL_ASSERT_STORM",
     "exit_code": -1,
     "cycles": 14907,
@@ -253,8 +255,8 @@
      "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r2.dump",
      "+poke=80000280:157"
     ],
-    "start_utc": "2026-12-19T07:03:13.663778Z",
-    "end_utc": "2026-12-19T07:03:28.653004Z",
+    "start_utc": "2026-12-20T00:26:07.721759Z",
+    "end_utc": "2026-12-20T00:26:25.288183Z",
     "verdict": "RTL_ASSERT_STORM",
     "exit_code": -1,
     "cycles": 30206,
@@ -280,8 +282,8 @@
      "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r3.dump",
      "+poke=80000280:15c"
     ],
-    "start_utc": "2026-12-19T07:03:28.690407Z",
-    "end_utc": "2026-12-19T07:03:35.765537Z",
+    "start_utc": "2026-12-20T00:26:25.321116Z",
+    "end_utc": "2026-12-20T00:26:34.164557Z",
     "verdict": "RTL_ASSERT_STORM",
     "exit_code": -1,
     "cycles": 14308,
@@ -307,8 +309,8 @@
      "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r4.dump",
      "+poke=80000280:15d"
     ],
-    "start_utc": "2026-12-19T07:03:35.803162Z",
-    "end_utc": "2026-12-19T07:03:49.840305Z",
+    "start_utc": "2026-12-20T00:26:34.207802Z",
+    "end_utc": "2026-12-20T00:26:51.824679Z",
     "verdict": "RTL_ASSERT_STORM",
     "exit_code": -1,
     "cycles": 28416,
@@ -334,8 +336,8 @@
      "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r5.dump",
      "+poke=80000280:162"
     ],
-    "start_utc": "2026-12-19T07:03:49.877567Z",
-    "end_utc": "2026-12-19T07:04:06.116578Z",
+    "start_utc": "2026-12-20T00:26:51.863921Z",
+    "end_utc": "2026-12-20T00:27:14.033855Z",
     "verdict": "RTL_ASSERT_STORM",
     "exit_code": -1,
     "cycles": 32855,
@@ -361,8 +363,8 @@
      "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r6.dump",
      "+poke=80000280:168"
     ],
-    "start_utc": "2026-12-19T07:04:06.148591Z",
-    "end_utc": "2026-12-19T07:04:17.432657Z",
+    "start_utc": "2026-12-20T00:27:14.064071Z",
+    "end_utc": "2026-12-20T00:27:29.430495Z",
     "verdict": "PASS",
     "exit_code": 0,
     "cycles": 22769,
@@ -402,7 +404,45 @@
     "arith_div.r4.dump": "da4c88e071f5bef8b6397db96e3a0b53ab4919cb5b221eb537e5b789d5311eb9",
     "arith_div.r5.dump": "217c5499e8cfcbebaefdc0327f36711dad905772588f31a0d8193faba72b4b0a",
     "arith_div.r6.dump": "7b13ffb5afea69a84c379d2666e7312694a5bd5250d40ed58614ebbfe3d9f6c7"
-   }
+   },
+   "verdict_sha256": "59936ed5ea860a0290e9e025fba7f1ce67af8e31a2801db44a2984f26f67d086",
+   "oracle_inputs": {
+    "dumps": [
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.dump",
+      "sha256": "a045e2e6584da346720988eabc2df4973266191b23025f2f1bf706678b57d603"
+     },
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r1.dump",
+      "sha256": "87a42a9295cda1f1a4e72e12e230cc71d4ed3dbec09c874c9a21fc9d796fc5b1"
+     },
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r2.dump",
+      "sha256": "ff82f9acbfe090c2a1752b02a7dc4b79cc2e96aeb3b4e5e18546001e957bc3e5"
+     },
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r3.dump",
+      "sha256": "ef01f60a9ed1c10e4f4682369e7843f769d3371e9c2ab32d17b4fcc6df97fc73"
+     },
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r4.dump",
+      "sha256": "da4c88e071f5bef8b6397db96e3a0b53ab4919cb5b221eb537e5b789d5311eb9"
+     },
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r5.dump",
+      "sha256": "217c5499e8cfcbebaefdc0327f36711dad905772588f31a0d8193faba72b4b0a"
+     },
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r6.dump",
+      "sha256": "7b13ffb5afea69a84c379d2666e7312694a5bd5250d40ed58614ebbfe3d9f6c7"
+     }
+    ],
+    "gen": {
+     "arith_div_cases.json": "397cb4821a588cfb1e9dda605d154b74702244386464d3266506af5caac96134",
+     "arith_int_pool.bin": "ece6dcdc4e9bbbbfb90c918e7dac475b21341e738e32446c764784e001bf34bc"
+    }
+   },
+   "oracle_exit_code": 0
   },
   "verdict": "FAIL",
   "nan_inf_count": null,
@@ -427,7 +467,7 @@
  },
  "measurements": {
   "cycles": 162891,
-  "duration_s": 80.8,
+  "duration_s": 100.6,
   "clock_hz": null,
   "gflops": null,
   "bandwidth_gbps": null,
@@ -437,17 +477,15 @@
    "spm_bridge_ops": 0,
    "spm_lsq_ops": 0
   },
-  "spm_counters_instrumented": false,
-  "spm_counters_applicable": false,
-  "counters_note": "supplied BL has no SPM/LSQ hardware: SPM counters are uninstrumented integer 0 (an instrumented CF-OFF run reports measured 0)",
+  "counters_note": "the supplied BL RTL has no CacheFlex SPM/LSQ hardware or counters: spm_reads, spm_writes and spm_bridge_ops are recorded as integer 0, as RESULT_SCHEMA requires for BL variants; the CF > 0 counter rule for CF variants is unaffected",
   "sim_khz": [
-   2.001,
-   2.01,
-   2.025,
-   2.034,
-   2.03,
-   2.028,
-   2.027
+   1.923,
+   1.696,
+   1.729,
+   1.648,
+   1.623,
+   1.487,
+   1.498
   ],
   "repetition_index": 0,
   "roi": "whole program (all launches)"
@@ -455,7 +493,7 @@
  "artifacts": [
   {
    "path": "../verdicts/arith_div.json",
-   "sha256": "6860909f96523e3a12e39522c9699209ee145567dccfbc2789b6aa153f0a986d",
+   "sha256": "59936ed5ea860a0290e9e025fba7f1ce67af8e31a2801db44a2984f26f67d086",
    "kind": "oracle_verdict",
    "description": "oracle verdict (per case/probe)"
   },
@@ -467,55 +505,55 @@
   },
   {
    "path": "../coverage/arith_div.txt",
-   "sha256": "a873d40011f182572460e13adc91bd40f7c99ebba7eb13d5038eb6cd5f299740",
+   "sha256": "66caef16f9d4d6e648f206396abb35bc2e240d2f84c5be21abcd1adb3aa654bb",
    "kind": "coverage_log",
-   "description": "functional test-case coverage (Phase-1 coverage_log; Verilator --coverage deferred to Phase-2 G3)"
+   "description": "functional test-case coverage (no RTL code coverage)"
   },
   {
    "path": "../logs/arith_div.oracle.log",
-   "sha256": "120244cc7d22c3672d1e00e46597ba25ae3d884ffb61b8f588fbd68a5c208fde",
+   "sha256": "63af58b6cb47adca6fc54cd61063d19ff9ad31d4ac6bb3e0cda89c5c8b1baaaa",
    "kind": "oracle_log",
    "description": "oracle invocation and summary"
   },
   {
    "path": "../logs/arith_div.log",
-   "sha256": "528463a011cfa968c8b0008dc39b81389c5af9fdd8326bfaf1cb440a8bbc4efc",
+   "sha256": "bb847e63fbb160683ceea0644a495a5a7a49a68027885091159f93869633dead",
    "kind": "sim_log",
    "description": "simulator stdout/stderr, launch 0 (argv on line 1)"
   },
   {
    "path": "../logs/arith_div.r1.log",
-   "sha256": "e2f2b4e41e9ac1bbe22eec1d165a54b516ad95e6c8084728cf796c9fe4463fa7",
+   "sha256": "88621acbecb5604e50ad8bf87493874f57c3df9c4c3b9f3a2f3823fd3ecff4b2",
    "kind": "sim_log",
    "description": "simulator stdout/stderr, launch 1 (argv on line 1)"
   },
   {
    "path": "../logs/arith_div.r2.log",
-   "sha256": "f7eb244fe047fb7380a1113656f38ae58393ad973b295fb3e37209e4d8b88ce8",
+   "sha256": "ed00b2abc7ed5748ff0b92ae56a20fcd9c6e662bd5cd834f8d63b7531cb60543",
    "kind": "sim_log",
    "description": "simulator stdout/stderr, launch 2 (argv on line 1)"
   },
   {
    "path": "../logs/arith_div.r3.log",
-   "sha256": "c050b0f77cc980012dc084a493b5329a1e629cd3132f9d92b344e77b530b1c48",
+   "sha256": "ea83c48d18788907d6852ed0182b5681046ce40028dfdf2820f20806c3ebbb1d",
    "kind": "sim_log",
    "description": "simulator stdout/stderr, launch 3 (argv on line 1)"
   },
   {
    "path": "../logs/arith_div.r4.log",
-   "sha256": "67201198304e884e3f47ce2c9eb633197bc0edf2cfe963c4bb54da19a98bb8fd",
+   "sha256": "37ecd7b952f5dc218313b23d11664721c5e2db329cd2d52023ce2c1857cc38a2",
    "kind": "sim_log",
    "description": "simulator stdout/stderr, launch 4 (argv on line 1)"
   },
   {
    "path": "../logs/arith_div.r5.log",
-   "sha256": "68bd4e4138cc8df3d94111eab2cb939a8663b9bfb1fc150d3867b6502fc3db76",
+   "sha256": "7c42b83c969eddd9a54744ac407d167eb325cbc508134854a74e57f47f401a4a",
    "kind": "sim_log",
    "description": "simulator stdout/stderr, launch 5 (argv on line 1)"
   },
   {
    "path": "../logs/arith_div.r6.log",
-   "sha256": "8545dccdc536b60b6b44011e023f9ce457dc1cc2219f16e888f36a6fa70d9e60",
+   "sha256": "22a6cc3697f765c901c273db17b1f644249bd45cc6288b6fa76fde27a0c0e2cc",
    "kind": "sim_log",
    "description": "simulator stdout/stderr, launch 6 (argv on line 1)"
   }

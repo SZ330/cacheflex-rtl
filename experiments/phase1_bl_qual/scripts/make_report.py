@@ -229,11 +229,13 @@ def render(S, W, rm):
     a("## Phase-1 readiness matrix\n")
     a("This matrix covers the MICROARCH_HW_SPEC §5 rows Phase 1 owns (`results/phase1/readiness_matrix.json`). "
       "`contracts/readiness_matrix.json` is Phase-0 owned and is not edited here.\n")
-    a("| id | title | answer (full RVV) | core subset | level | open gaps (per width) |")
-    a("|---|---|---|---|---|---|")
+    a("| id | title | answer (full RVV, governs G1) | level | core subset | core-subset level | "
+      "open gaps (per width) |")
+    a("|---|---|---|---|---|---|---|")
     for r in rm["items"]:
         g = "; ".join(f"{vl}: " + " / ".join(v["gaps"]) for vl, v in r["per_width"].items() if v["gaps"]) or "none"
-        a(f"| {r['id']} | {r['title']} | {r['answer']} | {r['core_subset_answer']} | {r['level']} | {g} |")
+        a(f"| {r['id']} | {r['title']} | {r['answer']} | {r['level']} | {r['core_subset_answer']} | "
+          f"{r['core_subset_level']} | {g} |")
     a("")
     a("### Known supplied-BL baseline gaps (confirmed)\n")
     for k in KNOWN_BL_GAPS:
@@ -333,27 +335,20 @@ def render(S, W, rm):
     return "\n".join(L) + "\n"
 
 
-RUN_NOTES = """Run notes for this rerun:
+RUN_NOTES = """Run notes:
 
 - Builds: the simulators come from the original ascending-order builds. The timestamps above are taken
   from each width's `build_timing.json`; later harness relinks appear in `build_receipt.json` →
-  `build.stage_history`.
-- VLEN=256: `run_suite.py` started about one second before commit `3793a64`, so its run record says
-  `phase1_scripts_dirty: true` at parent `cf5cd45`. The only uncommitted files at that moment were the
-  post-run tools that commit added (`make_receipts.py`, `make_report.py`, `firtool_recheck.py`,
-  `qualify_all.sh`). Everything the run executes (generator, test sources, `build_tests.sh`,
-  `run_suite.py`, oracles, harness) is identical to `cf5cd45`.
-- VLEN=1024: a first attempt started at 07:16:51Z was killed by the agent's 30-minute background-task
-  limit before any `run_results.json` was written. Its partial outputs were discarded (`qualify_width.sh`
-  clears the width) and 1024 was rerun from scratch. The run timestamps above are from that rerun, which
-  started after 512's run had finished.
+  `build.stage_history`. The simulator hashes in the build receipts are the ones every run record names.
+- Runs: all five widths were rerun in ascending order with the binding-checked runner (oracle exit code,
+  per-launch image/ELF hashes, verdict-to-dump binding; parent commit in each `run_results.json`), because
+  the earlier run records did not carry that evidence. `qualify_all.sh` ran 128 → 1024 in one job and 2048
+  in a second job after 1024's receipts were written; each width cleared its previous outputs first.
 - Chipyard pin: every build and run used `3rdparty/chipyard` at `0e7b0247` (`tools/cde` at `384c06b`),
-  and the receipts record those revisions. The coordinator later auto-committed the sbt build output under
-  the read-only `tools/cde/target/` to the submodule task branches (cde `1e0048c`, chipyard `869c9ba2`).
-  It was then reverted and re-pointed (cde `4bf5cf6`; chipyard `218c5aef`, `53dd163d`), and the end state
-  was tree-identical to the pins. Those task branches were moved back to the pins, like every other
-  submodule's task branch. The parent's chipyard gitlink is the `contracts/source_lock.json` pin
-  `0e7b0247` (BUILD_REPRO_SPEC section 1, TT-01), which is the revision that was qualified.
+  and the receipts record those revisions. The coordinator once auto-committed sbt build output under the
+  read-only `tools/cde/target/` to the submodule task branches; that was reverted and the task branches
+  were moved back to the pins (tree-identical), like every other submodule's task branch. The parent's
+  chipyard gitlink is the `contracts/source_lock.json` pin `0e7b0247` (BUILD_REPRO_SPEC section 1, TT-01).
 """
 
 

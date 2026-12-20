@@ -6,13 +6,13 @@
  "build_profile": "OcelotReference128",
  "variant": "BL",
  "source_revisions": {
-  "parent": "cf5cd45bc537eaa47488754a65ae4b4b91be7ad1",
+  "parent": "1ea455f783f97a7386800d92c9fa4eeb59b93875",
   "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
   "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
   "patch_hash": null,
   "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
   "phase1_scripts_dirty_at_run": false,
-  "receipts_generated_at_parent": "bb27a7b57df00fb6a546c004279a71a0b60788f9",
+  "receipts_generated_at_parent": "1ea455f783f97a7386800d92c9fa4eeb59b93875",
   "patch_note": "no Chipyard/BOOM/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual (firtool shim, Verilator flags, harness)"
  },
  "spec_revisions": {
@@ -74,7 +74,7 @@
   "dram": "0x80000000 + 256 MiB (testchipip SimDRAM); test images use the first 16 MiB",
   "profile_note": "build_profile OcelotReference128 is realized by the supplied SmallBobcatV128Config (no separate <id>Config class yet)"
  },
- "run_id": "p1-bl-128-core_subset-20261219T064721Z",
+ "run_id": "p1-bl-128-core_subset-20261220T001004Z",
  "test_id": "TT-03",
  "gates": [
   "G1",
@@ -88,16 +88,16 @@
   "TT-03"
  ],
  "cell_id": "OcelotReference128/BL/core",
- "timestamp_utc": "2026-12-19T06:54:16.196283Z",
+ "timestamp_utc": "2026-12-20T00:16:59.022183Z",
  "environment": "rtl_sim",
  "runtime_mode": "bare_metal",
  "status": "PASS",
  "qualification": {
   "scope": "core_subset",
-  "definition": "kernel-required core subset: 100% of core checks pass in every core-bearing test; ext failures (arith_div, ext rows) and the vstart diagnostic are documented, not gating",
+  "definition": "kernel-required core subset: 100% of core checks pass in every core-bearing test; every excluded (ext) check is reconciled to a baseline gap in excluded_from_core; the vstart diagnostic is not part of it. This receipt does not close G1",
   "full_rvv_status": "FAIL",
   "core_subset_status": "PASS",
-  "tier_rule": "core/ext per owner rulings SPE-113..116 and SPE-134..137: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core, including indexed, segment and fault-only-first loads",
+  "tier_rule": "core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8, misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core (indexed, segment and fault-only-first loads included)",
   "tests": {
    "scalar": {
     "full_status": "PASS",
@@ -107,9 +107,9 @@
     "sim_verdict": "PASS",
     "launches": 1,
     "cycles": 145191,
-    "wall_s": 47.8,
-    "start_utc": "2026-12-19T06:47:41.054347Z",
-    "end_utc": "2026-12-19T06:48:28.808490Z"
+    "wall_s": 48.0,
+    "start_utc": "2026-12-20T00:10:23.605222Z",
+    "end_utc": "2026-12-20T00:11:11.650530Z"
    },
    "vcfg": {
     "full_status": "PASS",
@@ -119,9 +119,9 @@
     "sim_verdict": "PASS",
     "launches": 1,
     "cycles": 75243,
-    "wall_s": 25.1,
-    "start_utc": "2026-12-19T06:47:41.204754Z",
-    "end_utc": "2026-12-19T06:48:06.267505Z"
+    "wall_s": 24.9,
+    "start_utc": "2026-12-20T00:10:24.204518Z",
+    "end_utc": "2026-12-20T00:10:49.055817Z"
    },
    "traps": {
     "full_status": "FAIL",
@@ -131,9 +131,9 @@
     "sim_verdict": "PASS",
     "launches": 2,
     "cycles": 57815,
-    "wall_s": 19.1,
-    "start_utc": "2026-12-19T06:47:51.879470Z",
-    "end_utc": "2026-12-19T06:48:11.039652Z"
+    "wall_s": 19.4,
+    "start_utc": "2026-12-20T00:10:35.370095Z",
+    "end_utc": "2026-12-20T00:10:54.731567Z"
    },
    "arith_int": {
     "full_status": "PASS",
@@ -143,9 +143,9 @@
     "sim_verdict": "PASS",
     "launches": 1,
     "cycles": 355259,
-    "wall_s": 118.7,
-    "start_utc": "2026-12-19T06:47:21.968942Z",
-    "end_utc": "2026-12-19T06:49:20.659613Z"
+    "wall_s": 117.4,
+    "start_utc": "2026-12-20T00:10:04.679852Z",
+    "end_utc": "2026-12-20T00:12:02.083162Z"
    },
    "arith_fp": {
     "full_status": "PASS",
@@ -155,9 +155,9 @@
     "sim_verdict": "PASS",
     "launches": 1,
     "cycles": 136761,
-    "wall_s": 44.6,
-    "start_utc": "2026-12-19T06:47:21.969095Z",
-    "end_utc": "2026-12-19T06:48:06.567965Z"
+    "wall_s": 45.1,
+    "start_utc": "2026-12-20T00:10:04.679485Z",
+    "end_utc": "2026-12-20T00:10:49.819511Z"
    },
    "strip": {
     "full_status": "PASS",
@@ -167,9 +167,9 @@
     "sim_verdict": "PASS",
     "launches": 1,
     "cycles": 241762,
-    "wall_s": 79.8,
-    "start_utc": "2026-12-19T06:47:21.969731Z",
-    "end_utc": "2026-12-19T06:48:41.754571Z"
+    "wall_s": 79.9,
+    "start_utc": "2026-12-20T00:10:04.679667Z",
+    "end_utc": "2026-12-20T00:11:24.553373Z"
    },
    "vmem": {
     "full_status": "PASS",
@@ -179,9 +179,9 @@
     "sim_verdict": "PASS",
     "launches": 1,
     "cycles": 1254455,
-    "wall_s": 414.2,
-    "start_utc": "2026-12-19T06:47:21.968592Z",
-    "end_utc": "2026-12-19T06:54:16.138845Z"
+    "wall_s": 414.3,
+    "start_utc": "2026-12-20T00:10:04.686279Z",
+    "end_utc": "2026-12-20T00:16:58.957382Z"
    },
    "vstart": {
     "full_status": "FAIL",
@@ -191,9 +191,9 @@
     "sim_verdict": "PASS",
     "launches": 25,
     "cycles": 455442,
-    "wall_s": 152.4,
-    "start_utc": "2026-12-19T06:47:21.969773Z",
-    "end_utc": "2026-12-19T06:49:55.109387Z"
+    "wall_s": 152.0,
+    "start_utc": "2026-12-20T00:10:04.679902Z",
+    "end_utc": "2026-12-20T00:12:37.168547Z"
    },
    "vload_lmul8": {
     "full_status": "PASS",
@@ -203,9 +203,9 @@
     "sim_verdict": "PASS",
     "launches": 1,
     "cycles": 91090,
-    "wall_s": 29.9,
-    "start_utc": "2026-12-19T06:47:21.972125Z",
-    "end_utc": "2026-12-19T06:47:51.845622Z"
+    "wall_s": 30.7,
+    "start_utc": "2026-12-20T00:10:04.679578Z",
+    "end_utc": "2026-12-20T00:10:35.336610Z"
    },
    "vlse_directed": {
     "full_status": "FAIL",
@@ -215,9 +215,9 @@
     "sim_verdict": "PASS",
     "launches": 1,
     "cycles": 57590,
-    "wall_s": 19.1,
-    "start_utc": "2026-12-19T06:47:21.972862Z",
-    "end_utc": "2026-12-19T06:47:41.024291Z"
+    "wall_s": 18.9,
+    "start_utc": "2026-12-20T00:10:04.682089Z",
+    "end_utc": "2026-12-20T00:10:23.574705Z"
    },
    "arith_div": {
     "full_status": "FAIL",
@@ -227,9 +227,9 @@
     "sim_verdict": "PASS",
     "launches": 1,
     "cycles": 58496,
-    "wall_s": 19.2,
-    "start_utc": "2026-12-19T06:47:21.971096Z",
-    "end_utc": "2026-12-19T06:47:41.174368Z"
+    "wall_s": 19.5,
+    "start_utc": "2026-12-20T00:10:04.679715Z",
+    "end_utc": "2026-12-20T00:10:24.174248Z"
    }
   },
   "ext_and_diagnostic_failures": {
@@ -684,13 +684,218 @@
     "id": "BL-GAP-FP-SEW8",
     "tier": "ext",
     "gap": "vfadd.vv at SEW=8 (a reserved FP element width without Zvfbf*/Zvfofp8) executes without raising an illegal-instruction exception",
-    "policy": "documented supplied-BL RTL gap (owner ruling: ext known-BL-gap tier)",
+    "policy": "supplied-BL RTL gap, ext tier (owner ruling); see BASELINE_GAPS BL-GAP-FP-SEW8",
     "evidence": [
      "verdicts/traps.json case 6"
     ]
    }
   ],
-  "phase1_g1": "Phase-1 G1 (SPEC.md section 7, BL readiness): ext-tier failures are baseline supplied-Ocelot RTL gaps, recorded FAIL with causal evidence per VERIFICATION_SPEC section 4 IT-007: directed trigger isolation (failing addresses, strides, vl/element indices, expected-vs-actual zero/stale/other classification), raw simulation logs, and the firing RTL assertion/watchdog site where there is one (LoadGen.sv:870, core.scala:1479). Exact RTL line localization of the non-asserting gaps (negative-stride vlse/vsse, LMUL=8 with vl > 256) is Phase-2 (G3) work. These gaps keep the full-RVV verdict FAIL but do not block Phase-1 G1, which needs 100% core at every width plus documented ext gaps (owner rulings SPE-113..116, SPE-134..137)",
+  "g1_status": "G1 (SPEC.md section 7) full-RVV qualification gate: OPEN at every width. The ext-tier failures are real supplied-BL RTL failures (BASELINE_GAPS: negative-stride vlse/vsse, misaligned vle32, LMUL=8 loads with vl > 256 corrupting data at 512/1024, integer divide, SEW=8 permutes past element 255, FP at SEW=8), not waived. The core-subset receipt reports the kernel-required subset separately and does not close G1",
+  "excluded_from_core": {
+   "rule": "core subset = all checks minus the ext tier (TIER_RULE); every ext check is assigned to one baseline gap below, the vstart != 0 probes are diagnostic and arith_div is ext-only",
+   "gaps": [
+    {
+     "id": "BL-GAP-NEG-STRIDE",
+     "excluded": "vlse*/vsse* with a negative stride (vmem stride<0 rows, vlse_directed negative-stride targets)",
+     "trigger": "vlse with stride < 0: |stride| >= 32 B reads (nearly) all zeros at every width; smaller negative strides return zeros, the preceding load's data or other values for elements more than ~256 B below the base (per-element zero/stale/other classification in verdicts/vlse_directed.json); negative-stride vsse shares the strided address path and is excluded with it",
+     "rtl_site": "none fires (silent data corruption); RTL line localization in the Ocelot strided-load path is open (Phase 2, G3)",
+     "tests": [
+      "vlse_directed",
+      "vmem"
+     ],
+     "evidence": [
+      {
+       "path": "verdicts/vlse_directed.json",
+       "sha256": "4e29e3cb7d6929e2212f060a73f3f3a28f57f6e7a7fc4cc8b03d987687373848"
+      },
+      {
+       "path": "logs/vlse_directed.log",
+       "sha256": "697c0effa4fd9cbac28d09bf2114a0e3a85b5294b0aa40161c66901a40544957"
+      },
+      {
+       "path": "verdicts/vmem.json",
+       "sha256": "390a508802928fdf92c0c9583e9606790c4a3ad13470b4d99d163293fd382b4c"
+      },
+      {
+       "path": "logs/vmem.log",
+       "sha256": "d42d899f2b8c59a4424459de697f27b73e27dd6b7fcdb23252ee9a071f206ef7"
+      }
+     ],
+     "ext_checks": 21,
+     "ext_failed": 8,
+     "failing": [
+      "vlse_directed#17 vlse8.v m1 stride=-64 base line+52 vl=16 (target): 16 element(s) wrong [0..15]: 16 zero, 0 stale, 0 other",
+      "vlse_directed#25 vlse8.v m1 stride=-32 base line+52 vl=16 (target): 16 element(s) wrong [0..15]: 16 zero, 0 stale, 0 other",
+      "vlse_directed#27 vlse8.v m1 stride=-63 base line+52 vl=16 (target): 16 element(s) wrong [0..15]: 16 zero, 0 stale, 0 other",
+      "vlse_directed#29 vlse8.v m1 stride=-65 base line+52 vl=16 (target): 16 element(s) wrong [0..15]: 16 zero, 0 stale, 0 other",
+      "vlse_directed#31 vlse8.v m1 stride=-128 base line+52 vl=16 (target): 16 element(s) wrong [0..15]: 16 zero, 0 stale, 0 other",
+      "vlse_directed#33 vlse16.v m1 stride=-64 base line+0 vl=8 (target): 8 element(s) wrong [0..7]: 8 zero, 0 stale, 0 other",
+      "vlse_directed#35 vlse32.v m1 stride=-64 base line+0 vl=4 (target): 4 element(s) wrong [0..3]: 4 zero, 0 stale, 0 other",
+      "vlse_directed#37 vlse64.v m1 stride=-64 base line+0 vl=2 (target): 2 element(s) wrong [0..1]: 2 zero, 0 stale, 0 other"
+     ],
+     "rtl_asserts_observed": {},
+     "at_this_width": "FAIL"
+    },
+    {
+     "id": "BL-GAP-LMUL8-VL256",
+     "excluded": "LMUL=8 accesses with vl > 256 (vmem m8 rows, vload_lmul8 vl > 256)",
+     "trigger": "unit-stride vle with LMUL=8, vl > 256 and a base not 8-byte aligned: the registers whose first element index is >= 320 keep their first 8 - (base mod 8) bytes stale (load side: vs8r and per-register vse8 readback agree); observed at VLEN 512 and 1024",
+     "rtl_site": "none fires (silent data corruption); RTL line localization in the Ocelot OVI load path is open (Phase 2, G3)",
+     "tests": [
+      "vload_lmul8",
+      "vmem"
+     ],
+     "evidence": [
+      {
+       "path": "verdicts/vload_lmul8.json",
+       "sha256": "397dd14870ab86d59cce2ba27fb66c9e600acb900dd6b07d3da62a7681d61401"
+      },
+      {
+       "path": "logs/vload_lmul8.log",
+       "sha256": "060a2007e765edaa9e1c871e3c6ec2e9c9b0715a494c359d6c2787f332a69800"
+      },
+      {
+       "path": "verdicts/vmem.json",
+       "sha256": "390a508802928fdf92c0c9583e9606790c4a3ad13470b4d99d163293fd382b4c"
+      },
+      {
+       "path": "logs/vmem.log",
+       "sha256": "d42d899f2b8c59a4424459de697f27b73e27dd6b7fcdb23252ee9a071f206ef7"
+      }
+     ],
+     "ext_checks": 0,
+     "ext_failed": 0,
+     "failing": [],
+     "rtl_asserts_observed": {},
+     "at_this_width": "no checks"
+    },
+    {
+     "id": "BL-GAP-MISALIGNED-VLE32",
+     "excluded": "traps case 16: vle32.v from a 4-byte-misaligned address",
+     "trigger": "a misaligned vle32 neither completes nor raises a misaligned-access exception",
+     "rtl_site": "LoadGen.sv:870 assertion (loadgen.scala:298) fires",
+     "tests": [
+      "traps"
+     ],
+     "evidence": [
+      {
+       "path": "verdicts/traps.json",
+       "sha256": "ed6ef925452e358acfd690b32fb601e19f5499be96f2915753762a748dac4f35"
+      },
+      {
+       "path": "logs/traps.assertions.log",
+       "sha256": "a995455e60bcc32588bba349e6aa530bc6470330bfb301968dce94f8ee00ec59"
+      },
+      {
+       "path": "logs/traps.log",
+       "sha256": "d68f9637c3cd330b91d603938ca78ec8825b412201a06a61b5a48b1b2301ba69"
+      }
+     ],
+     "ext_checks": 1,
+     "ext_failed": 1,
+     "failing": [
+      "traps#16 misaligned vle32 (handle or trap mcause 4/5): RTL assertion failed while this probe ran"
+     ],
+     "rtl_asserts_observed": {
+      "traps": [
+       "LoadGen.sv:870 assert__assert_15 @[loadgen.scala:298:{11,12}]"
+      ]
+     },
+     "at_this_width": "FAIL"
+    },
+    {
+     "id": "BL-GAP-VDIV",
+     "excluded": "integer vdiv*/vrem* (the arith_div image)",
+     "trigger": "e8 signed results wrong at VLEN 128; pipeline hangs from 256 upward, more cases as VLEN grows (e64 included at 2048)",
+     "rtl_site": "hangs trip BOOM's 'Pipeline has hung' watchdog (core.scala:1479); wrong results fire none",
+     "tests": [
+      "arith_div"
+     ],
+     "evidence": [
+      {
+       "path": "verdicts/arith_div.json",
+       "sha256": "fffc4ae5aa0784f6fd545dd1a80fc214d758df1c9e26059c9a9e7a86f8159ce6"
+      },
+      {
+       "path": "logs/arith_div.log",
+       "sha256": "7b965fb6b860439b1559ea640feee7dc6ca026b6c28c3d9abe6bf26fc954c368"
+      },
+      {
+       "path": "logs/arith_div.assertions.log",
+       "sha256": "00c5d9ddaa596a017f587aab330e7303cbf709f05bcd63b66d974faf6a6ba65b"
+      }
+     ],
+     "ext_checks": 24,
+     "ext_failed": 6,
+     "failing": [
+      "arith_div#340 vdiv.vv e8 m1 vl=16 tu/mu: elem 0: got 0x1 allowed ['0x0']",
+      "arith_div#341 vdiv.vv e8 m2 vl=32 tu/mu: elem 2: got 0x32 allowed ['0xde']",
+      "arith_div#342 vdiv.vv e8 m2 vl=15 masked ta/ma: elem 6: got 0x1 allowed ['0x0']",
+      "arith_div#352 vrem.vv e8 m1 vl=16 tu/mu: elem 1: got 0x6f allowed ['0x2b']",
+      "arith_div#353 vrem.vv e8 m2 vl=32 tu/mu: elem 0: got 0x6c allowed ['0x26']",
+      "arith_div#354 vrem.vv e8 m1 vl=5 masked ta/mu: elem 0: got 0x20 allowed ['0xc2']"
+     ],
+     "rtl_asserts_observed": {},
+     "at_this_width": "FAIL"
+    },
+    {
+     "id": "BL-GAP-SEW8-PERMUTE",
+     "excluded": "SEW=8 vslideup/vslidedown/vrgather with vl > 256",
+     "trigger": "wrong results for destination element indices >= 256 (observed at VLEN 2048)",
+     "rtl_site": "none fires",
+     "tests": [
+      "arith_int"
+     ],
+     "evidence": [
+      {
+       "path": "verdicts/arith_int.json",
+       "sha256": "479931d2006d86b0d45b6ee98b91f42356c89c5e3bb5ec1ee971a8f7f9c2cc4e"
+      },
+      {
+       "path": "logs/arith_int.log",
+       "sha256": "75e4a0ab6e12184b72350f49872fe4bc4d55d550e13ee970895a1e437fc1bd38"
+      }
+     ],
+     "ext_checks": 0,
+     "ext_failed": 0,
+     "failing": [],
+     "rtl_asserts_observed": {},
+     "at_this_width": "no checks"
+    },
+    {
+     "id": "BL-GAP-FP-SEW8",
+     "excluded": "traps case 6: vfadd.vv at SEW=8",
+     "trigger": "a reserved FP element width (SEW=8, no Zvfbf*/Zvfofp8) executes without an illegal-instruction exception",
+     "rtl_site": "none fires (no trap)",
+     "tests": [
+      "traps"
+     ],
+     "evidence": [
+      {
+       "path": "verdicts/traps.json",
+       "sha256": "ed6ef925452e358acfd690b32fb601e19f5499be96f2915753762a748dac4f35"
+      },
+      {
+       "path": "logs/traps.log",
+       "sha256": "d68f9637c3cd330b91d603938ca78ec8825b412201a06a61b5a48b1b2301ba69"
+      }
+     ],
+     "ext_checks": 1,
+     "ext_failed": 1,
+     "failing": [
+      "traps#6 vfadd.vv at SEW=8 (reserved FP width) [known supplied-BL gap BL-GAP-FP-SEW8]: 0 traps (expected 1)"
+     ],
+     "rtl_asserts_observed": {
+      "traps": [
+       "LoadGen.sv:870 assert__assert_15 @[loadgen.scala:298:{11,12}]"
+      ]
+     },
+     "at_this_width": "FAIL"
+    }
+   ],
+   "unclassified": [],
+   "reconciled": true
+  },
   "sibling_receipt": "manifest.json"
  },
  "sys22": {
@@ -702,14 +907,17 @@
    2048
   ],
   "rule": "SYS-22 per stage: build N+1 after N's build passed; run N+1's functional suite only after N's run completed (owner ruling)",
+  "run_mode": "qualification",
+  "run_mode_reason": "first width of the ascending sequence",
+  "previous_width_receipt_at_run": null,
   "diagnostic_exception": "Advancing to width N+1 after capturing width N's full failure receipt and root-cause diagnosis is a Phase-1 supplied-BL diagnostic characterization exception while width N's full-RVV G1/TT-03/TT-04 qualification gates remain open (FAIL).",
   "this_width": {
    "vlen": 128,
    "build_started_utc": "2026-12-19T01:47:42Z",
    "build_compiled_utc": "2026-12-19T01:53:37Z",
    "build_last_change_utc": "2026-12-19T02:24:15Z",
-   "run_started_utc": "2026-12-19T06:47:21.955269Z",
-   "run_finished_utc": "2026-12-19T06:54:16.196283Z"
+   "run_started_utc": "2026-12-20T00:10:04.665649Z",
+   "run_finished_utc": "2026-12-20T00:16:59.022183Z"
   },
   "previous_width": null,
   "checks": {},
@@ -786,7 +994,7 @@
    }
   },
   "binary_sha256_note": "sha256 over the concatenated per-test ELF SHA-256 hex strings in suite order (input_sha256: same over the loaded images)",
-  "image_provenance": "source ELF (riscv64-unknown-elf-gcc 13.2.0, two-step compile with fixed object paths: byte-reproducible) -> flat image of its PT_LOAD contents at 0x80000000 (objcopy -O binary) -> 64-bit hex words (scripts/elf2hex.py) -> +loadmem=<hex> +loadmem_addr=80000000 preloads the testchipip SimDRAM backing store before reset; the program is started by a TSI (SerialAdapter) write of the hart's CLINT MSIP and tohost/fromhost are polled over TSI (experiments/phase1_bl_qual/harness/p1_tsi.cc). workload.binary_sha256 = source ELF, workload.loaded_image_sha256 = the +loadmem hex actually loaded.",
+  "image_provenance": "source ELF (riscv64-unknown-elf-gcc 13.2.0, two-step compile with fixed object paths: byte-reproducible) -> flat image of its PT_LOAD contents at 0x80000000 (objcopy -O binary) -> 64-bit hex words (scripts/elf2hex.py) -> +loadmem=<hex> +loadmem_addr=80000000 preloads the testchipip SimDRAM backing store before reset; the program is started by a TSI (SerialAdapter) write of the hart's CLINT MSIP and tohost/fromhost are polled over TSI (experiments/phase1_bl_qual/harness/p1_tsi.cc). workload.binary_sha256 = source ELF, workload.loaded_image_sha256 = the +loadmem hex actually loaded (measured at every launch). Every Phase-1 test is loaded with +loadmem, so every receipt carries both hashes and this conversion; no test transfers an ELF directly over TSI (that path would record the ELF SHA-256 only).",
   "simulator_sha256": "c723681ce05a09b7f2c25bd089be436a14b00cca89d7d8b871e88282c4b5a0fa"
  },
  "execution": {
@@ -799,8 +1007,8 @@
   "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3",
   "timeout_s": null,
   "exit_code": 1,
-  "start_utc": "2026-12-19T06:47:21.968592Z",
-  "end_utc": "2026-12-19T06:54:16.138845Z",
+  "start_utc": "2026-12-20T00:10:04.679485Z",
+  "end_utc": "2026-12-20T00:16:58.957382Z",
   "invocations": [
    {
     "tests": [
@@ -816,8 +1024,8 @@
      "vlse_directed",
      "arith_div"
     ],
-    "started_utc": "2026-12-19T06:47:21.955269Z",
-    "finished_utc": "2026-12-19T06:54:16.196283Z",
+    "started_utc": "2026-12-20T00:10:04.665649Z",
+    "finished_utc": "2026-12-20T00:16:59.022183Z",
     "argv": [
      "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3/experiments/phase1_bl_qual/scripts/run_suite.py",
      "--vlen",
@@ -827,10 +1035,11 @@
     ],
     "jobs": 8,
     "git": {
-     "parent": "cf5cd45bc537eaa47488754a65ae4b4b91be7ad1",
+     "parent": "1ea455f783f97a7386800d92c9fa4eeb59b93875",
      "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
      "phase1_scripts_dirty": false
-    }
+    },
+    "previous_width_receipt": null
    }
   ],
   "timeout_policy": "deterministic cycle watchdogs, a timeout after launch is FAIL: +max-cycles per launch, +stall cycles without a progress-word change (HANG), BOOM's 8192-idle-cycle 'Pipeline has hung' assertion (core.scala:1479), plus a wall-clock guard per launch; a hung or asserting case is recorded FAIL and the image is relaunched past it (+poke gen_first / traps_skip)",
@@ -864,7 +1073,7 @@
  },
  "measurements": {
   "cycles": 2929104,
-  "duration_s": 969.9,
+  "duration_s": 970.1,
   "clock_hz": null,
   "gflops": null,
   "bandwidth_gbps": null,
@@ -874,8 +1083,7 @@
    "spm_bridge_ops": 0,
    "spm_lsq_ops": 0
   },
-  "spm_counters_instrumented": false,
-  "spm_counters_applicable": false,
+  "counters_note": "the supplied BL RTL has no CacheFlex SPM/LSQ hardware or counters: spm_reads, spm_writes and spm_bridge_ops are recorded as integer 0, as RESULT_SCHEMA requires for BL variants; the CF > 0 counter rule for CF variants is unaffected",
   "repetition_index": 0,
   "roi": "all tests"
  },
@@ -986,7 +1194,7 @@
   },
   "synthesizability": {
    "evidence_level": "lint_elaboration_only",
-   "note": "Phase-1 synthesizability pre-check at lint/elaboration level only; this is not fpga_synthesis evidence (owner ruling SPE-134..137 point 5)",
+   "note": "lint/elaboration-level pre-check only, recorded in a build_only receipt; it is not fpga_synthesis evidence (VERIFICATION_SPEC section 4 SIM-001, section 6 environments)",
    "evidence": [
     "firtool lowering options target synthesizable SV (noAlwaysComb, disallowLocalVariables); simulation-only constructs are guarded by `ifndef SYNTHESIS` in the emitted code",
     "Verilator 5.026 elaborates and compiles the complete design (lint waivers only: ENUMVALUE in Ocelot tt_id.sv; --no-timing for the TestHarness-only SimJTAG delays)"
@@ -1032,13 +1240,13 @@
  "artifacts": [
   {
    "path": "build_receipt.json",
-   "sha256": "e9a038bf30f39e2f70fda2c1e9c79cb41aa1b8c7f5e947904db5cc8a6e6897e5",
+   "sha256": "502c0412b400835c9450b471857354016d2456704c3bcc9529f3e3dc1e2d77d8",
    "kind": "receipt",
    "description": "build_only receipt"
   },
   {
    "path": "run_results.json",
-   "sha256": "29b2fa6d0d430b71082669ed8b9bdacd55ea170b16a657b288bdc99f7cf5f6dd",
+   "sha256": "eac69a9361098a395a947d35af16a3e437c6001b7d8bcce13619db71c318a61e",
    "kind": "run_results",
    "description": "per-launch run records"
   },
@@ -1052,71 +1260,71 @@
    "path": "coverage/summary.txt",
    "sha256": "b2bc8ce795fcca2a8dcb2f933415ac9c951de2df801447e279105f309424852d",
    "kind": "coverage_log",
-   "description": "functional test-case coverage summary (Phase-1 coverage_log; Verilator --coverage deferred to Phase-2 G3)"
+   "description": "functional test-case coverage summary (no RTL code coverage)"
   },
   {
    "path": "receipts/scalar.json",
-   "sha256": "1ec58dff5d1564134611f04aa88b6a020ad25408ea8b00e1bc20df2ff964aec4",
+   "sha256": "ca90274dd296b51d0ad14d4b19907e139c52bb124995bc500f3bfeeba78c4013",
    "kind": "receipt",
    "description": "rtl_sim receipt for scalar"
   },
   {
    "path": "receipts/vcfg.json",
-   "sha256": "afab9757409fd5f357063dc183c07c6109d1c764c68fc0a29fa2e7ba1d473954",
+   "sha256": "4fd362e47b611f1a32ea5cbc964b38de566d9be73b21fe9960ac70232dccdf31",
    "kind": "receipt",
    "description": "rtl_sim receipt for vcfg"
   },
   {
    "path": "receipts/traps.json",
-   "sha256": "451245224b7815432bcd21083b92328ede5a8808de8bddec5227a01cb4143fb0",
+   "sha256": "fb955301925cc62c391ff84e1da6298af61347ecbd895cb30677798a537952c5",
    "kind": "receipt",
    "description": "rtl_sim receipt for traps"
   },
   {
    "path": "receipts/arith_int.json",
-   "sha256": "ca9f06f618ee463c74fd1e348633bbcaf8cf99e17ae0705f0e0321a66c3010bf",
+   "sha256": "327c5e30ed1b9c513913dd48e2a4215abcc7fb91771bde74c6ac1eeb86b6dded",
    "kind": "receipt",
    "description": "rtl_sim receipt for arith_int"
   },
   {
    "path": "receipts/arith_fp.json",
-   "sha256": "3a84d92a645943491e6d69eab84cf05f7fa660e75826de5e684815197f5aa74c",
+   "sha256": "700c92965fa4acfbcb77e395c857604bc562867f913083dfa52de5d7e05d3d1c",
    "kind": "receipt",
    "description": "rtl_sim receipt for arith_fp"
   },
   {
    "path": "receipts/strip.json",
-   "sha256": "dc51bafb9ec6b72a19ca72fa7c8f702dffdaee39dee432fdbffbb0f143460511",
+   "sha256": "648ba476e5bda0c86a44851fe8fede336a80e855e831662addb967d2ef1781b3",
    "kind": "receipt",
    "description": "rtl_sim receipt for strip"
   },
   {
    "path": "receipts/vmem.json",
-   "sha256": "0be014686216280bb3bd423bf16712d9e68a91b29e3ac4f1e5a65d38a6a2020a",
+   "sha256": "524ca28e3b2e1fa53072e49ef6009a17769fd62bddfcd82a7149c45d971afc61",
    "kind": "receipt",
    "description": "rtl_sim receipt for vmem"
   },
   {
    "path": "receipts/vstart.json",
-   "sha256": "8213c6fce7bd87f4f624024a5bc44f4e21c82179ccef9d34b7c41d8cb02bc351",
+   "sha256": "e07f0e1533b67354bf024a71597b0ab7d8a37a1a1c9b61a9017a41e3e72f2635",
    "kind": "receipt",
    "description": "rtl_sim receipt for vstart"
   },
   {
    "path": "receipts/vload_lmul8.json",
-   "sha256": "3ec9142dc78647345ab72a480a9699a221efeebaf33604fd3fc96bd362d1e534",
+   "sha256": "1d2f4c09043b92c0c78d4c6a583b3617392268478c0109fddd2bba67bfff5419",
    "kind": "receipt",
    "description": "rtl_sim receipt for vload_lmul8"
   },
   {
    "path": "receipts/vlse_directed.json",
-   "sha256": "32798f35a44ac3e21de6f94594f186d11333068bed899b625c5b0636d92e468a",
+   "sha256": "b47847e012b9888835a60228d7fe899cf9d0c00d1d13e508a2f4a026e22a360a",
    "kind": "receipt",
    "description": "rtl_sim receipt for vlse_directed"
   },
   {
    "path": "receipts/arith_div.json",
-   "sha256": "e877bb9c42f66c4f590a57fa94476e1ada25c5e3a96f7fd02b6de7de634a85b5",
+   "sha256": "0864029d667bd765025e3b26878810795c70e4786bc13649b6ba9d2f2c63756e",
    "kind": "receipt",
    "description": "rtl_sim receipt for arith_div"
   }

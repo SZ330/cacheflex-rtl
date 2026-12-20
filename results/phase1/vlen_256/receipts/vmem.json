@@ -6,13 +6,13 @@
  "build_profile": "OcelotReference256",
  "variant": "BL",
  "source_revisions": {
-  "parent": "cf5cd45bc537eaa47488754a65ae4b4b91be7ad1",
+  "parent": "1ea455f783f97a7386800d92c9fa4eeb59b93875",
   "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
   "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
   "patch_hash": null,
   "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
-  "phase1_scripts_dirty_at_run": true,
-  "receipts_generated_at_parent": "bb27a7b57df00fb6a546c004279a71a0b60788f9",
+  "phase1_scripts_dirty_at_run": false,
+  "receipts_generated_at_parent": "1ea455f783f97a7386800d92c9fa4eeb59b93875",
   "patch_note": "no Chipyard/BOOM/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual (firtool shim, Verilator flags, harness)"
  },
  "spec_revisions": {
@@ -74,10 +74,10 @@
   "dram": "0x80000000 + 256 MiB (testchipip SimDRAM); test images use the first 16 MiB",
   "profile_note": "build_profile OcelotReference256 is realized by the supplied SmallBobcatConfig (no separate <id>Config class yet)"
  },
- "run_id": "p1-bl-256-vmem-20261219T065459Z",
+ "run_id": "p1-bl-256-vmem-20261220T001706Z",
  "test_id": "P1-BL-vmem",
  "cell_id": "OcelotReference256/BL/vmem",
- "timestamp_utc": "2026-12-19T07:02:50.692264Z",
+ "timestamp_utc": "2026-12-20T00:25:40.883602Z",
  "environment": "rtl_sim",
  "runtime_mode": "bare_metal",
  "status": "PASS",
@@ -88,7 +88,7 @@
  "qualification": {
   "full_rvv_status": "PASS",
   "core_status": "PASS",
-  "tier_rule": "core/ext per owner rulings SPE-113..116 and SPE-134..137: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8 (known BL gap), misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core, including indexed, segment and fault-only-first loads",
+  "tier_rule": "core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8, misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core (indexed, segment and fault-only-first loads included)",
   "core": "88/88",
   "ext": "6/6",
   "diag": "n/a",
@@ -111,7 +111,9 @@
   "binary_sha256": "0c94d8fbdcc174cd26840d98fcbec0e0d6513bc1998f916c6fc63e7b232295fc",
   "loaded_image_sha256": "ee2c8cf18a7fb1818a9691b835186ab93d83c9a7f68a5603d831040207008a20",
   "flat_bin_sha256": "5d53ee6e88fac17c93ed454dd6f05e414ea7ec634d90ca7f4d72c2428a03c2a7",
-  "image_provenance": "source ELF (riscv64-unknown-elf-gcc 13.2.0, two-step compile with fixed object paths: byte-reproducible) -> flat image of its PT_LOAD contents at 0x80000000 (objcopy -O binary) -> 64-bit hex words (scripts/elf2hex.py) -> +loadmem=<hex> +loadmem_addr=80000000 preloads the testchipip SimDRAM backing store before reset; the program is started by a TSI (SerialAdapter) write of the hart's CLINT MSIP and tohost/fromhost are polled over TSI (experiments/phase1_bl_qual/harness/p1_tsi.cc). workload.binary_sha256 = source ELF, workload.loaded_image_sha256 = the +loadmem hex actually loaded.",
+  "image_provenance": "source ELF (riscv64-unknown-elf-gcc 13.2.0, two-step compile with fixed object paths: byte-reproducible) -> flat image of its PT_LOAD contents at 0x80000000 (objcopy -O binary) -> 64-bit hex words (scripts/elf2hex.py) -> +loadmem=<hex> +loadmem_addr=80000000 preloads the testchipip SimDRAM backing store before reset; the program is started by a TSI (SerialAdapter) write of the hart's CLINT MSIP and tohost/fromhost are polled over TSI (experiments/phase1_bl_qual/harness/p1_tsi.cc). workload.binary_sha256 = source ELF, workload.loaded_image_sha256 = the +loadmem hex actually loaded (measured at every launch). Every Phase-1 test is loaded with +loadmem, so every receipt carries both hashes and this conversion; no test transfers an ELF directly over TSI (that path would record the ELF SHA-256 only).",
+  "hash_source": "run record (results/phase1/vlen_N/run_results.json), re-checked against the current manifest, files, per-launch loaded-image hashes, dumps and verdict",
+  "binding_errors": [],
   "cases": 94
  },
  "execution": {
@@ -129,8 +131,8 @@
   "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3",
   "timeout_s": 21600,
   "exit_code": 0,
-  "start_utc": "2026-12-19T06:54:59.368439Z",
-  "end_utc": "2026-12-19T07:02:50.692264Z",
+  "start_utc": "2026-12-20T00:17:06.189717Z",
+  "end_utc": "2026-12-20T00:25:40.883602Z",
   "timeout_cycles": 40000000,
   "stall_cycles": 2000000,
   "timeout_policy": "deterministic cycle watchdogs, a timeout after launch is FAIL: +max-cycles per launch, +stall cycles without a progress-word change (HANG), BOOM's 8192-idle-cycle 'Pipeline has hung' assertion (core.scala:1479), plus a wall-clock guard per launch; a hung or asserting case is recorded FAIL and the image is relaunched past it (+poke gen_first / traps_skip)",
@@ -148,8 +150,8 @@
      "+max-cycles=40000000",
      "+dump=80211000:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vmem.dump"
     ],
-    "start_utc": "2026-12-19T06:54:59.368439Z",
-    "end_utc": "2026-12-19T07:02:50.692264Z",
+    "start_utc": "2026-12-20T00:17:06.189717Z",
+    "end_utc": "2026-12-20T00:25:40.883602Z",
     "verdict": "PASS",
     "exit_code": 0,
     "cycles": 1229527,
@@ -171,7 +173,22 @@
   "checksums": {
    "dumps": {
     "vmem.dump": "c6d1708f67fe3a61faa75fb176bff35521d4582030a685068defa11a541cf656"
-   }
+   },
+   "verdict_sha256": "652beaa3b9e369f19ee16016b1d73c9d0b62421a873f4ae2b4cb003a976325b5",
+   "oracle_inputs": {
+    "dumps": [
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_256/runs/vmem.dump",
+      "sha256": "c6d1708f67fe3a61faa75fb176bff35521d4582030a685068defa11a541cf656"
+     }
+    ],
+    "gen": {
+     "vmem_cases.json": "91c82b0494fc6b2753e3739a2a82999946fef55d6be15a9aa2b0c8a8bf5df8ae",
+     "vmem_pool.bin": "589e5d9d1a71c50fe9a45aa128e63e1ba127d6a8a2cd65d3267e69e5d3d9ef73",
+     "memsrc.bin": "e17d16d14bb003795bf29c2389146a4a287820c978482e0ba09cc25ee352c5d5"
+    }
+   },
+   "oracle_exit_code": 0
   },
   "verdict": "PASS",
   "nan_inf_count": 0,
@@ -187,7 +204,7 @@
  },
  "measurements": {
   "cycles": 1229527,
-  "duration_s": 471.3,
+  "duration_s": 514.7,
   "clock_hz": null,
   "gflops": null,
   "bandwidth_gbps": null,
@@ -197,11 +214,9 @@
    "spm_bridge_ops": 0,
    "spm_lsq_ops": 0
   },
-  "spm_counters_instrumented": false,
-  "spm_counters_applicable": false,
-  "counters_note": "supplied BL has no SPM/LSQ hardware: SPM counters are uninstrumented integer 0 (an instrumented CF-OFF run reports measured 0)",
+  "counters_note": "the supplied BL RTL has no CacheFlex SPM/LSQ hardware or counters: spm_reads, spm_writes and spm_bridge_ops are recorded as integer 0, as RESULT_SCHEMA requires for BL variants; the CF > 0 counter rule for CF variants is unaffected",
   "sim_khz": [
-   2.609
+   2.389
   ],
   "repetition_index": 0,
   "roi": "whole program (all launches)"
@@ -209,7 +224,7 @@
  "artifacts": [
   {
    "path": "../verdicts/vmem.json",
-   "sha256": "2f6115bf4a3c2d79171ae78fdfe95e9d72e57d9b6a4e3534935a5992e05162b5",
+   "sha256": "652beaa3b9e369f19ee16016b1d73c9d0b62421a873f4ae2b4cb003a976325b5",
    "kind": "oracle_verdict",
    "description": "oracle verdict (per case/probe)"
   },
@@ -221,19 +236,19 @@
   },
   {
    "path": "../coverage/vmem.txt",
-   "sha256": "274507437841c5fb966693826b771fcc1b3b4cd16597ccc6262a657bbe740927",
+   "sha256": "88878d4ba2b9c24a2c8eba1273de562347a95cecf5f91d79833aff35bef78635",
    "kind": "coverage_log",
-   "description": "functional test-case coverage (Phase-1 coverage_log; Verilator --coverage deferred to Phase-2 G3)"
+   "description": "functional test-case coverage (no RTL code coverage)"
   },
   {
    "path": "../logs/vmem.oracle.log",
-   "sha256": "69d239c7551d4403da16126703312f391b2221bfcf86de3dbf60400279f2ba14",
+   "sha256": "0f7310f1ce9c846ca45875a92f9758389f006728f28700c7d6e57b75a6f85ae0",
    "kind": "oracle_log",
    "description": "oracle invocation and summary"
   },
   {
    "path": "../logs/vmem.log",
-   "sha256": "1e8940dd4caf14cf8e50949080614d1a22a0764d42a2e7390878b5693ad69f6f",
+   "sha256": "568b1d7440f22a8ac879d1571edc4fc5e4d61f2e73329a50e70d24d403b617a4",
    "kind": "sim_log",
    "description": "simulator stdout/stderr, launch 0 (argv on line 1)"
   }
