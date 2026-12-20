@@ -8,7 +8,7 @@
 
 No specification, elaboration, synthesis, or figure constitutes functional proof. Maintain four independent oracle layers:
 1. **Architectural Instruction Reference Model (`SIM-003`):** Standalone sequential interpreter/TLM modeling all seven CacheFlex instructions, 64 B slots, sub-slot 128/256 byte-enables, owner/bounds checks, lazy conversion, bridge ordering, and zero-effect-on-fault traps—independently tested against hand-calculated vectors.
-2. **Numerical Oracle:** Independent FP32/FP64 scalar FP16 GEMM/attention reference reporting `atol`, guarded `rtol`, norm error, NaN/Inf count, and SHA-256 against Phase-0 ratified tolerances (`COMPILER_SW_SPEC.md` §3).
+2. **Numerical Oracle:** Independent FP32/FP64 scalar FP16 GEMM/attention reference reporting `atol`, guarded `rtol`, norm error, NaN/Inf count, and SHA-256 against Phase-0 ratified tolerances (`COMPILER_SW_SPEC.md` §3). Canonical oracle FP16 inputs draw from a single `splitmix64(seed)` stream -> uniform in configured range -> round-to-nearest-even FP16 in row-major `A -> B` order for GEMM and `Q -> K -> V` order for attention (`cforacle.numerics.gen_fp16`); canonical attention computes `softmax(Q K^T * 1/sqrt(head_dim)) V` in FP64 on `[heads][tokens][head_dim]` row-major tensors (non-causal unless explicitly stated).
 3. **Memory-Order Scoreboard (`SIM-006`):** Address-keyed transaction history across regular LSU, SPM LSQ, ROB/PNR, vector regfile, L2 `X`/owner tags, AXI/TileLink, and host DMA.
 4. **Arm Reference Comparator (`SIM-004`):** Unmodified `3rdparty/cacheflex-ae` 5% JSON comparator + `CHECKSUM_LOGICAL*` receipts for the 191-cell Arm gem5 suite only.
 
@@ -39,7 +39,7 @@ All width-dependent verification runs in **ascending VLEN order `128 → 256 →
 | `V-017` | Preserve (spill/fill) vs discard backing policy | Exact preservation or wipe; zero cross-owner leak |
 | `V-018` | Scalar/non-SPM workload with CacheFlex idle | Identical results; zero spurious SPM counters |
 | `V-019` | Sv39 VA remap / permission revoke + `sfence.vma` on bridges | Second `spm_cp`/`spm_wb` observes new PA or faults (zero stale PTE reuse) |
-| `V-020` | Intermediate-page PMP fault, 64-bit wrap, partial dealloc & TL `denied`/`corrupt` | Exact per-4KiB-page check on deallocated ways only; precise fault on PMP/wrap/`denied`/`corrupt` |
+| `V-020` | Intermediate-page PMP fault, 64-bit wrap check (exclusive end `2^64` passes wrap check alone; wraps when `ptr + m*64 KiB > 2^64`), partial dealloc & TL `denied`/`corrupt` | Exact per-4KiB-page check on deallocated ways only; precise `BACKING_PMP_WRAP` on misalignment/PMP/PMA/wrap (`ptr + m*64 KiB > 2^64`) and `BUS_DENIED_CORRUPT` on TL `denied`/`corrupt` |
 | `V-021` | `spm_cp` non-allocation proof & `spm_deallocate(preserve)` cached-L2 coherence | `spm_cp` miss causes zero normal-L2 evictions; normal L2 read after `preserve` spill sees newest spilled data |
 | `V-022` | `vstart != 0` (`vstart*SEW >= 32 B`, unmasked + masked) & `vl == 0` fault parity | Exact resume with zero VPU hang; consistent bounds/alignment trap at `vl == 0` matching oracle |
 | `V-023` | Strict CSR/decode (`spm_ctl.faults` W1C, unused `rs2`, `csrrs`/`csrrc`, 64b `mtval`/`stval`, `medeleg`) | SW `1` write cannot forge fault; non-zero `rs2`/reserved traps; exact RMW, `mtval`/`stval`, `mepc`, S-mode delegation |
@@ -52,7 +52,7 @@ Run both directed and seeded randomized variants; exercise at least `V-002/003/0
 
 ## 3. Cross-Domain Dual-LSQ Memory Ordering Suite (`O-01` – `O-12`)
 
-Mandatory for `CACHEFLEX_MECHANISM_EQUIVALENT` (mark `BLOCKED` if OoO dual-LSQ is unimplemented rather than substituting software-serial tests):
+Mandatory for `CACHEFLEX_MECHANISM_EQUIVALENT` (mark `BLOCKED` if OoO dual-LSQ is unimplemented rather than substituting software-serial tests). Transaction-level/scoreboard self-qualification of `O-01..O-12` (`environment = isa_model`) MUST use `test_id = "SIM-006"` with `cell_id = "O-xx/..."` (e.g., `"O-01/tlm/vlen512"`) and never claims `CACHEFLEX_MECHANISM_EQUIVALENT`; `test_id = "O-01".."O-12"` receipts are reserved strictly for the hardware RTL dual-LSQ:
 
 | ID | Older Event → Newer Event | Required Ordering Invariant |
 |---|---|---|
@@ -113,3 +113,4 @@ Generate JSON schema & validator directly from this section. Every test/experime
   - `linux_guest`: requires OpenSBI/Image/DTB/initramfs/ELF SHA-256, full PID-1 boot log, and (for CF) driver/UAPI/two-task preemption receipts.
   - `arm_reference_gem5`: requires pinned `cacheflex-ae` SHA, `config.ini`, `stats.txt`, `CHECKSUM_LOGICAL*`, and 5% comparator log.
   - Reject any `PASS` with missing artifacts, hash mismatch, wrong environment, or failed numeric check.
+  - **Aggregate summaries, completeness & rerun invalidation:** Any aggregate qualification summary, readiness matrix, or multi-test report generated from per-test receipts MUST: (1) account for every required test/cell in its claimed scope with an explicit `status` (`PASS | FAIL | BLOCKED | NOT_RUN | UNSUPPORTED`, never silently omitting failures or unrun tests per `SPEC.md` `SYS-08`); and (2) record the path and SHA-256 of every source receipt it was built from, rejecting the aggregate if any required scope entry is missing or any referenced receipt is missing or its SHA-256 differs. While immutable historical run archives (`out/<date>/<run_id>/`) MUST remain preserved (`BUILD_REPRO_SPEC.md` §4), before an in-place rerun starts it MUST invalidate/remove stale dependent mutable receipts and all dependent mutable aggregate summaries, matrices, and reports wherever they are published (including parent/sibling publication directories such as `results/phase1/` when rerunning a width subdirectory `results/phase1/vlen_N`) so mid-run snapshots or stale published aggregates cannot survive a rerun.

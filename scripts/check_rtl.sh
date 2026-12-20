@@ -13,3 +13,4 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 # shellcheck source=lib/domain_check.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/domain_check.sh"
 cf_domain_check_pinned rtl tests/preflight/test_rtl_preflight.py tests/rtl "TT-02..07, BUILD-02..04" hw
+# fresh-check: Phase0-Spec-Oracle-V2
