@@ -14,6 +14,10 @@ Full-stack hardware-software co-design for **CacheFlex** (dynamic private-L2 way
 - `BENCHMARK_PERF_SPEC.md` — 156-cell L2 grid, W1–W7 GEMM, workload fidelity guardrails, and isolated 191-cell Arm SVE gem5 reference
 - `BUILD_REPRO_SPEC.md` — Pinned `SZ330` submodule contract, build products, host toolchains, and bounded-parallelism rules
 
+## Domain Checks (`scripts/check_*.sh`)
+
+`contracts` → `check_contracts.sh`, `verif-oracle` → `check_oracle.sh`, `sw-compiler` → `check_sw.sh`, `rtl-sim` → `check_rtl.sh`, `linux-os` → `check_linux.sh`, `host-sw` → `check_host_sw.sh`, `fpga-u50` → `check_fpga.sh` (ids as configured in `.solace/coordination.json`).
+
 ## SOLACE Multi-Engine Coordination (`.solace/coordination.json`)
 
 - **Manager & Policy Agent:** Antigravity (`gemini-4-neon`, `high` effort)
