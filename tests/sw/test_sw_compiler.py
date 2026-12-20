@@ -371,7 +371,9 @@ def test_toolchain_identity_role_rules():
              "riscv64-unknown-elf-ld.lld": "lld", "collect2": "collect2", "lto-wrapper": "lto-wrapper", "lto1": "lto1",
              "riscv64-unknown-elf-objcopy": "objcopy", "llvm-objcopy": "objcopy", "llvm-objcopy-17": "objcopy",
              "clang-17": "clang", "clang": "clang", "clang++-17": "clang++", "clang++": "clang++",
-             "riscv64-unknown-elf-gcc-ar": None, "riscv64-unknown-elf-c++filt": None, "llvm-as": None,
+             # owner answer (1): binutils wrappers are not the compiler driver
+             "riscv64-unknown-elf-gcc-ar": None, "riscv64-unknown-elf-gcc-nm": None, "riscv64-unknown-elf-gcc-ranlib": None,
+             "gcc-ar-13": None, "riscv64-unknown-elf-c++filt": None, "llvm-as": None,
              "riscv64-unknown-elf-objdump": None, "riscv64-unknown-elf-readelf": None, "riscv64-unknown-elf-strip": None}
     # the fixed executable roles are exactly the GCC and LLVM/Clang role sets of the spec
     assert {r for r, _ in cfasm._EXEC_ROLES} == set(cfasm.GCC_ROLES) | set(cfasm.CLANG_ROLES)
@@ -456,6 +458,12 @@ def test_linked_runtime_libraries(tmp_path):
     assert sorted(set(got)) == sorted(str(p.resolve()) for p in (
         l1 / "libgcc_s.so.1", l2 / "libgcc.a", l2 / "libstdc++.so", l2 / "libstdc++.a", weird))
     assert "runtime:" + cfasm.escape_basename(str(weird)) == "runtime:libgcc_%25%23%3A%FF.a"
+    # owner answer (3): a runtime library named under --as-needed is linked; its ld script stands for the files it names
+    host_style = ["collect2", "-o", "a.out", "-L", str(l1), "-L", str(l2), "a.o", "-lgcc", "--push-state", "--as-needed",
+                  "-lgcc_s", "--pop-state", "-lc", "-lgcc", "--as-needed", "-lgcc_s", "--no-as-needed"]
+    got = cfasm.linked_runtime_libraries(host_style)
+    assert sorted(set(got)) == sorted(str(p.resolve()) for p in (l1 / "libgcc_s.so.1", l2 / "libgcc.a"))
+    assert str((l1 / "libgcc_s.so").resolve()) not in got  # never the text script itself
     with pytest.raises(ValueError, match="-latomic"):
         cfasm.linked_runtime_libraries(["ld", "-L", str(l2), "-latomic"])
     assert cfasm.linked_runtime_libraries(["ld", "-L", str(l2), "-lc", "-lm"]) == []
