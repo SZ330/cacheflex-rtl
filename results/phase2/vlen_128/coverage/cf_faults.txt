@@ -1,0 +1,33 @@
+# functional coverage: VLEN=128 image=cf_faults; oracle-checked cases of verdicts/cf_faults.json and the RTL event counters of counters/cf_faults.json; no RTL code coverage (simulator built without --coverage)
+verdict   compared  ops  traps  case
+PASS             8    4      0  (prologue)
+PASS            22    5      1  V-020/bus_corrupt_cp
+PASS            38    9      1  V-020/bus_denied_cp
+PASS            14    3      2  V-020/bus_denied_wb
+PASS            21    6      0  V-020/bus_ok_neighbour
+PASS            25    6      1  V-020/spill_probe_denied
+PASS            64   16      1  V-020/spill_put_committed_prefix
+# RTL counters (schema roll-up)
+bridge_tlb_flushes     0
+bridge_tlb_misses      0
+l2_bank_stalls         0
+l2_bus_faults          6
+l2_bypass_gets         2
+l2_bypass_puts         10
+l2_conv_dirty_wb       0
+l2_conversions         4
+l2_hit_invals          3
+l2_hit_reads           1
+l2_sideband_ops        84
+l2_spill_lines         6
+l2_spm_line_reads      40
+l2_spm_line_writes     13
+rtl_counter_registers  24
+spm_alloc              1
+spm_bridge_ops         2
+spm_config             5
+spm_dealloc            3
+spm_faults             6
+spm_lsq_ops            34
+spm_reads              20
+spm_writes             12
