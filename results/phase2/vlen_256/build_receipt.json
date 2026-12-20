@@ -1,0 +1,206 @@
+{
+ "schema_version": "1.0.0",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "architecture": "riscv64",
+ "backend_id": "riscv_rvv_cacheflex",
+ "build_profile": "U50CacheFlexVLEN256",
+ "variant": "CF",
+ "source_revisions": {
+  "parent": "dcef36dfac2a5d6475ffe2e04b110c95b9c245f1",
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "patch_hash": "f7bd4c03c059c2fe0f3f5c561c3099f95e57d504a6a2b3d05884d292e7308306",
+  "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "rocket_chip": "25230cf0477ed7ad8e91642fc109dc4f87dc1c79",
+  "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
+  "rtl_built_at_parent": "dcef36dfac2a5d6475ffe2e04b110c95b9c245f1",
+  "phase2_inputs_dirty_at_run": null,
+  "receipts_generated_at_parent": "8cb764b0c70e56ec6dde4085c2f43a356b97d0ae",
+  "patch_note": "CacheFlex RTL = pinned 3rdparty/chipyard + versioned overlay hw/cacheflex/overlay (patch_hash = overlay tree SHA-256, cacheflex_provenance.json); 3rdparty untouched"
+ },
+ "spec_revisions": {
+  "interface_registry_version": "1.0.0",
+  "interface_registry_sha256": "d906de8de6c694a38d611fead3d5df34459c2e1d45718de62811c180fb25f0d4",
+  "specs_sha256": "2e0f6305b863a94e985d739ab4e1e8b5df4b76fd8cd68f1527e3c9cac88a3fba"
+ },
+ "tools": {
+  "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "firtool": "CIRCT firtool-1.99.1",
+  "chisel": "3.5.6 (3rdparty/chipyard/build.sbt)",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)"
+ },
+ "vector": {
+  "VLEN_bits": 256,
+  "vlenb": 32,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "per case (verdicts/<test>.json)",
+  "fp16": {
+   "vector_fp16": "SEW=16 V encodings (vfwmacc/vfwcvt/vfncvt and the FP16 kernels' ops), probed at start-up by every workload image",
+   "zvfh_advertised": false,
+   "scalar_zfhmin": false
+  },
+  "isa_flags": "-march=rv64imafdv -mabi=lp64d",
+  "physical_lanes": null,
+  "bus_width_bits": null,
+  "dts_isa": "rv64imafdcvZicsr_Zifencei_Zihpm"
+ },
+ "config": {
+  "l2_ways": 8,
+  "spm_ways": 7,
+  "clock_hz": null,
+  "memory_map": "MEM-MAP-1",
+  "tiling": null,
+  "chipyard_config": "U50CacheFlexVLEN256Config",
+  "supplied_reference_config": "SmallBobcatConfig",
+  "l2": {
+   "kind": "InclusiveCache (sifive-cache) + CacheFlex X-state ways, SPM sideband",
+   "ways": 8,
+   "sets": 1024,
+   "line_bytes": 64,
+   "bytes": 524288
+  },
+  "dram": "0x80000000 + 256 MiB (testchipip SimDRAM, Phase-2 AXI model harness/p2_dram.cc)"
+ },
+ "run_id": "p2-cf-256-build-20261220112339",
+ "test_id": "BUILD-03",
+ "cell_id": "U50CacheFlexVLEN256/CF/build",
+ "timestamp_utc": "2026-12-20T11:23:39Z",
+ "environment": "build_only",
+ "runtime_mode": "none",
+ "status": "PASS",
+ "gates": [
+  "BUILD-03",
+  "BUILD-04"
+ ],
+ "workload": {
+  "shape": null,
+  "layout": null,
+  "precision": null,
+  "seed": null,
+  "input_sha256": null,
+  "output_sha256": null,
+  "binary_sha256": null,
+  "simulator_sha256": "dc20048666a1cf4796bd20d849e171ff4a09b20187640ac49655026ed88f1527"
+ },
+ "execution": {
+  "argv": [
+   "bash",
+   "experiments/phase2_cf_rtl/scripts/build_sim.sh",
+   "256"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-18",
+  "timeout_s": null,
+  "exit_code": 0,
+  "start_utc": "2026-12-20T11:16:59Z",
+  "end_utc": "2026-12-20T11:23:39Z",
+  "stages": {
+   "compile": {
+    "seconds": 126.7,
+    "rc": 0,
+    "noop": false
+   },
+   "elab": {
+    "seconds": 33.8,
+    "rc": 0,
+    "noop": false
+   },
+   "tree": {
+    "seconds": 0.7,
+    "rc": 0,
+    "noop": false
+   },
+   "verilate": {
+    "seconds": 54.6,
+    "rc": 0,
+    "noop": false
+   },
+   "verilog": {
+    "seconds": 183.9,
+    "rc": 0,
+    "noop": false
+   }
+  }
+ },
+ "correctness": {
+  "oracle": null,
+  "tolerances": null,
+  "atol": null,
+  "rtol": null,
+  "norm_error": null,
+  "checksums": {
+   "simulator_sha256": "dc20048666a1cf4796bd20d849e171ff4a09b20187640ac49655026ed88f1527",
+   "overlay_sha256": "f7bd4c03c059c2fe0f3f5c561c3099f95e57d504a6a2b3d05884d292e7308306"
+  },
+  "verdict": "NOT_APPLICABLE"
+ },
+ "measurements": {
+  "cycles": null,
+  "duration_s": 399.7,
+  "clock_hz": null,
+  "gflops": null,
+  "bandwidth_gbps": null,
+  "counters": null,
+  "repetition_index": 0,
+  "roi": "build"
+ },
+ "artifacts": [
+  {
+   "path": "logs/build_compile.log",
+   "sha256": "45fbc95083de4847108c57182775646167f8190992c5d2fa8755ae50326911b3",
+   "kind": "build_log",
+   "description": "build stage log build_compile.log"
+  },
+  {
+   "path": "logs/build_elab.log",
+   "sha256": "6ad8c791fc2238228feb3380d3287b617f76e9da876b0bd39eabb9a686487b42",
+   "kind": "build_log",
+   "description": "build stage log build_elab.log"
+  },
+  {
+   "path": "logs/build_tree.log",
+   "sha256": "b3ff2715a612bfe0ebb282ae92fefb7f5983f31cffd04858512200f1f646a672",
+   "kind": "build_log",
+   "description": "build stage log build_tree.log"
+  },
+  {
+   "path": "logs/build_verilate.log",
+   "sha256": "b02eeda4a03fc94647622095bf6dc306e396541b0bfc228912f8454e0e69569d",
+   "kind": "build_log",
+   "description": "build stage log build_verilate.log"
+  },
+  {
+   "path": "logs/build_verilog.log",
+   "sha256": "deaf2ba5b910c279aec5f5c8631aa9d558d2553c9971d03465b7bf24f801b04c",
+   "kind": "build_log",
+   "description": "build stage log build_verilog.log"
+  },
+  {
+   "path": "logs/U50CacheFlexVLEN256Config.dts",
+   "sha256": "fe5cea77e84714ccd81a69881c62f90d83cfecf998425ef5891c2f580bc7d728",
+   "kind": "dts",
+   "description": "device tree of the elaborated SoC"
+  },
+  {
+   "path": "cacheflex_provenance.json",
+   "sha256": "3ac14051587d096d2af7849e0f6db7045baedb77dc62f6382213105f5fbf40fc",
+   "kind": "provenance",
+   "description": "pinned gitlinks + overlay SHA-256 of the built tree"
+  }
+ ],
+ "blockers": []
+}

@@ -1,0 +1,52 @@
+# functional coverage: VLEN=256 image=cf_bridge; oracle-checked cases of verdicts/cf_bridge.json and the RTL event counters of counters/cf_bridge.json; no RTL code coverage (simulator built without --coverage)
+verdict   compared  ops  traps  case
+PASS             8    4      0  (prologue)
+PASS            10    3      0  O-01/store_then_cp
+PASS             6    2      0  O-02/cp_then_ld
+PASS            14    4      0  O-03/cp_then_st
+PASS            27    7      0  O-04/older_load_then_cp
+PASS            11    3      0  O-05/st_then_wb
+PASS            11    3      0  O-06/wb_then_load
+PASS            11    3      0  O-07/wb_then_store
+PASS            23    6      0  O-08/wb_then_spm_st
+PASS            21    6      0  O-09/unrelated_progress
+PASS            11    3      0  O-10/bridge_then_fence_ecall
+PASS            29    6      2  O-11/faulting_bridge_zero_effect
+PASS            13    6      0  O-12/back_to_back_mixed_latency
+PASS            27    9      0  SIM-T06/alias_hazards
+PASS            11    3      0  V-008/cp_dram_miss
+PASS            11    3      0  V-008/cp_l1_hit
+PASS            11    3      0  V-008/cp_l2_hit
+PASS            11    3      0  V-009/wb_over_l1_dirty
+PASS             3    1      0  V-009/wb_over_l2_copy
+PASS             4    1      0  V-009/wb_uncached
+PASS            40    8      4  V-011/faulting_pa_zero_effect
+PASS            18    4      0  V-012/exception_squash
+PASS            50   22      0  V-012/mispredict_squash
+PASS            12    3      0  V-021/cp_non_allocating
+PASS            25    7      0  V-021/preserve_spill_coherence
+PASS            13    3      0  V-021/wb_write_around
+# RTL counters (schema roll-up)
+bridge_tlb_flushes     0
+bridge_tlb_misses      0
+l2_bank_stalls         0
+l2_bus_faults          0
+l2_bypass_gets         5
+l2_bypass_puts         37
+l2_conv_dirty_wb       0
+l2_conversions         26
+l2_hit_invals          14
+l2_hit_reads           9
+l2_sideband_ops        238
+l2_spill_lines         2
+l2_spm_line_reads      96
+l2_spm_line_writes     46
+rtl_counter_registers  24
+spm_alloc              2
+spm_bridge_ops         49
+spm_config             4
+spm_dealloc            2
+spm_faults             6
+spm_lsq_ops            112
+spm_reads              31
+spm_writes             32
