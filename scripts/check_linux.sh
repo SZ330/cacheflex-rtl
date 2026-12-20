@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Fresh verification run for Phase2-Compiler-Kernels 3 (TASK-16): comment only, no behavior change.
 # V4 linux-os check: UAPI header for the RISC-V guest, frozen cause-24 kernel contract, pinned
 # FireMarshal Linux/OpenSBI sources and fail-closed rtl-linux targets; then the tests/linux domain
 # suite, which must pass once it exists.  linux/ or a FireMarshal change (vs contracts/domain_baseline.json)

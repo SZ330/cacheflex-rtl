@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Fresh verification run for Phase2-Compiler-Kernels 3 (TASK-16): comment only, no behavior change.
 # V1 sw-compiler check: generated headers compile (host + RISC-V guest), .insn golden encodings
 # assemble bit-exactly with GCC 13.2.0, and FP16 gating keeps scalar FP16 out of guest objects;
 # then the tests/sw domain suite, which must pass once it exists.  sw/ without tests/sw exits 3 (NOT_RUN);
