@@ -272,6 +272,10 @@ def binding_errors(W, t, r, chk_path):
     want_sim = W.sim_sha if t["variants"][0] == "CF" else W.bl_sim_sha
     if mt is None:
         return ["image not in the current test manifest"]
+    if t["variants"][0] == "BL":
+        built = ((W.bl_build or (None, None, {}))[2].get("workload") or {}).get("simulator_sha256")
+        if built != W.bl_sim_sha:
+            errs.append("Phase-1 BL simulator %s is not the one its build receipt records (%s)" % (W.bl_sim_sha, built))
     if r.get("simulator_sha256") != want_sim:
         errs.append("run used simulator %s, the current %s simulator is %s" % (
             r.get("simulator_sha256"), t["variants"][0], want_sim))
@@ -530,7 +534,7 @@ def build_receipt(W, errors):
     starts = [v.get("start_epoch") for v in st.values() if isinstance(v, dict) and v.get("start_epoch")]
     ends = [v.get("end_epoch") for v in st.values() if isinstance(v, dict) and v.get("end_epoch")]
     ok = all(v.get("rc", 0) == 0 for v in st.values() if isinstance(v, dict))
-    base = common(W, "CF", classification(W.vlen, "width"), dict(parent=W.prov.get("parent")))
+    base = common(W, "CF", classification(W.vlen, "directed"), dict(parent=W.prov.get("parent")))
 
     def iso(e):
         return datetime.datetime.fromtimestamp(e, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
