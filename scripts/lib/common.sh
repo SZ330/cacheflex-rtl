@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared helpers for scripts/check_*.sh and scripts/run_*.sh (source, do not execute).
+# Shared helpers for scripts/check_*.sh and scripts/run_*.sh (source this file; do not execute it).
 #
 # Server safety (BUILD_REPRO_SPEC): bounded parallelism and a project TMPDIR.  Nothing is
 # installed: pytest is discovered among interpreters already present on the server.
