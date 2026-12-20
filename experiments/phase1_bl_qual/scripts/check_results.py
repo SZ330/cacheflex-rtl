@@ -36,7 +36,8 @@ owner rulings SPE-149/150 on aggregates):
    the six SPE-113..116 ext gaps (EXT_GAPS); a firtool determinism report belongs to
    the build it is attached to; each width receipt (manifest.json, core_subset.json)
    binds every test receipt, the build receipt and the run record as hashed artifacts
-   and lists every test with the status its receipt has (SPE-150);
+   and lists every test with the status its receipt has (SPE-150); a width with a
+   NOT_RUN test receipt is FAIL in both and names those tests (not_run_tests);
 7. the readiness matrix holds every Phase-1 row (READINESS_ROWS), each answer/level
    follows from its per-width statuses, and a width is NOT_RUN there iff it has no
    receipts or the row's tests were not run there; CPU-03's per-width evidence (build
@@ -241,6 +242,14 @@ def ruling_problems(d, vl, present):
             want = json.load(open(p)).get("status") if os.path.isfile(p) else "NOT_RUN"
             if got not in STATUSES or got != want:
                 out.append(f"vlen_{vl}/{n}: test {t} status {got!r} is not its receipt's {want}")
+        # owner ruling (SYS-08, SYS-22): a width with a NOT_RUN test is an incomplete qualification, FAIL (never
+        # PASS or BLOCKED), and names exactly those tests
+        nr = [t for t in ALL_TESTS if os.path.isfile(os.path.join(d, "receipts", f"{t}.json")) and
+              json.load(open(os.path.join(d, "receipts", f"{t}.json"))).get("status") == "NOT_RUN"]
+        named = (doc.get("qualification") or {}).get("not_run_tests") or []
+        if (nr and doc.get("status") != "FAIL") or named != nr:
+            out.append(f"vlen_{vl}/{n}: {doc.get('status')} naming NOT_RUN tests {named}, but its test receipts give "
+                       f"{nr} NOT_RUN (a width with an unrun test is FAIL and names them)")
     if "build_receipt.json" in present:
         b = json.load(open(os.path.join(d, "build_receipt.json")))["build"]
         det = (b.get("lowering") or {}).get("determinism")

@@ -187,6 +187,10 @@ KNOWN_BL_GAPS = [
          evidence=["verdicts/traps.json case 6"]),
 ]
 
+INCOMPLETE_NOTE = ("incomplete qualification: {} NOT_RUN (no run record); this width receipt is FAIL until every "
+                   "test has run (owner ruling on SYS-08/SYS-22: NOT_RUN tests are never BLOCKED and never make a "
+                   "width PASS)")
+
 SYS22_EXCEPTION = ("Advancing to width N+1 after capturing width N's full failure receipt and root-cause "
                    "diagnosis is a Phase-1 supplied-BL diagnostic characterization exception while width N's "
                    "full-RVV G1/TT-03/TT-04 qualification gates remain open (FAIL).")
@@ -802,8 +806,11 @@ def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
                                                     for t in ALL_TESTS)
     core_tests = [t for t in ALL_TESTS if t not in ("vstart", "arith_div")]
     excluded = reconcile_excluded(W)
+    # owner ruling (SYS-08, SYS-22): a test left out of the run stays NOT_RUN in its own receipt and the width is an
+    # incomplete qualification: full RVV and core subset FAIL (never PASS, never BLOCKED), naming those tests
+    not_run = [t for t in ALL_TESTS if tests[t]["status"] == "NOT_RUN"]
     core_ok = (build_rec["status"] == "PASS" and all(tests[t]["core_status"] == "PASS" for t in core_tests)
-               and excluded["reconciled"])
+               and excluded["reconciled"] and not not_run)
     ext_fail = {t: [f for f in tests[t].get("failures", []) if f["tier"] in ("ext", "diag")]
                 for t in ALL_TESTS if tests[t].get("failures")}
     agg_assert = os.path.join(W.res, "logs", "assertions.log")
@@ -839,7 +846,15 @@ def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
         st = "PASS" if ok else "FAIL"
         blockers = []
         if not ok:
+            for t in not_run:
+                blockers.append(dict(
+                    reason=f"{t}: NOT_RUN (no run record: not part of this width's run); incomplete qualification",
+                    prerequisite=f"a run of {t} on this width's simulator",
+                    evidence=os.path.relpath(tests[t]["receipt"], rdir) if tests[t].get("receipt") else t,
+                    next_action=f"run_suite.py --vlen {W.vlen} --tests {t}, then make_receipts.py --vlen {W.vlen}"))
             for t in ALL_TESTS:
+                if t in not_run:
+                    continue
                 fs = [f for f in tests[t].get("failures", [])
                       if scope == "full_rvv" or (f["tier"] == "core" and t in core_tests)]
                 if (scope == "full_rvv" and tests[t]["full_status"] != "PASS") or \
@@ -877,7 +892,9 @@ def width_receipts(W, base_full, base_core, git0, tests, build_rec, errors):
                 full_rvv_status="PASS" if full_ok else "FAIL", core_subset_status="PASS" if core_ok else "FAIL",
                 tier_rule=TIER_RULE, tests=summary, ext_and_diagnostic_failures=ext_fail,
                 known_bl_gaps=KNOWN_BL_GAPS, g1_status=G1_STATUS, excluded_from_core=excluded,
-                sibling_receipt="core_subset.json" if scope == "full_rvv" else "manifest.json"),
+                sibling_receipt="core_subset.json" if scope == "full_rvv" else "manifest.json",
+                **(dict(not_run_tests=not_run, incomplete_note=INCOMPLETE_NOTE.format(", ".join(not_run)))
+                   if not_run else {})),
             sys22=s22,
             workload=dict(shape=dict(op="data_movement", dims={"tests": len(ALL_TESTS)}),
                           layout="bare-metal suite", precision="int8..int64, fp16, fp32, fp64",

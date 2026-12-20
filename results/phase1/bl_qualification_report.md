@@ -1,6 +1,6 @@
 # Phase 1: BL (SZ330 Ocelot) RVV qualification in Verilator
 
-Generated 2026-12-20T05:43:14Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
+Generated 2026-12-20T05:56:07Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
 
 Sources: parent `1ea455f783f97a7386800d92c9fa4eeb59b93875` (commit the runs used), Chipyard `0e7b02473accdf99ce06bf4e4b1036bcf86e6f78`, Ocelot (nested `generators/boom`) `419cb9491079f2362eb6d404791c2f588dc84243`. No Chipyard, BOOM or Ocelot source was modified.
 
@@ -326,7 +326,8 @@ Run notes:
   receipts and run records (they name this width's `manifest.json`) and the width's own receipts before
   writing any (an aborted reissue removes its partial receipts and publishes no aggregates); it exits
   non-zero when `check_results.py` rejects the republished tree. A test left out of a `--tests` run gets a
-  `NOT_RUN` receipt that credits no execution.
+  `NOT_RUN` receipt that credits no execution (never `BLOCKED`), and the width's full-RVV and core-subset
+  receipts stay FAIL and name it (`not_run_tests`) until every test has run.
   `firtool_recheck.py` rewrites a determinism report only after removing the receipts that hash it (the
   width's receipts, every wider width's receipts and run records) and these aggregates. Every removal
   runs widest width first and removes a file only after the files that name it, so a process killed at

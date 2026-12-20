@@ -228,26 +228,62 @@ def build_cache():
     return out if os.path.isfile(sim) else None
 
 
-@pytest.mark.skipif(build_cache() is None, reason="host-local Phase-1 build cache ($P1_OUT) not present")
-def test_chg42_2_receipts_of_a_partial_run_pass_the_checker_end_to_end(res):
-    """The cited case: a fresh VLEN 128 run of `--tests scalar`, then make_receipts.py."""
+def partial_run(res, kept):
+    """VLEN 128's run record cut down to the tests a `--tests <kept>` run would have recorded."""
     p = os.path.join(res, "vlen_128", "run_results.json")
     doc = jload(p)
     old = doc["tests"]["scalar"]["verdict_file"].split("/vlen_128/")[0]       # the results tree the run wrote
     doc = json.loads(json.dumps(doc).replace(old + "/", res + "/"))
-    doc["tests"] = {"scalar": doc["tests"]["scalar"]}
+    doc["tests"] = {t: doc["tests"][t] for t in kept}
     for i in doc["invocations"]:
-        i["tests"] = ["scalar"]
+        i["tests"] = list(kept)
     jsave(doc, p)
+
+
+@pytest.mark.skipif(build_cache() is None, reason="host-local Phase-1 build cache ($P1_OUT) not present")
+@pytest.mark.parametrize("kept", [["scalar"],                                       # the cited case
+                                  [t for t in run_suite.ALL_TESTS if t not in ("vstart", "arith_div")]])
+def test_chg42_2_receipts_of_a_partial_run_pass_the_checker_end_to_end(res, kept):
+    """A fresh VLEN 128 run of `--tests <kept>`, then make_receipts.py. Owner ruling (SYS-08, SYS-22): the
+    unrun tests stay NOT_RUN (never BLOCKED), and the width is FAIL in manifest.json and core_subset.json
+    (incomplete qualification, even when only tests without core checks were left out), naming them."""
+    partial_run(res, kept)
     assert make_receipts.main(["--vlen", "128", "--out", build_cache(), "--res", res]) == 0
     assert check_results.check(res, allow_partial=True) == []
+    nr = [t for t in run_suite.ALL_TESTS if t not in kept]
     q = jload(res, "vlen_128", "qualification.json")
-    assert q["tests"]["scalar"]["status"] == "PASS"
-    assert {q["tests"][t]["status"] for t in run_suite.ALL_TESTS if t != "scalar"} == {"NOT_RUN"}
+    q0 = jload(RES, "vlen_128", "qualification.json")                  # the run tests keep their verdicts
+    assert {t: q["tests"][t]["status"] for t in kept} == {t: q0["tests"][t]["status"] for t in kept}
+    assert {q["tests"][t]["status"] for t in nr} == {"NOT_RUN"}
+    assert (q["full_rvv"], q["core_subset"]) == ("FAIL", "FAIL")
+    for n in ("manifest.json", "core_subset.json"):
+        w = jload(res, "vlen_128", n)
+        assert w["status"] == "FAIL" and w["qualification"]["not_run_tests"] == nr
+        assert all(t in w["qualification"]["incomplete_note"] for t in nr)
+        assert {b["reason"].split(":")[0] for b in w["blockers"] if "NOT_RUN" in b["reason"]} == set(nr)
+    assert all(jload(res, "vlen_128", "receipts", f"{t}.json")["blockers"] == [] for t in nr)
+    report = open(os.path.join(res, "bl_qualification_report.md")).read()
+    assert "Incomplete qualification at VLEN 128: " + ", ".join(f"`{t}`" for t in nr) + " NOT_RUN" in report
     cpu = {i["id"]: i for i in jload(res, "readiness_matrix.json")["items"]}
     assert cpu["CPU-01"]["per_width"]["128"]["full_rvv"] == "PASS"
-    assert cpu["CPU-03"]["per_width"]["128"]["full_rvv"] == "NOT_RUN"    # vcfg not run: no FAIL, no PASS
-    assert cpu["CPU-03"]["per_width"]["128"]["vlenb_observed"] is None
+    if "vcfg" not in kept:
+        assert cpu["CPU-03"]["per_width"]["128"]["full_rvv"] == "NOT_RUN"   # vcfg not run: no FAIL, no PASS
+        assert cpu["CPU-03"]["per_width"]["128"]["vlenb_observed"] is None
+
+
+@pytest.mark.parametrize("n", ["manifest.json", "core_subset.json"])
+def test_chg42_2_width_receipt_must_fail_and_name_its_not_run_tests(res, n):
+    rec = jload(res, "vlen_2048", "receipts", "arith_div.json")
+    rec["status"] = "NOT_RUN"                                          # arith_div left out of the run
+    jsave(rec, res, "vlen_2048", "receipts", "arith_div.json")
+    st = jload(res, "vlen_2048", n)["status"]                         # the core subset is PASS at 2048
+    assert any(f"vlen_2048/{n}: {st} naming NOT_RUN tests [], but its test receipts give ['arith_div'] NOT_RUN" in p
+               for p in check_results.check(res))
+    w = jload(res, "vlen_512", n)
+    w["qualification"]["not_run_tests"] = ["vcfg"]                     # names a test that ran
+    jsave(w, res, "vlen_512", n)
+    assert any(f"vlen_512/{n}: {w['status']} naming NOT_RUN tests ['vcfg'], but its test receipts give []" in p
+               for p in check_results.check(res))
 
 
 # --- CHG-42.3 -------------------------------------------------------------------------

@@ -354,6 +354,11 @@ def render(S, W, rm):
           f"{ep}/{et} | " + ", ".join(f"{k} {v}" for k, v in sorted(oc.items())) +
           f" | {(s22['run_started_utc'] or '')[:19]} → {(s22['run_finished_utc'] or '')[11:19]} |")
     a("")
+    for vl in WIDTHS:
+        nr = [t for t in ALL_TESTS if W[vl]["q"] and W[vl]["q"]["tests"][t]["full_status"] == "NOT_RUN"]
+        if nr:
+            a(f"Incomplete qualification at VLEN {vl}: {', '.join(f'`{t}`' for t in nr)} NOT_RUN (not part of the "
+              "run). Full RVV and the core subset stay FAIL until every test has run (SYS-08, SYS-22).\n")
     a(f"Tiering: {TIER_RULE}.\n")
     a(f"**SYS-22 diagnostic exception.** {SYS22_EXCEPTION}\n")
     a("Run mode per width: " + "; ".join(f"{o['vlen']}: `{o.get('run_mode')}`" for o in S["sys22_ordering"]) +
@@ -567,7 +572,8 @@ RUN_NOTES = """Run notes:
   receipts and run records (they name this width's `manifest.json`) and the width's own receipts before
   writing any (an aborted reissue removes its partial receipts and publishes no aggregates); it exits
   non-zero when `check_results.py` rejects the republished tree. A test left out of a `--tests` run gets a
-  `NOT_RUN` receipt that credits no execution.
+  `NOT_RUN` receipt that credits no execution (never `BLOCKED`), and the width's full-RVV and core-subset
+  receipts stay FAIL and name it (`not_run_tests`) until every test has run.
   `firtool_recheck.py` rewrites a determinism report only after removing the receipts that hash it (the
   width's receipts, every wider width's receipts and run records) and these aggregates. Every removal
   runs widest width first and removes a file only after the files that name it, so a process killed at
