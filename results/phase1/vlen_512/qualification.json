@@ -1,0 +1,357 @@
+{
+ "aggregate_schema": "cforacle-aggregate/1",
+ "kind": "qualification_summary",
+ "scope": {
+  "description": "Phase-1 BL RVV qualification at VLEN=512 (U50CacheBaselineVLEN512): the build_only, full-RVV width, core-subset and per-test receipt cells of this width (SYS-22 order 128 -> 2048); narrative and per-test detail in qualification.details.json",
+  "required": [
+   {
+    "test_id": "BUILD-03",
+    "cell_id": "U50CacheBaselineVLEN512/BL/build",
+    "environment": "build_only",
+    "vlen_bits": 512,
+    "variant": "BL"
+   },
+   {
+    "test_id": "TT-04",
+    "cell_id": "U50CacheBaselineVLEN512/BL",
+    "environment": "rtl_sim",
+    "vlen_bits": 512,
+    "variant": "BL"
+   },
+   {
+    "test_id": "TT-04",
+    "cell_id": "U50CacheBaselineVLEN512/BL/core",
+    "environment": "rtl_sim",
+    "vlen_bits": 512,
+    "variant": "BL"
+   },
+   {
+    "test_id": "P1-BL-scalar",
+    "cell_id": "U50CacheBaselineVLEN512/BL/scalar",
+    "environment": "rtl_sim",
+    "vlen_bits": 512,
+    "variant": "BL"
+   },
+   {
+    "test_id": "P1-BL-vcfg",
+    "cell_id": "U50CacheBaselineVLEN512/BL/vcfg",
+    "environment": "rtl_sim",
+    "vlen_bits": 512,
+    "variant": "BL"
+   },
+   {
+    "test_id": "P1-BL-traps",
+    "cell_id": "U50CacheBaselineVLEN512/BL/traps",
+    "environment": "rtl_sim",
+    "vlen_bits": 512,
+    "variant": "BL"
+   },
+   {
+    "test_id": "P1-BL-arith_int",
+    "cell_id": "U50CacheBaselineVLEN512/BL/arith_int",
+    "environment": "rtl_sim",
+    "vlen_bits": 512,
+    "variant": "BL"
+   },
+   {
+    "test_id": "P1-BL-arith_fp",
+    "cell_id": "U50CacheBaselineVLEN512/BL/arith_fp",
+    "environment": "rtl_sim",
+    "vlen_bits": 512,
+    "variant": "BL"
+   },
+   {
+    "test_id": "P1-BL-strip",
+    "cell_id": "U50CacheBaselineVLEN512/BL/strip",
+    "environment": "rtl_sim",
+    "vlen_bits": 512,
+    "variant": "BL"
+   },
+   {
+    "test_id": "P1-BL-vmem",
+    "cell_id": "U50CacheBaselineVLEN512/BL/vmem",
+    "environment": "rtl_sim",
+    "vlen_bits": 512,
+    "variant": "BL"
+   },
+   {
+    "test_id": "P1-BL-vstart",
+    "cell_id": "U50CacheBaselineVLEN512/BL/vstart",
+    "environment": "rtl_sim",
+    "vlen_bits": 512,
+    "variant": "BL"
+   },
+   {
+    "test_id": "P1-BL-vload_lmul8",
+    "cell_id": "U50CacheBaselineVLEN512/BL/vload_lmul8",
+    "environment": "rtl_sim",
+    "vlen_bits": 512,
+    "variant": "BL"
+   },
+   {
+    "test_id": "P1-BL-vlse_directed",
+    "cell_id": "U50CacheBaselineVLEN512/BL/vlse_directed",
+    "environment": "rtl_sim",
+    "vlen_bits": 512,
+    "variant": "BL"
+   },
+   {
+    "test_id": "P1-BL-arith_div",
+    "cell_id": "U50CacheBaselineVLEN512/BL/arith_div",
+    "environment": "rtl_sim",
+    "vlen_bits": 512,
+    "variant": "BL"
+   }
+  ]
+ },
+ "entries": [
+  {
+   "test_id": "BUILD-03",
+   "cell_id": "U50CacheBaselineVLEN512/BL/build",
+   "environment": "build_only",
+   "vlen_bits": 512,
+   "variant": "BL",
+   "status": "PASS",
+   "receipt": {
+    "path": "build_receipt.json",
+    "sha256": "f9907c66a948a4ee3c0d9ca82bc35a8a5b3d44de5f6b8b86ba1b998320e97040"
+   },
+   "note": "build_only PASS: elaboration -> Verilator simulator; no functional claim"
+  },
+  {
+   "test_id": "TT-04",
+   "cell_id": "U50CacheBaselineVLEN512/BL",
+   "environment": "rtl_sim",
+   "vlen_bits": 512,
+   "variant": "BL",
+   "status": "FAIL",
+   "receipt": {
+    "path": "manifest.json",
+    "sha256": "f90f7b07e33e4b154608ee9b4724e07546b92cb11f65b241ae27a729c57851fa"
+   },
+   "note": "full-RVV width receipt FAIL (PROJECT_EXTENSION); the G1 full-RVV gate stays OPEN unless PASS at every width"
+  },
+  {
+   "test_id": "TT-04",
+   "cell_id": "U50CacheBaselineVLEN512/BL/core",
+   "environment": "rtl_sim",
+   "vlen_bits": 512,
+   "variant": "BL",
+   "status": "PASS",
+   "receipt": {
+    "path": "core_subset.json",
+    "sha256": "c0c33690d4d419cd7e85b4af3d1e97bcb8e3d1799f060258232a0c2ace99a73e"
+   },
+   "note": "kernel-required core subset PASS (FUNCTIONAL_SUBSET); does not close G1"
+  },
+  {
+   "test_id": "P1-BL-scalar",
+   "cell_id": "U50CacheBaselineVLEN512/BL/scalar",
+   "environment": "rtl_sim",
+   "vlen_bits": 512,
+   "variant": "BL",
+   "status": "PASS",
+   "receipt": {
+    "path": "receipts/scalar.json",
+    "sha256": "1aef51e57e7a8e87c0f42ebd11bad5688509cb5f665f0b5f6d8b954faeaced18"
+   },
+   "note": "full RVV PASS; core PASS (11/11 core checks); ext 0/0"
+  },
+  {
+   "test_id": "P1-BL-vcfg",
+   "cell_id": "U50CacheBaselineVLEN512/BL/vcfg",
+   "environment": "rtl_sim",
+   "vlen_bits": 512,
+   "variant": "BL",
+   "status": "PASS",
+   "receipt": {
+    "path": "receipts/vcfg.json",
+    "sha256": "331923aba4c5ff07ca6e0c04e7f637aaf939ec3d6677eee3009dc5e770c1086d"
+   },
+   "note": "full RVV PASS; core PASS (7/7 core checks); ext 0/0"
+  },
+  {
+   "test_id": "P1-BL-traps",
+   "cell_id": "U50CacheBaselineVLEN512/BL/traps",
+   "environment": "rtl_sim",
+   "vlen_bits": 512,
+   "variant": "BL",
+   "status": "FAIL",
+   "receipt": {
+    "path": "receipts/traps.json",
+    "sha256": "7cdc1b7135992114d718b0aa6a292cb4cd46aa108b8f34ea9ab6de84d39e304a"
+   },
+   "note": "full RVV FAIL; core PASS (15/15 core checks); ext 0/2"
+  },
+  {
+   "test_id": "P1-BL-arith_int",
+   "cell_id": "U50CacheBaselineVLEN512/BL/arith_int",
+   "environment": "rtl_sim",
+   "vlen_bits": 512,
+   "variant": "BL",
+   "status": "PASS",
+   "receipt": {
+    "path": "receipts/arith_int.json",
+    "sha256": "c976a29393bd271695855872cec873e75934aa0403dd3043bcf924c7d92d3c1f"
+   },
+   "note": "full RVV PASS; core PASS (364/364 core checks); ext 0/0"
+  },
+  {
+   "test_id": "P1-BL-arith_fp",
+   "cell_id": "U50CacheBaselineVLEN512/BL/arith_fp",
+   "environment": "rtl_sim",
+   "vlen_bits": 512,
+   "variant": "BL",
+   "status": "PASS",
+   "receipt": {
+    "path": "receipts/arith_fp.json",
+    "sha256": "195476cceab8eb1a020be12fc89b6abb889edf77ff81a72d0ff3bfaf97490b50"
+   },
+   "note": "full RVV PASS; core PASS (132/132 core checks); ext 0/0"
+  },
+  {
+   "test_id": "P1-BL-strip",
+   "cell_id": "U50CacheBaselineVLEN512/BL/strip",
+   "environment": "rtl_sim",
+   "vlen_bits": 512,
+   "variant": "BL",
+   "status": "PASS",
+   "receipt": {
+    "path": "receipts/strip.json",
+    "sha256": "b360b994703fd68440986075daa683a3ab6b9b11e43325ad2640b418b5ba48ce"
+   },
+   "note": "full RVV PASS; core PASS (70/70 core checks); ext 0/0"
+  },
+  {
+   "test_id": "P1-BL-vmem",
+   "cell_id": "U50CacheBaselineVLEN512/BL/vmem",
+   "environment": "rtl_sim",
+   "vlen_bits": 512,
+   "variant": "BL",
+   "status": "PASS",
+   "receipt": {
+    "path": "receipts/vmem.json",
+    "sha256": "d51a6fff72d216f2e79f588679ed4116efd9289fea3409ddfb1a256f8f7bb9d6"
+   },
+   "note": "full RVV PASS; core PASS (88/88 core checks); ext 6/6"
+  },
+  {
+   "test_id": "P1-BL-vstart",
+   "cell_id": "U50CacheBaselineVLEN512/BL/vstart",
+   "environment": "rtl_sim",
+   "vlen_bits": 512,
+   "variant": "BL",
+   "status": "FAIL",
+   "receipt": {
+    "path": "receipts/vstart.json",
+    "sha256": "2716f41b8f2c28c7ec302ad96e96d327ed135dc69bd577da3181f9288ab60135"
+   },
+   "note": "full RVV FAIL; core DIAGNOSTIC (n/a core checks); ext n/a; diagnostic probes OK 76/164"
+  },
+  {
+   "test_id": "P1-BL-vload_lmul8",
+   "cell_id": "U50CacheBaselineVLEN512/BL/vload_lmul8",
+   "environment": "rtl_sim",
+   "vlen_bits": 512,
+   "variant": "BL",
+   "status": "FAIL",
+   "receipt": {
+    "path": "receipts/vload_lmul8.json",
+    "sha256": "65ec13ac3ccb03f46a1f27856681a34a45eadce8df893e207b7613509ce01477"
+   },
+   "note": "full RVV FAIL; core PASS (46/46 core checks); ext 12/16"
+  },
+  {
+   "test_id": "P1-BL-vlse_directed",
+   "cell_id": "U50CacheBaselineVLEN512/BL/vlse_directed",
+   "environment": "rtl_sim",
+   "vlen_bits": 512,
+   "variant": "BL",
+   "status": "FAIL",
+   "receipt": {
+    "path": "receipts/vlse_directed.json",
+    "sha256": "d649676531329cdcfa4c726fccd9d8c9f65b43bd52bab8203e29d530dbf08700"
+   },
+   "note": "full RVV FAIL; core PASS (23/23 core checks); ext 7/15"
+  },
+  {
+   "test_id": "P1-BL-arith_div",
+   "cell_id": "U50CacheBaselineVLEN512/BL/arith_div",
+   "environment": "rtl_sim",
+   "vlen_bits": 512,
+   "variant": "BL",
+   "status": "FAIL",
+   "receipt": {
+    "path": "receipts/arith_div.json",
+    "sha256": "3868a0c50218fd5a7795ca6a143793bad2ea6c697ecdee52f921cb0710252f8d"
+   },
+   "note": "full RVV FAIL; core N/A (0/0 core checks); ext 16/24"
+  }
+ ],
+ "source_receipts": [
+  {
+   "path": "build_receipt.json",
+   "sha256": "f9907c66a948a4ee3c0d9ca82bc35a8a5b3d44de5f6b8b86ba1b998320e97040"
+  },
+  {
+   "path": "core_subset.json",
+   "sha256": "c0c33690d4d419cd7e85b4af3d1e97bcb8e3d1799f060258232a0c2ace99a73e"
+  },
+  {
+   "path": "manifest.json",
+   "sha256": "f90f7b07e33e4b154608ee9b4724e07546b92cb11f65b241ae27a729c57851fa"
+  },
+  {
+   "path": "receipts/arith_div.json",
+   "sha256": "3868a0c50218fd5a7795ca6a143793bad2ea6c697ecdee52f921cb0710252f8d"
+  },
+  {
+   "path": "receipts/arith_fp.json",
+   "sha256": "195476cceab8eb1a020be12fc89b6abb889edf77ff81a72d0ff3bfaf97490b50"
+  },
+  {
+   "path": "receipts/arith_int.json",
+   "sha256": "c976a29393bd271695855872cec873e75934aa0403dd3043bcf924c7d92d3c1f"
+  },
+  {
+   "path": "receipts/scalar.json",
+   "sha256": "1aef51e57e7a8e87c0f42ebd11bad5688509cb5f665f0b5f6d8b954faeaced18"
+  },
+  {
+   "path": "receipts/strip.json",
+   "sha256": "b360b994703fd68440986075daa683a3ab6b9b11e43325ad2640b418b5ba48ce"
+  },
+  {
+   "path": "receipts/traps.json",
+   "sha256": "7cdc1b7135992114d718b0aa6a292cb4cd46aa108b8f34ea9ab6de84d39e304a"
+  },
+  {
+   "path": "receipts/vcfg.json",
+   "sha256": "331923aba4c5ff07ca6e0c04e7f637aaf939ec3d6677eee3009dc5e770c1086d"
+  },
+  {
+   "path": "receipts/vload_lmul8.json",
+   "sha256": "65ec13ac3ccb03f46a1f27856681a34a45eadce8df893e207b7613509ce01477"
+  },
+  {
+   "path": "receipts/vlse_directed.json",
+   "sha256": "d649676531329cdcfa4c726fccd9d8c9f65b43bd52bab8203e29d530dbf08700"
+  },
+  {
+   "path": "receipts/vmem.json",
+   "sha256": "d51a6fff72d216f2e79f588679ed4116efd9289fea3409ddfb1a256f8f7bb9d6"
+  },
+  {
+   "path": "receipts/vstart.json",
+   "sha256": "2716f41b8f2c28c7ec302ad96e96d327ed135dc69bd577da3181f9288ab60135"
+  }
+ ],
+ "totals": {
+  "PASS": 8,
+  "FAIL": 6,
+  "BLOCKED": 0,
+  "NOT_RUN": 0,
+  "UNSUPPORTED": 0
+ },
+ "generated_utc": "2026-12-20T07:28:39Z"
+}

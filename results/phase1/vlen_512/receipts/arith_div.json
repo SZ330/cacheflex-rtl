@@ -1,0 +1,575 @@
+{
+ "schema_version": "1.0.0",
+ "classification": "PROJECT_EXTENSION",
+ "architecture": "riscv64",
+ "backend_id": "riscv_rvv_baseline",
+ "build_profile": "U50CacheBaselineVLEN512",
+ "variant": "BL",
+ "source_revisions": {
+  "parent": "1ea455f783f97a7386800d92c9fa4eeb59b93875",
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "patch_hash": null,
+  "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "phase1_scripts_dirty_at_run": false,
+  "receipts_generated_at_parent": "1ea455f783f97a7386800d92c9fa4eeb59b93875",
+  "patch_note": "no Chipyard/BOOM/Ocelot source modified; build-flow adaptations live in experiments/phase1_bl_qual (firtool shim, Verilator flags, harness)"
+ },
+ "spec_revisions": {
+  "interface_registry_version": "1.0.0",
+  "interface_registry_sha256": "ced0577937aeb09691b1af465594b4249e15dcd2ccd91c9a3f31ad85d537095c",
+  "specs_sha256": "261258f33d44f495bbc8786fe3f027a231af03a0565d3844512ad56fb1e29caf"
+ },
+ "tools": {
+  "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "firtool": "CIRCT firtool-1.99.1",
+  "chisel": "3.5.6 (3rdparty/chipyard/build.sbt)",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)"
+ },
+ "vector": {
+  "VLEN_bits": 512,
+  "vlenb": 64,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "per case (verdicts/<test>.json)",
+  "fp16": {
+   "vector_fp16": "executed as SEW=16 V encodings (vf*.vv/.vf, vfmacc family, vfredosum, vfdiv/vfsqrt)",
+   "zvfh_advertised": false,
+   "scalar_zfhmin": false
+  },
+  "isa_flags": "-march=rv64imafdv -mabi=lp64d",
+  "physical_lanes": null,
+  "bus_width_bits": null,
+  "dts_isa": "rv64imafdcvZicsr_Zifencei_Zihpm"
+ },
+ "config": {
+  "l2_ways": 8,
+  "spm_ways": 0,
+  "clock_hz": null,
+  "memory_map": "MEM-MAP-1",
+  "tiling": null,
+  "chipyard_config": "SmallBobcatV512Config",
+  "supplied_reference_config": "SmallBobcatV512Config",
+  "l2": {
+   "kind": "InclusiveCache (sifive-cache, Chipyard default)",
+   "ways": 8,
+   "sets": 1024,
+   "line_bytes": 64,
+   "bytes": 524288
+  },
+  "dram": "0x80000000 + 256 MiB (testchipip SimDRAM); test images use the first 16 MiB",
+  "profile_note": "build_profile U50CacheBaselineVLEN512 is realized by the supplied SmallBobcatV512Config (no separate <id>Config class yet)"
+ },
+ "run_id": "p1-bl-512-arith_div-20261220T002548Z",
+ "test_id": "P1-BL-arith_div",
+ "cell_id": "U50CacheBaselineVLEN512/BL/arith_div",
+ "timestamp_utc": "2026-12-20T00:27:29.430495Z",
+ "environment": "rtl_sim",
+ "runtime_mode": "bare_metal",
+ "status": "FAIL",
+ "gates": [
+  "CPU-02"
+ ],
+ "qualification": {
+  "full_rvv_status": "FAIL",
+  "core_status": "N/A",
+  "tier_rule": "core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8, misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core (indexed, segment and fault-only-first loads included)",
+  "core": "0/0",
+  "ext": "16/24",
+  "diag": "n/a",
+  "outcome_counts": null,
+  "failures": [
+   {
+    "id": 340,
+    "tier": "ext",
+    "mode": "wrong_result",
+    "desc": "vdiv.vv e8 m1 vl=64 tu/mu",
+    "error": "elem 2: got 0x0 allowed ['0xff']"
+   },
+   {
+    "id": 341,
+    "tier": "ext",
+    "mode": "hang",
+    "desc": "vdiv.vv e8 m2 vl=128 tu/mu",
+    "error": "HANG: pipeline wedged during this case (re-launched past it)"
+   },
+   {
+    "id": 342,
+    "tier": "ext",
+    "mode": "hang",
+    "desc": "vdiv.vv e8 m4 vl=162 tu/ma",
+    "error": "HANG: pipeline wedged during this case (re-launched past it)"
+   },
+   {
+    "id": 347,
+    "tier": "ext",
+    "mode": "hang",
+    "desc": "vdivu.vv e8 m2 vl=128 tu/mu",
+    "error": "HANG: pipeline wedged during this case (re-launched past it)"
+   },
+   {
+    "id": 348,
+    "tier": "ext",
+    "mode": "hang",
+    "desc": "vdivu.vv e8 m2 vl=10 masked tu/ma",
+    "error": "HANG: pipeline wedged during this case (re-launched past it)"
+   },
+   {
+    "id": 352,
+    "tier": "ext",
+    "mode": "wrong_result",
+    "desc": "vrem.vv e8 m1 vl=64 tu/mu",
+    "error": "elem 0: got 0x28 allowed ['0xd9']"
+   },
+   {
+    "id": 353,
+    "tier": "ext",
+    "mode": "hang",
+    "desc": "vrem.vv e8 m2 vl=128 tu/mu",
+    "error": "HANG: pipeline wedged during this case (re-launched past it)"
+   },
+   {
+    "id": 359,
+    "tier": "ext",
+    "mode": "hang",
+    "desc": "vremu.vv e8 m2 vl=128 tu/mu",
+    "error": "HANG: pipeline wedged during this case (re-launched past it)"
+   }
+  ]
+ },
+ "workload": {
+  "shape": {
+   "op": "elementwise",
+   "dims": {
+    "cases": 24
+   }
+  },
+  "layout": "RVV register groups <-> flat little-endian memory",
+  "precision": "int8, int64",
+  "seed": "0xCAFEF1E5",
+  "description": "integer vdiv/vdivu/vrem/vremu (ext tier, own bounded image)",
+  "input_sha256": "c640c45b401fbc998ef852c603b369b1c0c390a2e3a1970976447fdce455a949",
+  "output_sha256": "e08ae9d3d34bbcf355d2e1a1e740b68a724f7c55c123f2b78c0874537f944e4f",
+  "binary_sha256": "99b83f5207c593d93cbd27010ab6b368b7f580caec234bb9f3db42a51794c366",
+  "loaded_image_sha256": "c640c45b401fbc998ef852c603b369b1c0c390a2e3a1970976447fdce455a949",
+  "flat_bin_sha256": "ace7b8a9c5bc2eb6659492605f191d8b8597f1534316c2bf3d348b81167d9855",
+  "image_provenance": "source ELF (riscv64-unknown-elf-gcc 13.2.0, two-step compile with fixed object paths: byte-reproducible) -> flat image of its PT_LOAD contents at 0x80000000 (objcopy -O binary) -> 64-bit hex words (scripts/elf2hex.py) -> +loadmem=<hex> +loadmem_addr=80000000 preloads the testchipip SimDRAM backing store before reset; the program is started by a TSI (SerialAdapter) write of the hart's CLINT MSIP and tohost/fromhost are polled over TSI (experiments/phase1_bl_qual/harness/p1_tsi.cc). workload.binary_sha256 = source ELF, workload.loaded_image_sha256 = the +loadmem hex actually loaded (measured at every launch). Every Phase-1 test is loaded with +loadmem, so every receipt carries both hashes and this conversion; no test transfers an ELF directly over TSI (that path would record the ELF SHA-256 only).",
+  "hash_source": "run record (results/phase1/vlen_N/run_results.json), re-checked against the current manifest, files, per-launch loaded-image hashes, dumps and verdict",
+  "binding_errors": [],
+  "cases": 24
+ },
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/simulator-SmallBobcatV512Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/tests/arith_div.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=800001c0",
+   "+fromhost=80000240",
+   "+progress=80000200",
+   "+stall=2000000",
+   "+max-cycles=30000000",
+   "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.dump"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-3",
+  "timeout_s": 21600,
+  "exit_code": 0,
+  "start_utc": "2026-12-20T00:25:48.620565Z",
+  "end_utc": "2026-12-20T00:27:29.430495Z",
+  "timeout_cycles": 30000000,
+  "stall_cycles": 2000000,
+  "timeout_policy": "deterministic cycle watchdogs, a timeout after launch is FAIL: +max-cycles per launch, +stall cycles without a progress-word change (HANG), BOOM's 8192-idle-cycle 'Pipeline has hung' assertion (core.scala:1479), plus a wall-clock guard per launch; a hung or asserting case is recorded FAIL and the image is relaunched past it (+poke gen_first / traps_skip)",
+  "sim_verdict": "PASS",
+  "launches": [
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/simulator-SmallBobcatV512Config",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/tests/arith_div.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=2000000",
+     "+max-cycles=30000000",
+     "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.dump"
+    ],
+    "start_utc": "2026-12-20T00:25:48.620565Z",
+    "end_utc": "2026-12-20T00:25:58.815119Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 19430,
+    "rtl_errors": 200,
+    "pokes": [],
+    "log": "../logs/arith_div.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/simulator-SmallBobcatV512Config",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/tests/arith_div.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=2000000",
+     "+max-cycles=30000000",
+     "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r1.dump",
+     "+poke=80000280:156"
+    ],
+    "start_utc": "2026-12-20T00:25:58.843616Z",
+    "end_utc": "2026-12-20T00:26:07.685938Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14907,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x156"
+     ]
+    ],
+    "log": "../logs/arith_div.r1.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/simulator-SmallBobcatV512Config",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/tests/arith_div.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=2000000",
+     "+max-cycles=30000000",
+     "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r2.dump",
+     "+poke=80000280:157"
+    ],
+    "start_utc": "2026-12-20T00:26:07.721759Z",
+    "end_utc": "2026-12-20T00:26:25.288183Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 30206,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x157"
+     ]
+    ],
+    "log": "../logs/arith_div.r2.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/simulator-SmallBobcatV512Config",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/tests/arith_div.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=2000000",
+     "+max-cycles=30000000",
+     "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r3.dump",
+     "+poke=80000280:15c"
+    ],
+    "start_utc": "2026-12-20T00:26:25.321116Z",
+    "end_utc": "2026-12-20T00:26:34.164557Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 14308,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x15c"
+     ]
+    ],
+    "log": "../logs/arith_div.r3.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/simulator-SmallBobcatV512Config",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/tests/arith_div.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=2000000",
+     "+max-cycles=30000000",
+     "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r4.dump",
+     "+poke=80000280:15d"
+    ],
+    "start_utc": "2026-12-20T00:26:34.207802Z",
+    "end_utc": "2026-12-20T00:26:51.824679Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 28416,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x15d"
+     ]
+    ],
+    "log": "../logs/arith_div.r4.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/simulator-SmallBobcatV512Config",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/tests/arith_div.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=2000000",
+     "+max-cycles=30000000",
+     "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r5.dump",
+     "+poke=80000280:162"
+    ],
+    "start_utc": "2026-12-20T00:26:51.863921Z",
+    "end_utc": "2026-12-20T00:27:14.033855Z",
+    "verdict": "RTL_ASSERT_STORM",
+    "exit_code": -1,
+    "cycles": 32855,
+    "rtl_errors": 200,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x162"
+     ]
+    ],
+    "log": "../logs/arith_div.r5.log"
+   },
+   {
+    "argv": [
+     "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/simulator-SmallBobcatV512Config",
+     "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/tests/arith_div.hex",
+     "+loadmem_addr=80000000",
+     "+tohost=800001c0",
+     "+fromhost=80000240",
+     "+progress=80000200",
+     "+stall=2000000",
+     "+max-cycles=30000000",
+     "+dump=8000ab80:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r6.dump",
+     "+poke=80000280:168"
+    ],
+    "start_utc": "2026-12-20T00:27:14.064071Z",
+    "end_utc": "2026-12-20T00:27:29.430495Z",
+    "verdict": "PASS",
+    "exit_code": 0,
+    "cycles": 22769,
+    "rtl_errors": 0,
+    "pokes": [
+     [
+      "0x80000280",
+      "0x168"
+     ]
+    ],
+    "log": "../logs/arith_div.r6.log"
+   }
+  ],
+  "hang_case_ids": [
+   341,
+   342,
+   347,
+   348,
+   353,
+   359
+  ],
+  "rtl_assert_case_ids": []
+ },
+ "correctness": {
+  "oracle": "p1lib exact-rational RVV/IEEE754 model",
+  "tolerances": "exact_bitwise",
+  "atol": 0.0,
+  "rtol": 0.0,
+  "norm_error": 0.0,
+  "tolerance_detail": "bit-exact (0 ULP): single IEEE op, RNE, canonical NaN",
+  "checksums": {
+   "dumps": {
+    "arith_div.dump": "a045e2e6584da346720988eabc2df4973266191b23025f2f1bf706678b57d603",
+    "arith_div.r1.dump": "87a42a9295cda1f1a4e72e12e230cc71d4ed3dbec09c874c9a21fc9d796fc5b1",
+    "arith_div.r2.dump": "ff82f9acbfe090c2a1752b02a7dc4b79cc2e96aeb3b4e5e18546001e957bc3e5",
+    "arith_div.r3.dump": "ef01f60a9ed1c10e4f4682369e7843f769d3371e9c2ab32d17b4fcc6df97fc73",
+    "arith_div.r4.dump": "da4c88e071f5bef8b6397db96e3a0b53ab4919cb5b221eb537e5b789d5311eb9",
+    "arith_div.r5.dump": "217c5499e8cfcbebaefdc0327f36711dad905772588f31a0d8193faba72b4b0a",
+    "arith_div.r6.dump": "7b13ffb5afea69a84c379d2666e7312694a5bd5250d40ed58614ebbfe3d9f6c7"
+   },
+   "verdict_sha256": "59936ed5ea860a0290e9e025fba7f1ce67af8e31a2801db44a2984f26f67d086",
+   "oracle_inputs": {
+    "dumps": [
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.dump",
+      "sha256": "a045e2e6584da346720988eabc2df4973266191b23025f2f1bf706678b57d603"
+     },
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r1.dump",
+      "sha256": "87a42a9295cda1f1a4e72e12e230cc71d4ed3dbec09c874c9a21fc9d796fc5b1"
+     },
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r2.dump",
+      "sha256": "ff82f9acbfe090c2a1752b02a7dc4b79cc2e96aeb3b4e5e18546001e957bc3e5"
+     },
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r3.dump",
+      "sha256": "ef01f60a9ed1c10e4f4682369e7843f769d3371e9c2ab32d17b4fcc6df97fc73"
+     },
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r4.dump",
+      "sha256": "da4c88e071f5bef8b6397db96e3a0b53ab4919cb5b221eb537e5b789d5311eb9"
+     },
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r5.dump",
+      "sha256": "217c5499e8cfcbebaefdc0327f36711dad905772588f31a0d8193faba72b4b0a"
+     },
+     {
+      "path": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_512/runs/arith_div.r6.dump",
+      "sha256": "7b13ffb5afea69a84c379d2666e7312694a5bd5250d40ed58614ebbfe3d9f6c7"
+     }
+    ],
+    "gen": {
+     "arith_div_cases.json": "397cb4821a588cfb1e9dda605d154b74702244386464d3266506af5caac96134",
+     "arith_int_pool.bin": "ece6dcdc4e9bbbbfb90c918e7dac475b21341e738e32446c764784e001bf34bc"
+    }
+   },
+   "oracle_exit_code": 0
+  },
+  "verdict": "FAIL",
+  "nan_inf_count": null,
+  "failing_elements": null,
+  "failing_checks": 8,
+  "fp_metrics": {
+   "n": 0,
+   "nan_exp": 0,
+   "nan_got": 0,
+   "max_abs": 0.0,
+   "max_rel": 0.0,
+   "max_ulp": 0
+  },
+  "rtl_assertions": [
+   "BoomCore.sv:1505 assert__assert_13 @[Counters.scala:50:31, core.scala:1479:{10,11,30}]"
+  ],
+  "vlenb_check": {
+   "expected": 64,
+   "observed": 64
+  },
+  "nan_inf_note": "counted as bit-exact mismatches: NaN/Inf outputs are checked bit-exactly against the oracle (canonical NaN), none outside the oracle's"
+ },
+ "measurements": {
+  "cycles": 162891,
+  "duration_s": 100.6,
+  "clock_hz": null,
+  "gflops": null,
+  "bandwidth_gbps": null,
+  "counters": {
+   "spm_reads": 0,
+   "spm_writes": 0,
+   "spm_bridge_ops": 0,
+   "spm_lsq_ops": 0
+  },
+  "counters_note": "the supplied BL RTL has no CacheFlex SPM/LSQ hardware or counters: spm_reads, spm_writes and spm_bridge_ops are recorded as integer 0, as RESULT_SCHEMA requires for BL variants; the CF > 0 counter rule for CF variants is unaffected",
+  "sim_khz": [
+   1.923,
+   1.696,
+   1.729,
+   1.648,
+   1.623,
+   1.487,
+   1.498
+  ],
+  "repetition_index": 0,
+  "roi": "whole program (all launches)"
+ },
+ "artifacts": [
+  {
+   "path": "../verdicts/arith_div.json",
+   "sha256": "59936ed5ea860a0290e9e025fba7f1ce67af8e31a2801db44a2984f26f67d086",
+   "kind": "oracle_verdict",
+   "description": "oracle verdict (per case/probe)"
+  },
+  {
+   "path": "../logs/arith_div.assertions.log",
+   "sha256": "abd9f77d74f4f5c0334367e54ff851f336e6185d4f99b95850015ea4985fc34f",
+   "kind": "assertion_log",
+   "description": "RTL assertion summary over all launches"
+  },
+  {
+   "path": "../coverage/arith_div.txt",
+   "sha256": "66caef16f9d4d6e648f206396abb35bc2e240d2f84c5be21abcd1adb3aa654bb",
+   "kind": "coverage_log",
+   "description": "functional test-case coverage (no RTL code coverage)"
+  },
+  {
+   "path": "../logs/arith_div.oracle.log",
+   "sha256": "63af58b6cb47adca6fc54cd61063d19ff9ad31d4ac6bb3e0cda89c5c8b1baaaa",
+   "kind": "oracle_log",
+   "description": "oracle invocation and summary"
+  },
+  {
+   "path": "../logs/arith_div.log",
+   "sha256": "bb847e63fbb160683ceea0644a495a5a7a49a68027885091159f93869633dead",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 0 (argv on line 1)"
+  },
+  {
+   "path": "../logs/arith_div.r1.log",
+   "sha256": "88621acbecb5604e50ad8bf87493874f57c3df9c4c3b9f3a2f3823fd3ecff4b2",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 1 (argv on line 1)"
+  },
+  {
+   "path": "../logs/arith_div.r2.log",
+   "sha256": "ed00b2abc7ed5748ff0b92ae56a20fcd9c6e662bd5cd834f8d63b7531cb60543",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 2 (argv on line 1)"
+  },
+  {
+   "path": "../logs/arith_div.r3.log",
+   "sha256": "ea83c48d18788907d6852ed0182b5681046ce40028dfdf2820f20806c3ebbb1d",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 3 (argv on line 1)"
+  },
+  {
+   "path": "../logs/arith_div.r4.log",
+   "sha256": "37ecd7b952f5dc218313b23d11664721c5e2db329cd2d52023ce2c1857cc38a2",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 4 (argv on line 1)"
+  },
+  {
+   "path": "../logs/arith_div.r5.log",
+   "sha256": "7c42b83c969eddd9a54744ac407d167eb325cbc508134854a74e57f47f401a4a",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 5 (argv on line 1)"
+  },
+  {
+   "path": "../logs/arith_div.r6.log",
+   "sha256": "22a6cc3697f765c901c273db17b1f644249bd45cc6288b6fa76fde27a0c0e2cc",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr, launch 6 (argv on line 1)"
+  }
+ ],
+ "blockers": [
+  {
+   "reason": "6 ext-tier check(s) hang: #341 vdiv.vv e8 m2 vl=128 tu/mu; #342 vdiv.vv e8 m4 vl=162 tu/ma; #347 vdivu.vv e8 m2 vl=128 tu/mu; #348 vdivu.vv e8 m2 vl=10 masked tu/ma; #353 vrem.vv e8 m2 vl=128 tu/mu; #359 vremu.vv e8 m2 vl=128 tu/mu",
+   "prerequisite": "supplied-BL RTL fix (Phase 2) or owner ruling",
+   "evidence": "../verdicts/arith_div.json",
+   "next_action": "root-cause in the Ocelot/BOOM RTL; rerun this test as the regression"
+  },
+  {
+   "reason": "2 ext-tier check(s) wrong_result: #340 vdiv.vv e8 m1 vl=64 tu/mu; #352 vrem.vv e8 m1 vl=64 tu/mu",
+   "prerequisite": "supplied-BL RTL fix (Phase 2) or owner ruling",
+   "evidence": "../verdicts/arith_div.json",
+   "next_action": "root-cause in the Ocelot/BOOM RTL; rerun this test as the regression"
+  }
+ ]
+}

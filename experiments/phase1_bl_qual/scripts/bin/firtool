@@ -1,0 +1,65 @@
+#!/bin/bash
+# firtool compatibility shim for the pinned Chipyard (Chisel 3.5.6) flow.
+#
+# 3rdparty/chipyard/common.mk was written for CIRCT ~1.3x; the host firtool
+# mandated by BUILD_REPRO_SPEC.md §4 is CIRCT firtool-1.99.1, which
+#   1. no longer accepts three options common.mk passes:
+#        --dedup                     (deduplication is the default)
+#        --emit-metadata             (metadata emission is the default)
+#        --repl-seq-mem-circuit=...  (the circuit name is implied)
+#   2. rejects FIRRTL older than 2.0.0 ("FIRRTL version must be >=2.0.0"),
+#      while Chisel 3.5.6 / SFC emit "FIRRTL version 1.1.0". The 1.1.0 text
+#      produced here uses no construct removed in 2.0.0 (old-style `reg ...
+#      with:` syntax is only removed in 3.0.0), so the input is re-labelled
+#      2.0.0 in a sibling copy (<input>.fir2.fir); the original is untouched.
+#   3. (Chisel-3.5 path only) DontTouch targets naming flattened aggregates
+#      are remapped to their Low-FIRRTL leaves (scripts/bin/p1_fix_annos.py).
+# All other arguments pass through verbatim; every rewrite is logged to
+# $P1_FIRTOOL_LOG for provenance.
+REAL_FIRTOOL="${P1_REAL_FIRTOOL:-/workspace/local_tools/firtool-1.99.1/bin/firtool}"
+args=()
+dropped=()
+relabelled=""
+for a in "$@"; do
+  case "$a" in
+    --dedup|--emit-metadata|--repl-seq-mem-circuit=*) dropped+=("$a") ;;
+    *.fir)
+      if [ -f "$a" ] && head -1 "$a" | grep -q '^FIRRTL version 1\.'; then
+        out="${a%.fir}.fir2.fir"
+        sed '1s/^FIRRTL version 1\.[0-9]*\.[0-9]*$/FIRRTL version 2.0.0/' "$a" > "$out" || exit 1
+        relabelled="$a -> $out"
+        args+=("$out")
+      else
+        args+=("$a")
+      fi
+      ;;
+    *) args+=("$a") ;;
+  esac
+done
+# 3. With the relabelled (SFC Low-FIRRTL) input, remap DontTouch annotations
+#    that still name pre-lowering aggregates (see p1_fix_annos.py).
+annofix=""
+if [ -n "$relabelled" ]; then
+  fir_in="${relabelled##* -> }"
+  for i in "${!args[@]}"; do
+    case "${args[$i]}" in
+      --annotation-file=*)
+        ain="${args[$i]#--annotation-file=}"
+        aout="${ain%.json}.fir2.json"
+        python3 "$(dirname "$0")/p1_fix_annos.py" "$fir_in" "$ain" "$aout" "${aout%.json}.report.txt" >/dev/null || exit 1
+        args[$i]="--annotation-file=$aout"
+        annofix="$ain -> $aout ($(head -1 "${aout%.json}.report.txt"))"
+        ;;
+    esac
+  done
+fi
+if [ -n "${P1_FIRTOOL_LOG:-}" ]; then
+  {
+    echo "real: $REAL_FIRTOOL"
+    echo "dropped: ${dropped[*]}"
+    echo "relabelled: $relabelled"
+    echo "annotations: $annofix"
+    echo "argv: ${args[*]}"
+  } >> "$P1_FIRTOOL_LOG"
+fi
+exec "$REAL_FIRTOOL" "${args[@]}"
