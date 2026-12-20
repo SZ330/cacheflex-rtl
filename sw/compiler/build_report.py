@@ -181,6 +181,8 @@ def main() -> int:
         "source_sha": a.source_sha,
         "build_id": a.build_id,
         "toolchain": toolchain,
+        "march": a.march,
+        "mabi": a.mabi,
         "cflags": a.cflags,
         "ldflags": a.ldflags,
         "opts": a.opts.split(),

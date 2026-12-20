@@ -259,6 +259,12 @@ def test_toolchain_identity_is_exact(built, tmp_path):
         "%s %s\n" % (k, t["components"][k]["sha256"]) for k in sorted(t["components"])).encode()).hexdigest()
     assert t["commit"] is None and "records no VCS commit" in t["commit_note"] and t["pkgversion"] == "g", t
     assert cfasm.toolchain_stamp(t) in (BUILD / "config" / "guest.txt").read_text()
+    # owner ruling on CC-001..005: with the pinned toolchain's commit null (stated) and its content identity,
+    # the report also states -march / -mabi, flags, linker script and every artifact's SHA-256
+    assert (built["march"], built["mabi"]) == ("rv64imafdv", "lp64d") and t["flags"] == ["-march=rv64imafdv", "-mabi=lp64d"]
+    assert "-march=%s" % built["march"] in built["cflags"] and "-mabi=%s" % built["mabi"] in built["cflags"]
+    assert built["linker_script"]["sha256"] == hashlib.sha256((SW / "compiler" / "baremetal.ld").read_bytes()).hexdigest()
+    assert all(re.fullmatch(r"[0-9a-f]{64}", im["elf_sha256"]) for im in built["images"])
     cap = json.loads((BUILD / "capability_report.json").read_text())
     assert cap["toolchain"]["gcc"]["toolchain_sha256"] == t["toolchain_sha256"]
     assert cap["toolchain"]["target_triple"] == dumpmachine
