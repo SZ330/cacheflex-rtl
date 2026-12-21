@@ -1,0 +1,341 @@
+{
+ "schema_version": "1.0.0",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "architecture": "riscv64",
+ "backend_id": "riscv_rvv_cacheflex",
+ "build_profile": "U50CacheFlexVLEN256",
+ "variant": "CF",
+ "source_revisions": {
+  "parent": "931dce23dc9bd32d4f5ebd95d002863cb370e2e8",
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "patch_hash": "44d497fd1dc6185fb38c3d898314c31386b48edfd3ed0ec40f280c4aa2ed3bf0",
+  "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "rocket_chip": "25230cf0477ed7ad8e91642fc109dc4f87dc1c79",
+  "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
+  "rtl_built_at_parent": "e55f30bba5464cfa6b02c51969dd2da8c494b749",
+  "phase2_inputs_dirty_at_run": false,
+  "receipts_generated_at_parent": "931dce23dc9bd32d4f5ebd95d002863cb370e2e8",
+  "patch_note": "CacheFlex RTL = pinned 3rdparty/chipyard + versioned overlay hw/cacheflex/overlay (patch_hash = overlay tree SHA-256, cacheflex_provenance.json); 3rdparty untouched"
+ },
+ "spec_revisions": {
+  "interface_registry_version": "1.0.0",
+  "interface_registry_sha256": "d906de8de6c694a38d611fead3d5df34459c2e1d45718de62811c180fb25f0d4",
+  "specs_sha256": "2e0f6305b863a94e985d739ab4e1e8b5df4b76fd8cd68f1527e3c9cac88a3fba"
+ },
+ "tools": {
+  "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "firtool": "CIRCT firtool-1.99.1",
+  "chisel": "3.5.6 (3rdparty/chipyard/build.sbt)",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)"
+ },
+ "vector": {
+  "VLEN_bits": 256,
+  "vlenb": 32,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "per case (verdicts/<test>.json)",
+  "fp16": {
+   "vector_fp16": "SEW=16 V encodings (vfwmacc/vfwcvt/vfncvt and the FP16 kernels' ops), probed at start-up by every workload image",
+   "zvfh_advertised": false,
+   "scalar_zfhmin": false
+  },
+  "isa_flags": "-march=rv64imafdv -mabi=lp64d",
+  "physical_lanes": null,
+  "bus_width_bits": null,
+  "dts_isa": "rv64imafdcvZicsr_Zifencei_Zihpm"
+ },
+ "config": {
+  "l2_ways": 8,
+  "spm_ways": 7,
+  "clock_hz": null,
+  "memory_map": "MEM-MAP-1",
+  "tiling": null,
+  "chipyard_config": "U50CacheFlexVLEN256Config",
+  "supplied_reference_config": "SmallBobcatConfig",
+  "l2": {
+   "kind": "InclusiveCache (sifive-cache) + CacheFlex X-state ways, SPM sideband",
+   "ways": 8,
+   "sets": 1024,
+   "line_bytes": 64,
+   "bytes": 524288
+  },
+  "dram": "0x80000000 + 256 MiB (testchipip SimDRAM, Phase-2 AXI model harness/p2_dram.cc)"
+ },
+ "run_id": "p2-cf-256-ordering-20261221060102",
+ "test_id": "TT-08",
+ "cell_id": "U50CacheFlexVLEN256/CF/ordering",
+ "timestamp_utc": "2026-12-21T06:01:02Z",
+ "environment": "rtl_sim",
+ "runtime_mode": "bare_metal",
+ "status": "PASS",
+ "gates": [
+  "TT-08",
+  "O-01",
+  "O-02",
+  "O-03",
+  "O-04",
+  "O-05",
+  "O-06",
+  "O-07",
+  "O-08",
+  "O-09",
+  "O-10",
+  "O-11",
+  "O-12"
+ ],
+ "workload": {
+  "shape": {
+   "op": "data_movement",
+   "dims": {
+    "orderings": 12
+   }
+  },
+  "layout": "cf_bridge directed ordering cases",
+  "precision": "raw bits",
+  "seed": null,
+  "input_sha256": "ef05f7d1ddde3df7de0fb3d77b099b3b2215918a8461a13f3f8aab7ab5ceb6ea",
+  "output_sha256": "bc3559f3f85ec157cb9e157ff65e2c39221ec1e1e838756633ffc381946b07bc",
+  "binary_sha256": "49a3a62446d232105c2bf9520c6765163732e31a9d4afbd4b6195f011720eecc"
+ },
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_256/simulator-U50CacheFlexVLEN256Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_256/tests/cf_bridge.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=800001c0",
+   "+fromhost=80000240",
+   "+progress=80000200",
+   "+stall=4000000",
+   "+max-cycles=40000000",
+   "+dump=80010000:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_256/runs/CF/cf_bridge.out.bin",
+   "+cf_counters=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_256/runs/CF/cf_bridge.counters.json",
+   "+cf_dram_watch=81900000",
+   "+cf_dram_watch=81910040"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_256/runs/CF",
+  "timeout_s": 21600,
+  "exit_code": 0,
+  "start_utc": "2026-12-21T05:57:46Z",
+  "end_utc": "2026-12-21T06:01:02Z"
+ },
+ "correctness": {
+  "oracle": "tests/oracle/cforacle/archmodel.py (sequential ISA model)",
+  "tolerances": "exact_bitwise",
+  "atol": 0.0,
+  "rtol": 0.0,
+  "norm_error": 0.0,
+  "nan_inf_count": 0,
+  "failing_elements": 0,
+  "checksums": {
+   "dump_sha256": "bc3559f3f85ec157cb9e157ff65e2c39221ec1e1e838756633ffc381946b07bc",
+   "verdict_sha256": "d49e4a7aca63ea90a856241cfedff3b52a93802597aa835c07d6363d3bfc790d",
+   "counters_sha256": "75fe6781bcafbe7c0da7368abaf38761aa8888e2675655e25a84baac4ceaf237"
+  },
+  "verdict": "PASS",
+  "orderings": {
+   "O-01": {
+    "cases": {
+     "O-01/store_then_cp": "PASS"
+    },
+    "functional": "PASS",
+    "status": "PASS"
+   },
+   "O-02": {
+    "cases": {
+     "O-02/cp_then_ld": "PASS"
+    },
+    "functional": "PASS",
+    "status": "PASS"
+   },
+   "O-03": {
+    "cases": {
+     "O-03/cp_then_st": "PASS"
+    },
+    "functional": "PASS",
+    "status": "PASS"
+   },
+   "O-04": {
+    "cases": {
+     "O-04/older_load_then_cp": "PASS"
+    },
+    "functional": "PASS",
+    "status": "PASS"
+   },
+   "O-05": {
+    "cases": {
+     "O-05/st_then_wb": "PASS"
+    },
+    "functional": "PASS",
+    "status": "PASS"
+   },
+   "O-06": {
+    "cases": {
+     "O-06/wb_then_immediate_loads": "PASS",
+     "O-06/wb_then_load": "PASS"
+    },
+    "functional": "PASS",
+    "hardware_evidence": {
+     "counter": "cnt_bridge_ld_replays",
+     "value": 6,
+     "meaning": "spm_wb installs that replayed younger loads of the destination line which had already executed (LSU memory-ordering mini-exception)"
+    },
+    "status": "PASS"
+   },
+   "O-07": {
+    "cases": {
+     "O-07/wb_then_store": "PASS"
+    },
+    "functional": "PASS",
+    "status": "PASS"
+   },
+   "O-08": {
+    "cases": {
+     "O-08/wb_then_spm_st": "PASS"
+    },
+    "functional": "PASS",
+    "status": "PASS"
+   },
+   "O-09": {
+    "cases": {
+     "O-09/loads_overlap_bridge": "PASS",
+     "O-09/unrelated_progress": "PASS"
+    },
+    "functional": "PASS",
+    "hardware_evidence": {
+     "counter": "cnt_bridge_overlap_loads",
+     "value": 90,
+     "meaning": "cycles in which a younger load wrote back while a bridge was in flight"
+    },
+    "status": "PASS",
+    "progress": {
+     "bridge_cycles": 400,
+     "bridge_then_loads_cycles": 1362,
+     "case": "O-09/loads_overlap_bridge",
+     "hidden_cycles": 560,
+     "loads_cycles": 1522,
+     "rounds": [
+      {
+       "bridge": 50,
+       "bridge_then_loads": 144,
+       "loads": 178
+      },
+      {
+       "bridge": 50,
+       "bridge_then_loads": 186,
+       "loads": 177
+      },
+      {
+       "bridge": 50,
+       "bridge_then_loads": 206,
+       "loads": 198
+      },
+      {
+       "bridge": 50,
+       "bridge_then_loads": 146,
+       "loads": 198
+      },
+      {
+       "bridge": 50,
+       "bridge_then_loads": 144,
+       "loads": 198
+      },
+      {
+       "bridge": 50,
+       "bridge_then_loads": 165,
+       "loads": 198
+      },
+      {
+       "bridge": 50,
+       "bridge_then_loads": 165,
+       "loads": 177
+      },
+      {
+       "bridge": 50,
+       "bridge_then_loads": 206,
+       "loads": 198
+      }
+     ]
+    }
+   },
+   "O-10": {
+    "cases": {
+     "O-10/bridge_then_fence_ecall": "PASS"
+    },
+    "functional": "PASS",
+    "status": "PASS"
+   },
+   "O-11": {
+    "cases": {
+     "O-11/faulting_bridge_zero_effect": "PASS"
+    },
+    "functional": "PASS",
+    "status": "PASS"
+   },
+   "O-12": {
+    "cases": {
+     "O-12/back_to_back_mixed_latency": "PASS"
+    },
+    "functional": "PASS",
+    "status": "PASS"
+   }
+  },
+  "verdict_note": "O-01..O-12 verdicts from the cf_bridge oracle replay; O-06 / O-09 also need their CfUnit counters nonzero; bridges complete before they retire, so O-10's retained records are never outstanding at a fence / context switch"
+ },
+ "measurements": {
+  "cycles": null,
+  "duration_s": null,
+  "clock_hz": null,
+  "gflops": null,
+  "bandwidth_gbps": null,
+  "counters": {
+   "spm_reads": 33,
+   "spm_writes": 34,
+   "spm_bridge_ops": 68,
+   "spm_lsq_ops": 135
+  },
+  "repetition_index": 0,
+  "roi": "cf_bridge ordering cases"
+ },
+ "artifacts": [
+  {
+   "path": "cf_bridge.json",
+   "sha256": "b9a6e273482217904225290d489a6cb5997708852353f6fc44f54f1aa98d27cb",
+   "kind": "receipt",
+   "description": "cf_bridge receipt (O-xx cases)"
+  },
+  {
+   "path": "../verdicts/cf_bridge.json",
+   "sha256": "d49e4a7aca63ea90a856241cfedff3b52a93802597aa835c07d6363d3bfc790d",
+   "kind": "oracle_verdict",
+   "description": "cf_bridge oracle verdict (per case)"
+  },
+  {
+   "path": "../logs/cf_bridge.assertions.log",
+   "sha256": "4e8b18256142b939bef5427ad74870d7b6bcfad629a4e9c94caf746868c5a10a",
+   "kind": "assertion_log",
+   "description": "RTL assertion summary of the cf_bridge run"
+  },
+  {
+   "path": "../coverage/ordering.txt",
+   "sha256": "6f4581fd2f4eb666963ac8f1c8f09a002652b2d46ba11bdca7ff0661e30183df",
+   "kind": "coverage_log",
+   "description": "ordering coverage: O-xx cases + counters"
+  }
+ ],
+ "blockers": []
+}
