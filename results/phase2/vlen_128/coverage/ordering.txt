@@ -1,0 +1,14 @@
+# ordering coverage of VLEN=128: per O-xx status, oracle-checked cf_bridge cases and the hardware evidence counters
+PASS     O-01 cases=O-01/store_then_cp evidence=None
+PASS     O-02 cases=O-02/cp_then_ld evidence=None
+PASS     O-03 cases=O-03/cp_then_st evidence=None
+PASS     O-04 cases=O-04/older_load_then_cp evidence=None
+PASS     O-05 cases=O-05/st_then_wb evidence=None
+PASS     O-06 cases=O-06/wb_then_immediate_loads,O-06/wb_then_load evidence={'counter': 'cnt_bridge_ld_replays', 'value': 6, 'meaning': 'spm_wb installs that replayed younger loads of the destination line which had already executed (LSU memory-ordering mini-exception)'}
+PASS     O-07 cases=O-07/wb_then_store evidence=None
+PASS     O-08 cases=O-08/wb_then_spm_st evidence=None
+PASS     O-09 cases=O-09/loads_overlap_bridge,O-09/unrelated_progress evidence={'counter': 'cnt_bridge_overlap_loads', 'value': 82, 'meaning': 'cycles in which a younger load wrote back while a bridge was in flight'}
+PASS     O-10 cases=O-10/bridge_then_fence_ecall evidence=None
+PASS     O-11 cases=O-11/faulting_bridge_zero_effect evidence=None
+PASS     O-12 cases=O-12/back_to_back_mixed_latency evidence=None
+# O-09 progress (cycles): {'bridge_cycles': 400, 'bridge_then_loads_cycles': 1487, 'case': 'O-09/loads_overlap_bridge', 'hidden_cycles': 410, 'loads_cycles': 1497, 'rounds': [{'bridge': 50, 'bridge_then_loads': 185, 'loads': 198}, {'bridge': 50, 'bridge_then_loads': 186, 'loads': 177}, {'bridge': 50, 'bridge_then_loads': 206, 'loads': 210}, {'bridge': 50, 'bridge_then_loads': 186, 'loads': 178}, {'bridge': 50, 'bridge_then_loads': 147, 'loads': 198}, {'bridge': 50, 'bridge_then_loads': 185, 'loads': 140}, {'bridge': 50, 'bridge_then_loads': 206, 'loads': 198}, {'bridge': 50, 'bridge_then_loads': 186, 'loads': 198}]}
