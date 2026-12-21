@@ -1,0 +1,44 @@
+# Phase 3 — G5L-RTL: normal-L2 RV64 Linux on the Phase-1 Ocelot BL RTL
+
+Boots the guest Linux bundle (`linux/`, built by `linux/scripts/bundle.py`) on the unmodified
+Phase-1 Verilator simulators (`experiments/phase1_bl_qual`, one per VLEN) and turns each boot
+into result_schema 1.0.0 receipts under `results/phase3/vlen_<N>/`.
+
+```
+source linux/env.sh
+python3 linux/scripts/bundle.py all                 # OpenSBI + Image + DTB + initramfs + driver -> $P3_OUT/bundle
+python3 experiments/phase3_linux/scripts/qualify.py --vlen 128   # then 256, 512, 1024, 2048 (SYS-22)
+```
+
+`qualify.py --vlen N` refuses to start unless VLEN N-1's G5L-RTL cells are PASS. It records that
+check in `sequence.json`, takes an immutable snapshot of the bundle, and then runs the steps below:
+
+| step | script | output |
+|---|---|---|
+| boot | `run_boot.py` | `console.log` (HTIF console), `console.tsv` (line arrival times), `harness.log`, `run.json`, `log_buf.bin` + `printk_infos.bin` (kernel ring buffer dumped at exit) |
+| parse | `parse_boot_log.py` | `boot_evidence.json` (OpenSBI/kernel facts, `@@CF` markers) |
+| oracle | `oracle_check.py` | `oracle.json`: GEMM bit-exact vs `fp16(gemm_ref_fp32)`, FP64 policy for GEMM and attention |
+| kernel log | `kmsg.py` | `kernel_log.txt` (complete printk ring buffer) |
+| receipts | `make_receipts.py` | `receipts/*.json`, `qualification.json` (+ `.details.json`), `coverage/`, `run/` |
+| aggregates | `summarize.py` | `linux_qualification_summary.json`, `readiness_matrix.json` (+ `.details.json` with the Linux readiness keys) |
+
+The guest's work comes from `linux/rootfs/init` and `linux/rootfs/cf-run-tests`, which run one pass
+of the `sw/linux` programs and then power off. The cells are:
+
+- **Evaluated from the boot:**
+  - `LNX-T01` firmware → OpenSBI → Linux entry;
+  - `LNX-T02` PID 1 with static and dynamic user ELFs;
+  - `LNX-T03` timers, traps, VM, syscalls, fork/exec, signals and preemption;
+  - `LNX-T04` cells: scalar FP16 GEMM 16×16×64, W1–W7 at 1/64 scale, attention unfused and fused, L2 latency plus memcpy;
+  - `LNX-T15` the CacheFlex-capable kernel on normal L2 performs zero SPM operations;
+  - `LNX-T16` driver/UAPI discovery, fail-closed behaviour and ABI mismatch.
+- **BLOCKED:**
+  - `LNX-T10` is labelled `LINUX_SCALAR_ONLY`, because the Phase-1 RTL fails the `vstart != 0` restart probes;
+  - `LNX-T05..T09` and `T11..T12` need the CacheFlex RTL;
+  - `LNX-T13..T14` are U50 on-card tests.
+
+A cell is PASS only when its evidence is present in the log and every check holds. Missing evidence makes it FAIL.
+`tests/linux/test_receipt_pipeline.py` checks this on synthetic logs.
+
+`make rtl-linux-N` (`scripts/run_rtl.sh linux N`) remains the CacheFlex-profile flow (G5C-RTL).
+It writes a BLOCKED receipt until the Phase-2 CacheFlex RTL exists.

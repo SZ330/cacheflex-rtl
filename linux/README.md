@@ -1,0 +1,19 @@
+# RV64 guest Linux boot bundle (REP-LNX-01..02, FW-012..014, LNX-005..011)
+
+```
+source linux/env.sh
+python3 linux/scripts/bundle.py all        # -> $P3_OUT/bundle (build cache; nothing written under 3rdparty/)
+```
+
+| piece | source | notes |
+|---|---|---|
+| sources | `sources.lock.json` | FireMarshal gitlinks: Linux 6.2 `71bece66`, OpenSBI 1.2+ `5ccebf0a`, BusyBox 1.36 `70f77e46`. `bundle.py sources` refuses drift and exports each tree with `git archive` before patching it out of tree |
+| OpenSBI | `opensbi/patches/` | `0001`: HTIF console for the Phase-1 RTL host (line-buffered `puts`, never a bare `putchar`, whose bit 0 the host reads as exit). `0002`: `medeleg[24]` (spm_fault) delegation, WARL-reported. `0003`: printc `console_tbuf` overflow fix (a dropped 256th character in OpenSBI 1.2). Generic platform `fw_payload` (Image at `0x80200000`, FDT at `0x88000000`) |
+| kernel | `patches/linux/`, `kernel/config` (from `kernel/cacheflex.config`) | CacheFlex core: CSR probe and boot mode, cause-24 trap, per-task SPM/RVV context hooks gated on detected hardware (zero SPM operations on normal L2), boot-handoff evidence, `/sys/kernel/cacheflex` counters |
+| DTB | `dts/cacheflex-linux-bl.dtsi` + Phase-1 generated DTS (`scripts/mkdtb.py`) | Removes `v` from `riscv,isa` (LINUX_SCALAR_ONLY) and never advertises `zvfh`/`zfh`/`zfhmin` or CacheFlex. Sets the HTIF console, `bootargs`, initrd and the dram_layout reserved-memory. `mkdtb.py` re-checks the result |
+| driver | `driver/` | `/dev/cacheflex`, frozen UAPI `contracts/generated/cacheflex_uapi.h`. Policy core `cf_core.c` is shared with `tests/linux/cf_core_unit.c` |
+| initramfs | `rootfs/`, `sw/linux` | Static BusyBox (`allnoconfig` + `busybox.fragment`). The glibc 2.33 runtime for the dynamic ELFs, `libcacheflex.so.1`, the `cf-tools` multi-call binary of the `sw/linux` programs and the driver module. `/init` runs `cf-run-tests` once, then powers off |
+| image | `bundle.py image` | Flat DRAM image (OpenSBI `0x80000000`, initramfs `0x84000000`) plus a `+loadmem` hex. `bundle_manifest.json` holds every SHA-256, the pins, the patch-set hashes and the toolchain identity |
+
+Toolchain: Chipyard's pinned riscv-tools 1.0.3 `riscv64-unknown-linux-gnu` (GCC 12.2.0, glibc 2.33), from the conda package cache (`env.sh`).
+Builds run with `OCELOT_JOBS` ≤ 8, and `TMPDIR` and all products live on `/data2`.
