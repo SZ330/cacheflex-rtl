@@ -1,0 +1,212 @@
+{
+ "schema_version": "1.0.0",
+ "classification": "PROJECT_EXTENSION",
+ "architecture": "riscv64",
+ "backend_id": "riscv_rvv_cacheflex",
+ "build_profile": "U50CacheFlexVLEN1024",
+ "variant": "CF",
+ "source_revisions": {
+  "parent": "e55f30bba5464cfa6b02c51969dd2da8c494b749",
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "patch_hash": "44d497fd1dc6185fb38c3d898314c31386b48edfd3ed0ec40f280c4aa2ed3bf0",
+  "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "rocket_chip": "25230cf0477ed7ad8e91642fc109dc4f87dc1c79",
+  "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
+  "rtl_built_at_parent": "e55f30bba5464cfa6b02c51969dd2da8c494b749",
+  "phase2_inputs_dirty_at_run": null,
+  "receipts_generated_at_parent": "f4f98c67e37a90129d1784f2a0c2a022c7606531",
+  "patch_note": "CacheFlex RTL = pinned 3rdparty/chipyard + versioned overlay hw/cacheflex/overlay (patch_hash = overlay tree SHA-256, cacheflex_provenance.json); 3rdparty untouched"
+ },
+ "spec_revisions": {
+  "interface_registry_version": "1.0.0",
+  "interface_registry_sha256": "d906de8de6c694a38d611fead3d5df34459c2e1d45718de62811c180fb25f0d4",
+  "specs_sha256": "2e0f6305b863a94e985d739ab4e1e8b5df4b76fd8cd68f1527e3c9cac88a3fba"
+ },
+ "tools": {
+  "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "firtool": "CIRCT firtool-1.99.1",
+  "chisel": "3.5.6 (3rdparty/chipyard/build.sbt)",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)"
+ },
+ "vector": {
+  "VLEN_bits": 1024,
+  "vlenb": 128,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "per case (verdicts/<test>.json)",
+  "fp16": {
+   "vector_fp16": "SEW=16 V encodings (vfwmacc/vfwcvt/vfncvt and the FP16 kernels' ops), probed at start-up by every workload image",
+   "zvfh_advertised": false,
+   "scalar_zfhmin": false
+  },
+  "isa_flags": "-march=rv64imafdv -mabi=lp64d",
+  "physical_lanes": null,
+  "bus_width_bits": null,
+  "dts_isa": "rv64imafdcvZicsr_Zifencei_Zihpm"
+ },
+ "config": {
+  "l2_ways": 8,
+  "spm_ways": 7,
+  "clock_hz": null,
+  "memory_map": "MEM-MAP-1",
+  "tiling": null,
+  "chipyard_config": "U50CacheFlexVLEN1024Config",
+  "supplied_reference_config": "SmallBobcatV1024Config",
+  "l2": {
+   "kind": "InclusiveCache (sifive-cache) + CacheFlex X-state ways, SPM sideband",
+   "ways": 8,
+   "sets": 1024,
+   "line_bytes": 64,
+   "bytes": 524288
+  },
+  "dram": "0x80000000 + 256 MiB (testchipip SimDRAM, Phase-2 AXI model harness/p2_dram.cc)"
+ },
+ "run_id": "p2-cf-1024-build-20261220172247",
+ "test_id": "BUILD-03",
+ "cell_id": "U50CacheFlexVLEN1024/CF/build",
+ "timestamp_utc": "2026-12-20T17:22:47Z",
+ "environment": "build_only",
+ "runtime_mode": "none",
+ "status": "PASS",
+ "gates": [
+  "BUILD-03",
+  "BUILD-04"
+ ],
+ "workload": {
+  "shape": null,
+  "layout": null,
+  "precision": null,
+  "seed": null,
+  "input_sha256": null,
+  "output_sha256": null,
+  "binary_sha256": null,
+  "simulator_sha256": "985b0e4ee3e0899a6621547391c932e09c96906f36fcdeb295ea639f345fff64"
+ },
+ "execution": {
+  "argv": [
+   "bash",
+   "experiments/phase2_cf_rtl/scripts/build_sim.sh",
+   "1024"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-18",
+  "timeout_s": null,
+  "exit_code": 0,
+  "start_utc": "2026-12-20T17:13:56Z",
+  "end_utc": "2026-12-20T17:22:47Z",
+  "stages": {
+   "compile": {
+    "seconds": 241.8,
+    "rc": 0,
+    "noop": false
+   },
+   "elab": {
+    "seconds": 35.1,
+    "rc": 0,
+    "noop": false
+   },
+   "tree": {
+    "seconds": 0.7,
+    "rc": 0,
+    "noop": false
+   },
+   "verilate": {
+    "seconds": 71.4,
+    "rc": 0,
+    "noop": false
+   },
+   "verilog": {
+    "seconds": 181.9,
+    "rc": 0,
+    "noop": false
+   }
+  }
+ },
+ "correctness": {
+  "oracle": null,
+  "tolerances": null,
+  "atol": null,
+  "rtol": null,
+  "norm_error": null,
+  "checksums": {
+   "simulator_sha256": "985b0e4ee3e0899a6621547391c932e09c96906f36fcdeb295ea639f345fff64",
+   "overlay_sha256": "44d497fd1dc6185fb38c3d898314c31386b48edfd3ed0ec40f280c4aa2ed3bf0"
+  },
+  "verdict": "NOT_APPLICABLE"
+ },
+ "measurements": {
+  "cycles": null,
+  "duration_s": 530.9,
+  "clock_hz": null,
+  "gflops": null,
+  "bandwidth_gbps": null,
+  "counters": null,
+  "repetition_index": 0,
+  "roi": "build"
+ },
+ "artifacts": [
+  {
+   "path": "logs/build_compile.log",
+   "sha256": "73536e25e6ac268f9a8b0277250dc019840ce46bc6f185d6b6f8ed324c33f7a2",
+   "kind": "build_log",
+   "description": "build stage log build_compile.log"
+  },
+  {
+   "path": "logs/build_elab.log",
+   "sha256": "0dc143c6b068b13dd40080424857241ccad9166f8e64afa1572c7c4a4229087c",
+   "kind": "build_log",
+   "description": "build stage log build_elab.log"
+  },
+  {
+   "path": "logs/build_tree.log",
+   "sha256": "47d6d4b8c5590867cfffb9d04d32ac44b9f6ddfd854976e1c0e6c28e413a34b4",
+   "kind": "build_log",
+   "description": "build stage log build_tree.log"
+  },
+  {
+   "path": "logs/build_verilate.log",
+   "sha256": "7cac6e0a2f055aa8cc6bfd198709fa79e41697600e298d7f7330b79ea3feda30",
+   "kind": "build_log",
+   "description": "build stage log build_verilate.log"
+  },
+  {
+   "path": "logs/build_verilog.log",
+   "sha256": "d98e15e7261c40351cab14354307301de649d2a90fb8ff78349674a60d1fa80c",
+   "kind": "build_log",
+   "description": "build stage log build_verilog.log"
+  },
+  {
+   "path": "logs/build_widths.log",
+   "sha256": "fdf659d2bd70689a29be04d92e27a2684f6e8ea019bcef6449d1493e410da98f",
+   "kind": "build_log",
+   "description": "build stage log build_widths.log"
+  },
+  {
+   "path": "logs/U50CacheFlexVLEN1024Config.dts",
+   "sha256": "fe5cea77e84714ccd81a69881c62f90d83cfecf998425ef5891c2f580bc7d728",
+   "kind": "dts",
+   "description": "device tree of the elaborated SoC"
+  },
+  {
+   "path": "cacheflex_provenance.json",
+   "sha256": "427d1e0fe6f60b1019f4515cb633ce894dd0b8951b445de6dac7c36ee105c2d0",
+   "kind": "provenance",
+   "description": "pinned gitlinks + overlay SHA-256 of the built tree"
+  }
+ ],
+ "blockers": []
+}
