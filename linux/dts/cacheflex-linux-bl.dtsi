@@ -1,0 +1,60 @@
+/*
+ * CacheFlex guest Linux edits on top of the Chipyard-generated hardware DTS of the
+ * Phase-1 BL (SmallBobcat*) SoC.  linux/scripts/mkdtb.py appends this file to the
+ * unmodified generated DTS and dtc merges the nodes; every hardware node (CPU caches
+ * and TLBs, Sv39, CLINT, PLIC, SiFive UART, HTIF, L2 controller, 256 MiB DRAM) stays as
+ * generated.  The edits, and why:
+ *
+ *  1. riscv,isa drops "v" (LNX-005..011, LNX-012): V is not advertised until RVV trap
+ *     and context handling is qualified on the target -- the Phase-1 BL RTL fails the
+ *     vstart != 0 restart probes, so Linux boots LINUX_SCALAR_ONLY.  zvfh / zfhmin / zfh
+ *     are never advertised (guest_abi.fp16_isa_gating).  The CacheFlex hardware is
+ *     likewise not described: the BL SoC has none.
+ *  2. /chosen stdout-path selects the HTIF host mailbox as OpenSBI's console: the RTL
+ *     simulation host (experiments/phase1_bl_qual harness) implements HTIF putchar and
+ *     exit; the SiFive UART stays described and probed, it is just not the console
+ *     (the host terminal is never assumed to be the UART).
+ *  3. /chosen bootargs: SBI console (earlycon + hvc0), initramfs /init, boot mode.
+ *  4. /chosen linux,initrd-{start,end}: the initramfs at LINUX_INITRAMFS (0x84000000)
+ *     (memory_map.dram_layout); the end address is filled in from the cpio size.
+ *  5. /reserved-memory: the CF_SPILL_BACKING, HOST_SHARED and MAILBOX regions of
+ *     memory_map.dram_layout are no-map, so Linux never allocates them.
+ *  6. /chosen sz330,boot-mode: the boot mode (memory_map.boot_modes) this bundle runs.
+ */
+
+/ {
+	cpus {
+		cpu@0 {
+			riscv,isa = "rv64imafdc_zicsr_zifencei_zihpm";
+		};
+	};
+
+	chosen {
+		stdout-path = "/htif";
+		bootargs = "@BOOTARGS@";
+		linux,initrd-start = <@INITRD_START@>;
+		linux,initrd-end = <@INITRD_END@>;
+		sz330,boot-mode = "@BOOT_MODE@";
+	};
+
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		cf-spill-backing@8e000000 {
+			reg = <0x8e000000 0x01000000>;
+			no-map;
+		};
+
+		host-shared@8f000000 {
+			reg = <0x8f000000 0x00f00000>;
+			no-map;
+		};
+
+		mailbox@8ff00000 {
+			reg = <0x8ff00000 0x00100000>;
+			no-map;
+		};
+	};
+};

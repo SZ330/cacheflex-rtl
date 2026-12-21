@@ -1,0 +1,44 @@
+CacheFlex OpenSBI overlay 0002 (LNX-OVL-01): delegate exception cause 24
+(CacheFlex spm_fault) to S-mode via medeleg[24] (WARL: on RTL without the
+ISA-CSR-01 change the bit reads back 0, which the boot log reports).
+---
+diff --git a/lib/sbi/sbi_hart.c b/lib/sbi/sbi_hart.c
+index 5e06918..6e129a0 100644
+--- a/lib/sbi/sbi_hart.c
++++ b/lib/sbi/sbi_hart.c
+@@ -190,6 +190,8 @@ static int fp_init(struct sbi_scratch *scratch)
+ 	return 0;
+ }
+ 
++#define CACHEFLEX_CAUSE_SPM_FAULT 24
++
+ static int delegate_traps(struct sbi_scratch *scratch)
+ {
+ 	const struct sbi_platform *plat = sbi_platform_ptr(scratch);
+@@ -225,6 +227,15 @@ static int delegate_traps(struct sbi_scratch *scratch)
+ 		exceptions |= (1U << CAUSE_STORE_GUEST_PAGE_FAULT);
+ 	}
+ 
++	/*
++	 * CacheFlex LNX-OVL-01 (linux/opensbi overlay): delegate the custom
++	 * synchronous spm_fault (cause 24) so a U-mode CacheFlex fault reaches
++	 * Linux do_trap_spm_fault directly (U->S).  medeleg is WARL: on RTL
++	 * whose CSR.scala does not make bit 24 delegable (normal-L2 / BL) the
++	 * bit reads back 0 and nothing changes; the readback is reported.
++	 */
++	exceptions |= (1UL << CACHEFLEX_CAUSE_SPM_FAULT);
++
+ 	csr_write(CSR_MIDELEG, interrupts);
+ 	csr_write(CSR_MEDELEG, exceptions);
+ 
+@@ -242,6 +253,10 @@ void sbi_hart_delegation_dump(struct sbi_scratch *scratch,
+ 		   prefix, suffix, csr_read(CSR_MIDELEG));
+ 	sbi_printf("%sMEDELEG%s: 0x%" PRILX "\n",
+ 		   prefix, suffix, csr_read(CSR_MEDELEG));
++	sbi_printf("%sCacheFlex spm_fault (cause 24) delegated to S-mode%s: %s\n",
++		   prefix, suffix,
++		   (csr_read(CSR_MEDELEG) & (1UL << CACHEFLEX_CAUSE_SPM_FAULT)) ?
++		   "yes" : "no (medeleg[24] not writable on this RTL)");
+ }
+ 
+ unsigned int sbi_hart_mhpm_count(struct sbi_scratch *scratch)
