@@ -38,6 +38,8 @@ of the `sw/linux` programs and then power off. The cells are:
   - `LNX-T13..T14` are U50 on-card tests.
 
 A cell is PASS only when its evidence is present in the log and every check holds. Missing evidence makes it FAIL.
+Every run cell also requires a clean simulator run: the harness `RESULT verdict=PASS exit_code=0` and `rtl_errors=0`, with no Verilator `%Error` in the console stream.
+`run/assertions.log` lists every assertion message. The kernel carries one RTL erratum workaround (`ocelot_sfence_addr`, see `linux/README.md`). LNX-T01 checks that the kernel reports exactly the errata the bundle enables.
 `tests/linux/test_receipt_pipeline.py` checks this on synthetic logs.
 
 `make rtl-linux-N` (`scripts/run_rtl.sh linux N`) remains the CacheFlex-profile flow (G5C-RTL).

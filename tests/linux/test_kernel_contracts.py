@@ -185,3 +185,17 @@ def test_sources_lock_matches_firemarshal_gitlinks():
     for name, ent in lock["sources"].items():
         sup, path = ent["gitlink_path"].split(":")
         assert gitlink(ROOT / sup, path) == ent["sha"], name
+
+
+def test_ocelot_sfence_erratum_is_pinned_and_complete():
+    """0002: the pinned kernel issues no address sfence.vma (Ocelot NBDTLB tlb.scala:339 asserts on them)."""
+    cfg = (ROOT / "linux/kernel/config").read_text()
+    assert "CONFIG_RISCV_ERRATA_OCELOT_SFENCE_ADDR=y" in cfg.splitlines()
+    assert "# CONFIG_SMP is not set" in cfg.splitlines()     # SMP would add SBI remote address fences
+    p = ROOT / "linux/patches/linux/0002-riscv-ocelot-sfence-addr-errata.patch"
+    tlb = patch_file_added_lines(p, "arch/riscv/include/asm/tlbflush.h")
+    assert tlb.count("IS_ENABLED(CONFIG_RISCV_ERRATA_OCELOT_SFENCE_ADDR)") == 2
+    assert "local_flush_tlb_all();" in tlb and "local_flush_tlb_all_asid(asid);" in tlb
+    # the boot line names the erratum the way bundle.py's manifest and make_receipts' LNX-T01 check expect
+    line = patch_file_added_lines(p, "arch/riscv/kernel/cacheflex.c")
+    assert "cacheflex: errata ocelot_sfence_addr: " in line

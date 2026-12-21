@@ -5,8 +5,9 @@
 
 Console protocol: OpenSBI and kernel text as printed, plus "@@CF ..." markers from
 linux/rootfs/init, linux/rootfs/cf-run-tests and the sw/linux programs (cf_lnx.h).  The
-result is purely descriptive (what the log shows); experiments/phase3_linux/scripts/
-classify.py turns it into per-test verdicts.
+result is purely descriptive (what the log shows); make_receipts.py (classify) turns it
+into per-test verdicts.  Verilator's RTL assertion messages share the console stream and are
+collected apart (rtl_console) instead of being read as guest output.
 """
 import argparse
 import json
@@ -16,15 +17,22 @@ import sys
 
 KERNEL_BAD = re.compile(r"(Oops|Kernel panic|BUG: |WARNING: CPU|Unable to handle kernel|kernel BUG at|"
                         r"Call Trace:|stack-protector|general protection|segfault at .* in (?!cf_))")
+RTL_MSG = re.compile(r"^(\[\d+\] )?%(Error|Warning|Fatal)(-\w+)?: |^-Info: .*\$stop|Assertion failed in TOP\.")
 
 
 def parse_console(text: str) -> dict:
     lines = text.splitlines()
     ev = {"lines": len(lines), "markers": [], "checks": [], "results": {}, "exits": {}, "stages": [],
           "blocks": {}, "kv": [], "gemm": [], "attn": [], "hex": {}, "l2": [], "memcpy": [], "labels": {},
-          "kcounters": {}, "elf": [], "libcaps": [], "kernel_bad": [], "opensbi": {}, "kernel": {}}
+          "kcounters": {}, "elf": [], "libcaps": [], "kernel_bad": [], "opensbi": {}, "kernel": {},
+          "rtl_console": []}
     block = None
     for ln in lines:
+        # Verilator writes failed RTL assertions ("[<time>] %Error: X.sv:N: Assertion failed in ...")
+        # and the $stop notes to stdout, i.e. into the console stream.
+        if RTL_MSG.search(ln):
+            ev["rtl_console"].append(ln[:400])
+            continue
         if block is not None:
             if ln.startswith("@@CF END %s" % block):
                 block = None
@@ -55,6 +63,9 @@ def parse_console(text: str) -> dict:
             ev["kernel"]["cacheflex"] = {"boot_mode": m.group(1), "hw": m.group(2), "reason": m.group(3),
                                          "l2_ways": int(m.group(4)), "l2_sets": int(m.group(5)),
                                          "hw_vlenb": int(m.group(6))}
+        m = re.search(r"cacheflex: errata (\w+): (.*)$", ln)
+        if m:
+            ev["kernel"].setdefault("errata", {})[m.group(1)] = m.group(2).strip()
         if "Linux RVV user context" in ln:
             ev["kernel"]["rvv"] = ln[ln.index("cacheflex:"):].strip()
         if "Run /init as init process" in ln:

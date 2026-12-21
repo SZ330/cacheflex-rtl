@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """G5L-RTL qualification of one width, in the mandatory ascending order (SPEC.md section 4, SYS-22).
 
-    qualify.py --vlen N [--bundle DIR] [--run-dir DIR] [--wall-timeout S] [--max-cycles N]
+    qualify.py --vlen N [--bundle DIR] [--run-dir DIR] [--wall-timeout S] [--max-cycles N] [--stall N]
     qualify.py --vlen N --order-check-only
 
 1. order check: VLEN=128 starts the sequence; any other width runs only when the previous width's
@@ -10,8 +10,10 @@
 2. the bundle (default $P3_OUT/bundle) is snapshotted to $P3_OUT/runs/bundle_<manifest sha12> so a
    run's inputs never change under it;
 3. run_boot.py on the unmodified Phase-1 simulator of that width, with the kernel's jiffies as the
-   harness progress word (+stall: no timer tick for 40 Mcycles = HANG) and the printk ring buffer
-   dumped at exit;
+   harness progress word and the printk ring buffer dumped at exit.  +stall (--stall, default
+   100 Mcycles = 1 s of guest time at the 1 MHz timebase) must cover everything before the first
+   timer tick, during which jiffies cannot move: OpenSBI, the kernel's early boot and the memmap
+   init of the 256 MiB DRAM.  The longest guest idle afterwards is a 2 ms nanosleep;
 4. make_receipts.py (results/phase3/vlen_N) and summarize.py (cross-width aggregates).
 exit 0: every G5L-RTL cell of the width PASS; 1: receipts written with a FAIL; 2: refused / no run.
 """
@@ -75,6 +77,7 @@ def main():
     ap.add_argument("--results", default=str(ROOT / "results/phase3"))
     ap.add_argument("--wall-timeout", type=int, default=7 * 24 * 3600)
     ap.add_argument("--max-cycles", type=int, default=4_000_000_000)
+    ap.add_argument("--stall", type=int, default=100_000_000)
     ap.add_argument("--order-check-only", action="store_true")
     a = ap.parse_args()
     results = pathlib.Path(a.results).resolve()
@@ -107,7 +110,7 @@ def main():
     descs = kernel_pa(smap, "_printk_rb_static_descs")
     argv = [sys.executable, str(HERE / "run_boot.py"), "--vlen", str(a.vlen), "--bundle", str(bundle),
             "--run-dir", str(run), "--max-cycles", str(a.max_cycles), "--wall-timeout", str(a.wall_timeout),
-            "--tag", "g5l", "--plusarg", "+progress=%x" % jiffies, "--plusarg", "+stall=40000000",
+            "--tag", "g5l", "--plusarg", "+progress=%x" % jiffies, "--plusarg", "+stall=%d" % a.stall,
             "--plusarg", "+dump=%x:131072:log_buf.bin" % logbuf,
             "--plusarg", "+dump=%x:%d:printk_infos.bin" % (infos, descs - infos)]
     r = subprocess.run(argv)

@@ -1,0 +1,93 @@
+From: CacheFlex Phase-3 Linux <cacheflex@build-host>
+Subject: [PATCH] riscv: Ocelot BOOM DTLB sfence.vma erratum (full flush for page flushes)
+
+Applies on top of 0001-riscv-cacheflex-core.patch (FireMarshal boards/default/linux
+@ 71bece669db27e8c5bf1b6e25780bab194d23103); applied out of tree by
+linux/scripts/bundle.py.
+
+The Phase-1 Ocelot BL RTL's BOOM NBDTLB has three request ports: the LSU pipe and,
+added by Ocelot, the decoupled store and load queues (boom lsu/lsu.scala, memWidth+2).
+tlb.scala:339 asserts, for every port w, that an address sfence.vma
+(rs1 != x0) carries that port's VPN, but only the LSU pipe carries the sfence address.
+Every `sfence.vma addr` therefore fires NBDTLB assert__assert_1 and assert__assert_2.
+The first VLEN=128 boot hit this at cycle 11.35M (early fixmap flushes right after
+"bootconsole [sbi0] enabled"). After 200 failures the unmodified Phase-1 simulator
+ends the run (RTL_ASSERT_STORM). Functionally the invalidation loop over-invalidates (target VPN plus
+the queue ports' VPNs), which is safe; the defect is the assertion, reported to the
+RTL owner.
+
+- Kconfig: RISCV_ERRATA_OCELOT_SFENCE_ADDR (default n; set by kernel/cacheflex.config).
+- asm/tlbflush.h: local_flush_tlb_page{,_asid}() issue the full sfence.vma
+  (rs1 = x0) instead, an architectural superset (cf. ERRATA_SIFIVE_CIP_1200); this
+  UP kernel has no other address sfence.vma.
+- kernel/cacheflex.c: one boot line names the erratum so every receipt can bind it.
+---
+diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
+index 3cc5eebbc..d807d9e87 100644
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -485,6 +485,25 @@ config RISCV_CACHEFLEX_RVV
+ 	  given (diagnostic): Linux stays LINUX_SCALAR_ONLY until precise
+ 	  RVV traps are qualified on the target.
+ 
++config RISCV_ERRATA_OCELOT_SFENCE_ADDR
++	bool "Ocelot BOOM DTLB: flush the whole TLB instead of one page"
++	depends on MMU
++	default n
++	help
++	  The Ocelot BOOM data TLB (NBDTLB) has two request ports beyond
++	  the LSU pipe (decoupled store and load queues).  Its sfence.vma
++	  check (boom lsu/tlb.scala:339) compares the sfence address with
++	  every port's request address, and those two ports never carry
++	  it.  Every sfence.vma with rs1 != x0 therefore fires two RTL
++	  assertions (NBDTLB assert_1/assert_2), and the Phase-1
++	  simulator ends the run as an assertion storm after 200 of them.
++	  Functionally the RTL over-invalidates (the target VPN plus the
++	  VPNs those ports hold).
++	  With this option local_flush_tlb_page{,_asid}() issue the full
++	  sfence.vma (rs1 = x0), architecturally a superset, so the RTL
++	  stays assertion-clean.  As with ERRATA_SIFIVE_CIP_1200 only the
++	  TLB refill cost changes.
++
+ endmenu # "Platform type"
+ 
+ menu "Kernel features"
+diff --git a/arch/riscv/include/asm/tlbflush.h b/arch/riscv/include/asm/tlbflush.h
+index 907b9efd3..16f43839d 100644
+--- a/arch/riscv/include/asm/tlbflush.h
++++ b/arch/riscv/include/asm/tlbflush.h
+@@ -20,6 +20,10 @@ static inline void local_flush_tlb_all(void)
+ /* Flush one page from local TLB */
+ static inline void local_flush_tlb_page(unsigned long addr)
+ {
++	if (IS_ENABLED(CONFIG_RISCV_ERRATA_OCELOT_SFENCE_ADDR)) {
++		local_flush_tlb_all();
++		return;
++	}
+ 	ALT_FLUSH_TLB_PAGE(__asm__ __volatile__ ("sfence.vma %0" : : "r" (addr) : "memory"));
+ }
+ 
+@@ -34,6 +38,10 @@ static inline void local_flush_tlb_all_asid(unsigned long asid)
+ static inline void local_flush_tlb_page_asid(unsigned long addr,
+ 		unsigned long asid)
+ {
++	if (IS_ENABLED(CONFIG_RISCV_ERRATA_OCELOT_SFENCE_ADDR)) {
++		local_flush_tlb_all_asid(asid);
++		return;
++	}
+ 	__asm__ __volatile__ ("sfence.vma %0, %1"
+ 			:
+ 			: "r" (addr), "r" (asid)
+diff --git a/arch/riscv/kernel/cacheflex.c b/arch/riscv/kernel/cacheflex.c
+index 4a1d7ad11..50e701de4 100644
+--- a/arch/riscv/kernel/cacheflex.c
++++ b/arch/riscv/kernel/cacheflex.c
+@@ -166,6 +166,8 @@ static int __init cacheflex_core_init(void)
+ 	pr_info("cacheflex: boot_mode=%s hw=%s (%s) l2_ways=%u l2_sets=%u hw_vlenb=%u\n",
+ 		cf_boot_mode, cacheflex_hw.present ? "present" : "absent", cacheflex_hw.reason,
+ 		cacheflex_hw.max_l2_ways, cacheflex_hw.l2_sets, cacheflex_hw.vlenb);
++	if (IS_ENABLED(CONFIG_RISCV_ERRATA_OCELOT_SFENCE_ADDR))
++		pr_info("cacheflex: errata ocelot_sfence_addr: page TLB flushes use the full sfence.vma (NBDTLB tlb.scala:339)\n");
+ 	return 0;
+ }
+ arch_initcall(cacheflex_core_init);

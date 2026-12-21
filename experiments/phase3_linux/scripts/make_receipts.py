@@ -109,13 +109,23 @@ def chk(ok, what):
     return {"check": what, "ok": bool(ok)}
 
 
-def classify(ev, orc, man):
-    """{cell: {"status": PASS|FAIL, "checks": [...], ...}} for the cells this run evidences."""
+def classify(ev, orc, man, hres):
+    """{cell: {"status": PASS|FAIL, "checks": [...], ...}} for the cells this run evidences.
+
+    Every cell also needs the simulator run itself to be clean: the Phase-1 harness RESULT line
+    says PASS (the guest powered off with exit 0) and no RTL assertion fired (rtl_errors=0 and
+    no Verilator %Error in the console stream)."""
     k, sbi, exits, res = ev.get("kernel", {}), ev.get("opensbi", {}), ev.get("exits", {}), ev.get("results", {})
     bad = ev.get("kernel_bad", [])
     out = {}
     handoff = k.get("handoff") or {}
     layout = man.get("layout", {})
+    errata = man.get("kernel", {}).get("errata", [])
+    rtl = [chk(hres.get("verdict") == "PASS" and hres.get("exit_code") == "0",
+               "Phase-1 harness RESULT verdict=PASS exit_code=0 (got %s/%s)" % (hres.get("verdict"), hres.get("exit_code"))),
+           chk(hres.get("rtl_errors") == "0" and not ev.get("rtl_console"),
+               "no RTL assertion fired (rtl_errors=%s, %d Verilator messages)" % (hres.get("rtl_errors"),
+                                                                                 len(ev.get("rtl_console", []))))]
     out["LNX-T01"] = [
         chk(str(sbi.get("version", "")).startswith("OpenSBI v1.2"), "OpenSBI v1.2 banner on the HTIF console"),
         chk(int(sbi.get("Domain0 Next Address", "0"), 16) == int(layout.get("kernel", "0x80200000"), 16),
@@ -127,6 +137,8 @@ def classify(ev, orc, man):
         chk(str(k.get("release", "")).endswith("-cacheflex"), "pinned kernel banner (-cacheflex)"),
         chk(handoff.get("hart") == 0 and handoff.get("a1") == "0x88000000" and handoff.get("satp") == "0x0",
             "kernel entry: a0 hart 0, a1 = DTB, satp = 0 (cacheflex boot handoff line)"),
+        chk(sorted((k.get("errata") or {}).keys()) == sorted(errata),
+            "kernel reports exactly the bundle's RTL errata workarounds (%s)" % (", ".join(errata) or "none")),
         chk(not bad, "no oops/panic/BUG/WARNING in the log"),
     ]
     out["LNX-T02"] = [
@@ -204,6 +216,7 @@ def classify(ev, orc, man):
         chk(any(d.get("backend") == "none" for d in k.get("driver_loads", [])), "driver dmesg: backend=none"),
         chk(not bad, "no oops/panic/BUG/WARNING in the log"),
     ]
+    out = {c: v + rtl for c, v in out.items()}
     return {c: {"status": "PASS" if v and all(x["ok"] for x in v) else "FAIL", "checks": v} for c, v in out.items()}
 
 
@@ -243,9 +256,12 @@ def publish_run(W):
     hl = (W.run / "harness.log").read_text(errors="replace").splitlines() if (W.run / "harness.log").exists() else []
     hres = harness_result(hl)
     asserts = [ln for ln in hl if "Assertion" in ln or "assert" in ln.lower() or "] RESULT " in ln]
+    rtl_con = ev.get("rtl_console", [])
     (d / "assertions.log").write_text(
         "RTL assertion summary of the boot run (Verilator assertions enabled in the Phase-1 simulator build)\n"
-        "rtl_errors=%s (harness RESULT line)\n%s" % (hres.get("rtl_errors"), "".join(x + "\n" for x in asserts)))
+        "rtl_errors=%s (harness RESULT line)\nverilator_console_messages=%d\n%s%s"
+        % (hres.get("rtl_errors"), len(rtl_con), "".join(x + "\n" for x in asserts),
+           "".join("console: %s\n" % x for x in rtl_con[:64])))
     return ev, orc, hres, klog
 
 
@@ -314,6 +330,7 @@ def common(W, ev, hres, cell, status, binary_sha, klog):
                              "elf_sha256": binary_sha or elves.get("usr/bin/cf-tools"),
                              "boot_mode": "linux_bl", "kernel_release": W.man["kernel"]["version"],
                              "kernel_config_sha256": W.man["kernel"]["config_sha256"],
+                             "kernel_errata": W.man["kernel"].get("errata", []),
                              "cmdline": W.man["kernel"]["cmdline"], "driver_sha256": arts["driver_module"]["sha256"],
                              "busybox_sha256": arts["busybox"]["sha256"],
                              "dram_image_sha256": arts["dram_image"]["sha256"],
@@ -525,7 +542,7 @@ def main():
         if (W.res / f).exists():
             (W.res / f).unlink()
     ev, orc, hres, klog = publish_run(W)
-    verdicts = classify(ev, orc, W.man)
+    verdicts = classify(ev, orc, W.man, hres)
     W.rdir.mkdir(parents=True, exist_ok=True)
     for cell in CELLS:
         rec = make_cell(W, ev, orc, hres, klog, cell, verdicts[cell]) if cell in verdicts else \

@@ -31,6 +31,7 @@ CacheFlex spm_fault (cause 24) delegated to S-mode: no (medeleg[24] not writable
 [    0.000000] Linux version 6.2.0-cacheflex (cacheflex@build-host-phase3) (riscv64-unknown-linux-gnu-gcc (g2ee5e430018) 12.2.0) #1 Fri Jan  1 00:00:00 UTC 2027
 [    0.000000] cacheflex: boot handoff hart=0 a1=0x88000000 satp=0x0 sstatus=0x200000000 (S-mode entry, ok)
 [    0.000000] cacheflex: boot_mode=linux_bl hw=absent (no CacheFlex DT node) l2_ways=8 l2_sets=1024 hw_vlenb=16
+[    0.000000] cacheflex: errata ocelot_sfence_addr: page TLB flushes use the full sfence.vma (NBDTLB tlb.scala:339)
 [    0.100000] Freeing unused kernel image (initmem) memory: 144K
 [    0.100000] Run /init as init process
 """
@@ -87,7 +88,10 @@ def guest_workload_lines(host_build):
     return lines
 
 
-def synth_run(tmp: pathlib.Path, workload, drop=(), vlen=128):
+HARNESS_PASS = "verdict=PASS exit_code=0 cycles=123456789 wall_s=3600.0 khz=3.0 rtl_errors=0"
+
+
+def synth_run(tmp: pathlib.Path, workload, drop=(), vlen=128, harness=HARNESS_PASS, rtl_console=()):
     bundle = tmp / "bundle"
     bundle.mkdir(parents=True)
     h = "1" * 64
@@ -99,7 +103,8 @@ def synth_run(tmp: pathlib.Path, workload, drop=(), vlen=128):
         "user_elves_sha256": {"usr/bin/cf-tools": "2" * 64},
         "toolchains": {"linux_gnu_gcc": {"version_line": "riscv64-unknown-linux-gnu-gcc 12.2.0", "toolchain_sha256": h}},
         "dtb": {"isa_hardware": "rv64imafdcvZicsr_Zifencei_Zihpm", "isa_advertised": "rv64imafdc_zicsr_zifencei_zihpm"},
-        "kernel": {"version": "6.2.0-cacheflex", "config_sha256": h, "cmdline": "earlycon=sbi console=hvc0 rdinit=/init"},
+        "kernel": {"version": "6.2.0-cacheflex", "config_sha256": h, "cmdline": "earlycon=sbi console=hvc0 rdinit=/init",
+                   "errata": ["ocelot_sfence_addr"]},
         "layout": {"kernel": "0x80200000", "dtb": "0x88000000"},
     }
     (bundle / "bundle_manifest.json").write_text(json.dumps(man))
@@ -111,9 +116,11 @@ def synth_run(tmp: pathlib.Path, workload, drop=(), vlen=128):
     text = opensbi_and_kernel() + user_lines(gem, att)
     for d in drop:
         text = "\n".join(ln for ln in text.splitlines() if d not in ln) + "\n"
+    if rtl_console:     # Verilator prints failed assertions into the same stdout stream
+        lines = text.splitlines()
+        text = "\n".join(lines[:12] + list(rtl_console) + lines[12:]) + "\n"
     (run / "console.log").write_text(text)
-    (run / "harness.log").write_text("[p1] RESULT verdict=PASS exit_code=0 cycles=123456789 wall_s=3600.0 khz=3.0 "
-                                     "rtl_errors=0\n")
+    (run / "harness.log").write_text("[p1] RESULT %s\n" % harness)
     (run / "run.json").write_text(json.dumps({
         "vlen": vlen, "bundle": str(bundle), "tag": "synthetic", "start_utc": "2026-12-21T00:00:00Z",
         "end_utc": "2026-12-21T01:00:00Z", "wall_s": 3600.0, "wall_timeout_s": 86400, "exit_code": 0,
@@ -191,6 +198,7 @@ def test_order_check_refuses_out_of_order_width(tmp_path):
     ("Run /init as init process", "LNX-T02"),
     ("@@CF RESULT T03", "LNX-T03"),
     ("boot handoff", "LNX-T01"),
+    ("errata ocelot_sfence_addr", "LNX-T01"),
     ("@@CF KCOUNTER spm_ops", "LNX-T15"),
     ("@@CF RESULT T16", "LNX-T16"),
     ("@@CF EXIT attn_t04 rc", "LNX-T04/attention"),
@@ -217,3 +225,27 @@ def test_wrong_gemm_result_is_fail(tmp_path, guest_workload_lines):
     recs = receipts(tmp_path / "results")
     assert recs["LNX-T04/gemm_W3_s64"]["status"] == "FAIL"
     assert recs["LNX-T04/gemm_W2_s64"]["status"] == "PASS"
+
+
+NBDTLB = ("[22695000] %Error: NBDTLB.sv:691: Assertion failed in TOP.TestHarness.chiptop.system.tile_prci_domain."
+          "tile_reset_domain_boom_tile.lsu.dtlb.assert__assert_1: 'assert' failed.")
+
+
+@pytest.mark.parametrize("harness, console", [
+    ("verdict=RTL_ASSERT_STORM exit_code=125 cycles=13366892 wall_s=4000.0 khz=3.0 rtl_errors=200", ()),
+    ("verdict=PASS exit_code=0 cycles=123456789 wall_s=3600.0 khz=3.0 rtl_errors=2", ()),
+    (HARNESS_PASS, (NBDTLB,)),
+    ("verdict=HANG exit_code=124 cycles=123456789 wall_s=3600.0 khz=3.0 rtl_errors=0", ()),
+])
+def test_rtl_assertion_or_bad_harness_verdict_fails_every_run_cell(tmp_path, guest_workload_lines, harness, console):
+    """A complete guest log is still FAIL everywhere when an RTL assertion fired or the run did not end in PASS."""
+    run = synth_run(tmp_path, guest_workload_lines, harness=harness, rtl_console=console)
+    r = make(run, tmp_path / "results")
+    assert r.returncode == 1, r.stdout[-2000:] + r.stderr[-2000:]
+    recs = receipts(tmp_path / "results")
+    assert not [c for c, x in recs.items() if x["status"] == "PASS"]
+    assert recs["LNX-T02"]["status"] == "FAIL" and recs["LNX-T04/gemm_16x16x64"]["status"] == "FAIL"
+    alog = (tmp_path / "results/vlen_128/run/assertions.log").read_text()
+    assert all(x in alog for x in console)
+    for p in (tmp_path / "results/vlen_128/receipts").glob("*.json"):
+        assert CR.validate_receipt_file(str(p), expected_environment="rtl_sim") == [], p.name

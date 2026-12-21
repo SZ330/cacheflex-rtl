@@ -405,7 +405,8 @@ def step_opensbi(c: Ctx):
         shutil.rmtree(b)
     img = c.build / "linux/arch/riscv/boot/Image"
     c.run("opensbi", ["make", "-C", c.src_dir("opensbi"), "O=%s" % b, "-j" + c.jobs,
-                      "CROSS_COMPILE=" + c.cross, "PLATFORM=generic", "PLATFORM_RISCV_XLEN=64",
+                      "CROSS_COMPILE=" + c.cross, "PLATFORM=generic", "PLATFORM_DEFCONFIG=cacheflex_defconfig",
+                      "PLATFORM_RISCV_XLEN=64",
                       "PLATFORM_RISCV_ISA=rv64imafdc_zicsr_zifencei", "PLATFORM_RISCV_ABI=lp64d",
                       "FW_TEXT_START=0x%x" % DRAM_BASE, "FW_PAYLOAD=y", "FW_PAYLOAD_PATH=%s" % img,
                       "FW_PAYLOAD_OFFSET=0x%x" % (KERNEL_BASE - DRAM_BASE),
@@ -493,7 +494,11 @@ def step_manifest(c: Ctx):
         "sources": {k: v for k, v in pins.items()},
         "kernel": {"version": kernel_release(c), "config_path": "linux/kernel/config",
                    "config_sha256": sha256_file(kcfg), "fragment_sha256": sha256_file(LINUX_DIR / "kernel/cacheflex.config"),
-                   "cmdline": json.loads((c.bundle / "dtb_report.json").read_text())["bootargs"]},
+                   "cmdline": json.loads((c.bundle / "dtb_report.json").read_text())["bootargs"],
+                   # RTL errata worked around in the kernel; each one prints "cacheflex: errata <name>: ..."
+                   "errata": sorted(k[len("CONFIG_RISCV_ERRATA_"):].lower()
+                                    for k, v in parse_config(kcfg.read_text()).items()
+                                    if k.startswith("CONFIG_RISCV_ERRATA_") and v == "y")},
         "layout": {"opensbi": "0x%x" % DRAM_BASE, "kernel": "0x%x" % KERNEL_BASE,
                    "initramfs": "0x%x" % INITRAMFS_BASE, "dtb": "0x%x" % DTB_BASE,
                    "loadmem_addr": "0x%x" % DRAM_BASE},
