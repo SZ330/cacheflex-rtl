@@ -48,6 +48,7 @@ def user_lines(gemm, attn):
             "@@CF EXIT hello_static rc=0",
             "@@CF ELF name=/usr/bin/cf_hello.dyn pid=41 ppid=1 uid=0 machine=riscv64 release=6.2.0-cacheflex",
             "@@CF EXIT hello_dynamic rc=0"]
+    out += ["@@CF BEGIN T03 pid=22"]     # test sections have no END: never raw blocks
     out += ["@@CF CHECK T03 check%02d PASS ok" % i for i in range(30)]
     out += ["@@CF RESULT T03 PASS checks=30 failed=0", "@@CF EXIT lnx_sys rc=0",
             "@@CF CHECK T10_DIAG kernel_hw_vlenb PASS 16", "@@CF CHECK T10_DIAG user_rvv_off_sigill PASS ok",
@@ -60,13 +61,15 @@ def user_lines(gemm, attn):
             "@@CF L2 ws_kib=1024 lines=16384 accesses=512 ns=1 ns_per_access=90.0 cycles_per_access=30.0 checksum=1",
             "@@CF MEMCPY kib=64 ns=1 bytes_per_us=10.0 equal=1 sha256=" + "ab" * 32, "@@CF EXIT l2bench rc=0",
             "[    1.000000] cacheflex: /dev/cacheflex UAPI 1.0 backend=none (no CacheFlex hardware: fail closed)"]
+    out += ["@@CF BEGIN T16 pid=35 uid=0"]
     out += ["@@CF CHECK T16 check%02d PASS ok" % i for i in range(30)]
     out += ["@@CF CHECK T16 zero_spm_ops PASS spm_ops=0", "@@CF RESULT T16 PASS checks=31 failed=0",
-            "@@CF RESULT DIAG_SWMODEL PASS checks=40 failed=0", "@@CF EXIT uapi rc=0",
+            "@@CF BEGIN DIAG_SWMODEL", "@@CF RESULT DIAG_SWMODEL PASS checks=40 failed=0", "@@CF EXIT uapi rc=0",
             "@@CF LIBCAPS name=/usr/bin/cf_hello.dyn rc=0 (ok) abi_version=0x00010000 flags=0x1",
             "@@CF EXIT uapi_dynamic_caps rc=0"]
     out += ["@@CF KCOUNTER %s=0" % c for c in ("spm_ops", "ctx_save", "ctx_restore", "spill", "fill", "spm_trap",
                                                 "exec_flush", "fork_copy", "task_release", "vstate_first_use")]
+    out += ["@@CF BEGIN interrupts", "  5:        207  RISC-V INTC   5 Edge      riscv-timer", "@@CF END interrupts"]
     out += ["@@CF STAGE done uptime=2.5", "@@CF DONE", "@@CF STAGE poweroff uptime=2.6", "@@CF POWEROFF"]
     return "\n".join(out) + "\n"
 

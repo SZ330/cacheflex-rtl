@@ -191,7 +191,9 @@ def classify(ev, orc, man, hres):
         else:
             l2 = [x for x in ev.get("l2", []) if "ws_kib" in x]
             mc = ev.get("memcpy", [])
-            out[cell] = [chk(len(l2) >= 3 and all(x.get("status") != "FAIL" and float(x.get("ns_per_access", 0)) > 0
+            # latency by either clock: rdcycle (exact) or clock_gettime (1 us mtime resolution on the RTL)
+            out[cell] = [chk(len(l2) >= 3 and all(x.get("status") != "FAIL" and
+                                                  max(float(x.get("ns_per_access", 0)), float(x.get("cycles_per_access", 0))) > 0
                                                   for x in l2), "pointer-chase latency at 3 working-set sizes"),
                          chk(mc and all(x.get("equal") == "1" for x in mc), "memcpy result equal"),
                          chk(exits.get("l2bench") == 0, "cf_l2bench exits 0")]

@@ -205,13 +205,14 @@ static int cf_backend_release(struct cf_file *f, struct cfc_handle *h, bool pres
 		if (cf_hw_way_op(false, cfc_handle_way_mask(h) | (preserve ? CF_SPM_DEALLOC_PRESERVE : 0), &rd))
 			err = -EIO;
 		atomic64_inc(&cacheflex_cnt.spm_ops);
+		if (b)	/* the kernel counters count hardware SPM work only (LNX-T15) */
+			atomic64_inc(&cacheflex_cnt.spill);
 	}
 	if (b) {
 		b->bytes = bytes;
 		list_add(&b->node, &f->backings);
 		f->spills++;
 		cf.spills++;
-		atomic64_inc(&cacheflex_cnt.spill);
 	}
 	return err;
 }

@@ -20,6 +20,12 @@
  *  5. /reserved-memory: the CF_SPILL_BACKING, HOST_SHARED and MAILBOX regions of
  *     memory_map.dram_layout are no-map, so Linux never allocates them.
  *  6. /chosen sz330,boot-mode: the boot mode (memory_map.boot_modes) this bundle runs.
+ *  7. /chosen rng-seed: a fixed, public 64-byte seed, sha512("cacheflex-phase3 linux_bl
+ *     rng-seed v1"), passed as bootloader randomness.  The SoC has no entropy source, so
+ *     without it the kernel CRNG never initialises, and every get_random_*() (each exec's
+ *     AT_RANDOM and ASLR, slab seeds, ...) re-extracts with blake2s.  That was about 10% of all guest
+ *     instructions in a profile of this bundle under Spike.  A fixed seed also makes the
+ *     guest's randomness the same in every run; nothing in an RTL simulation needs secrecy.
  */
 
 / {
@@ -35,6 +41,8 @@
 		linux,initrd-start = <@INITRD_START@>;
 		linux,initrd-end = <@INITRD_END@>;
 		sz330,boot-mode = "@BOOT_MODE@";
+		rng-seed = [00 7e 8d 07 bc 0c 57 9f b5 0a fb 83 e8 cc 27 65 7a 13 84 61 fa e6 4e d2 54 65 ed a8 ad 80 f9 92
+			    52 c4 00 18 e5 cb 2f 4a 8b 3b b7 ab f6 8b e3 95 e6 92 77 af 8d 5d 01 10 86 33 8f 01 06 fd 32 29];
 	};
 
 	reserved-memory {

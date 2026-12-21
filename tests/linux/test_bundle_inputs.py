@@ -122,3 +122,20 @@ def test_insn_scan_classifier():
     assert m.classify(0xC2202573) == "rvv"                  # csrr a0, vlenb
     assert m.classify(0x00053007) == "other"                # fld f0,0(a0)
     assert m.classify(0x00A50533) == "other"                # add a0,a0,a0
+
+
+def test_boot_cost_settings_are_pinned():
+    """Two boot-time costs found by profiling the bundle under Spike stay removed: the CRNG is
+    seeded from a fixed, documented /chosen/rng-seed (otherwise every get_random_*() runs
+    extract_entropy with blake2s), and the blake2s library self-test is disabled."""
+    import hashlib
+    dtsi = (LINUX / "dts/cacheflex-linux-bl.dtsi").read_text()
+    m = re.search(r"rng-seed = \[([0-9a-f\s]+)\];", dtsi)
+    assert m, "no /chosen rng-seed"
+    seed = bytes.fromhex("".join(m.group(1).split()))
+    assert seed == hashlib.sha512(b"cacheflex-phase3 linux_bl rng-seed v1").digest()
+    cfg = kconfig(LINUX / "kernel/config")
+    assert cfg.get("CONFIG_CRYPTO") == "y" and cfg.get("CONFIG_CRYPTO_MANAGER_DISABLE_TESTS") == "y"
+    assert not [k for k, v in cfg.items() if k.startswith("CONFIG_CRYPTO_") and v == "y"
+                and k not in ("CONFIG_CRYPTO_MANAGER_DISABLE_TESTS", "CONFIG_CRYPTO_LIB_BLAKE2S_GENERIC",
+                              "CONFIG_CRYPTO_LIB_UTILS")], "no crypto algorithm is built in"

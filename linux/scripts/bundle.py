@@ -363,6 +363,12 @@ def step_initramfs(c: Ctx):
     gen = c.build / "linux/usr/gen_init_cpio"
     if not gen.exists():
         raise SystemExit("initramfs: %s missing (run the kernel step)" % gen)
+    # gen_init_cpio -t only dates directories, nodes and links; regular files carry their own
+    # mtime, so pin the staged files too (otherwise every rebuild yields a different cpio)
+    for ln in lst.splitlines():
+        p = ln.split()
+        if p and p[0] == "file":
+            os.utime(p[2], (SOURCE_DATE_EPOCH, SOURCE_DATE_EPOCH))
     out = c.bundle / "initramfs.cpio"
     with open(out, "wb") as f:
         r = subprocess.run([str(gen), "-t", str(SOURCE_DATE_EPOCH), str(lf)], stdout=f, stderr=subprocess.PIPE)

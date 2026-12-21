@@ -26,6 +26,9 @@ def parse_console(text: str) -> dict:
           "blocks": {}, "kv": [], "gemm": [], "attn": [], "hex": {}, "l2": [], "memcpy": [], "labels": {},
           "kcounters": {}, "elf": [], "libcaps": [], "kernel_bad": [], "opensbi": {}, "kernel": {},
           "rtl_console": []}
+    # "@@CF BEGIN <name>" opens a raw block (init's show()) only when "@@CF END <name>" follows;
+    # test sections ("BEGIN T03 pid=..", "BEGIN DIAG_SWMODEL") have no END and are not blocks
+    ends = {ln[len("@@CF END "):].strip() for ln in lines if ln.startswith("@@CF END ")}
     block = None
     for ln in lines:
         # Verilator writes failed RTL assertions ("[<time>] %Error: X.sv:N: Assertion failed in ...")
@@ -80,7 +83,7 @@ def parse_console(text: str) -> dict:
         body = ln[5:]
         ev["markers"].append(body[:200])
         kind, _, rest = body.partition(" ")
-        if kind == "BEGIN" and rest and " " not in rest.strip() and rest.strip() not in ("T03", "T16"):
+        if kind == "BEGIN" and rest.strip() in ends:
             block = rest.strip()
             ev["blocks"][block] = []
         elif kind == "CHECK":
