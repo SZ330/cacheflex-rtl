@@ -24,6 +24,7 @@ import json
 import os
 import pathlib
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -109,6 +110,22 @@ def chk(ok, what):
     return {"check": what, "ok": bool(ok)}
 
 
+# memory_map.dram_layout regions the linux_bl DTB marks no-map (linux/dts/cacheflex-linux-bl.dtsi)
+RESERVED_REGIONS = ("CF_SPILL_BACKING", "HOST_SHARED", "MAILBOX")
+
+
+def reserved_in_iomem(iomem_lines):
+    """Every RESERVED_REGIONS range lies inside a top-level "start-end : Reserved" /proc/iomem entry."""
+    res = []
+    for ln in iomem_lines:
+        m = re.match(r"^([0-9a-f]+)-([0-9a-f]+) : Reserved\s*$", ln)
+        if m:
+            res.append((int(m.group(1), 16), int(m.group(2), 16)))
+    layout = {r["name"]: (int(r["base"], 16), int(r["size"], 16)) for r in REG["memory_map"]["dram_layout"]}
+    return bool(res) and all(any(lo <= layout[n][0] and layout[n][0] + layout[n][1] - 1 <= hi for lo, hi in res)
+                             for n in RESERVED_REGIONS)
+
+
 def classify(ev, orc, man, hres):
     """{cell: {"status": PASS|FAIL, "checks": [...], ...}} for the cells this run evidences.
 
@@ -139,6 +156,9 @@ def classify(ev, orc, man, hres):
             "kernel entry: a0 hart 0, a1 = DTB, satp = 0 (cacheflex boot handoff line)"),
         chk(sorted((k.get("errata") or {}).keys()) == sorted(errata),
             "kernel reports exactly the bundle's RTL errata workarounds (%s)" % (", ".join(errata) or "none")),
+        chk(not k.get("reserved_mem_failures") and reserved_in_iomem(ev.get("blocks", {}).get("iomem", [])),
+            "every DTB /reserved-memory region (%s) honoured: no 'Reserved memory: failed', /proc/iomem Reserved"
+            % ", ".join(RESERVED_REGIONS)),
         chk(not bad, "no oops/panic/BUG/WARNING in the log"),
     ]
     out["LNX-T02"] = [

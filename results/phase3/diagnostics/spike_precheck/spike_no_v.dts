@@ -7,8 +7,8 @@
   model = "ucbbar,spike-bare";
   chosen {
     stdout-path = &SERIAL0;
-    linux,initrd-start = <2412999680>;
-    linux,initrd-end = <2415915008>;
+    linux,initrd-start = <0x0 0x84000000>;
+    linux,initrd-end = <0x0 0x842c7c00>;
     bootargs = "earlycon=sbi console=hvc0 rdinit=/init";
     sz330,boot-mode = "linux_bl";
     rng-seed = [00 7e 8d 07 bc 0c 57 9f b5 0a fb 83 e8 cc 27 65 7a 13 84 61 fa e6 4e d2 54 65 ed a8 ad 80 f9 92 52 c4 00 18 e5 cb 2f 4a 8b 3b b7 ab f6 8b e3 95 e6 92 77 af 8d 5d 01 10 86 33 8f 01 06 fd 32 29];
@@ -71,5 +71,13 @@
   };
   htif {
     compatible = "ucb,htif0";
+  };
+  reserved-memory {
+    #address-cells = <2>;
+    #size-cells = <2>;
+    ranges;
+    cf-spill-backing@8e000000 { reg = <0x0 0x8e000000 0x0 0x01000000>; no-map; };
+    host-shared@8f000000 { reg = <0x0 0x8f000000 0x0 0x00f00000>; no-map; };
+    mailbox@8ff00000 { reg = <0x0 0x8ff00000 0x0 0x00100000>; no-map; };
   };
 };

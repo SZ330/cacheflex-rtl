@@ -41,8 +41,10 @@ def user_lines(gemm, attn):
     out = ["@@CF PID1 pid=1 comm=init cmdline=earlycon=sbi console=hvc0 rdinit=/init",
            "@@CF STAGE pid1 uptime=0.12",
            "@@CF UNAME Linux cacheflex 6.2.0-cacheflex #1 riscv64 GNU/Linux"]
-    for blk in ("cpuinfo", "iomem", "meminfo"):
+    for blk in ("cpuinfo", "meminfo"):
         out += ["@@CF BEGIN %s" % blk, "line of %s" % blk, "@@CF END %s" % blk]
+    out += ["@@CF BEGIN iomem", "80000000-8003ffff : Reserved", "80200000-8dffffff : System RAM",
+            "  80201000-80cc64bf : Kernel image", "8e000000-8fffffff : Reserved", "@@CF END iomem"]
     out += ["@@CF BOOTMODE linux_bl", "@@CF ISA rv64imafdc_zicsr_zifencei_zihpm",
             "@@CF ELF name=/usr/bin/cf_hello pid=40 ppid=1 uid=0 machine=riscv64 release=6.2.0-cacheflex",
             "@@CF EXIT hello_static rc=0",
@@ -252,3 +254,19 @@ def test_rtl_assertion_or_bad_harness_verdict_fails_every_run_cell(tmp_path, gue
     assert all(x in alog for x in console)
     for p in (tmp_path / "results/vlen_128/receipts").glob("*.json"):
         assert CR.validate_receipt_file(str(p), expected_environment="rtl_sim") == [], p.name
+
+
+def test_unhonoured_reserved_memory_fails_t01(tmp_path, guest_workload_lines):
+    """The first VLEN=128 kernel could not reserve the MAILBOX no-map region (top MiB of RAM)."""
+    wl = [(n, ls) for n, ls in guest_workload_lines]
+    run = synth_run(tmp_path, wl)
+    con = (run / "console.log").read_text()
+    con = con.replace("8e000000-8fffffff : Reserved", "8e000000-8fefffff : Reserved\n8ff00000-8fffffff : System RAM")
+    con = con.replace("[    0.100000] Freeing unused",
+                      "[    0.000000] OF: fdt: Reserved memory: failed to reserve memory for node 'mailbox@8ff00000': "
+                      "base 0x000000008ff00000, size 1 MiB\n[    0.100000] Freeing unused")
+    (run / "console.log").write_text(con)
+    r = make(run, tmp_path / "results")
+    assert r.returncode == 1
+    recs = receipts(tmp_path / "results")
+    assert recs["LNX-T01"]["status"] == "FAIL" and recs["LNX-T02"]["status"] == "PASS"

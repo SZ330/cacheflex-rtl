@@ -199,3 +199,23 @@ def test_ocelot_sfence_erratum_is_pinned_and_complete():
     # the boot line names the erratum the way bundle.py's manifest and make_receipts' LNX-T01 check expect
     line = patch_file_added_lines(p, "arch/riscv/kernel/cacheflex.c")
     assert "cacheflex: errata ocelot_sfence_addr: " in line
+
+
+def test_reserved_memory_scan_precedes_top_down_allocations():
+    """0003: memblock is bottom-up from paging_init() until /reserved-memory is registered, so the
+    dram_layout no-map regions at the top of RAM (MAILBOX) cannot be taken first."""
+    p = ROOT / "linux/patches/linux/0003-riscv-reserved-memory-before-top-down-allocations.patch"
+    text = p.read_text()
+    assert re.findall(r"^\+\+\+ b/(\S+)", text, re.M) == ["arch/riscv/kernel/setup.c"]
+    body = text.split("\ndiff --git", 1)[1]
+    on = body.index("+\tmemblock_set_bottom_up(true);")
+    assert on < body.index(" \tpaging_init();") < body.index(" \tearly_init_fdt_scan_reserved_mem();") \
+        < body.index("+\tmemblock_set_bottom_up(false);") < body.index(" \tmisc_mem_init();")
+    # the regions the patch must protect are the ones the DTB reserves and LNX-T01 checks in /proc/iomem
+    reg = json.loads((ROOT / "contracts/interface_registry.json").read_text())
+    names = {r["name"] for r in reg["memory_map"]["dram_layout"]}
+    assert {"CF_SPILL_BACKING", "HOST_SHARED", "MAILBOX"} <= names
+    mr = (ROOT / "experiments/phase3_linux/scripts/make_receipts.py").read_text()
+    assert 'RESERVED_REGIONS = ("CF_SPILL_BACKING", "HOST_SHARED", "MAILBOX")' in mr
+    dtsi = (ROOT / "linux/dts/cacheflex-linux-bl.dtsi").read_text() + (ROOT / "linux/scripts/mkdtb.py").read_text()
+    assert "no-map" in dtsi

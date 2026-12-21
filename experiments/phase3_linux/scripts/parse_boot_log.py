@@ -78,6 +78,8 @@ def parse_console(text: str) -> dict:
             ev["kernel"].setdefault("driver_loads", []).append({"uapi": m.group(1), "backend": m.group(2)})
         if "Freeing unused kernel" in ln:
             ev["kernel"]["freeing_init"] = True
+        if "Reserved memory: failed" in ln or "Reserved memory: unsupported" in ln:
+            ev["kernel"].setdefault("reserved_mem_failures", []).append(ln[ln.index("Reserved memory"):].strip())
         if not ln.startswith("@@CF "):
             continue
         body = ln[5:]
