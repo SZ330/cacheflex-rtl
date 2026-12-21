@@ -1,0 +1,409 @@
+{
+ "schema_version": "1.0.0",
+ "classification": "FUNCTIONAL_SUBSET",
+ "architecture": "riscv64",
+ "backend_id": "riscv_rvv_cacheflex",
+ "build_profile": "U50CacheFlexVLEN2048",
+ "variant": "CF",
+ "source_revisions": {
+  "parent": "673eced690b37b2a4907c60ebb108d2f731d478e",
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "patch_hash": "44d497fd1dc6185fb38c3d898314c31386b48edfd3ed0ec40f280c4aa2ed3bf0",
+  "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "rocket_chip": "25230cf0477ed7ad8e91642fc109dc4f87dc1c79",
+  "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
+  "rtl_built_at_parent": "e55f30bba5464cfa6b02c51969dd2da8c494b749",
+  "phase2_inputs_dirty_at_run": false,
+  "receipts_generated_at_parent": "673eced690b37b2a4907c60ebb108d2f731d478e",
+  "patch_note": "CacheFlex RTL = pinned 3rdparty/chipyard + versioned overlay hw/cacheflex/overlay (patch_hash = overlay tree SHA-256, cacheflex_provenance.json); 3rdparty untouched"
+ },
+ "spec_revisions": {
+  "interface_registry_version": "1.0.0",
+  "interface_registry_sha256": "d906de8de6c694a38d611fead3d5df34459c2e1d45718de62811c180fb25f0d4",
+  "specs_sha256": "2e0f6305b863a94e985d739ab4e1e8b5df4b76fd8cd68f1527e3c9cac88a3fba"
+ },
+ "tools": {
+  "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "firtool": "CIRCT firtool-1.99.1",
+  "chisel": "3.5.6 (3rdparty/chipyard/build.sbt)",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)"
+ },
+ "vector": {
+  "VLEN_bits": 2048,
+  "vlenb": 256,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "per case (verdicts/<test>.json)",
+  "fp16": {
+   "vector_fp16": "SEW=16 V encodings (vfwmacc/vfwcvt/vfncvt and the FP16 kernels' ops), probed at start-up by every workload image",
+   "zvfh_advertised": false,
+   "scalar_zfhmin": false
+  },
+  "isa_flags": "-march=rv64imafdv -mabi=lp64d",
+  "physical_lanes": null,
+  "bus_width_bits": null,
+  "dts_isa": "rv64imafdcvZicsr_Zifencei_Zihpm"
+ },
+ "config": {
+  "l2_ways": 8,
+  "spm_ways": 2,
+  "clock_hz": null,
+  "memory_map": "MEM-MAP-1",
+  "tiling": [
+   {
+    "mode": "RVV_BL",
+    "algorithm": "GEMM",
+    "mc": 8,
+    "nc": 384,
+    "kc": 128,
+    "mr": 8,
+    "nr": 128
+   },
+   {
+    "mode": "RVV_CF",
+    "algorithm": "GEMM",
+    "mc": 8,
+    "nc": 384,
+    "kc": 128,
+    "mr": 8,
+    "nr": 128
+   }
+  ],
+  "chipyard_config": "U50CacheFlexVLEN2048Config",
+  "supplied_reference_config": "SmallBobcatV2048Config",
+  "l2": {
+   "kind": "InclusiveCache (sifive-cache) + CacheFlex X-state ways, SPM sideband",
+   "ways": 8,
+   "sets": 1024,
+   "line_bytes": 64,
+   "bytes": 524288
+  },
+  "dram": "0x80000000 + 256 MiB (testchipip SimDRAM, Phase-2 AXI model harness/p2_dram.cc)"
+ },
+ "run_id": "p2-cf-2048-gemm_w1-20261221110553",
+ "test_id": "P2-CF-gemm_w1",
+ "cell_id": "U50CacheFlexVLEN2048/CF/gemm_w1",
+ "timestamp_utc": "2026-12-21T11:30:23Z",
+ "environment": "rtl_sim",
+ "runtime_mode": "bare_metal",
+ "status": "PASS",
+ "gates": [
+  "SIM-T12",
+  "SIM-T11",
+  "IT-113"
+ ],
+ "workload": {
+  "layout": "BLIS row-major A[M,K] B[K,N] C[M,N] on the full workload strides lda=4096 ldb=11008 ldc=11008 (sampled ROI of gemm_bench gemm_roi)",
+  "precision": "fp16 inputs/outputs, fp32 accumulation",
+  "seed": "0x5EEDC0DE",
+  "input_sha256": "aaee8151bab28e934c63c563f7738c1c57e4ffba3178af86806b7c85f37ed75d",
+  "output_sha256": "166f5b81926b82d082da37e2b22c9beae96f60773cf2803fb4acd57aea79d890",
+  "binary_sha256": "377db10e8dc056c7b5845a4651fdc8ace0c183dd4aac1042ae56199463beeed6",
+  "loaded_image_sha256": "aaee8151bab28e934c63c563f7738c1c57e4ffba3178af86806b7c85f37ed75d",
+  "flat_bin_sha256": "bedf4e252bfac16f237be681efc1b2e26b5dacf0918604151cf22b3bffb750b7",
+  "image_provenance": "source ELF (riscv64-unknown-elf-gcc 13.2.0; experiments/phase2_cf_rtl/scripts/build_tests.sh) -> flat image of its PT_LOAD contents at 0x80000000 -> +loadmem hex preloaded into the SimDRAM backing store; the run record's elf/image SHA-256 are re-checked against the test manifest and the files on disk",
+  "binding_errors": [],
+  "simulator_sha256": "80fb01a4fd4c6e6094909d3c58ac7cf4503e0be5159b998e5780d02e7d45ec06",
+  "sources": [
+   "tests/common/cf_sw_platform.c",
+   "tests/cf_gemm.c"
+  ],
+  "shape": {
+   "op": "gemm",
+   "dims": {
+    "M": 4,
+    "N": 344,
+    "K": 128
+   }
+  },
+  "full_shape": {
+   "op": "gemm",
+   "dims": {
+    "M": 128,
+    "N": 11008,
+    "K": 4096
+   }
+  },
+  "roi": {
+   "M": 4,
+   "N": 344,
+   "K": 128,
+   "divisor": 32,
+   "roi_macs_budget": 262144,
+   "operator": "LLaMA-7B FFN (SwiGLU)"
+  },
+  "description": "W1 LLaMA-7B FFN (SwiGLU): rtl_sim sampled ROI 4x344x128 of the full 128x11008x4096 GEMM (divisor 32)",
+  "dump_sha256": "0372a209b80e103fb615c1ebf60b4ca60639b00d298e8f00d8e6069862ab8b3f"
+ },
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_2048/simulator-U50CacheFlexVLEN2048Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_2048/tests/gemm_w1.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=800001c0",
+   "+fromhost=80000240",
+   "+progress=80000200",
+   "+stall=50000000",
+   "+max-cycles=200000000",
+   "+dump=80025000:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_2048/runs/CF/gemm_w1.out.bin",
+   "+cf_counters=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_2048/runs/CF/gemm_w1.counters.json"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_2048/runs/CF",
+  "timeout_s": 36000,
+  "exit_code": 0,
+  "start_utc": "2026-12-21T11:05:53Z",
+  "end_utc": "2026-12-21T11:30:23Z",
+  "timeout_cycles": 200000000,
+  "stall_cycles": 50000000,
+  "timeout_policy": "deterministic cycle watchdogs; a timeout after launch is FAIL: +max-cycles (catalog budget), +stall cycles without a progress-word change (HANG), BOOM's idle-pipeline assertion, plus a wall-clock guard per launch (execution.timeout_s)",
+  "sim_verdict": "PASS",
+  "plusargs": [],
+  "git": {
+   "inputs_dirty": false,
+   "parent": "673eced690b37b2a4907c60ebb108d2f731d478e"
+  }
+ },
+ "correctness": {
+  "oracle": "cforacle.numerics FP64",
+  "tolerances": "fp32_widening_or_small_k",
+  "atol": 0.001,
+  "rtol": 0.002,
+  "norm_error": 0.0002020641867420371,
+  "nan_inf_count": 0,
+  "failing_elements": 0,
+  "checksums": {
+   "output_sha256": "166f5b81926b82d082da37e2b22c9beae96f60773cf2803fb4acd57aea79d890",
+   "reference_sha256": "7a28401a831db527887b6f2b1c9e1a376a4b456b5ffd503120ff9fa667647f84",
+   "dump_sha256": "0372a209b80e103fb615c1ebf60b4ca60639b00d298e8f00d8e6069862ab8b3f",
+   "verdict_sha256": "74870be3aae3dc5c061eda397b28b25136020649a03f9844e1fa49b32facff98"
+  },
+  "verdict": "PASS",
+  "max_abs_err": 0.0002389446017332375,
+  "max_rel_err": 0.00047580321593436177,
+  "frobenius_rel_max": 0.002,
+  "k": 128,
+  "per_record": [
+   {
+    "mode": "RVV_BL",
+    "algorithm": "GEMM",
+    "verdict": "PASS",
+    "failures": [],
+    "cycles": 220229,
+    "instret": 20629,
+    "stray_writes": 0,
+    "rc": 0,
+    "max_abs_err": 0.0002389446017332375,
+    "max_rel_err": 0.00047580321593436177,
+    "frobenius_rel_err": 0.0002020641867420371,
+    "failing_elements": 0,
+    "nan_inf_count": 0,
+    "output_sha256": "166f5b81926b82d082da37e2b22c9beae96f60773cf2803fb4acd57aea79d890"
+   },
+   {
+    "mode": "RVV_CF",
+    "algorithm": "GEMM",
+    "verdict": "PASS",
+    "failures": [],
+    "cycles": 183512,
+    "instret": 29626,
+    "stray_writes": 0,
+    "rc": 0,
+    "max_abs_err": 0.0002389446017332375,
+    "max_rel_err": 0.00047580321593436177,
+    "frobenius_rel_err": 0.0002020641867420371,
+    "failing_elements": 0,
+    "nan_inf_count": 0,
+    "output_sha256": "166f5b81926b82d082da37e2b22c9beae96f60773cf2803fb4acd57aea79d890"
+   }
+  ],
+  "numeric_rule": "SW-009 fp32_widening_or_small_k (FP32-widening accumulation, vfwmacc, one narrowing; reduction length 128 of workload.shape); every computed output element of every RVV_CF record compared with the cforacle FP64 reference",
+  "cross_simulator": {
+   "verdict": "PASS",
+   "failures": [],
+   "comparisons": {
+    "GEMM/BLsim_RVV_BL_vs_CFsim_RVV_BL": {
+     "compared": 1376,
+     "differing": 0
+    },
+    "GEMM/BLsim_RVV_BL_vs_CFsim_RVV_CF": {
+     "compared": 1376,
+     "differing": 0
+    }
+   },
+   "bl_run": {
+    "dump_sha256": "fe733df9da8aa215c784da80b6e5c6176810051c7c3d69ad6eee2bda8e14620b",
+    "simulator_sha256": "de92247788d8e2b92d311175495eb2ad42b35856632c53b42e0308a82aeceac3"
+   }
+  },
+  "vlenb_check": {
+   "expected": 256,
+   "observed": 256
+  },
+  "rtl_assertions": []
+ },
+ "measurements": {
+  "cycles": 183512,
+  "duration_s": 1470.2,
+  "clock_hz": null,
+  "gflops": null,
+  "bandwidth_gbps": null,
+  "counters": {
+   "spm_reads": 384,
+   "spm_writes": 128,
+   "spm_bridge_ops": 1024,
+   "spm_lsq_ops": 1536
+  },
+  "counters_detail": {
+   "spm_reads": 384,
+   "spm_writes": 128,
+   "spm_bridge_ops": 1024,
+   "spm_lsq_ops": 1536,
+   "spm_config": 4,
+   "spm_alloc": 1,
+   "spm_dealloc": 1,
+   "spm_faults": 0,
+   "l2_conversions": 1536,
+   "l2_conv_dirty_wb": 466,
+   "l2_spm_line_reads": 2338,
+   "l2_spm_line_writes": 1536,
+   "l2_bypass_gets": 222,
+   "l2_bypass_puts": 0,
+   "l2_spill_lines": 0,
+   "l2_bus_faults": 0,
+   "l2_hit_reads": 802,
+   "l2_hit_invals": 0,
+   "l2_sideband_ops": 6147,
+   "l2_bank_stalls": 8,
+   "bridge_tlb_misses": 0,
+   "bridge_tlb_flushes": 0,
+   "rtl_counter_registers": 26
+  },
+  "repetition_index": 0,
+  "roi": "mcycle around cf_gemm_run of the RVV_CF records (sum over algorithms); sim_cycles = whole program",
+  "sim_khz": 0.707,
+  "instret": 598348,
+  "sim_cycles": 1039425,
+  "kernels": [
+   {
+    "mode": "RVV_BL",
+    "algorithm": "GEMM",
+    "cycles": 220229,
+    "instret": 20629,
+    "M": 128,
+    "N": 11008,
+    "K": 4096,
+    "RM": 4,
+    "RN": 344,
+    "RK": 128,
+    "DIV": 32,
+    "lda": 4096,
+    "ldb": 11008,
+    "ldc": 11008,
+    "mc": 8,
+    "nc": 384,
+    "kc": 128,
+    "mr": 8,
+    "nr": 128,
+    "spm_ways_used": 0,
+    "cyc_total": 218839,
+    "cyc_pack_a": 5100,
+    "cyc_stage_b": 108220,
+    "blocks": 1,
+    "ukr_calls": 3,
+    "a_pack_elems": 512,
+    "b_pack_rows": 384,
+    "b_stage_rows_vec": 0,
+    "b_stage_slots_bridge": 0,
+    "fences": 0,
+    "vlenb": 256
+   },
+   {
+    "mode": "RVV_CF",
+    "algorithm": "GEMM",
+    "cycles": 183512,
+    "instret": 29626,
+    "M": 128,
+    "N": 11008,
+    "K": 4096,
+    "RM": 4,
+    "RN": 344,
+    "RK": 128,
+    "DIV": 32,
+    "lda": 4096,
+    "ldb": 11008,
+    "ldc": 11008,
+    "mc": 8,
+    "nc": 384,
+    "kc": 128,
+    "mr": 8,
+    "nr": 128,
+    "spm_ways_used": 2,
+    "cyc_total": 175534,
+    "cyc_pack_a": 4896,
+    "cyc_stage_b": 95808,
+    "blocks": 1,
+    "ukr_calls": 3,
+    "a_pack_elems": 512,
+    "b_pack_rows": 0,
+    "b_stage_rows_vec": 128,
+    "b_stage_slots_bridge": 1024,
+    "fences": 1,
+    "vlenb": 256
+   }
+  ]
+ },
+ "artifacts": [
+  {
+   "path": "../logs/gemm_w1.assertions.log",
+   "sha256": "279b4162ba41076fd8810223216e7088c43f7aadab72363b0c7da43f79b256ce",
+   "kind": "assertion_log",
+   "description": "RTL assertion summary of the run"
+  },
+  {
+   "path": "../coverage/gemm_w1.txt",
+   "sha256": "ddb9572a7663837dc4c9403eaf46831b318baf8e3d982f31725f84c1584a4a32",
+   "kind": "coverage_log",
+   "description": "functional coverage: oracle-checked cases + RTL event counters (no RTL code coverage)"
+  },
+  {
+   "path": "../logs/gemm_w1.log",
+   "sha256": "059d6f1730725de3505fb8710f1bab0a90f2379885c5bef395346da5199b73b3",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr"
+  },
+  {
+   "path": "../verdicts/gemm_w1.json",
+   "sha256": "74870be3aae3dc5c061eda397b28b25136020649a03f9844e1fa49b32facff98",
+   "kind": "oracle_verdict",
+   "description": "oracle verdict (scripts/cfcheck.py / p2numeric.py)"
+  },
+  {
+   "path": "../dumps/gemm_w1.out.bin",
+   "sha256": "0372a209b80e103fb615c1ebf60b4ca60639b00d298e8f00d8e6069862ab8b3f",
+   "kind": "result_dump",
+   "description": "result buffer (records the oracle judged)"
+  },
+  {
+   "path": "../counters/gemm_w1.json",
+   "sha256": "0236f7d01844d379b2a7e3a700fc53dda5766b583ad5590e6e6ac11b233b7351",
+   "kind": "counters",
+   "description": "CacheFlex RTL event counters (cnt_* registers at exit)"
+  }
+ ],
+ "blockers": []
+}

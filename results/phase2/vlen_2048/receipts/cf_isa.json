@@ -1,0 +1,295 @@
+{
+ "schema_version": "1.0.0",
+ "classification": "PROJECT_EXTENSION",
+ "architecture": "riscv64",
+ "backend_id": "riscv_rvv_cacheflex",
+ "build_profile": "U50CacheFlexVLEN2048",
+ "variant": "CF",
+ "source_revisions": {
+  "parent": "673eced690b37b2a4907c60ebb108d2f731d478e",
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "patch_hash": "44d497fd1dc6185fb38c3d898314c31386b48edfd3ed0ec40f280c4aa2ed3bf0",
+  "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "rocket_chip": "25230cf0477ed7ad8e91642fc109dc4f87dc1c79",
+  "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
+  "rtl_built_at_parent": "e55f30bba5464cfa6b02c51969dd2da8c494b749",
+  "phase2_inputs_dirty_at_run": false,
+  "receipts_generated_at_parent": "673eced690b37b2a4907c60ebb108d2f731d478e",
+  "patch_note": "CacheFlex RTL = pinned 3rdparty/chipyard + versioned overlay hw/cacheflex/overlay (patch_hash = overlay tree SHA-256, cacheflex_provenance.json); 3rdparty untouched"
+ },
+ "spec_revisions": {
+  "interface_registry_version": "1.0.0",
+  "interface_registry_sha256": "d906de8de6c694a38d611fead3d5df34459c2e1d45718de62811c180fb25f0d4",
+  "specs_sha256": "2e0f6305b863a94e985d739ab4e1e8b5df4b76fd8cd68f1527e3c9cac88a3fba"
+ },
+ "tools": {
+  "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "firtool": "CIRCT firtool-1.99.1",
+  "chisel": "3.5.6 (3rdparty/chipyard/build.sbt)",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)"
+ },
+ "vector": {
+  "VLEN_bits": 2048,
+  "vlenb": 256,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "per case (verdicts/<test>.json)",
+  "fp16": {
+   "vector_fp16": "SEW=16 V encodings (vfwmacc/vfwcvt/vfncvt and the FP16 kernels' ops), probed at start-up by every workload image",
+   "zvfh_advertised": false,
+   "scalar_zfhmin": false
+  },
+  "isa_flags": "-march=rv64imafdv -mabi=lp64d",
+  "physical_lanes": null,
+  "bus_width_bits": null,
+  "dts_isa": "rv64imafdcvZicsr_Zifencei_Zihpm"
+ },
+ "config": {
+  "l2_ways": 8,
+  "spm_ways": 7,
+  "clock_hz": null,
+  "memory_map": "MEM-MAP-1",
+  "tiling": null,
+  "chipyard_config": "U50CacheFlexVLEN2048Config",
+  "supplied_reference_config": "SmallBobcatV2048Config",
+  "l2": {
+   "kind": "InclusiveCache (sifive-cache) + CacheFlex X-state ways, SPM sideband",
+   "ways": 8,
+   "sets": 1024,
+   "line_bytes": 64,
+   "bytes": 524288
+  },
+  "dram": "0x80000000 + 256 MiB (testchipip SimDRAM, Phase-2 AXI model harness/p2_dram.cc)",
+  "spm_ways_note": "directed suites configure 1..7 SPM ways per case (spm_status.MAX_WAYS geometry); config.spm_ways is the hardware maximum exercised"
+ },
+ "run_id": "p2-cf-2048-cf_isa-20261221123206",
+ "test_id": "P2-CF-cf_isa",
+ "cell_id": "U50CacheFlexVLEN2048/CF/cf_isa",
+ "timestamp_utc": "2026-12-21T12:52:27Z",
+ "environment": "rtl_sim",
+ "runtime_mode": "bare_metal",
+ "status": "PASS",
+ "gates": [
+  "V-001",
+  "V-003",
+  "V-013",
+  "V-017",
+  "V-020",
+  "V-022",
+  "V-023",
+  "SIM-T07",
+  "SIM-T08"
+ ],
+ "workload": {
+  "layout": "bare-metal directed image",
+  "precision": "int64 / raw bits",
+  "seed": null,
+  "input_sha256": "bed834fab89ca88250afa426b7b56686bc2d8b374a63bc15d6275b4fe4e3bbc2",
+  "output_sha256": "b207108bd5f89269cca1255e662d2d914faa18f2f4d5721dfcac114b0caa6e9d",
+  "binary_sha256": "aec2a362601eb0ff8fa9e8b62d7890f8f054fad9e0c96238b109b5d5b00bb3ae",
+  "loaded_image_sha256": "bed834fab89ca88250afa426b7b56686bc2d8b374a63bc15d6275b4fe4e3bbc2",
+  "flat_bin_sha256": "077ec2e7f6c6f3b52a32d042d85ac4f005532afbc0070c84de2fb1dd070ca9a4",
+  "image_provenance": "source ELF (riscv64-unknown-elf-gcc 13.2.0; experiments/phase2_cf_rtl/scripts/build_tests.sh) -> flat image of its PT_LOAD contents at 0x80000000 -> +loadmem hex preloaded into the SimDRAM backing store; the run record's elf/image SHA-256 are re-checked against the test manifest and the files on disk",
+  "binding_errors": [],
+  "simulator_sha256": "80fb01a4fd4c6e6094909d3c58ac7cf4503e0be5159b998e5780d02e7d45ec06",
+  "sources": [
+   "tests/cf_isa.c"
+  ],
+  "shape": {
+   "op": "data_movement",
+   "dims": {
+    "cases": 26
+   }
+  },
+  "description": "directed CacheFlex suite cf_isa (V-001, V-003, V-013, V-017, V-020, V-022, V-023, SIM-T07, SIM-T08)"
+ },
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_2048/simulator-U50CacheFlexVLEN2048Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_2048/tests/cf_isa.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=800001c0",
+   "+fromhost=80000240",
+   "+progress=80000200",
+   "+stall=4000000",
+   "+max-cycles=40000000",
+   "+dump=80005000:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_2048/runs/CF/cf_isa.out.bin",
+   "+cf_counters=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_2048/runs/CF/cf_isa.counters.json"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_2048/runs/CF",
+  "timeout_s": 36000,
+  "exit_code": 0,
+  "start_utc": "2026-12-21T12:32:06Z",
+  "end_utc": "2026-12-21T12:52:27Z",
+  "timeout_cycles": 40000000,
+  "stall_cycles": 4000000,
+  "timeout_policy": "deterministic cycle watchdogs; a timeout after launch is FAIL: +max-cycles (catalog budget), +stall cycles without a progress-word change (HANG), BOOM's idle-pipeline assertion, plus a wall-clock guard per launch (execution.timeout_s)",
+  "sim_verdict": "PASS",
+  "plusargs": [],
+  "git": {
+   "inputs_dirty": false,
+   "parent": "673eced690b37b2a4907c60ebb108d2f731d478e"
+  }
+ },
+ "correctness": {
+  "oracle": "tests/oracle/cforacle/archmodel.py (sequential ISA model)",
+  "tolerances": "exact_bitwise",
+  "atol": 0.0,
+  "rtol": 0.0,
+  "norm_error": 0.0,
+  "nan_inf_count": 0,
+  "failing_elements": 0,
+  "checksums": {
+   "dump_sha256": "b207108bd5f89269cca1255e662d2d914faa18f2f4d5721dfcac114b0caa6e9d",
+   "verdict_sha256": "c40def15d733d579e6ff341fe21b7aec9e2972a65483d2f7ae87969c8b52f30c",
+   "counters_sha256": "724ac5f004b1942f0a595a0619755306dd133228f5b1496cd9c384e349113eeb"
+  },
+  "verdict": "PASS",
+  "tolerance_detail": "bit-exact: every logged CacheFlex/CSR operation, trap and memory observation replayed on the sequential architectural model (tests/oracle/cforacle/archmodel.py)",
+  "ops": 183,
+  "records": 220,
+  "cases": {
+   "(prologue)": null,
+   "SIM-T07/align": "PASS",
+   "SIM-T07/disabled": "PASS",
+   "SIM-T08/owner_isolation": "PASS",
+   "V-001/legal_illegal_bitmaps": "PASS",
+   "V-001/only_selected_ways_change": "PASS",
+   "V-003/bridge_bounds": "PASS",
+   "V-003/inactive_way_in_window": "PASS",
+   "V-003/last_slot_and_crossing": "PASS",
+   "V-013/cache_mode_after_dealloc": "PASS",
+   "V-013/reuse_discard": "PASS",
+   "V-017/discard_then_realloc": "PASS",
+   "V-017/preserve_spill": "PASS",
+   "V-020/intermediate_page_pmp": "PASS",
+   "V-020/misaligned_ptr": "PASS",
+   "V-020/partial_dealloc_pages": "PASS",
+   "V-020/pma": "PASS",
+   "V-020/wrap": "PASS",
+   "V-022/lmul_gt1_illegal": "PASS",
+   "V-022/vill_illegal": "PASS",
+   "V-022/vl0_fault_parity": "PASS",
+   "V-023/csr_rmw": "PASS",
+   "V-023/faults_w1c": "PASS",
+   "V-023/masked_ld_vd0": "PASS",
+   "V-023/mtval_64bit": "PASS",
+   "V-023/strict_decode": "PASS"
+  },
+  "model_counters": {
+   "conversions": 25,
+   "core_stores": 1,
+   "dram_writes": 13,
+   "l2_allocations": 64,
+   "spill_lines": 12,
+   "spill_probes": 4096,
+   "spm_bridge_ops": 1,
+   "spm_faults": 58,
+   "spm_lsq_ops": 9,
+   "spm_reads": 3,
+   "spm_wb": 1,
+   "spm_writes": 5
+  },
+  "vlenb_check": {
+   "expected": 256,
+   "observed": 256
+  },
+  "rtl_assertions": []
+ },
+ "measurements": {
+  "cycles": 793795,
+  "duration_s": 1220.7,
+  "clock_hz": null,
+  "gflops": null,
+  "bandwidth_gbps": null,
+  "counters": {
+   "spm_reads": 3,
+   "spm_writes": 5,
+   "spm_bridge_ops": 1,
+   "spm_lsq_ops": 9
+  },
+  "counters_detail": {
+   "spm_reads": 3,
+   "spm_writes": 5,
+   "spm_bridge_ops": 1,
+   "spm_lsq_ops": 9,
+   "spm_config": 45,
+   "spm_alloc": 20,
+   "spm_dealloc": 22,
+   "spm_faults": 58,
+   "l2_conversions": 25,
+   "l2_conv_dirty_wb": 2,
+   "l2_spm_line_reads": 20,
+   "l2_spm_line_writes": 25,
+   "l2_bypass_gets": 0,
+   "l2_bypass_puts": 13,
+   "l2_spill_lines": 12,
+   "l2_bus_faults": 0,
+   "l2_hit_reads": 0,
+   "l2_hit_invals": 10,
+   "l2_sideband_ops": 112,
+   "l2_bank_stalls": 0,
+   "bridge_tlb_misses": 0,
+   "bridge_tlb_flushes": 3,
+   "rtl_counter_registers": 26
+  },
+  "repetition_index": 0,
+  "roi": "whole program",
+  "sim_khz": 0.65,
+  "instret": 356619
+ },
+ "artifacts": [
+  {
+   "path": "../logs/cf_isa.assertions.log",
+   "sha256": "e31a7cd92ffedfbbe6aec3ee2e16ecfc5d66888eab329a3a6b681fe70308af35",
+   "kind": "assertion_log",
+   "description": "RTL assertion summary of the run"
+  },
+  {
+   "path": "../coverage/cf_isa.txt",
+   "sha256": "331bb35893f81b2b8a7ea7355fed71a9f95dd9a778aa24c49019632f5aec2956",
+   "kind": "coverage_log",
+   "description": "functional coverage: oracle-checked cases + RTL event counters (no RTL code coverage)"
+  },
+  {
+   "path": "../logs/cf_isa.log",
+   "sha256": "b9ca203f9f9fe6d7a4aeb80aa0c3f6dbd011102ac3168ccebbe72cb45fda4a86",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr"
+  },
+  {
+   "path": "../verdicts/cf_isa.json",
+   "sha256": "c40def15d733d579e6ff341fe21b7aec9e2972a65483d2f7ae87969c8b52f30c",
+   "kind": "oracle_verdict",
+   "description": "oracle verdict (scripts/cfcheck.py / p2numeric.py)"
+  },
+  {
+   "path": "../dumps/cf_isa.out.bin",
+   "sha256": "b207108bd5f89269cca1255e662d2d914faa18f2f4d5721dfcac114b0caa6e9d",
+   "kind": "result_dump",
+   "description": "result buffer (records the oracle judged)"
+  },
+  {
+   "path": "../counters/cf_isa.json",
+   "sha256": "724ac5f004b1942f0a595a0619755306dd133228f5b1496cd9c384e349113eeb",
+   "kind": "counters",
+   "description": "CacheFlex RTL event counters (cnt_* registers at exit)"
+  }
+ ],
+ "blockers": []
+}
