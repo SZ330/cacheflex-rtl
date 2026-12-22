@@ -16,7 +16,7 @@ import collections
 import random
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import fuzz, isa, lsqtlm
+from . import fuzz, isa, lsqtlm, ordering
 from .archmodel import M, S, U, ArchModel
 from .flatmodel import FlatModel
 from .registry import constants
@@ -705,18 +705,25 @@ def v016(vlen: int) -> Dict[str, Any]:
     A = 0x8010_0000
     prog = [{"uid": 0, "kind": "st", "A": A, "data": pat(64, 60).hex()},
             {"uid": 1, "kind": "cp", "A": A, "a": 0},
-            {"uid": 2, "kind": "wb", "a": 0, "A": A + 64},
-            {"uid": 3, "kind": "ctxsw"},
-            {"uid": 4, "kind": "sst", "a": 0, "data": pat(vb, 61).hex()},
-            {"uid": 5, "kind": "ld", "A": A + 64}]
+            {"uid": 2, "kind": "wb", "a": 0, "A": A + 64}]
+    # unrelated loads delay the preemption request until a bridge install is in flight
+    prog += [{"uid": 3 + i, "kind": "ld", "A": A + 128 + 64 * i} for i in range(10)]
+    prog += [{"uid": 13, "kind": "ctxsw"},
+             {"uid": 14, "kind": "sst", "a": 0, "data": pat(vb, 61).hex()},
+             {"uid": 15, "kind": "ld", "A": A + 64}]
+    for mode in ordering.COMPLETIONS:                        # retained records / visible by ROB retirement
+        sb = Scoreboard(prog, vlen, completion=mode)
+        note_ways(sb)
+        overlapped = 0
+        for seed in range(8):
+            res = lsqtlm.TLM(prog, vlenb=vb, seed=seed, completion=mode).run()
+            k.counters.update(lsqtlm.committed_counters(prog, res))
+            k.eq([str(v) for v in sb.check(res)], [], "context switch drains older bridges (%s, seed %d)" % (mode, seed))
+            overlapped += sb.stats["preempt_overlap"]
+        k.true(overlapped > 0, "preemption requests overlapped an in-flight bridge install (%s)" % mode)
     sb = Scoreboard(prog, vlen)
-    note_ways(sb)
-    for seed in range(8):
-        res = lsqtlm.TLM(prog, vlenb=vb, seed=seed).run()
-        k.counters.update(lsqtlm.committed_counters(prog, res))
-        k.eq([str(v) for v in sb.check(res)], [], "context switch drains retained bridge records (seed %d)" % seed)
-    res = lsqtlm.TLM(prog, vlenb=vb, seed=3, bugs=("o10_fence_no_drain",)).run()
-    k.true(any(v.rule == "O-10" for v in sb.check(res)), "undrained context switch detected")
+    undrained = [lsqtlm.TLM(prog, vlenb=vb, seed=seed, bugs=("o10_fence_no_drain",)).run() for seed in range(8)]
+    k.true(any(v.rule == "O-10" for res in undrained for v in sb.check(res)), "undrained context switch detected")
     # OSK-012 in the sequential oracle: owner A spilled, owner B runs, A restored and refilled
     m = fresh(vlen, ways=0b0110, owner=0xA, window=(1 * WAY, 1 * WAY + 512))
     for off in range(1 * WAY, 1 * WAY + 512, vb if vb >= 64 else 64):

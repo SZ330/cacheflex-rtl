@@ -20,6 +20,11 @@ and ``timestamp_utc`` must be a real calendar instant written as ``YYYY-MM-DDTHH
 (``run`` | ``per_launch``) and ``execution.launches`` (``[{start_utc, end_utc, timeout_s?, exit_code?}]``)
 choose whether ``execution.timeout_s`` bounds the whole run or each launch; see :func:`timeout_errors`.
 
+Two domain rules bind the test_ids that the specification reserves (evidence layouts in the named modules):
+PASS receipts of the hardware ordering tests O-09 / O-10 (and ISA-10) must carry the section 3 evidence in
+``correctness.orderings`` (:mod:`cforacle.ordering`), and rtl_sim PASS receipts of IT-113 / IT-114 must state their
+exact GEMM / attention scope in ``measurements.roi`` (CD-012, :mod:`cforacle.cd012`).
+
 Aggregates (format ``cforacle-aggregate/1``)
 --------------------------------------------
 An aggregate qualification summary, readiness matrix or multi-test report is a JSON object::
@@ -63,6 +68,7 @@ import os
 import re
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from . import cd012, ordering
 from .registry import load_registry, source_lock
 
 _MISSING = object()
@@ -826,6 +832,16 @@ def _pass(r: Dict[str, Any], t: _Tables, base_dir: Optional[str], lock_pins: Opt
             errors.append("zero-SPM variant %s PASS requires %s all 0 (got %r)" % (variant, t.counter_names, vals))
 
 
+def _domain_rules(r: Dict[str, Any], reg: Dict[str, Any], errors: List[str]) -> None:
+    """Evidence rules of reserved test_ids; an isa_model O-xx receipt was already rejected by _consistency."""
+    rule = ordering.EVIDENCE_TEST_IDS.get(r["test_id"]) if isinstance(r.get("test_id"), str) else None
+    if rule is not None and r.get("environment") != "isa_model":
+        orderings = get_path(r, "correctness.orderings")
+        errors += ["%s PASS: %s" % (r["test_id"], e)
+                   for e in ordering.evidence_errors(rule, None if orderings is _MISSING else orderings)]
+    errors += cd012.receipt_errors(r, reg)
+
+
 def validate_receipt(receipt: Any, reg: Optional[Dict[str, Any]] = None, base_dir: Optional[str] = None,
                      expected_environment: Optional[str] = None,
                      lock_pins: Optional[Dict[str, str]] = None) -> List[str]:
@@ -849,6 +865,7 @@ def validate_receipt(receipt: Any, reg: Optional[Dict[str, Any]] = None, base_di
     _status(receipt, t, errors)
     if receipt.get("status") == t.st_pass:
         _pass(receipt, t, base_dir, lock_pins, errors)
+        _domain_rules(receipt, reg, errors)
     return errors
 
 

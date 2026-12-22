@@ -64,7 +64,8 @@ float cf_vec_exp_shift_f32(float *x, size_t n, float scale, float m); /* x = exp
 void cf_vec_scale_f32(float *x, size_t n, float a);
 void cf_vec_f32_to_f16_scaled(const float *x, size_t n, float a, uint16_t *out);
 void cf_vec_f16_to_f32(const uint16_t *in, size_t n, float *out);
-/* dst[i] = src[i * stride] for i < n (vlse16 + vse16 strip-mined): transposition for K^T */
+/* dst[i] = src[i * stride] for i < n (vlse16 + vse16 strip-mined, <= 256 elements per vlse16): transposition for
+ * K^T */
 void cf_vec_gather_u16(const uint16_t *src, size_t stride, size_t n, uint16_t *dst);
 /* A[rows x kc] (row stride lda) -> k-major CF_UKR_MR panel dst[k * CF_UKR_MR + i], rows >= `rows` zero */
 void cf_pack_a_panel(const uint16_t *A, size_t lda, size_t rows, size_t kc, uint16_t *dst);
