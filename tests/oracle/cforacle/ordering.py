@@ -43,6 +43,8 @@ BY_RETIREMENT, RETAINED = COMPLETIONS = ("by_retirement", "retained")
 BOUNDARIES = ("fence", "spm_deallocate", "context_switch")
 #: hardware test_ids whose PASS needs this evidence -> the rule that judges it
 EVIDENCE_TEST_IDS = {"O-09": "O-09", "O-10": "O-10", "ISA-10": "O-10"}
+#: the O-09 overlap counter as named in receipts older than the hardware_evidence object
+LEGACY_OVERLAP_COUNTER = "cnt_bridge_overlap_loads"
 
 
 def _count(v: Any, minimum: int = 0) -> bool:
@@ -172,17 +174,43 @@ def evidence_errors(rule: str, orderings: Any) -> List[str]:
     return o10_errors(orderings.get("O-10"), orderings.get("O-09"), base + "O-10")
 
 
-def composite_claim_errors(receipt: Dict[str, Any]) -> List[str]:
-    """O-09 / O-10 / ISA-10 evidence behind a composite receipt that claims them under another test_id, through
-    ``gates`` or a PASS entry of ``correctness.orderings`` (e.g. a per-width ordering cell).  validate_receipt judges
-    only the reserved test_ids; callers that publish or consume composite receipts apply this function as well."""
-    if receipt.get("status") != "PASS":
-        return []
-    orderings = (receipt.get("correctness") or {}).get("orderings")
-    gates = receipt.get("gates") if isinstance(receipt.get("gates"), list) else []
-    claimed = {EVIDENCE_TEST_IDS[g] for g in gates if isinstance(g, str) and g in EVIDENCE_TEST_IDS}
-    for rule in ("O-09", "O-10"):
-        cell = orderings.get(rule) if isinstance(orderings, dict) else None
-        if isinstance(cell, dict) and cell.get("status") == "PASS":
-            claimed.add(rule)
-    return [e for rule in sorted(claimed) for e in evidence_errors(rule, orderings)]
+def _credited(gates: Any) -> List[str]:
+    """Names a gate container credits as PASS: a list of names, or a map name -> "PASS" | {"status": "PASS", ...}."""
+    if isinstance(gates, dict):
+        return [g for g, v in gates.items() if (v.get("status") if isinstance(v, dict) else v) == "PASS"]
+    return [g for g in gates if isinstance(g, str)] if isinstance(gates, list) else []
+
+
+def _from_legacy(ev: Any) -> Any:
+    """Legacy O-09 object -> the frozen layout: the overlap counter of its ``rtl_evidence`` list becomes
+    ``hardware_evidence``.  Only the raw count is taken; its "state" and the summary fields of ``progress`` are not."""
+    if not isinstance(ev, dict) or "hardware_evidence" in ev or not isinstance(ev.get("rtl_evidence"), list):
+        return ev
+    hits = [e for e in ev["rtl_evidence"] if isinstance(e, dict) and e.get("counter") == LEGACY_OVERLAP_COUNTER]
+    return dict(ev, hardware_evidence={"counter": LEGACY_OVERLAP_COUNTER, "value": hits[0].get("value")}
+                if len(hits) == 1 else None)
+
+
+def composite_claim_errors(receipt: Dict[str, Any], newly_emitted: bool = False) -> List[str]:
+    """O-09 / O-10 / ISA-10 evidence behind a composite receipt (e.g. a TT-08 per-width ordering cell) that credits
+    them as PASS under another test_id, through ``gates``, ``correctness.gates`` or ``correctness.orderings``.
+
+    The overall status is irrelevant: a BLOCKED or FAIL composite may credit single subgates, and each credit needs
+    its evidence.  Immutable receipts from before the layout was frozen may hold it in ``correctness.gates`` and give
+    the O-09 overlap counter in an ``rtl_evidence`` list; the same raw rounds and count are then judged by the same
+    checks.  A legacy O-10 object lacks most of the evidence and is never enough.  newly_emitted=True (producers)
+    accepts ``correctness.orderings`` in the frozen layout only.
+
+    validate_receipt judges only the reserved test_ids; callers that publish or consume composite receipts apply this
+    function as well."""
+    correctness = receipt.get("correctness") if isinstance(receipt.get("correctness"), dict) else {}
+    orderings, gates = correctness.get("orderings"), correctness.get("gates")
+    names = _credited(receipt.get("gates")) + _credited(gates) + _credited(orderings)
+    claimed = {EVIDENCE_TEST_IDS[g] for g in names if g in EVIDENCE_TEST_IDS}
+    evidence = dict(orderings) if isinstance(orderings, dict) else {}
+    if not newly_emitted:
+        for rule in ("O-09", "O-10"):
+            if rule not in evidence and isinstance(gates, dict) and isinstance(gates.get(rule), dict):
+                evidence[rule] = gates[rule]
+        evidence["O-09"] = _from_legacy(evidence.get("O-09"))
+    return [e for rule in sorted(claimed) for e in evidence_errors(rule, evidence)]

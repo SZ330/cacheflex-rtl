@@ -212,17 +212,109 @@ def test_o10_retained_needs_every_boundary_to_meet_a_record():
     assert ordering.o10_errors(ev)
 
 
-def test_composite_ordering_claim_judged_on_request():
-    """A per-width ordering cell that lists O-xx in `gates` / orderings: composite_claim_errors applies the same rules."""
-    r = ordering_receipt("TT-08", {"O-09": dict(o09(), status="PASS"), "O-10": {"status": "PASS", "functional": "PASS"}})
-    r["gates"] = ["TT-08", "O-09", "O-10"]
-    errs = ordering.composite_claim_errors(r)
-    assert errs and all("O-10" in e for e in errs)               # O-09 is proven, one passing fence case is not O-10
-    r["correctness"]["orderings"]["O-10"] = dict(o10(), status="PASS")
-    assert ordering.composite_claim_errors(r) == []
+STATUSES = ("PASS", "FAIL", "BLOCKED", "NOT_RUN", "UNSUPPORTED")
+
+
+def composite(status="BLOCKED", gates=None, **correctness):
+    """A per-width ordering cell (test_id TT-08) crediting O-xx subgates under its own overall status."""
+    r = ordering_receipt("TT-08", None, status=status)
     r["correctness"].pop("orderings")
-    assert ordering.composite_claim_errors(r)
-    assert ordering.composite_claim_errors(dict(r, status="FAIL")) == []
+    r["correctness"].update(correctness)
+    if gates is not None:
+        r["gates"] = gates
+    return r
+
+
+def legacy_o09(value=82, counter="cnt_bridge_overlap_loads", **kw):
+    """The pre-freeze layout: counters in an rtl_evidence list, summary flags beside the raw rounds."""
+    return dict({"status": "PASS", "functional": "PASS",
+                 "rtl_evidence": [{"image": "cf_bridge", "counter": counter, "value": value, "minimum": 1, "state": "met"}],
+                 "progress": {"rounds": copy.deepcopy(ROUNDS), "hidden_cycles": 410, "met": True}}, **kw)
+
+
+@pytest.mark.parametrize("status", STATUSES)
+@pytest.mark.parametrize("rule", ("O-09", "O-10", "ISA-10"))
+def test_composite_credit_needs_evidence_under_any_overall_status(status, rule):
+    """A subgate credited as PASS is judged even when the composite itself is BLOCKED or FAIL."""
+    claims = {
+        "gates list": dict(gates=["TT-08", rule]), "gates map": dict(gates={rule: "PASS"}),
+        "gates object": dict(gates={rule: {"status": "PASS"}}), "orderings": dict(orderings={rule: {"status": "PASS"}}),
+        "correctness.gates": dict(gates=None, **{"correctness_gates": {rule: {"status": "PASS"}}}),
+        "correctness.gates flag": dict(gates=None, **{"correctness_gates": {rule: "PASS"}}),
+        "correctness.gates list": dict(gates=None, **{"correctness_gates": [rule]})}
+    good = {"O-09": o09(), "O-10": o10()}
+    for name, kw in claims.items():
+        cg = kw.pop("correctness_gates", None)
+        r = composite(status, **kw)
+        if cg is not None:
+            r["correctness"]["gates"] = cg
+        want = ordering.EVIDENCE_TEST_IDS[rule]
+        for newly_emitted in (False, True):
+            errs = ordering.composite_claim_errors(r, newly_emitted)
+            assert errs and all(want in e for e in errs), name
+        r["correctness"]["orderings"] = dict(copy.deepcopy(good), **{want: dict(good[want], status="PASS")})
+        for newly_emitted in (False, True):
+            assert ordering.composite_claim_errors(r, newly_emitted) == [], name
+
+
+@pytest.mark.parametrize("status", STATUSES)
+def test_composite_without_credit_is_not_judged(status):
+    for sub in ("BLOCKED", "FAIL", "NOT_RUN"):
+        cells = {"O-09": {"status": sub}, "O-10": {"status": sub}, "ISA-10": sub}
+        assert ordering.composite_claim_errors(composite(status, gates=["TT-08", "O-01"], orderings=cells)) == []
+        assert ordering.composite_claim_errors(composite(status, **{"orderings": {}, "gates": None})) == []
+
+
+def test_composite_judges_only_the_credited_subgates():
+    """The published TT-08 shape: BLOCKED overall, O-09 credited with evidence, O-10 honestly BLOCKED."""
+    r = composite("BLOCKED", gates=["O-01", "O-09"], orderings={"O-09": dict(o09(), status="PASS"),
+                                                                "O-10": {"status": "BLOCKED", "functional": "PASS"}})
+    assert ordering.composite_claim_errors(r) == []
+    r["gates"].append("O-10")                                    # one passing fence case is not O-10 evidence
+    errs = ordering.composite_claim_errors(r)
+    assert errs and all("O-10" in e for e in errs)
+
+
+@pytest.mark.parametrize("place", ("orderings", "gates"))
+def test_legacy_layout_is_judged_by_the_same_raw_checks(place):
+    def errs(cell, **kw):
+        r = composite("BLOCKED")
+        r["correctness"][place] = {"O-09": cell}
+        return ordering.composite_claim_errors(r, **kw)
+    assert errs(legacy_o09()) == []
+    assert errs(legacy_o09(), newly_emitted=True)                # new receipts use the frozen layout only
+    serial = [dict(bridge=50, loads=198, bridge_then_loads=248)] * 8
+    bad = {
+        "no overlap": legacy_o09(0), "absent counter": legacy_o09(None), "flag for a count": legacy_o09(True),
+        "another counter": legacy_o09(counter="cnt_l2_hit_reads"), "no counters": legacy_o09(rtl_evidence=[]),
+        "no evidence": {k: v for k, v in legacy_o09().items() if k != "rtl_evidence"},
+        "ambiguous counter": legacy_o09(rtl_evidence=legacy_o09()["rtl_evidence"] + legacy_o09(0)["rtl_evidence"]),
+        "serialized, summary says met": legacy_o09(progress={"rounds": serial, "hidden_cycles": 410, "met": True}),
+        "7 rounds": legacy_o09(progress={"rounds": ROUNDS[:7], "met": True}),
+        "summary only": legacy_o09(progress={"hidden_cycles": 410, "met": True}),
+        "frozen field wins": legacy_o09(hardware_evidence={"counter": "cnt_bridge_overlap_loads", "value": 0})}
+    for name, cell in bad.items():
+        assert errs(cell), name
+
+
+def test_legacy_o10_counters_never_credit_o10():
+    """A legacy counter list has no boundary, quiesced-read or torn-state evidence, so an O-10 credit on it fails."""
+    ev = [{"counter": c, "value": 9, "minimum": 1, "state": "met"} for c in
+          ("cnt_bridge_commit_checks", "cnt_fence_younger_bridge", "cnt_bridge_irq_overlap", "cnt_bridge_max_outstanding")]
+    r = composite("PASS", orderings={"O-09": legacy_o09(), "O-10": {"status": "PASS", "rtl_evidence": ev}})
+    assert any("O-10" in e for e in ordering.composite_claim_errors(r))
+
+
+def test_new_receipts_may_not_move_evidence_to_correctness_gates():
+    r = composite("PASS")
+    r["correctness"]["gates"] = {"O-09": dict(o09(), status="PASS")}
+    assert ordering.composite_claim_errors(r) == []
+    assert ordering.composite_claim_errors(r, newly_emitted=True)
+
+
+def test_reserved_test_id_receipts_accept_only_the_frozen_layout():
+    r = ordering_receipt("O-09", {"O-09": legacy_o09()})
+    assert any("hardware_evidence" in e for e in receipts.validate_receipt(r, REG))
 
 
 def test_ordering_constants_match_the_spec():
@@ -251,13 +343,13 @@ def gemm_receipt(wid="W3", divisor=16, vlen=512, variant="CF-ON", scope="scaled"
 
 
 def attention_receipt(wid="A2048", variant="CF-ON", br=8, qblocks=2, vlen=512, algorithm="FUSED_FLASH_ATTN", pinned=16,
-                      spm_ways=4):
+                      spm_ways=4, bc=64):
     r = make(profile="U50CacheFlexVLEN%d" % vlen if variant != "BL" else "U50CacheBaselineVLEN%d" % vlen,
              variant=variant)
     T, H, d = cd012.ATTENTION[wid]
     if variant == "BL":
         pinned = spm_ways = 0
-    kv = T // 64
+    kv = -(-T // bc)
     full = qblocks * br >= T
     cell = cd012.canonical_cell(wid, "BL" if variant == "BL" else "CF", vlen)
     r.update(test_id="IT-114", cell_id=cell if full else "%s/qb%dx%d" % (cell, qblocks, br),
@@ -265,7 +357,7 @@ def attention_receipt(wid="A2048", variant="CF-ON", br=8, qblocks=2, vlen=512, a
     r["workload"]["shape"] = {"op": "attention", "dims": {"tokens": T, "heads": H, "head_dim": d}}
     r["config"]["spm_ways"] = spm_ways
     r["measurements"]["roi"] = {
-        "workload": wid, "scope": "full" if full else "sampled", "algorithm": algorithm, "br": br, "bc": 64,
+        "workload": wid, "scope": "full" if full else "sampled", "algorithm": algorithm, "br": br, "bc": bc,
         "qblocks": qblocks, "rows_computed": min(T, qblocks * br), "kv_blocks": kv, "pinned_blocks": pinned,
         "pinned_block_uses": qblocks * pinned * H, "streamed_block_uses": qblocks * (kv - pinned) * H,
         "spm_ways": spm_ways}
@@ -334,6 +426,7 @@ CD012_BAD = {
     "rows_mismatch": (attention_receipt, "measurements/roi/rows_computed", 64),
     # K/V pinning
     "cf_pins_nothing": (lambda: attention_receipt(pinned=0), None, None),
+    "cf_pins_nothing_short_t": (lambda: attention_receipt("A256H2", br=64, qblocks=4, pinned=0), None, None),
     "cf_pins_everything": (lambda: attention_receipt(pinned=32, spm_ways=7), None, None),
     "pinned_beyond_spm": (lambda: attention_receipt(pinned=17), None, None),
     "eight_spm_ways": (lambda: attention_receipt(spm_ways=8), None, None),
@@ -361,12 +454,115 @@ def test_diagnostic_widths_may_keep_the_bringup_label():
     assert receipts.validate_receipt(dict(attention_receipt(), classification="DIAGNOSTIC_BRINGUP"), REG)
 
 
-def test_unfused_attention_earns_no_pinning_credit():
-    r = attention_receipt(algorithm="UNFUSED_ATTN", pinned=0)
+def unfused_receipt(**kw):
+    """As the kernel reports it: UNFUSED_ATTN pins no K/V block; its SPM ways stage GEMM operand panels."""
+    r = attention_receipt(algorithm="UNFUSED_ATTN", pinned=0, **kw)
+    r["measurements"]["roi"]["streamed_block_uses"] = 0
+    r["cell_id"] = r["cell_id"].replace("/", "-unfused/", 1)
+    return r
+
+
+@pytest.mark.parametrize("wid", sorted(cd012.ATTENTION))
+@pytest.mark.parametrize("variant", ("BL", "CF-ON"))
+def test_full_unfused_attention_fills_only_its_own_row(wid, variant):
+    r = unfused_receipt(wid=wid, variant=variant, br=64, qblocks=cd012.ATTENTION[wid][0] // 64)
+    mode = "BL" if variant == "BL" else "CF"
+    assert r["cell_id"] == "%s-unfused/%s/vlen512" % (wid, mode)
+    assert _ok(r), receipts.validate_receipt(r, REG)
+    assert cd012.credit(r, REG) == "canonical_unfused"                       # a G3 row, but no K/V-pinning credit
+    for cell in ("%s/%s/vlen512" % (wid, mode), "%s-unfused/%s/vlen1024" % (wid, mode), "%s/unfused" % r["cell_id"]):
+        bad = dict(r, cell_id=cell)
+        assert any("canonical cell" in e for e in receipts.validate_receipt(bad, REG)), cell
+        assert cd012.credit(bad, REG) is None
+
+
+def test_fused_run_cannot_fill_an_unfused_row():
+    r = attention_receipt(br=64, qblocks=32)
+    r["cell_id"] = "A2048-unfused/CF/vlen512"
+    assert any("canonical cell" in e for e in receipts.validate_receipt(r, REG))
+
+
+def test_sampled_unfused_attention_is_checked_but_earns_no_credit():
+    r = unfused_receipt()
     assert _ok(r) and cd012.credit(r, REG) is None
-    full = attention_receipt(algorithm="UNFUSED_ATTN", pinned=0, br=64, qblocks=32)
-    assert any("canonical row" in e for e in receipts.validate_receipt(full, REG))
-    assert receipts.validate_receipt(dict(full, cell_id=full["cell_id"] + "/unfused"), REG) == []
+    for cell in ("A2048-unfused/CF/vlen512", "A2048/CF/vlen512"):
+        assert any("canonical row" in e for e in receipts.validate_receipt(dict(r, cell_id=cell), REG)), cell
+
+
+@pytest.mark.parametrize("field", ("pinned_blocks", "pinned_block_uses"))
+def test_unfused_attention_cannot_claim_pinned_blocks(field):
+    r = unfused_receipt(br=64, qblocks=32)
+    r["measurements"]["roi"][field] = 16
+    assert any("UNFUSED_ATTN" in e for e in receipts.validate_receipt(r, REG))
+
+
+def test_full_fused_attention_must_reuse_kv_across_query_blocks():
+    """br = T is one query block: every K/V block is used once and pinning prevents nothing."""
+    for wid in ("A2048", "A4096"):
+        T = cd012.ATTENTION[wid][0]
+        for variant in ("BL", "CF-ON"):
+            single = attention_receipt(wid, variant=variant, br=T, qblocks=1)
+            assert single["measurements"]["roi"]["scope"] == "full"
+            assert any("query blocks to reuse K/V" in e for e in receipts.validate_receipt(single, REG))
+            assert cd012.credit(single, REG) is None
+            assert cd012.credit(attention_receipt(wid, variant=variant, br=T // 2, qblocks=2), REG) == "canonical"
+    # not a K/V-reuse claim: the short canonical workload, and the unfused algorithm
+    assert cd012.credit(attention_receipt("A256H2", br=256, qblocks=1, pinned=4), REG) == "canonical"
+    assert cd012.credit(unfused_receipt(br=2048, qblocks=1), REG) == "canonical_unfused"
+
+
+# (VLEN, bc, head_dim) -> packed bytes of one K/V block; geometry(): kt_blk = bc/nr * d * vlenb, v_blk = ceil(d/nr) * bc * vlenb
+@pytest.mark.parametrize("vlen,bc,d,want", [(128, 64, 64, 16384), (512, 64, 64, 16384), (1024, 64, 64, 16384),
+                                            (2048, 128, 64, 16384 + 32768), (2048, 128, 128, 65536), (2048, 256, 64, 98304)])
+def test_packed_kv_block_footprint(vlen, bc, d, want):
+    assert cd012.packed_block_bytes(bc, d, vlen) == want
+    assert (want > 4 * bc * d) == (d % (vlen // 16) != 0)                  # padded only when nr does not divide head_dim
+
+
+def test_pinned_blocks_must_fit_the_spm_ways_as_packed():
+    """VLEN 2048, bc=128, d=64: two blocks are 96 KiB packed (64 KiB unpadded) and do not fit one 64 KiB way."""
+    def errs(**kw):
+        r = attention_receipt(vlen=2048, bc=128, **kw)
+        return receipts.validate_receipt(r, REG), cd012.credit(r, REG)
+    bad, credit = errs(pinned=2, spm_ways=1)
+    assert any("98304 B packed, more than 1 SPM ways (65536 B)" in e for e in bad) and credit is None
+    assert errs(pinned=1, spm_ways=1) == ([], "scoped") and errs(pinned=2, spm_ways=2) == ([], "scoped")
+    # the bound holds for every CF fused run, also below T = 2048
+    r = attention_receipt("A256H2", br=64, qblocks=4, pinned=4, spm_ways=1)
+    assert any("packed" in e for e in receipts.validate_receipt(r, REG))
+
+
+@pytest.mark.parametrize("variant", ("BL", "CF-ON"))
+@pytest.mark.parametrize("algorithm", cd012.ALGORITHMS)
+def test_bc_must_be_whole_panels(variant, algorithm):
+    kw = dict(variant=variant, vlen=2048, algorithm=algorithm, pinned=1 if algorithm == cd012.FUSED else 0)
+    assert any("multiple of nr=128" in e for e in receipts.validate_receipt(attention_receipt(bc=64, **kw), REG))
+    assert receipts.validate_receipt(attention_receipt(bc=128, **kw), REG) == []
+
+
+def test_linux_guest_run_never_fills_a_canonical_row(tmp_path):
+    rows = cd012.canonical_scope((512,))
+    for r in (gemm_receipt("W4", divisor=1, scope="full"), attention_receipt(br=64, qblocks=32),
+              unfused_receipt(br=64, qblocks=32)):
+        assert cd012.applies(r) and cd012.receipt_errors(r, REG) == [] and cd012.credit(r, REG)
+        guest = dict(r, runtime_mode="linux_guest")
+        assert not cd012.applies(guest) and cd012.credit(guest, REG) is None
+        assert any("runtime_mode 'bare_metal'" in e for e in cd012.receipt_errors(guest, REG))
+        assert cd012.receipt_errors(dict(guest, cell_id="linux/" + r["cell_id"]), REG) == []
+        (tmp_path / "receipt.json").write_text(json.dumps(guest))
+        with pytest.raises(ValueError, match="matches no item"):
+            receipts.build_aggregate(["receipt.json"], rows, str(tmp_path), reg=REG, validate_receipts=False)
+
+
+def test_canonical_scope_has_130_distinct_rows():
+    rows = cd012.canonical_scope()
+    ids = [(r["test_id"], r["cell_id"]) for r in rows]
+    unfused = [c for t, c in ids if "-unfused/" in c]
+    assert len(ids) == len(set(ids)) == 130 and {r["environment"] for r in rows} == {"rtl_sim"}
+    assert {r["runtime_mode"] for r in rows} == {"bare_metal"}
+    assert sum(t == "IT-113" for t, _ in ids) == 70 and sum(t == "IT-114" for t, _ in ids) == 60 and len(unfused) == 30
+    assert {(c.split("/")[0], c.split("/")[1]) for c in unfused} == \
+        {(w + "-unfused", m) for w in cd012.ATTENTION for m in ("BL", "CF")}
 
 
 def test_exact_scaling_never_collapses_two_workloads():
@@ -396,8 +592,9 @@ def test_canonical_rows_stay_not_run_beside_scoped_receipts(tmp_path):
     assert receipts.validate_aggregate(agg, str(tmp_path), required_scope=rows, reg=REG) == []
     assert agg["totals"]["PASS"] == len(scoped) + 1 and agg["totals"]["NOT_RUN"] == len(rows) - 1
     still_open = cd012.open_rows(agg, vlens)
-    assert len(still_open) == len(rows) - 1 == 19 and "W4/CF/vlen512" not in still_open
-    assert {"A2048/CF/vlen512", "A4096/BL/vlen512", "A256H2/CF/vlen512", "W3/CF/vlen512"} <= set(still_open)
+    assert len(still_open) == len(rows) - 1 == 25 and "W4/CF/vlen512" not in still_open
+    assert {"A2048/CF/vlen512", "A4096/BL/vlen512", "A256H2/CF/vlen512", "W3/CF/vlen512", "A2048-unfused/BL/vlen512",
+            "A4096-unfused/CF/vlen512"} <= set(still_open)
     # dropping the open rows from the aggregate is rejected, and a sampled receipt cannot be forced into one
     short = receipts.build_aggregate(paths, rows[:4] + [r for r in rows if r["cell_id"] == "W4/CF/vlen512"] + extra,
                                      str(tmp_path), reg=REG)
@@ -417,6 +614,8 @@ def test_only_rtl_sim_it113_it114_entries_fill_canonical_rows():
     everything = [r["cell_id"] for r in rows]
     for env in ("isa_model", "u50_board", "fpga_hardware_emulation", None):
         assert cd012.open_rows({"entries": [dict(e, environment=env) for e in entries]}, (512,)) == everything, env
+    for mode in ("linux_guest", "none", None):
+        assert cd012.open_rows({"entries": [dict(e, runtime_mode=mode) for e in entries]}, (512,)) == everything, mode
     assert cd012.open_rows({"entries": [dict(e, test_id="P2-CF-gemm") for e in entries]}, (512,)) == everything
     assert cd012.open_rows({"entries": [dict(e, status="NOT_RUN") for e in entries]}, (512,)) == everything
 
@@ -430,7 +629,8 @@ def test_cd012_tables_match_the_spec():
     assert "canonical `T >= %d` attention (`A2048`" % cd012.SAMPLED_MIN_TOKENS in rule
     assert "`classification = PROJECT_EXTENSION` for RVV" in rule
     assert "(full-`T` `A2048`, `A4096`, `A256H2`, unscaled `W1`–`W7`) MUST remain `NOT_RUN`" in rule
-    assert len(cd012.canonical_scope()) == len(VLENS) * 2 * (7 + 3)
+    assert "run W1–W7 + fused/unfused attention" in text                      # CD-001..011: both algorithms
+    assert len(cd012.canonical_scope()) == len(VLENS) * 2 * (7 + 3 + 3)
 
 
 def test_blocked_workload_rows_need_no_roi():

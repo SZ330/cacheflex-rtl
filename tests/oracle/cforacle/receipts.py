@@ -80,7 +80,7 @@ _ISO_UTC = re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?Z
 AGGREGATE_SCHEMA = "cforacle-aggregate/1"
 AGGREGATE_KINDS = ("qualification_summary", "readiness_matrix", "multi_test_report")
 SCOPE_ID_KEYS = ("test_id", "cell_id")
-SCOPE_OPTIONAL_KEYS = ("environment", "vlen_bits", "variant")
+SCOPE_OPTIONAL_KEYS = ("environment", "runtime_mode", "vlen_bits", "variant")
 _AGG_TOP_KEYS = ("aggregate_schema", "kind", "scope", "entries", "source_receipts", "totals", "generated_utc")
 _RECEIPT_MARKER_KEYS = ("schema_version", "run_id", "test_id", "status")
 _AGGREGATE_MARKER_KEYS = ("aggregate_schema", "source_receipts")
@@ -889,7 +889,7 @@ def validate_receipt_file(path: str, base_dir: Optional[str] = None, expected_en
 # --------------------------------------------------------------------------------------------------
 
 def scope_key(item: Dict[str, Any]) -> Tuple[Any, ...]:
-    """Identity of a scope item / entry: (test_id, cell_id, environment, vlen_bits, variant), None = any."""
+    """Identity of a scope item / entry: its SCOPE_ID_KEYS + SCOPE_OPTIONAL_KEYS values, None = any."""
     return tuple(item.get(k) for k in SCOPE_ID_KEYS + SCOPE_OPTIONAL_KEYS)
 
 
@@ -902,6 +902,8 @@ def _scope_item_errors(item: Any, where: str, t: _Tables, extra_keys: Sequence[s
             errs.append("%s.%s must be a non-empty string" % (where, k))
     if "environment" in item and not _in_enum(item["environment"], t.enums["environment"]):
         errs.append("%s.environment %r is not an environment" % (where, item["environment"]))
+    if "runtime_mode" in item and not _in_enum(item["runtime_mode"], t.enums["runtime_mode"]):
+        errs.append("%s.runtime_mode %r is not a runtime mode" % (where, item["runtime_mode"]))
     if "vlen_bits" in item and not _in_enum(item["vlen_bits"], t.enums["vlen_bits"]):
         errs.append("%s.vlen_bits %r is not a VLEN" % (where, item["vlen_bits"]))
     if "variant" in item and not _nonempty_str(item["variant"]):
@@ -914,8 +916,8 @@ def _scope_item_errors(item: Any, where: str, t: _Tables, extra_keys: Sequence[s
 
 def _receipt_matches(receipt: Dict[str, Any], item: Dict[str, Any]) -> bool:
     actual = {"test_id": receipt.get("test_id"), "cell_id": receipt.get("cell_id"),
-              "environment": receipt.get("environment"), "vlen_bits": get_path(receipt, "vector.VLEN_bits"),
-              "variant": receipt.get("variant")}
+              "environment": receipt.get("environment"), "runtime_mode": receipt.get("runtime_mode"),
+              "vlen_bits": get_path(receipt, "vector.VLEN_bits"), "variant": receipt.get("variant")}
     return all(item[k] == actual[k] for k in SCOPE_ID_KEYS + SCOPE_OPTIONAL_KEYS if k in item)
 
 

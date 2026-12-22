@@ -967,6 +967,36 @@ def test_aggregate_structure_rejections(agg_tree):
     assert receipts.validate_aggregate(["not", "an", "object"], str(d))
 
 
+def test_aggregate_scope_binds_runtime_mode(tmp_path):
+    """A scope item with a runtime_mode takes only receipts of that mode; without one, any mode matches."""
+    item = {"test_id": "IT-001", "cell_id": "w1", "environment": "rtl_sim", "runtime_mode": "bare_metal"}
+    r = make()
+    r.update(test_id="IT-001", cell_id="w1")
+    (tmp_path / "r.json").write_text(json.dumps(r))
+    agg = receipts.build_aggregate(["r.json"], [item], str(tmp_path), validate_receipts=False)
+    assert agg["entries"][0]["status"] == "PASS" and agg["entries"][0]["runtime_mode"] == "bare_metal"
+    assert agg["scope"]["required"] == [item]
+    guest = dict(item, runtime_mode="linux_guest")
+    with pytest.raises(ValueError, match="matches no item"):
+        receipts.build_aggregate(["r.json"], [guest], str(tmp_path), validate_receipts=False)
+    any_mode = {k: v for k, v in item.items() if k != "runtime_mode"}
+    assert receipts.build_aggregate(["r.json"], [any_mode], str(tmp_path), validate_receipts=False)["totals"]["PASS"] == 1
+    # both modes of one cell are distinct rows; an unbound row does not account for a bound one
+    both = receipts.build_aggregate(["r.json"], [item, guest], str(tmp_path), validate_receipts=False)
+    assert [e["status"] for e in both["entries"]] == ["PASS", "NOT_RUN"]
+    unbound = receipts.build_aggregate([], [any_mode], str(tmp_path))
+    assert any("not accounted for" in e
+               for e in receipts.validate_aggregate(unbound, str(tmp_path), required_scope=[item]))
+    # an entry relabelled to another mode no longer matches its receipt; unknown modes are rejected
+    forged = receipts.build_aggregate(["r.json"], [item], str(tmp_path), validate_receipts=False)
+    for obj in (forged["entries"][0], forged["scope"]["required"][0]):
+        obj["runtime_mode"] = "linux_guest"
+    assert receipts.validate_aggregate(forged, str(tmp_path))
+    for bad in ("linux", "", None, 1):
+        with pytest.raises(ValueError, match="runtime_mode"):
+            receipts.build_aggregate([], [dict(item, runtime_mode=bad)], str(tmp_path))
+
+
 def test_build_aggregate_fails_closed(tmp_path):
     d = tmp_path / "r"
     a = write_receipt(d, "a", _cell("IT-001", "w1"))
