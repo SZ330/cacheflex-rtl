@@ -15,13 +15,13 @@
   "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
   "rtl_built_at_parent": "2b93d1fc8cea9812f742b93b5a7150fc7e9de284",
   "phase2_inputs_dirty_at_run": false,
-  "receipts_generated_at_parent": "cd09d5957911acffceb9b3e4450c1f456c3b2c89",
+  "receipts_generated_at_parent": "37388190c190e7473d29bc2217eb9f6f67788a07",
   "patch_note": "CacheFlex RTL = pinned 3rdparty/chipyard + versioned overlay hw/cacheflex/overlay (patch_hash = overlay tree SHA-256, cacheflex_provenance.json); 3rdparty untouched"
  },
  "spec_revisions": {
   "interface_registry_version": "1.0.0",
   "interface_registry_sha256": "d906de8de6c694a38d611fead3d5df34459c2e1d45718de62811c180fb25f0d4",
-  "specs_sha256": "2e0f6305b863a94e985d739ab4e1e8b5df4b76fd8cd68f1527e3c9cac88a3fba"
+  "specs_sha256": "f3d5e842b7c2855e06692813e96285714d68555ae630ac5b3651e3eabec6a76f"
  },
  "tools": {
   "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
@@ -82,9 +82,8 @@
  "timestamp_utc": "2026-12-21T04:05:46Z",
  "environment": "rtl_sim",
  "runtime_mode": "bare_metal",
- "status": "PASS",
+ "status": "BLOCKED",
  "gates": [
-  "TT-08",
   "O-01",
   "O-02",
   "O-03",
@@ -94,18 +93,24 @@
   "O-07",
   "O-08",
   "O-09",
-  "O-10",
-  "O-11",
-  "O-12"
+  "O-11"
  ],
+ "gate_status": {
+  "O-10": {
+   "status": "BLOCKED"
+  },
+  "O-12": {
+   "status": "BLOCKED"
+  }
+ },
  "workload": {
   "shape": {
    "op": "data_movement",
    "dims": {
-    "orderings": 12
+    "gates": 12
    }
   },
-  "layout": "cf_bridge directed ordering cases",
+  "layout": "directed cases of cf_bridge, cf_faults, cf_vm",
   "precision": "raw bits",
   "seed": null,
   "input_sha256": "b9ad85506687ed65ce585426cd1d533ea2f63e6b56052946e116ef68ec24abf1",
@@ -146,82 +151,153 @@
    "verdict_sha256": "59aaf819a2b19d12206ada1e76b1f6a2f7689574ab3ee16b0a69a578997d1e6d",
    "counters_sha256": "b2645e9d2508bde404a690ac9b4de03a2831d203bf1bf31b7641e31e0a247475"
   },
-  "verdict": "PASS",
+  "verdict": "NOT_RUN",
   "orderings": {
    "O-01": {
+    "status": "PASS",
     "cases": {
      "O-01/store_then_cp": "PASS"
     },
     "functional": "PASS",
-    "status": "PASS"
+    "rtl_evidence": [],
+    "oracle_evidence": {
+     "verdicts": [
+      "verdicts/cf_bridge.json"
+     ],
+     "compared": 18
+    }
    },
    "O-02": {
+    "status": "PASS",
     "cases": {
      "O-02/cp_then_ld": "PASS"
     },
     "functional": "PASS",
-    "status": "PASS"
+    "rtl_evidence": [],
+    "oracle_evidence": {
+     "verdicts": [
+      "verdicts/cf_bridge.json"
+     ],
+     "compared": 6
+    }
    },
    "O-03": {
+    "status": "PASS",
     "cases": {
      "O-03/cp_then_st": "PASS"
     },
     "functional": "PASS",
-    "status": "PASS"
+    "rtl_evidence": [],
+    "oracle_evidence": {
+     "verdicts": [
+      "verdicts/cf_bridge.json"
+     ],
+     "compared": 22
+    }
    },
    "O-04": {
+    "status": "PASS",
     "cases": {
      "O-04/older_load_then_cp": "PASS"
     },
     "functional": "PASS",
-    "status": "PASS"
+    "rtl_evidence": [],
+    "oracle_evidence": {
+     "verdicts": [
+      "verdicts/cf_bridge.json"
+     ],
+     "compared": 51
+    }
    },
    "O-05": {
+    "status": "PASS",
     "cases": {
      "O-05/st_then_wb": "PASS"
     },
     "functional": "PASS",
-    "status": "PASS"
+    "rtl_evidence": [],
+    "oracle_evidence": {
+     "verdicts": [
+      "verdicts/cf_bridge.json"
+     ],
+     "compared": 19
+    }
    },
    "O-06": {
+    "status": "PASS",
     "cases": {
      "O-06/wb_then_immediate_loads": "PASS",
      "O-06/wb_then_load": "PASS"
     },
     "functional": "PASS",
-    "hardware_evidence": {
-     "counter": "cnt_bridge_ld_replays",
-     "value": 6,
-     "meaning": "spm_wb installs that replayed younger loads of the destination line which had already executed (LSU memory-ordering mini-exception)"
-    },
-    "status": "PASS"
+    "rtl_evidence": [
+     {
+      "image": "cf_bridge",
+      "counter": "cnt_bridge_ld_replays",
+      "value": 6,
+      "minimum": 1,
+      "meaning": "spm_wb installs that replayed younger loads of the destination line which had already executed (LSU memory-ordering mini-exception)",
+      "state": "met"
+     }
+    ],
+    "oracle_evidence": {
+     "verdicts": [
+      "verdicts/cf_bridge.json"
+     ],
+     "compared": 39
+    }
    },
    "O-07": {
+    "status": "PASS",
     "cases": {
      "O-07/wb_then_store": "PASS"
     },
     "functional": "PASS",
-    "status": "PASS"
+    "rtl_evidence": [],
+    "oracle_evidence": {
+     "verdicts": [
+      "verdicts/cf_bridge.json"
+     ],
+     "compared": 19
+    }
    },
    "O-08": {
+    "status": "PASS",
     "cases": {
      "O-08/wb_then_spm_st": "PASS"
     },
     "functional": "PASS",
-    "status": "PASS"
+    "rtl_evidence": [],
+    "oracle_evidence": {
+     "verdicts": [
+      "verdicts/cf_bridge.json"
+     ],
+     "compared": 39
+    }
    },
    "O-09": {
+    "status": "PASS",
     "cases": {
      "O-09/loads_overlap_bridge": "PASS",
      "O-09/unrelated_progress": "PASS"
     },
     "functional": "PASS",
-    "hardware_evidence": {
-     "counter": "cnt_bridge_overlap_loads",
-     "value": 82,
-     "meaning": "cycles in which a younger load wrote back while a bridge was in flight"
+    "rtl_evidence": [
+     {
+      "image": "cf_bridge",
+      "counter": "cnt_bridge_overlap_loads",
+      "value": 82,
+      "minimum": 1,
+      "meaning": "cycles in which a younger load wrote back while a bridge was in flight",
+      "state": "met"
+     }
+    ],
+    "oracle_evidence": {
+     "verdicts": [
+      "verdicts/cf_bridge.json"
+     ],
+     "compared": 92
     },
-    "status": "PASS",
     "progress": {
      "bridge_cycles": 400,
      "bridge_then_loads_cycles": 1487,
@@ -269,32 +345,104 @@
        "bridge_then_loads": 186,
        "loads": 198
       }
-     ]
+     ],
+     "criterion": "rounds >= 8 and bridge_then_loads <= bridge + loads - 0.5 * min(bridge, loads) (totals over the rounds)",
+     "required_hidden_cycles": 200.0,
+     "met": true
     }
    },
    "O-10": {
+    "status": "BLOCKED",
     "cases": {
      "O-10/bridge_then_fence_ecall": "PASS"
     },
     "functional": "PASS",
-    "status": "PASS"
+    "rtl_evidence": [
+     {
+      "image": "cf_bridge",
+      "counter": "cnt_bridge_commit_checks",
+      "value": null,
+      "minimum": 1,
+      "meaning": "successful bridges an RTL commit-order monitor saw coherently visible by ROB retirement",
+      "state": "absent"
+     },
+     {
+      "image": "cf_bridge",
+      "counter": "cnt_fence_younger_bridge",
+      "value": null,
+      "minimum": 1,
+      "meaning": "fences that retired while a younger bridge was outstanding",
+      "state": "absent"
+     },
+     {
+      "image": "cf_vm",
+      "counter": "cnt_bridge_irq_overlap",
+      "value": null,
+      "minimum": 1,
+      "meaning": "interrupt requests that overlapped an in-flight bridge install",
+      "state": "absent"
+     },
+     {
+      "image": "cf_bridge",
+      "counter": "cnt_bridge_max_outstanding",
+      "value": null,
+      "minimum": 2,
+      "meaning": "most bridge records outstanding at once (spm_status.PENDING_BRIDGES > 1)",
+      "state": "absent"
+     }
+    ],
+    "oracle_evidence": {
+     "verdicts": [
+      "verdicts/cf_bridge.json"
+     ],
+     "compared": 19
+    }
    },
    "O-11": {
+    "status": "PASS",
     "cases": {
-     "O-11/faulting_bridge_zero_effect": "PASS"
+     "O-11/faulting_bridge_zero_effect": "PASS",
+     "V-012/exception_squash": "PASS",
+     "V-012/mispredict_squash": "PASS",
+     "V-020/bus_denied_cp": "PASS",
+     "V-020/bus_corrupt_cp": "PASS",
+     "V-020/bus_denied_wb": "PASS"
     },
     "functional": "PASS",
-    "status": "PASS"
+    "rtl_evidence": [],
+    "oracle_evidence": {
+     "verdicts": [
+      "verdicts/cf_bridge.json",
+      "verdicts/cf_faults.json"
+     ],
+     "compared": 211
+    }
    },
    "O-12": {
+    "status": "BLOCKED",
     "cases": {
      "O-12/back_to_back_mixed_latency": "PASS"
     },
     "functional": "PASS",
-    "status": "PASS"
+    "rtl_evidence": [
+     {
+      "image": "cf_bridge",
+      "counter": "cnt_bridge_max_outstanding",
+      "value": null,
+      "minimum": 2,
+      "meaning": "most bridge records outstanding at once (spm_status.PENDING_BRIDGES > 1)",
+      "state": "absent"
+     }
+    ],
+    "oracle_evidence": {
+     "verdicts": [
+      "verdicts/cf_bridge.json"
+     ],
+     "compared": 13
+    }
    }
   },
-  "verdict_note": "O-01..O-12 verdicts from the cf_bridge oracle replay; O-06 / O-09 also need their CfUnit counters nonzero; bridges complete before they retire, so O-10's retained records are never outstanding at a fence / context switch"
+  "verdict_note": "a gate is PASS only on its oracle-checked cases AND its RTL evidence; `functional` is the cases alone (bridges run one at a time in this RTL)"
  },
  "measurements": {
   "cycles": null,
@@ -309,33 +457,100 @@
    "spm_lsq_ops": 199
   },
   "repetition_index": 0,
-  "roi": "cf_bridge ordering cases"
+  "roi": "cf_bridge, cf_faults, cf_vm directed cases"
  },
  "artifacts": [
   {
    "path": "cf_bridge.json",
-   "sha256": "945ddea5e38458a71c0f3e0e2e6dfd92c7c7b40bc7d03681678e26cfeaefffc3",
+   "sha256": "fe6f4dedfda2f190141100d10d46faa29d4032162c26bde15e6c985b84f11f05",
    "kind": "receipt",
-   "description": "cf_bridge receipt (O-xx cases)"
+   "description": "cf_bridge receipt"
   },
   {
    "path": "../verdicts/cf_bridge.json",
    "sha256": "59aaf819a2b19d12206ada1e76b1f6a2f7689574ab3ee16b0a69a578997d1e6d",
    "kind": "oracle_verdict",
-   "description": "cf_bridge oracle verdict (per case)"
+   "description": "cf_bridge: oracle verdict per case"
+  },
+  {
+   "path": "../counters/cf_bridge.json",
+   "sha256": "b2645e9d2508bde404a690ac9b4de03a2831d203bf1bf31b7641e31e0a247475",
+   "kind": "counters",
+   "description": "cf_bridge: register report of the run (cnt_*)"
   },
   {
    "path": "../logs/cf_bridge.assertions.log",
-   "sha256": "570fdfac2a1edd3c1893f5d5c15732221de79912c6159b316111e1148ebfe611",
+   "sha256": "7baa2dc6d342184c0ddff78d49926775f180eac5d0bfbe712d2378a076e8df31",
    "kind": "assertion_log",
-   "description": "RTL assertion summary of the cf_bridge run"
+   "description": "cf_bridge: RTL assertion summary of the run"
+  },
+  {
+   "path": "cf_faults.json",
+   "sha256": "eb5e01d5a4df3467231094827170690300fa1d53a8dd9f45a571edcad03ce82d",
+   "kind": "receipt",
+   "description": "cf_faults receipt"
+  },
+  {
+   "path": "../verdicts/cf_faults.json",
+   "sha256": "8fc180886b6fd8782ba1694dfc1153232c84b5b845966471f183b47ade73218c",
+   "kind": "oracle_verdict",
+   "description": "cf_faults: oracle verdict per case"
+  },
+  {
+   "path": "../counters/cf_faults.json",
+   "sha256": "4cfb574d1d9d1f3c4e38a50a7f91fd518b2bcb0aa599abb475822fd111659051",
+   "kind": "counters",
+   "description": "cf_faults: register report of the run (cnt_*)"
+  },
+  {
+   "path": "../logs/cf_faults.assertions.log",
+   "sha256": "155afe37ef205a79fe2c0b107ae36ca799f81980ba42d60a617ca34341fe0bf7",
+   "kind": "assertion_log",
+   "description": "cf_faults: RTL assertion summary of the run"
+  },
+  {
+   "path": "cf_vm.json",
+   "sha256": "bf4affe9abf70ef43393b7dd5ce202833be4de51ed4d86f4542e548df03814b0",
+   "kind": "receipt",
+   "description": "cf_vm receipt"
+  },
+  {
+   "path": "../verdicts/cf_vm.json",
+   "sha256": "c90b24f967d2658606ba782a62ef758427152e2b52e643cc43c5128fa9d86c9b",
+   "kind": "oracle_verdict",
+   "description": "cf_vm: oracle verdict per case"
+  },
+  {
+   "path": "../counters/cf_vm.json",
+   "sha256": "dd8e98ea206c977bd509b966e7f9b4fd4e59ec63f99a74f2206b00d0d2a1c5d2",
+   "kind": "counters",
+   "description": "cf_vm: register report of the run (cnt_*)"
+  },
+  {
+   "path": "../logs/cf_vm.assertions.log",
+   "sha256": "c998bb3f673899aebb1df7eee556f0fea4c727878494431d146250de8b24d1ee",
+   "kind": "assertion_log",
+   "description": "cf_vm: RTL assertion summary of the run"
   },
   {
    "path": "../coverage/ordering.txt",
-   "sha256": "8ce557ef03853930a2c94d5cd7c836a7417477e7a3a29af721c16c4d829d968b",
+   "sha256": "27443d961f9eff89479d6cdd97d7475df7093bb2e20af8396f06ed5795cfe421",
    "kind": "coverage_log",
-   "description": "ordering coverage: O-xx cases + counters"
+   "description": "gate coverage: cases + RTL evidence"
   }
  ],
- "blockers": []
+ "blockers": [
+  {
+   "reason": "O-10: the cases pass functionally, but the RTL cannot give the required evidence: cnt_bridge_commit_checks (successful bridges an RTL commit-order monitor saw coherently visible by ROB retirement); cnt_fence_younger_bridge (fences that retired while a younger bridge was outstanding); cnt_bridge_irq_overlap (interrupt requests that overlapped an in-flight bridge install); cnt_bridge_max_outstanding (most bridge records outstanding at once (spm_status.PENDING_BRIDGES > 1))",
+   "prerequisite": "bridges admitted without an empty ROB through paired regular-LSU / SPM-LSQ entries (HW-009..010), a multi-entry PENDING_BRIDGES count, and RTL monitors for commit-order visibility and interrupt / in-flight-bridge overlap",
+   "evidence": "hw/cacheflex/overlay/generators/boom/src/main/scala/exu/decode.scala:545-563 (spm_cp / spm_wb decode as is_unique); hw/cacheflex/overlay/generators/boom/src/main/scala/exu/core.scala:705-707 (a unique uop dispatches only into an empty ROB with a drained STQ: no second bridge enters while one is outstanding, and no fence retires with a younger bridge outstanding); hw/cacheflex/overlay/generators/boom/src/main/scala/cacheflex/CfUnit.scala:309-312 (PENDING_BRIDGES is a 1-bit busy value, never > 1)",
+   "next_action": "implement the paired-LSQ bridge coordinator and the monitors, rebuild the five CF simulators, requalify 128 -> 2048"
+  },
+  {
+   "reason": "O-12: the cases pass functionally, but the RTL cannot give the required evidence: cnt_bridge_max_outstanding (most bridge records outstanding at once (spm_status.PENDING_BRIDGES > 1))",
+   "prerequisite": "bridges admitted without an empty ROB through paired regular-LSU / SPM-LSQ entries (HW-009..010), a multi-entry PENDING_BRIDGES count, and RTL monitors for commit-order visibility and interrupt / in-flight-bridge overlap",
+   "evidence": "hw/cacheflex/overlay/generators/boom/src/main/scala/exu/decode.scala:545-563 (spm_cp / spm_wb decode as is_unique); hw/cacheflex/overlay/generators/boom/src/main/scala/exu/core.scala:705-707 (a unique uop dispatches only into an empty ROB with a drained STQ: no second bridge enters while one is outstanding, and no fence retires with a younger bridge outstanding); hw/cacheflex/overlay/generators/boom/src/main/scala/cacheflex/CfUnit.scala:309-312 (PENDING_BRIDGES is a 1-bit busy value, never > 1)",
+   "next_action": "implement the paired-LSQ bridge coordinator and the monitors, rebuild the five CF simulators, requalify 128 -> 2048"
+  }
+ ]
 }

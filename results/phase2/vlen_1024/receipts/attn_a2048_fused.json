@@ -1,6 +1,6 @@
 {
  "schema_version": "1.0.0",
- "classification": "FUNCTIONAL_SUBSET",
+ "classification": "PROJECT_EXTENSION",
  "architecture": "riscv64",
  "backend_id": "riscv_rvv_cacheflex",
  "build_profile": "U50CacheFlexVLEN1024",
@@ -15,13 +15,13 @@
   "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
   "rtl_built_at_parent": "e55f30bba5464cfa6b02c51969dd2da8c494b749",
   "phase2_inputs_dirty_at_run": false,
-  "receipts_generated_at_parent": "f4f98c67e37a90129d1784f2a0c2a022c7606531",
+  "receipts_generated_at_parent": "37388190c190e7473d29bc2217eb9f6f67788a07",
   "patch_note": "CacheFlex RTL = pinned 3rdparty/chipyard + versioned overlay hw/cacheflex/overlay (patch_hash = overlay tree SHA-256, cacheflex_provenance.json); 3rdparty untouched"
  },
  "spec_revisions": {
   "interface_registry_version": "1.0.0",
   "interface_registry_sha256": "d906de8de6c694a38d611fead3d5df34459c2e1d45718de62811c180fb25f0d4",
-  "specs_sha256": "2e0f6305b863a94e985d739ab4e1e8b5df4b76fd8cd68f1527e3c9cac88a3fba"
+  "specs_sha256": "f3d5e842b7c2855e06692813e96285714d68555ae630ac5b3651e3eabec6a76f"
  },
  "tools": {
   "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
@@ -91,10 +91,20 @@
  "runtime_mode": "bare_metal",
  "status": "PASS",
  "gates": [
-  "SIM-T12",
-  "SIM-T11",
-  "IT-114"
+  "SIM-T11"
  ],
+ "gate_status": {
+  "SIM-T12": {
+   "status": "NOT_RUN",
+   "scoped_rtl_sim": "PASS",
+   "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+  },
+  "IT-114": {
+   "status": "NOT_RUN",
+   "scoped_rtl_sim": "PASS",
+   "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+  }
+ },
  "workload": {
   "layout": "Q/K/V/O [heads][tokens][head_dim] row-major",
   "precision": "fp16 inputs/outputs, fp32 accumulation",
@@ -118,6 +128,29 @@
     "heads": 1,
     "head_dim": 64
    }
+  },
+  "roi": {
+   "sampling": "query_block_sampling",
+   "br": 8,
+   "query_blocks": 2,
+   "query_rows": 16,
+   "kv_tokens": 2048,
+   "full": {
+    "tokens": 2048,
+    "heads": 1,
+    "head_dim": 64,
+    "query_rows": 2048
+   },
+   "kv": {
+    "kv_bytes_per_head": 524288,
+    "kv_blocks": 32,
+    "pinned_blocks": 16,
+    "pinned_block_uses": 32,
+    "streamed_block_uses": 32,
+    "pinned_bytes": 262144,
+    "placement": "CF pins 16 of 32 K/V blocks (256 KiB) in 4 SPM ways and streams the rest through the normal L2 for every query block"
+   },
+   "credit": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
   },
   "rows_computed": [
    0,
@@ -149,7 +182,7 @@
    "exceeds_normal_l2": true,
    "rule": "BENCHMARK_PERF_SPEC.md section 2 CD-012"
   },
-  "description": "attention A2048 T=2048 H=1 d=64, FUSED_FLASH_ATTN, query-block sampling: 16 of 2048 rows computed in 2 blocks (every K/V block streamed or pinned per computed block: 512 KiB of K/V per head > 256 KiB normal L2 beside 4 SPM ways)",
+  "description": "attention A2048 T=2048 H=1 d=64, FUSED_FLASH_ATTN, query-block sampling: 16 of 2048 rows computed in 2 blocks, each over the full T (512 KiB of K/V per head > 256 KiB normal L2 beside 4 SPM ways); CF pins 16 of 32 K/V blocks (256 KiB) in 4 SPM ways and streams the rest through the normal L2 for every query block",
   "dump_sha256": "65c2228c1d6e20b4079c62fca8b06d4b11a757fd0afcee6a094cec8721620e1e"
  },
  "execution": {
@@ -314,7 +347,7 @@
  "artifacts": [
   {
    "path": "../logs/attn_a2048_fused.assertions.log",
-   "sha256": "2dd0345c5fb43d7f576f337f6deafa102ebec4591410ace0aadc93e10d093737",
+   "sha256": "d1c799c5aeac6ec04cfb381e26087ed4747cc2aeacd2c93e1de1ffed37b9752b",
    "kind": "assertion_log",
    "description": "RTL assertion summary of the run"
   },

@@ -1,14 +1,16 @@
-# ordering coverage of VLEN=2048: per O-xx status, oracle-checked cf_bridge cases and the hardware evidence counters
-PASS     O-01 cases=O-01/store_then_cp evidence=None
-PASS     O-02 cases=O-02/cp_then_ld evidence=None
-PASS     O-03 cases=O-03/cp_then_st evidence=None
-PASS     O-04 cases=O-04/older_load_then_cp evidence=None
-PASS     O-05 cases=O-05/st_then_wb evidence=None
-PASS     O-06 cases=O-06/wb_then_immediate_loads,O-06/wb_then_load evidence={'counter': 'cnt_bridge_ld_replays', 'value': 6, 'meaning': 'spm_wb installs that replayed younger loads of the destination line which had already executed (LSU memory-ordering mini-exception)'}
-PASS     O-07 cases=O-07/wb_then_store evidence=None
-PASS     O-08 cases=O-08/wb_then_spm_st evidence=None
-PASS     O-09 cases=O-09/loads_overlap_bridge,O-09/unrelated_progress evidence={'counter': 'cnt_bridge_overlap_loads', 'value': 87, 'meaning': 'cycles in which a younger load wrote back while a bridge was in flight'}
-PASS     O-10 cases=O-10/bridge_then_fence_ecall evidence=None
-PASS     O-11 cases=O-11/faulting_bridge_zero_effect evidence=None
-PASS     O-12 cases=O-12/back_to_back_mixed_latency evidence=None
-# O-09 progress (cycles): {'bridge_cycles': 400, 'bridge_then_loads_cycles': 1406, 'case': 'O-09/loads_overlap_bridge', 'hidden_cycles': 536, 'loads_cycles': 1542, 'rounds': [{'bridge': 50, 'bridge_then_loads': 206, 'loads': 198}, {'bridge': 50, 'bridge_then_loads': 206, 'loads': 177}, {'bridge': 50, 'bridge_then_loads': 165, 'loads': 198}, {'bridge': 50, 'bridge_then_loads': 124, 'loads': 198}, {'bridge': 50, 'bridge_then_loads': 170, 'loads': 177}, {'bridge': 50, 'bridge_then_loads': 185, 'loads': 198}, {'bridge': 50, 'bridge_then_loads': 185, 'loads': 198}, {'bridge': 50, 'bridge_then_loads': 165, 'loads': 198}]}
+# TT-08 coverage of VLEN=2048: status, oracle-checked cases, evidence
+# BLOCKED = the cases pass, but the simulated RTL has no register that could show the required behavior
+PASS     O-01 cases=O-01/store_then_cp evidence=[oracle: 6 comparisons in verdicts/cf_bridge.json]
+PASS     O-02 cases=O-02/cp_then_ld evidence=[oracle: 11 comparisons in verdicts/cf_bridge.json]
+PASS     O-03 cases=O-03/cp_then_st evidence=[oracle: 20 comparisons in verdicts/cf_bridge.json]
+PASS     O-04 cases=O-04/older_load_then_cp evidence=[oracle: 30 comparisons in verdicts/cf_bridge.json]
+PASS     O-05 cases=O-05/st_then_wb evidence=[oracle: 7 comparisons in verdicts/cf_bridge.json]
+PASS     O-06 cases=O-06/wb_then_immediate_loads,O-06/wb_then_load evidence=[oracle: 25 comparisons in verdicts/cf_bridge.json; cnt_bridge_ld_replays = 6 (>= 1 needed)]
+PASS     O-07 cases=O-07/wb_then_store evidence=[oracle: 12 comparisons in verdicts/cf_bridge.json]
+PASS     O-08 cases=O-08/wb_then_spm_st evidence=[oracle: 30 comparisons in verdicts/cf_bridge.json]
+PASS     O-09 cases=O-09/loads_overlap_bridge,O-09/unrelated_progress evidence=[oracle: 66 comparisons in verdicts/cf_bridge.json; cnt_bridge_overlap_loads = 87 (>= 1 needed)]
+BLOCKED  O-10 cases=O-10/bridge_then_fence_ecall evidence=[oracle: 12 comparisons in verdicts/cf_bridge.json; cnt_bridge_commit_checks ABSENT from the RTL (>= 1 needed); cnt_fence_younger_bridge ABSENT from the RTL (>= 1 needed); cnt_bridge_irq_overlap ABSENT from the RTL (>= 1 needed); cnt_bridge_max_outstanding ABSENT from the RTL (>= 2 needed)]
+PASS     O-11 cases=O-11/faulting_bridge_zero_effect,V-012/exception_squash,V-012/mispredict_squash,V-020/bus_corrupt_cp,V-020/bus_denied_cp,V-020/bus_denied_wb evidence=[oracle: 140 comparisons in verdicts/cf_bridge.json+verdicts/cf_faults.json]
+BLOCKED  O-12 cases=O-12/back_to_back_mixed_latency evidence=[oracle: 13 comparisons in verdicts/cf_bridge.json; cnt_bridge_max_outstanding ABSENT from the RTL (>= 2 needed)]
+# blocked by: hw/cacheflex/overlay/generators/boom/src/main/scala/exu/decode.scala:545-563; hw/cacheflex/overlay/generators/boom/src/main/scala/exu/core.scala:705-707; hw/cacheflex/overlay/generators/boom/src/main/scala/cacheflex/CfUnit.scala:309-312
+# O-09 progress (cycles): {'bridge_cycles': 400, 'bridge_then_loads_cycles': 1406, 'case': 'O-09/loads_overlap_bridge', 'hidden_cycles': 536, 'loads_cycles': 1542, 'rounds': [{'bridge': 50, 'bridge_then_loads': 206, 'loads': 198}, {'bridge': 50, 'bridge_then_loads': 206, 'loads': 177}, {'bridge': 50, 'bridge_then_loads': 165, 'loads': 198}, {'bridge': 50, 'bridge_then_loads': 124, 'loads': 198}, {'bridge': 50, 'bridge_then_loads': 170, 'loads': 177}, {'bridge': 50, 'bridge_then_loads': 185, 'loads': 198}, {'bridge': 50, 'bridge_then_loads': 185, 'loads': 198}, {'bridge': 50, 'bridge_then_loads': 165, 'loads': 198}], 'criterion': 'rounds >= 8 and bridge_then_loads <= bridge + loads - 0.5 * min(bridge, loads) (totals over the rounds)', 'required_hidden_cycles': 200.0, 'met': True}

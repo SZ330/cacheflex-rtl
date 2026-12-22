@@ -1,6 +1,6 @@
 {
  "schema_version": "1.0.0",
- "classification": "DIAGNOSTIC_BRINGUP",
+ "classification": "PROJECT_EXTENSION",
  "architecture": "riscv64",
  "backend_id": "riscv_rvv_cacheflex",
  "build_profile": "U50CacheFlexVLEN128",
@@ -15,13 +15,13 @@
   "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
   "rtl_built_at_parent": "2b93d1fc8cea9812f742b93b5a7150fc7e9de284",
   "phase2_inputs_dirty_at_run": false,
-  "receipts_generated_at_parent": "cd09d5957911acffceb9b3e4450c1f456c3b2c89",
+  "receipts_generated_at_parent": "37388190c190e7473d29bc2217eb9f6f67788a07",
   "patch_note": "CacheFlex RTL = pinned 3rdparty/chipyard + versioned overlay hw/cacheflex/overlay (patch_hash = overlay tree SHA-256, cacheflex_provenance.json); 3rdparty untouched"
  },
  "spec_revisions": {
   "interface_registry_version": "1.0.0",
   "interface_registry_sha256": "d906de8de6c694a38d611fead3d5df34459c2e1d45718de62811c180fb25f0d4",
-  "specs_sha256": "2e0f6305b863a94e985d739ab4e1e8b5df4b76fd8cd68f1527e3c9cac88a3fba"
+  "specs_sha256": "f3d5e842b7c2855e06692813e96285714d68555ae630ac5b3651e3eabec6a76f"
  },
  "tools": {
   "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
@@ -103,10 +103,20 @@
  "runtime_mode": "bare_metal",
  "status": "PASS",
  "gates": [
-  "SIM-T12",
-  "SIM-T11",
-  "IT-113"
+  "SIM-T11"
  ],
+ "gate_status": {
+  "SIM-T12": {
+   "status": "NOT_RUN",
+   "scoped_rtl_sim": "PASS",
+   "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+  },
+  "IT-113": {
+   "status": "NOT_RUN",
+   "scoped_rtl_sim": "PASS",
+   "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+  }
+ },
  "workload": {
   "layout": "BLIS row-major A[M,K] B[K,N] C[M,N] on the full workload strides lda=2048 ldb=2048 ldc=2048 (sampled ROI of gemm_bench gemm_roi)",
   "precision": "fp16 inputs/outputs, fp32 accumulation",
@@ -144,8 +154,15 @@
    "N": 64,
    "K": 64,
    "divisor": 32,
+   "sampling": "scaled_roi",
    "roi_macs_budget": 262144,
-   "operator": "LLaMA-3.2-1B attention Q/O (large M)"
+   "operator": "LLaMA-3.2-1B attention Q/O (large M)",
+   "full": {
+    "M": 2048,
+    "N": 2048,
+    "K": 2048
+   },
+   "credit": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
   },
   "description": "W5 LLaMA-3.2-1B attention Q/O (large M): rtl_sim sampled ROI 64x64x64 of the full 2048x2048x2048 GEMM (divisor 32)",
   "dump_sha256": "a459420b9935600fe51f85a87a3b4d69dec7c47a00c5cde1edccdfea0e28c49e"
@@ -370,7 +387,7 @@
  "artifacts": [
   {
    "path": "../logs/gemm_w5.assertions.log",
-   "sha256": "89e3081272fb7899e5fd96205a2aed8638db2779603f7b1db4a554d72d5a72dd",
+   "sha256": "57ac664c18927adcb737f4513ded1a1d2b708ec07402785d6266e506ee8eac3a",
    "kind": "assertion_log",
    "description": "RTL assertion summary of the run"
   },

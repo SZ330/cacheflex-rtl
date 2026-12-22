@@ -1,6 +1,6 @@
 {
  "schema_version": "1.0.0",
- "classification": "DIAGNOSTIC_BRINGUP",
+ "classification": "PROJECT_EXTENSION",
  "architecture": "riscv64",
  "backend_id": "riscv_rvv_cacheflex",
  "build_profile": "U50CacheFlexVLEN256",
@@ -15,13 +15,13 @@
   "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
   "rtl_built_at_parent": "e55f30bba5464cfa6b02c51969dd2da8c494b749",
   "phase2_inputs_dirty_at_run": false,
-  "receipts_generated_at_parent": "931dce23dc9bd32d4f5ebd95d002863cb370e2e8",
+  "receipts_generated_at_parent": "37388190c190e7473d29bc2217eb9f6f67788a07",
   "patch_note": "CacheFlex RTL = pinned 3rdparty/chipyard + versioned overlay hw/cacheflex/overlay (patch_hash = overlay tree SHA-256, cacheflex_provenance.json); 3rdparty untouched"
  },
  "spec_revisions": {
   "interface_registry_version": "1.0.0",
   "interface_registry_sha256": "d906de8de6c694a38d611fead3d5df34459c2e1d45718de62811c180fb25f0d4",
-  "specs_sha256": "2e0f6305b863a94e985d739ab4e1e8b5df4b76fd8cd68f1527e3c9cac88a3fba"
+  "specs_sha256": "f3d5e842b7c2855e06692813e96285714d68555ae630ac5b3651e3eabec6a76f"
  },
  "tools": {
   "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
@@ -97,6 +97,7 @@
   "V-018",
   "SIM-T11"
  ],
+ "gate_status": {},
  "workload": {
   "layout": "BLIS row-major A[M,K] B[K,N] C[M,N] on the full workload strides lda=768 ldb=768 ldc=768 (sampled ROI of gemm_bench gemm_roi)",
   "precision": "fp16 inputs/outputs, fp32 accumulation",
@@ -134,8 +135,15 @@
    "N": 48,
    "K": 48,
    "divisor": 16,
+   "sampling": "scaled_roi",
    "roi_macs_budget": 262144,
-   "operator": "BERT-Base attention proj"
+   "operator": "BERT-Base attention proj",
+   "full": {
+    "M": 512,
+    "N": 768,
+    "K": 768
+   },
+   "credit": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
   },
   "description": "W4 BERT-Base attention proj: rtl_sim sampled ROI 32x48x48 of the full 512x768x768 GEMM (divisor 16)",
   "dump_sha256": "2ecccc1c1fb188403abefb7ca55dc552f9f78f9cf96b8a66ba5bfe4deb20b5a9"
@@ -308,7 +316,7 @@
  "artifacts": [
   {
    "path": "../logs/idle_gemm_w4.assertions.log",
-   "sha256": "8462d3874b2c50d43ca5a96e9ab56ba779e4aab9b8ecaf9d13fc0b8041a11cd3",
+   "sha256": "043a6a542e82adae53acf46fe8f78169768dc8ed849ac876b5780ba95e7c8b0b",
    "kind": "assertion_log",
    "description": "RTL assertion summary of the run"
   },

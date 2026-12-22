@@ -15,14 +15,14 @@
   "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
   "rtl_built_at_parent": "e55f30bba5464cfa6b02c51969dd2da8c494b749",
   "phase2_inputs_dirty_at_run": false,
-  "receipts_generated_at_parent": "c151072a97c4021d5d7fb0854519032640d8b9c8",
+  "receipts_generated_at_parent": "37388190c190e7473d29bc2217eb9f6f67788a07",
   "patch_note": "CacheFlex RTL = pinned 3rdparty/chipyard + versioned overlay hw/cacheflex/overlay (patch_hash = overlay tree SHA-256, cacheflex_provenance.json); 3rdparty untouched",
   "runs_at_one_parent": true
  },
  "spec_revisions": {
   "interface_registry_version": "1.0.0",
   "interface_registry_sha256": "d906de8de6c694a38d611fead3d5df34459c2e1d45718de62811c180fb25f0d4",
-  "specs_sha256": "2e0f6305b863a94e985d739ab4e1e8b5df4b76fd8cd68f1527e3c9cac88a3fba"
+  "specs_sha256": "f3d5e842b7c2855e06692813e96285714d68555ae630ac5b3651e3eabec6a76f"
  },
  "tools": {
   "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
@@ -93,10 +93,20 @@
   "IT-102",
   "IT-106",
   "IT-107",
-  "IT-108",
-  "IT-113",
-  "IT-114"
+  "IT-108"
  ],
+ "gate_status": {
+  "IT-113": {
+   "status": "NOT_RUN",
+   "scoped_rtl_sim": "PASS",
+   "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+  },
+  "IT-114": {
+   "status": "NOT_RUN",
+   "scoped_rtl_sim": "PASS",
+   "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+  }
+ },
  "workload": {
   "shape": {
    "op": "data_movement",
@@ -161,7 +171,7 @@
    "problems": [],
    "previous_manifest": {
     "path": "../vlen_256/manifest.json",
-    "sha256": "2586c17ea86cbd337ec0cd74d0217c3d622f7789e2385a837643a6f294d62b31",
+    "sha256": "eb236bf3b69576e47b7689bd89016fef514b49e0918c0f4a6357e3918b7a548f",
     "status": "PASS",
     "last_run_end_utc": "2026-12-21T06:39:26Z"
    }
@@ -177,34 +187,34 @@
   "failing_elements": 0,
   "tolerance_detail": "width verdict = every cell receipt PASS; the workload receipts carry their own SW-009 policy and metrics",
   "checksums": {
-   "cf_smoke": "6d0be5cd266656665cdabb708e239390aa1790e3963a66a2e61d20aa90c88b1f",
-   "cf_isa": "c08b7793fdb00612090faedf895ae24b7a07b6cbbc99d66ad9df74372b198883",
-   "cf_vec": "841c45ec560288f4199c8d861c19d9072f25e936e9f3a8cbb516211b984442ad",
-   "cf_bridge": "cc02aef1e64e82b5c7cdb14f4401746917df9218ddb94e7332e59817782001f6",
-   "cf_vm": "71bb210bf56d1161334a9342a6cc815cc5eec36e0602a2d44c63c0aef63787f8",
-   "cf_faults": "61573207a2eef85636107dd2e4cad67c03934ab8eba426f71558c40baab0d1bb",
-   "cf_fuzz": "0da2b7bd12eca0bf149cf4941c15aa2356bf51af6582524326816fce0bdfb6a9",
-   "cf_bank": "146fe7d7dee92da64aa29d8994c3fef9ba830c49b3769c18d7368462fba4d453",
-   "cf_fuzz_bp": "50edb20cb2f0bb95955b40d766f95e98980a4c4010f1c9f56d87209b1c4f77d8",
-   "gemm_w1": "1312af79521f642486f93fb1c978da7ac27b43c2e08e3bf235c0a49abfb6505a",
-   "gemm_w1_bl": "2eb5726bead1e42f24a1cbe04f99a01299a60c226622137231059c5dcefadd72",
-   "gemm_w2": "edb0c28aad219325eacb0be1b9a62f11f9172ad23a53ddc7ce260f93e9715018",
-   "gemm_w2_bl": "ec7b24674e2dc39a8483d58a3b1c0d2500f622d3c2b3a935d601719091655370",
-   "gemm_w3": "71f88f0622a9ca13cd251eb0efc300b7695a309c09cda1f1b8812234ea8dfb36",
-   "gemm_w3_bl": "8e06c6b0c30221816e83d3e38ab0eb7cdfaf7574edf353c6f214273b6e987cb4",
-   "gemm_w4": "c6849bf1e177ce2b0525a5c6a61383eca094ea2b2f9402cc90ee79138ff06602",
-   "gemm_w4_bl": "1587912e677f89aac9e5acd6f10205613efd9d06fae53be9a1c919590520aa4e",
-   "gemm_w5": "b7dc534b576bed15a14f27a2ec4dfc18831fc702236e8566e24d05d07ea16a7b",
-   "gemm_w5_bl": "0f526805b753776b32b16127a0d609446219cfcc4d9988b181ce27f66b7da097",
-   "gemm_w6": "d6935c4b2147004e9c73089214ca786600f8431c07942f8bf251ec8ab2a0b650",
-   "gemm_w6_bl": "ca379174538af22d0da82f1ae1ac925aac7c57c013311df1997449668a8f00cd",
-   "gemm_w7": "c78e9d1720f9a8dcdbbc15f43c478cd1f850410ed970633793db7c7a54f195d5",
-   "gemm_w7_bl": "dc1a830b53c89239ef0b1a5e0607ba2bfd9174f3c213bd098b961bf65cee74ca",
-   "attn_a2048_unfused": "e57206a1965aad759279ea7475aec1762ae609db9364baddf5f3861d04b996cc",
-   "attn_a2048_unfused_bl": "64ab46dd968b5afbd720cde66b64754862ad6601a642b1e5983beca9694bec90",
-   "attn_a2048_fused": "10348d0716bc8aab8157efd7081b170f867e3e41bc23dc892821c88bfab49f99",
-   "attn_a2048_fused_bl": "3e00565277e78ab7a5e44bcd9f952541b8c5c2cb942b9eeffa275f2a2117964a",
-   "idle_gemm_w4": "8f53b370252ad410eddd6435236aa33aeb984dcd931c372b9a89daac15e07d3b"
+   "cf_smoke": "58c6bd6adde4e09f0b3f8ea793fc7840b0f0a5693e64d1ac78a50262c1739879",
+   "cf_isa": "3349218b14ad7835768fc63de8059c92623c8cd24fcae659e7123e80324bf361",
+   "cf_vec": "601f9b3ccbef2200ef37afce45f340144372fe0ebff4a2a788f37c68b3a1ab04",
+   "cf_bridge": "41c12acd752a285a066ac7f8894de753fc7455117e8523ef528150e1e983ab68",
+   "cf_vm": "4a255f2c218e28355c7eb7ae70967a5dca79bddd8e1fdb99f5e652cbc6687cc3",
+   "cf_faults": "f48588e2104de04ba00e46e27fbc32715cb45def53f2bd192a2811b664d7702b",
+   "cf_fuzz": "a84fd859acde7038f1a3ca541191bb2e6ab21d812901539355c4645e89f7ff1a",
+   "cf_bank": "a3908297d92607d17346beef669154d09d0e8cd698c9118d6d676e77b0efe894",
+   "cf_fuzz_bp": "784e743455645eb5fb6996f2c2e099b5c16bb16059aab2e241930a786e645865",
+   "gemm_w1": "c640cc511d76cf2a9b7df3c8dfe44e6d6c53d92b8ebba13d2eb7245ab5cc03bf",
+   "gemm_w1_bl": "129cc84398a9a7a491ea2adb2952b6c129fa569ee8369917e47cb6925c63d0f1",
+   "gemm_w2": "b6d9811247ad1c2a1d753ee4e5c0a152d3dbf75aac73ca739b66bcf42a964eed",
+   "gemm_w2_bl": "a78e08ab6be46b56fc2885ab50083794a7a1f6e135a29cdf4b2d608ec009b0e6",
+   "gemm_w3": "96ffc7f81684954c0b0a7c1cf0788512ed6d76e78240e150a9f8d6fb59a7592c",
+   "gemm_w3_bl": "81411acd2fa8f93640a98c33f7883fba1dc52c354857ee0b8a3243ef9482a717",
+   "gemm_w4": "790fc3c0f135be8c1a3548c289105dfd0063d65fff2336ad1bf2a0c7353939d5",
+   "gemm_w4_bl": "abc000f32cc5ca298492857ebe2bf92b0b9d40e9a641c935e8d09970b2c3064a",
+   "gemm_w5": "26e77159356895105db8edc926b9169e9b10ab84c0e6d0e2cd00b62ff564bcb9",
+   "gemm_w5_bl": "8255117995f54658232c4f9bd80afaf13a5e5415f0b767a5099d3e89328b2005",
+   "gemm_w6": "a87abac4c210b475f32b18540a47eb66dfa9fe3a4b82a9cba76569595ef15a6e",
+   "gemm_w6_bl": "7c9ecc0638b6c182c2c8e287b72628d4a4f7fed7cdf5c59aa9d45ea8bd8b042e",
+   "gemm_w7": "04f2c6f28524a569ae650f9eda7a7b1d4f77552701b3c1da85b51a4d51cd98b4",
+   "gemm_w7_bl": "0daad758234e95a4ac7e718fed987e9339e99bac9578d2dd3aab67929e2c7d9f",
+   "attn_a2048_unfused": "08a83aea430786ffdd16767f586c0366d53384fb727c6a89d79aaf89c8788151",
+   "attn_a2048_unfused_bl": "6600a67d21fb36ed5a40a574a48518e9cb3713a425a64a68d1f6084668075ae2",
+   "attn_a2048_fused": "340cd5b0c743face267f8382880e614caced15f0af9f59db252585a6c1925f9c",
+   "attn_a2048_fused_bl": "5c0fe8599be3e3369d80e004ed090bbd84f8d48f8e1d70187440fcf0f98edc4c",
+   "idle_gemm_w4": "18c3347ed179b2b52770c30e9fa99f808aa3be554d8cff09342ea94987fd6a22"
   },
   "verdict": "PASS",
   "vlenb_check": {
@@ -230,187 +240,187 @@
  "artifacts": [
   {
    "path": "build_receipt.json",
-   "sha256": "a176800ac94ca87e04db7defcdb3814a392c530b59ae2ca5e2afb851c9636e89",
+   "sha256": "7f625db8a38ad6de2394212e3d1179a44091a8ec597d75bf3cf64c036dc0a3da",
    "kind": "receipt",
    "description": "build_only receipt"
   },
   {
    "path": "receipts/cf_smoke.json",
-   "sha256": "6d0be5cd266656665cdabb708e239390aa1790e3963a66a2e61d20aa90c88b1f",
+   "sha256": "58c6bd6adde4e09f0b3f8ea793fc7840b0f0a5693e64d1ac78a50262c1739879",
    "kind": "receipt",
    "description": "cell receipt cf_smoke (CF)"
   },
   {
    "path": "receipts/cf_isa.json",
-   "sha256": "c08b7793fdb00612090faedf895ae24b7a07b6cbbc99d66ad9df74372b198883",
+   "sha256": "3349218b14ad7835768fc63de8059c92623c8cd24fcae659e7123e80324bf361",
    "kind": "receipt",
    "description": "cell receipt cf_isa (CF)"
   },
   {
    "path": "receipts/cf_vec.json",
-   "sha256": "841c45ec560288f4199c8d861c19d9072f25e936e9f3a8cbb516211b984442ad",
+   "sha256": "601f9b3ccbef2200ef37afce45f340144372fe0ebff4a2a788f37c68b3a1ab04",
    "kind": "receipt",
    "description": "cell receipt cf_vec (CF)"
   },
   {
    "path": "receipts/cf_bridge.json",
-   "sha256": "cc02aef1e64e82b5c7cdb14f4401746917df9218ddb94e7332e59817782001f6",
+   "sha256": "41c12acd752a285a066ac7f8894de753fc7455117e8523ef528150e1e983ab68",
    "kind": "receipt",
    "description": "cell receipt cf_bridge (CF)"
   },
   {
    "path": "receipts/cf_vm.json",
-   "sha256": "71bb210bf56d1161334a9342a6cc815cc5eec36e0602a2d44c63c0aef63787f8",
+   "sha256": "4a255f2c218e28355c7eb7ae70967a5dca79bddd8e1fdb99f5e652cbc6687cc3",
    "kind": "receipt",
    "description": "cell receipt cf_vm (CF)"
   },
   {
    "path": "receipts/cf_faults.json",
-   "sha256": "61573207a2eef85636107dd2e4cad67c03934ab8eba426f71558c40baab0d1bb",
+   "sha256": "f48588e2104de04ba00e46e27fbc32715cb45def53f2bd192a2811b664d7702b",
    "kind": "receipt",
    "description": "cell receipt cf_faults (CF)"
   },
   {
    "path": "receipts/cf_fuzz.json",
-   "sha256": "0da2b7bd12eca0bf149cf4941c15aa2356bf51af6582524326816fce0bdfb6a9",
+   "sha256": "a84fd859acde7038f1a3ca541191bb2e6ab21d812901539355c4645e89f7ff1a",
    "kind": "receipt",
    "description": "cell receipt cf_fuzz (CF)"
   },
   {
    "path": "receipts/cf_bank.json",
-   "sha256": "146fe7d7dee92da64aa29d8994c3fef9ba830c49b3769c18d7368462fba4d453",
+   "sha256": "a3908297d92607d17346beef669154d09d0e8cd698c9118d6d676e77b0efe894",
    "kind": "receipt",
    "description": "cell receipt cf_bank (CF)"
   },
   {
    "path": "receipts/cf_fuzz_bp.json",
-   "sha256": "50edb20cb2f0bb95955b40d766f95e98980a4c4010f1c9f56d87209b1c4f77d8",
+   "sha256": "784e743455645eb5fb6996f2c2e099b5c16bb16059aab2e241930a786e645865",
    "kind": "receipt",
    "description": "cell receipt cf_fuzz_bp (CF)"
   },
   {
    "path": "receipts/gemm_w1.json",
-   "sha256": "1312af79521f642486f93fb1c978da7ac27b43c2e08e3bf235c0a49abfb6505a",
+   "sha256": "c640cc511d76cf2a9b7df3c8dfe44e6d6c53d92b8ebba13d2eb7245ab5cc03bf",
    "kind": "receipt",
    "description": "cell receipt gemm_w1 (CF)"
   },
   {
    "path": "receipts/gemm_w1_bl.json",
-   "sha256": "2eb5726bead1e42f24a1cbe04f99a01299a60c226622137231059c5dcefadd72",
+   "sha256": "129cc84398a9a7a491ea2adb2952b6c129fa569ee8369917e47cb6925c63d0f1",
    "kind": "receipt",
    "description": "cell receipt gemm_w1_bl (BL)"
   },
   {
    "path": "receipts/gemm_w2.json",
-   "sha256": "edb0c28aad219325eacb0be1b9a62f11f9172ad23a53ddc7ce260f93e9715018",
+   "sha256": "b6d9811247ad1c2a1d753ee4e5c0a152d3dbf75aac73ca739b66bcf42a964eed",
    "kind": "receipt",
    "description": "cell receipt gemm_w2 (CF)"
   },
   {
    "path": "receipts/gemm_w2_bl.json",
-   "sha256": "ec7b24674e2dc39a8483d58a3b1c0d2500f622d3c2b3a935d601719091655370",
+   "sha256": "a78e08ab6be46b56fc2885ab50083794a7a1f6e135a29cdf4b2d608ec009b0e6",
    "kind": "receipt",
    "description": "cell receipt gemm_w2_bl (BL)"
   },
   {
    "path": "receipts/gemm_w3.json",
-   "sha256": "71f88f0622a9ca13cd251eb0efc300b7695a309c09cda1f1b8812234ea8dfb36",
+   "sha256": "96ffc7f81684954c0b0a7c1cf0788512ed6d76e78240e150a9f8d6fb59a7592c",
    "kind": "receipt",
    "description": "cell receipt gemm_w3 (CF)"
   },
   {
    "path": "receipts/gemm_w3_bl.json",
-   "sha256": "8e06c6b0c30221816e83d3e38ab0eb7cdfaf7574edf353c6f214273b6e987cb4",
+   "sha256": "81411acd2fa8f93640a98c33f7883fba1dc52c354857ee0b8a3243ef9482a717",
    "kind": "receipt",
    "description": "cell receipt gemm_w3_bl (BL)"
   },
   {
    "path": "receipts/gemm_w4.json",
-   "sha256": "c6849bf1e177ce2b0525a5c6a61383eca094ea2b2f9402cc90ee79138ff06602",
+   "sha256": "790fc3c0f135be8c1a3548c289105dfd0063d65fff2336ad1bf2a0c7353939d5",
    "kind": "receipt",
    "description": "cell receipt gemm_w4 (CF)"
   },
   {
    "path": "receipts/gemm_w4_bl.json",
-   "sha256": "1587912e677f89aac9e5acd6f10205613efd9d06fae53be9a1c919590520aa4e",
+   "sha256": "abc000f32cc5ca298492857ebe2bf92b0b9d40e9a641c935e8d09970b2c3064a",
    "kind": "receipt",
    "description": "cell receipt gemm_w4_bl (BL)"
   },
   {
    "path": "receipts/gemm_w5.json",
-   "sha256": "b7dc534b576bed15a14f27a2ec4dfc18831fc702236e8566e24d05d07ea16a7b",
+   "sha256": "26e77159356895105db8edc926b9169e9b10ab84c0e6d0e2cd00b62ff564bcb9",
    "kind": "receipt",
    "description": "cell receipt gemm_w5 (CF)"
   },
   {
    "path": "receipts/gemm_w5_bl.json",
-   "sha256": "0f526805b753776b32b16127a0d609446219cfcc4d9988b181ce27f66b7da097",
+   "sha256": "8255117995f54658232c4f9bd80afaf13a5e5415f0b767a5099d3e89328b2005",
    "kind": "receipt",
    "description": "cell receipt gemm_w5_bl (BL)"
   },
   {
    "path": "receipts/gemm_w6.json",
-   "sha256": "d6935c4b2147004e9c73089214ca786600f8431c07942f8bf251ec8ab2a0b650",
+   "sha256": "a87abac4c210b475f32b18540a47eb66dfa9fe3a4b82a9cba76569595ef15a6e",
    "kind": "receipt",
    "description": "cell receipt gemm_w6 (CF)"
   },
   {
    "path": "receipts/gemm_w6_bl.json",
-   "sha256": "ca379174538af22d0da82f1ae1ac925aac7c57c013311df1997449668a8f00cd",
+   "sha256": "7c9ecc0638b6c182c2c8e287b72628d4a4f7fed7cdf5c59aa9d45ea8bd8b042e",
    "kind": "receipt",
    "description": "cell receipt gemm_w6_bl (BL)"
   },
   {
    "path": "receipts/gemm_w7.json",
-   "sha256": "c78e9d1720f9a8dcdbbc15f43c478cd1f850410ed970633793db7c7a54f195d5",
+   "sha256": "04f2c6f28524a569ae650f9eda7a7b1d4f77552701b3c1da85b51a4d51cd98b4",
    "kind": "receipt",
    "description": "cell receipt gemm_w7 (CF)"
   },
   {
    "path": "receipts/gemm_w7_bl.json",
-   "sha256": "dc1a830b53c89239ef0b1a5e0607ba2bfd9174f3c213bd098b961bf65cee74ca",
+   "sha256": "0daad758234e95a4ac7e718fed987e9339e99bac9578d2dd3aab67929e2c7d9f",
    "kind": "receipt",
    "description": "cell receipt gemm_w7_bl (BL)"
   },
   {
    "path": "receipts/attn_a2048_unfused.json",
-   "sha256": "e57206a1965aad759279ea7475aec1762ae609db9364baddf5f3861d04b996cc",
+   "sha256": "08a83aea430786ffdd16767f586c0366d53384fb727c6a89d79aaf89c8788151",
    "kind": "receipt",
    "description": "cell receipt attn_a2048_unfused (CF)"
   },
   {
    "path": "receipts/attn_a2048_unfused_bl.json",
-   "sha256": "64ab46dd968b5afbd720cde66b64754862ad6601a642b1e5983beca9694bec90",
+   "sha256": "6600a67d21fb36ed5a40a574a48518e9cb3713a425a64a68d1f6084668075ae2",
    "kind": "receipt",
    "description": "cell receipt attn_a2048_unfused_bl (BL)"
   },
   {
    "path": "receipts/attn_a2048_fused.json",
-   "sha256": "10348d0716bc8aab8157efd7081b170f867e3e41bc23dc892821c88bfab49f99",
+   "sha256": "340cd5b0c743face267f8382880e614caced15f0af9f59db252585a6c1925f9c",
    "kind": "receipt",
    "description": "cell receipt attn_a2048_fused (CF)"
   },
   {
    "path": "receipts/attn_a2048_fused_bl.json",
-   "sha256": "3e00565277e78ab7a5e44bcd9f952541b8c5c2cb942b9eeffa275f2a2117964a",
+   "sha256": "5c0fe8599be3e3369d80e004ed090bbd84f8d48f8e1d70187440fcf0f98edc4c",
    "kind": "receipt",
    "description": "cell receipt attn_a2048_fused_bl (BL)"
   },
   {
    "path": "receipts/idle_gemm_w4.json",
-   "sha256": "8f53b370252ad410eddd6435236aa33aeb984dcd931c372b9a89daac15e07d3b",
+   "sha256": "18c3347ed179b2b52770c30e9fa99f808aa3be554d8cff09342ea94987fd6a22",
    "kind": "receipt",
    "description": "cell receipt idle_gemm_w4 (CF-OFF)"
   },
   {
    "path": "logs/assertions.log",
-   "sha256": "18b9d67d2013aaafe5e756145bbb0187eca15b004fdf6856ac8db140051825e6",
+   "sha256": "fb4227a1524d338e4f4f258ca9056a30733f4009ee1e1194e04126f51d4be8da",
    "kind": "assertion_log",
    "description": "RTL assertion summary, all images"
   },
   {
    "path": "coverage/width.txt",
-   "sha256": "f2bafc900d83eaac40b020b4d4e824f6108d825bd2f6f021b011a39252ea991b",
+   "sha256": "d7de5d4d70553593f5f4b56e482792388ca034fdc850849f877e5e8cb5b839e0",
    "kind": "coverage_log",
    "description": "functional coverage summary, all images"
   }

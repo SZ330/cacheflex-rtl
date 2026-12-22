@@ -1,38 +1,63 @@
 {
- "details_schema": "phase2-cf-details/1",
+ "details_schema": "phase2-cf-details/2",
  "aggregate": {
   "path": "qualification.json",
-  "sha256": "384899b940de8bdfb9ad6cb41f4610530bb3d11f1d064e75e755fb1ed7f0e1b6"
+  "sha256": "706024bbe8121afee5ba4bd4da967ff1b2370be314518b6c61025e6181769745"
  },
  "vlen": 1024,
  "width_receipt": {
   "path": "manifest.json",
-  "sha256": "e263888f2a4153ea1a663f9c1ac3936bcd439b1a4fe15730f423874df0f87dd3",
+  "sha256": "10894e3963be99c174fb99cca5209a4fedf67537142bcb1eaceb9b72269f4fb7",
   "status": "PASS"
  },
  "build": {
   "path": "build_receipt.json",
-  "sha256": "cb48fd76054314afc3ec4449da22540ecb2598450c2a46d23ab8137966118a73",
+  "sha256": "2924d007747b784968441a95c5d93dfdd9994a5fbb3ec14f34e70e9839efb94b",
   "status": "PASS"
  },
- "ordering": {
-  "path": "receipts/ordering.json",
-  "sha256": "f007f6a7d515dc39d98f92f7fd4d288fe7bb1956d4d3062d3eb47ef981382628",
-  "status": "PASS",
-  "orderings": {
-   "O-01": "PASS",
-   "O-02": "PASS",
-   "O-03": "PASS",
-   "O-04": "PASS",
-   "O-05": "PASS",
-   "O-06": "PASS",
-   "O-07": "PASS",
-   "O-08": "PASS",
-   "O-09": "PASS",
-   "O-10": "PASS",
-   "O-11": "PASS",
-   "O-12": "PASS"
+ "gate_cells": {
+  "ordering": {
+   "path": "receipts/ordering.json",
+   "sha256": "c82bdd7027fc24e606cc50d2f431c8356612a8cd694264f48140e9da08f58224",
+   "status": "BLOCKED",
+   "gates": {
+    "O-01": "PASS",
+    "O-02": "PASS",
+    "O-03": "PASS",
+    "O-04": "PASS",
+    "O-05": "PASS",
+    "O-06": "PASS",
+    "O-07": "PASS",
+    "O-08": "PASS",
+    "O-09": "PASS",
+    "O-10": "BLOCKED",
+    "O-11": "PASS",
+    "O-12": "BLOCKED"
+   }
+  },
+  "V-016": {
+   "path": "receipts/v_016.json",
+   "sha256": "7cf96785c372cac16b507d92dcdb9fe62c9b7e37622ea762b7ded098ed0e9a77",
+   "status": "BLOCKED",
+   "gates": {
+    "V-016": "BLOCKED"
+   }
+  },
+  "ISA-10": {
+   "path": "receipts/isa_10.json",
+   "sha256": "b5097474c2aa2cce99d32d9c33fad4c0f79a1e20f432b4d5408ce43275f37efb",
+   "status": "BLOCKED",
+   "gates": {
+    "ISA-10": "BLOCKED"
+   }
   }
+ },
+ "totals": {
+  "PASS": 30,
+  "FAIL": 0,
+  "BLOCKED": 3,
+  "NOT_RUN": 26,
+  "UNSUPPORTED": 0
  },
  "run_order": {
   "first_run_start_utc": "2026-12-21T08:07:26Z",
@@ -41,7 +66,7 @@
   "problems": [],
   "previous_manifest": {
    "path": "../vlen_512/manifest.json",
-   "sha256": "0ebaca3a111d8b81461502bc25cd6b7ae24f1ab2ab08ef95754879c7bc86add0",
+   "sha256": "419a4117006eb5aee58f9135cde51e364a6cf8736fc8c7a6dcd099e9fd7854db",
    "status": "PASS",
    "last_run_end_utc": "2026-12-21T08:06:50Z"
   }
@@ -66,6 +91,7 @@
    "gates": [
     "SIM-T04"
    ],
+   "gate_status": {},
    "kind": null,
    "workload": null
   },
@@ -96,6 +122,7 @@
     "SIM-T07",
     "SIM-T08"
    ],
+   "gate_status": {},
    "kind": null,
    "workload": null
   },
@@ -125,6 +152,7 @@
     "SIM-T04",
     "SIM-T05"
    ],
+   "gate_status": {},
    "kind": null,
    "workload": null
   },
@@ -160,10 +188,20 @@
     "O-07",
     "O-08",
     "O-09",
-    "O-10",
-    "O-11",
-    "O-12"
+    "O-11"
    ],
+   "gate_status": {
+    "O-10": {
+     "status": "BLOCKED",
+     "cases": "PASS",
+     "reason": "required RTL evidence absent (cnt_bridge_commit_checks, cnt_fence_younger_bridge, cnt_bridge_irq_overlap, cnt_bridge_max_outstanding); see ordering.json"
+    },
+    "O-12": {
+     "status": "BLOCKED",
+     "cases": "PASS",
+     "reason": "required RTL evidence absent (cnt_bridge_max_outstanding); see ordering.json"
+    }
+   },
    "kind": null,
    "workload": null
   },
@@ -186,12 +224,18 @@
    "gates": [
     "V-010",
     "V-011",
-    "V-016",
     "V-019",
     "V-023",
     "V-002",
     "V-024"
    ],
+   "gate_status": {
+    "V-016": {
+     "status": "BLOCKED",
+     "cases": "PASS",
+     "reason": "required RTL evidence absent (cnt_bridge_irq_overlap); see v_016.json"
+    }
+   },
    "kind": null,
    "workload": null
   },
@@ -214,6 +258,7 @@
    "gates": [
     "V-020"
    ],
+   "gate_status": {},
    "kind": null,
    "workload": null
   },
@@ -238,6 +283,7 @@
     "V-024",
     "V-014"
    ],
+   "gate_status": {},
    "kind": null,
    "workload": null
   },
@@ -260,6 +306,7 @@
    "gates": [
     "V-015"
    ],
+   "gate_status": {},
    "kind": null,
    "workload": null
   },
@@ -284,6 +331,7 @@
     "V-014",
     "V-025"
    ],
+   "gate_status": {},
    "kind": null,
    "workload": null
   },
@@ -304,10 +352,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-113"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-113": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "gemm",
    "workload": "W1"
   },
@@ -328,10 +386,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-113"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-113": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "gemm",
    "workload": "W1"
   },
@@ -352,10 +420,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-113"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-113": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "gemm",
    "workload": "W2"
   },
@@ -376,10 +454,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-113"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-113": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "gemm",
    "workload": "W2"
   },
@@ -400,10 +488,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-113"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-113": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "gemm",
    "workload": "W3"
   },
@@ -424,10 +522,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-113"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-113": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "gemm",
    "workload": "W3"
   },
@@ -448,10 +556,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-113"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-113": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "gemm",
    "workload": "W4"
   },
@@ -472,10 +590,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-113"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-113": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "gemm",
    "workload": "W4"
   },
@@ -496,10 +624,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-113"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-113": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "gemm",
    "workload": "W5"
   },
@@ -520,10 +658,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-113"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-113": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "gemm",
    "workload": "W5"
   },
@@ -544,10 +692,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-113"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-113": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "gemm",
    "workload": "W6"
   },
@@ -568,10 +726,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-113"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-113": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "gemm",
    "workload": "W6"
   },
@@ -592,10 +760,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-113"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-113": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "gemm",
    "workload": "W7"
   },
@@ -616,10 +794,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-113"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-113": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "gemm",
    "workload": "W7"
   },
@@ -640,10 +828,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-114"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-114": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "attention",
    "workload": "A2048"
   },
@@ -664,10 +862,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-114"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-114": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "attention",
    "workload": "A2048"
   },
@@ -688,10 +896,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-114"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-114": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "attention",
    "workload": "A2048"
   },
@@ -712,10 +930,20 @@
    },
    "blockers": [],
    "gates": [
-    "SIM-T12",
-    "SIM-T11",
-    "IT-114"
+    "SIM-T11"
    ],
+   "gate_status": {
+    "SIM-T12": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    },
+    "IT-114": {
+     "status": "NOT_RUN",
+     "scoped_rtl_sim": "PASS",
+     "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+    }
+   },
    "kind": "attention",
    "workload": "A2048"
   },
@@ -739,6 +967,7 @@
     "V-018",
     "SIM-T11"
    ],
+   "gate_status": {},
    "kind": "gemm",
    "workload": "W4"
   }
@@ -763,5 +992,5 @@
   },
   "test_manifest_sha256": "2bffe5e2ffb654443f3eff8501a249e0f76294dde6f381580033643c1989b66b"
  },
- "generated_utc": "2026-12-21T09:53:07Z"
+ "generated_utc": "2026-12-22T23:26:44Z"
 }
