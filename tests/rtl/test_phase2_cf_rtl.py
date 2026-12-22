@@ -7,10 +7,14 @@
 * the catalog covers V-001..V-025, O-01..O-12 and the RTL SIM-T* ids;
 * the rtl-cf-<w> flow runs order check -> build -> invalidate -> images -> runs -> receipts and refuses bad
   arguments without touching results/phase2;
-* results/phase2 (must be published; an empty / invalidated tree fails): all five widths and the summary are present
-  with G3 PASS, every receipt and aggregate is accepted by the landed validator, the details documents bind their
-  aggregates, widths are published in ascending order, a width receipt is PASS only when every cell is PASS, and a
-  PASS CF workload receipt carries a passing BL-simulator pairing.
+* results/phase2 (must be published; an empty / invalidated tree fails): all five width receipts (TT-07) are PASS and
+  the summary is present, every receipt and aggregate is accepted by the landed validator, the details documents bind
+  their aggregates, widths are published in ascending order, a width receipt is PASS only when every cell is PASS, and
+  a PASS CF workload receipt carries a passing BL-simulator pairing;
+* no gate is credited without its RTL evidence: O-10 / O-12 / V-016 / ISA-10 are BLOCKED (with RTL citations that must
+  still hold) while the simulated RTL has no register that could show it, the canonical workload runs are explicit
+  NOT_RUN rows, workload receipts claim scoped credit only, and G3 is PASS only when every row is;
+* the shared kernels keep every strided / indexed vector access within 256 elements (HW-SAFE-01 item 5).
 """
 import glob
 import json
@@ -277,19 +281,161 @@ def _make_receipts():
 
 
 def test_every_width_and_the_summary_are_published():
-    """No silent pass on an empty / invalidated results/phase2: the five width receipts (TT-07), their TT-08 ordering
-    cells and the cross-width summary must be published, and G3 must hold (every width and ordering cell PASS)."""
+    """No silent pass on an empty / invalidated results/phase2: the five width receipts (TT-07, PASS), their gate cells
+    (TT-08, V-016, ISA-10; whatever their status) and the cross-width summary must be published."""
+    MR = _make_receipts()
     assert _widths() == list(p2lib.VLENS), "published widths %s" % _widths()
     for v in p2lib.VLENS:
         d = RES / ("vlen_%d" % v)
-        assert (d / "qualification.json").is_file() and (d / "receipts" / "ordering.json").is_file(), d
+        assert (d / "qualification.json").is_file(), d
         assert _load(d / "manifest.json")["status"] == "PASS", v
-        assert _load(d / "receipts" / "ordering.json")["status"] == "PASS", v
+        for c in MR.GATE_CELLS.values():
+            assert _load(d / c["file"])["status"] in ("PASS", "BLOCKED"), (v, c["file"])
     assert (RES / "cf_qualification_summary.json").is_file()
-    det = _load(RES / "cf_qualification_summary.details.json")
-    assert det["g3_status"] == "PASS", det["totals"]
     assert subprocess.run([sys.executable, str(P2 / "scripts" / "make_receipts.py"), "--status"],
                           capture_output=True).returncode == 0
+
+
+class _FakeWidth:
+    """The two members make_receipts.judge_gate uses, over synthetic runs."""
+
+    def __init__(self, tmp_path, cases, counters):
+        self.res = str(tmp_path)
+        (tmp_path / "verdicts").mkdir()
+        for image, cs in cases.items():
+            (tmp_path / "verdicts" / (image + ".json")).write_text(json.dumps(dict(
+                cases={k: dict(verdict=v, compared=1) for k, v in cs.items()})))
+        self.counters = counters
+
+    def run(self, t):
+        return dict(counters={"top.cfunit." + k: v for k, v in self.counters.items()})
+
+
+@pytest.mark.parametrize("case,counters,want", [
+    ("PASS", {}, "BLOCKED"),                                      # the RTL has no such register
+    ("PASS", {"cnt_bridge_max_outstanding": 1}, "FAIL"),          # it has, and one bridge at a time is what it shows
+    ("PASS", {"cnt_bridge_max_outstanding": 2}, "PASS"),
+    ("FAIL", {"cnt_bridge_max_outstanding": 2}, "FAIL"),
+    ("FAIL", {}, "FAIL"),
+    (None, {}, "NOT_RUN")])
+def test_a_gate_is_pass_only_on_cases_and_rtl_evidence(tmp_path, case, counters, want):
+    MR = _make_receipts()
+    W = _FakeWidth(tmp_path, {"cf_bridge": {"O-12/x": case} if case else {}}, counters)
+    j = MR.judge_gate(W, [dict(name="cf_bridge", status="PASS")], "O-12")
+    assert j["status"] == want
+    blockers = MR.gate_blockers({"O-12": j}, want)
+    assert bool(blockers) == (want != "PASS")
+    if want == "BLOCKED":
+        assert "cnt_bridge_max_outstanding" in blockers[0]["reason"]
+        assert "decode.scala:545-563" in blockers[0]["evidence"]
+
+
+def test_blocker_citations_point_at_the_rtl():
+    for path, lo, hi, text, _ in _make_receipts().BLOCKER_CITATIONS:
+        assert text in "\n".join((REPO_ROOT / path).read_text().splitlines()[lo - 1:hi]), (path, lo, hi)
+
+
+def test_published_gates_are_credited_only_with_their_evidence():
+    """Re-derived from the published register reports: a gate whose register is absent is BLOCKED in its cell and never
+    listed as a credited gate of an image, a width or a gate cell."""
+    MR = _make_receipts()
+    for v in _widths():
+        d = RES / ("vlen_%d" % v)
+        blocked = set()
+        for spec in MR.GATE_CELLS.values():
+            rec = _load(d / spec["file"])
+            for g, j in rec["correctness"]["orderings"].items():
+                for image, reg, minimum, _ in MR.GATE_EVIDENCE.get(g, []):
+                    vals = [x for k, x in _load(d / "counters" / (image + ".json")).items() if k.endswith("." + reg)]
+                    ev = next(e for e in j["rtl_evidence"] if e["counter"] == reg)
+                    assert ev["value"] == (sum(vals) if vals else None), (v, g, reg)
+                    assert j["status"] != "PASS" or sum(vals) >= minimum, (v, g, reg)
+                if j["status"] == "BLOCKED":
+                    blocked.add(g)
+                    assert any(b["reason"].startswith(g + ":") for b in rec["blockers"]), (v, g)
+        det = _load(d / "qualification.details.json")
+        assert blocked == {g for c in det["gate_cells"].values() for g, x in c["gates"].items() if x == "BLOCKED"}
+        not_credited = blocked | set(MR.SCOPED_GATES)
+        for p in [d / "manifest.json"] + [d / f for f in MR.cell_files().values()]:
+            r = _load(p)
+            assert not not_credited & set(r.get("gates") or []), p
+        for t in p2catalog.TESTS:
+            st = _load(d / "receipts" / (t["name"] + ".json"))["gate_status"]
+            assert {g for g in t["ids"] if g in not_credited} == set(st), (v, t["name"])
+
+
+def test_g3_is_open_while_any_row_is_not_pass():
+    """SPEC.md section 7 G3 / VERIFICATION_SPEC.md section 6: the canonical workload runs are explicit rows of every
+    aggregate, and one row that is not PASS keeps G3 open."""
+    MR = _make_receipts()
+    summ, det = _load(RES / "cf_qualification_summary.json"), _load(RES / "cf_qualification_summary.details.json")
+    rows = {(e["test_id"], e["cell_id"]): e["status"] for e in summ["entries"]}
+    for v in p2lib.VLENS:
+        canon = MR.canonical_rows(v)
+        shapes = {r["cell_id"].split("/canonical/")[1].split("/")[0].split("-")[0] for r in canon}
+        assert shapes == {"W%d" % i for i in range(1, 8)} | {"A2048", "A4096", "A256H2"}
+        assert {r["variant"] for r in canon} == {"BL", "CF"}
+        for r in canon:
+            assert rows[(r["test_id"], r["cell_id"])] == "NOT_RUN", r     # until a catalog image runs it
+    not_pass = [e for e in summ["entries"] if e["status"] != "PASS"]
+    assert det["g3_status"] == ("OPEN" if not_pass else "PASS")
+    assert sum(len(x) for st in det["g3_open"].values() for x in st.values()) == len(not_pass)
+    assert det["totals"] == summ["totals"]
+    orderings = [w["gates"][o] for w in det["widths"].values() for o in MR.ORDERING_IDS]
+    assert (det["cacheflex_mechanism_equivalent"]["status"] == "PASS") == all(x == "PASS" for x in orderings)
+
+
+def test_workload_receipts_claim_scoped_credit_only():
+    """BENCHMARK_PERF_SPEC.md section 2 CD-012: PROJECT_EXTENSION, the exact sampling in the ROI metadata, BL streams
+    every K/V block, fused CF pins a subset below 512 KiB and streams the rest."""
+    for v in _widths():
+        for t in (t for t in p2catalog.TESTS if t.get("kind")):
+            r = _load(RES / ("vlen_%d" % v) / "receipts" / (t["name"] + ".json"))
+            roi = r["workload"]["roi"]
+            assert r["classification"] == "PROJECT_EXTENSION" and roi["credit"], t["name"]
+            if t["kind"] == "gemm":
+                assert roi["M"] * roi["N"] * roi["K"] < roi["full"]["M"] * roi["full"]["N"] * roi["full"]["K"]
+                continue
+            kv = roi["kv"]
+            assert roi["query_rows"] < roi["full"]["query_rows"] and roi["kv_tokens"] == roi["full"]["tokens"]
+            assert roi["query_blocks"] >= 2 and roi["br"] >= p2workloads.kernel_param("CF_UKR_MR")
+            if t["variants"] == ["BL"]:
+                assert kv["pinned_blocks"] == 0
+            elif t["algos"] == [1]:
+                assert 0 < kv["pinned_bytes"] < 512 * 1024 and kv["streamed_block_uses"] > 0
+
+
+def test_shared_kernels_keep_strided_accesses_short():
+    """MICROARCH_HW_SPEC.md section 3 HW-SAFE-01 item 5: strided / indexed / strided-segment regular vector memory ops
+    of the shared kernels touch <= 256 lines each. The only one is the capped vlse16 of cf_vec_gather_u16."""
+    import re
+    op = re.compile(r"\bv[ls](?:s|ux|ox)(?:seg\d)?(?:e|ei)\d+(?:_v|\.v)|__riscv_v[ls](?:s|ux|ox)\w*")
+    hits = [(p.name, m.group(0)) for ext in ("*.c", "*.h", "*.S") for p in sorted((REPO_ROOT / "sw").rglob(ext))
+            for m in op.finditer(p.read_text())]
+    assert hits == [("cf_vec.c", "vlse16.v")]
+    src = (REPO_ROOT / "sw" / "kernels" / "cf_vec.c").read_text()
+    assert int(re.search(r"#define CF_VEC_STRIDED_MAX_VL (\d+)u", src).group(1)) <= 256
+    gather = src[src.index("void cf_vec_gather_u16("):]
+    gather = gather[:gather.index("vlse16.v")]
+    assert "cap = CF_VEC_STRIDED_MAX_VL" in gather and "mv t2, %[cap]" in gather and "vsetvli t0, t2" in gather
+
+
+def test_long_strided_load_receipts():
+    """The HW-SAFE-01 item 5 evidence, BL and CacheFlex simulator alike: with the RTL assertions on, the 256-element cap
+    passes and longer loads trip BoomCore's no-commit watchdog; with them off the longer loads complete correctly."""
+    d = RES / "known_limitations" / "long_strided_load"
+    agg = _load(d / "repro.json")
+    assert CR.validate_aggregate_file(str(d / "repro.json")) == []
+    got = {}
+    for e in agg["entries"]:
+        r = _load(d / e["receipt"]["path"])
+        assert CR.validate_receipt_file(str(d / e["receipt"]["path"])) == []
+        key = (r["variant"], r["workload"]["shape"]["dims"]["elements"], r["rtl_assertions_enabled"])
+        got[key] = r["status"]
+        assert r["correctness"]["watchdog_fired"] == (r["status"] == "FAIL")
+    want = {(sim, vl, on): "FAIL" if on and vl > 256 else "PASS" for sim in ("BL", "CF-OFF")
+            for vl in (256, 384, 416, 448) for on in (True, False) if on or vl > 256}
+    assert got == want
 
 
 def test_widths_published_in_ascending_order():
@@ -311,14 +457,12 @@ def test_every_phase2_receipt_and_aggregate_is_accepted_by_the_landed_validator(
             p = d / rel
             assert p.is_file(), p
             assert CR.validate_receipt_file(str(p)) == [], p
-        scope = [MR.identity(v, c) for c in files]
-        assert CR.validate_aggregate_file(str(d / "qualification.json"), required_scope=scope) == []
+        assert CR.validate_aggregate_file(str(d / "qualification.json"), required_scope=MR.scope([v])) == []
         det = _load(d / "qualification.details.json")
         assert det["aggregate"]["sha256"] == p2lib.sha256(str(d / det["aggregate"]["path"]))
     summ = RES / "cf_qualification_summary.json"
     assert summ.is_file(), summ
-    scope = [MR.identity(v, c) for v in p2lib.VLENS for c in MR.cell_files()]
-    assert CR.validate_aggregate_file(str(summ), required_scope=scope) == []
+    assert CR.validate_aggregate_file(str(summ), required_scope=MR.scope(p2lib.VLENS)) == []
     det = _load(RES / "cf_qualification_summary.details.json")
     assert det["aggregate"]["sha256"] == p2lib.sha256(str(summ))
 
@@ -328,11 +472,11 @@ def test_width_receipts_follow_their_cells():
         d = RES / ("vlen_%d" % v)
         man = _load(d / "manifest.json")
         receipts = [_load(p) for p in sorted(glob.glob(str(d / "receipts" / "*.json")))]
-        # the TT-08 ordering cell (O-01..O-12) is its own claim; the width receipt (TT-07) covers the build and the
-        # image cells
-        ordering = [c for c in receipts if c["test_id"] == "TT-08"]
-        assert len(ordering) == 1 and ordering[0]["status"] in ("PASS", "FAIL")
-        cells = [_load(d / "build_receipt.json")] + [c for c in receipts if c["test_id"] != "TT-08"]
+        # the gate cells (TT-08 O-01..O-12, V-016, ISA-10) are their own claims; the width receipt (TT-07) covers the
+        # build and the image cells
+        own = {c["test_id"] for c in _make_receipts().GATE_CELLS.values()}
+        assert {c["test_id"] for c in receipts} >= own
+        cells = [_load(d / "build_receipt.json")] + [c for c in receipts if c["test_id"] not in own]
         assert man["status"] == ("PASS" if all(c["status"] == "PASS" for c in cells) else "FAIL")
         for c in cells:
             if c["status"] != "PASS" or c["environment"] != "rtl_sim":

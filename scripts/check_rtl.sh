@@ -10,11 +10,12 @@
 # cforacle-aggregate/1 aggregates accepted by the landed validator tests/oracle/cforacle/receipts.py, the
 # rtl-bl-<w> flow) and the Phase-2 CacheFlex suite (tests/rtl/test_phase2_cf_rtl.py: the workload generator and
 # numerical oracle, catalog coverage of V-001..V-025 / O-01..O-12 / SIM-T*, the rtl-cf-<w> flow, and results/phase2
-# receipts / aggregates accepted by the landed validator; all five widths and the summary must be published with
-# G3 PASS, so an empty / invalidated results/phase2 fails).  The check then prints each gate's status as the Phase-1
-# receipts record it (experiments/phase1_bl_qual/scripts/check_results.py --gates; an inconsistent results/phase1
-# exits 1) and the Phase-2 width / G3 status as results/phase2 records it (make_receipts.py --status; an unpublished
-# results/phase2 exits 1).
+# receipts / aggregates accepted by the landed validator; all five width receipts must be published and PASS, so an
+# empty / invalidated results/phase2 fails; a gate without its RTL evidence must be BLOCKED and an unexecuted canonical
+# workload run NOT_RUN, either of which keeps G3 OPEN).  The check passes on consistent, honest receipts: it does not
+# require G3 PASS.  It then prints each gate's status as the Phase-1 receipts record it
+# (experiments/phase1_bl_qual/scripts/check_results.py --gates; an inconsistent results/phase1 exits 1) and the Phase-2
+# width / gate / G3 status as results/phase2 records it (make_receipts.py --status; an unpublished one exits 1).
 set -uo pipefail
 CF_CHECK_NAME=check_rtl
 # shellcheck source=lib/common.sh

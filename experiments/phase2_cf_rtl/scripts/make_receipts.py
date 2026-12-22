@@ -19,15 +19,22 @@ receipt (results/phase1/vlen_N/build_receipt.json).  Outputs under results/phase
                                     images on the Phase-1 BL simulator
   vlen_N/manifest.json              width receipt (TT-07, G3 at this VLEN): PASS iff every cell receipt is PASS;
                                     its cell receipts are child-receipt artifacts (SHA-bound)
-  vlen_N/qualification.json         cforacle-aggregate/1 over the width's cells (build, width, every image)
+  vlen_N/receipts/ordering.json     TT-08: O-01..O-12; receipts/v_016.json, receipts/isa_10.json: V-016 / ISA-10
+  vlen_N/qualification.json         cforacle-aggregate/1 over the width's cells (build, width, every image, the gate
+                                    cells above) and the canonical workload runs (NOT_RUN: not executed at rtl_sim)
   vlen_N/qualification.details.json binds qualification.json (path + SHA-256); per-cell detail, run order, inputs
   vlen_N/{logs,verdicts,counters,dumps,coverage}/  raw evidence the receipts reference (SHA-256 checked)
-  cf_qualification_summary.json (+ .details.json)   aggregate over every width's cells (NOT_RUN where absent)
+  cf_qualification_summary.json (+ .details.json)   aggregate over every width's rows (NOT_RUN where absent); G3 is
+                                    PASS only when no row is anything else
 
 A receipt is PASS only when the simulator verdict, the oracle verdict (cfcheck.py: architectural-model replay or
 p2numeric.py: FP64 oracle under the SW-009 policy) and every binding check pass: the run used the current simulator
 and image (SHA-256), its dump / counters / verdict files are unchanged, vlenb == VLEN/8, no RTL assertion fired, the
-CacheFlex counter rule holds and, for workload pairs, the BL simulator's outputs equal the CF simulator's bitwise."""
+CacheFlex counter rule holds and, for workload pairs, the BL simulator's outputs equal the CF simulator's bitwise.
+A gate that needs RTL evidence beyond its oracle-checked cases (GATE_EVIDENCE) is BLOCKED, whatever its cases say,
+while the simulated RTL has no register that could show it; an image receipt lists such gates under gate_status, not
+under gates.  The workload images run sampled / scaled ROIs: scoped rtl_sim credit (CD-012), classification
+PROJECT_EXTENSION, never the canonical row."""
 import argparse
 import collections
 import datetime
@@ -46,6 +53,7 @@ sys.path.insert(0, HERE)
 import p2catalog  # noqa: E402
 import p2lib  # noqa: E402
 import p2numeric  # noqa: E402
+import p2workloads  # noqa: E402
 from p2lib import ROOT, VLENS, sha256  # noqa: E402
 from p2workloads import numerics  # noqa: E402
 
@@ -65,16 +73,57 @@ P1_RES = os.path.join(ROOT, "results", "phase1")
 FIRTOOL = "/workspace/local_tools/firtool-1.99.1/bin/firtool"
 WIDTH_AGG, WIDTH_DETAILS = "qualification.json", "qualification.details.json"
 SUMMARY, SUMMARY_DETAILS = "cf_qualification_summary.json", "cf_qualification_summary.details.json"
-WIDTH_GATES = ["TT-06", "TT-07", "BUILD-03", "BUILD-04", "SIM-002", "IT-102", "IT-106", "IT-107",
-               "IT-108", "IT-113", "IT-114"]
+WIDTH_GATES = ["TT-06", "TT-07", "BUILD-03", "BUILD-04", "SIM-002", "IT-102", "IT-106", "IT-107", "IT-108"]
 ORDERING_IDS = ["O-%02d" % i for i in range(1, 13)]
-# hardware evidence an ordering id needs beyond its functional cases (CfUnit counters of the cf_bridge run; the
-# catalog's expect_counters make the image FAIL without them)
-ORDERING_COUNTERS = {
-    "O-06": ("cnt_bridge_ld_replays", "spm_wb installs that replayed younger loads of the destination line which had "
-                                      "already executed (LSU memory-ordering mini-exception)"),
-    "O-09": ("cnt_bridge_overlap_loads", "cycles in which a younger load wrote back while a bridge was in flight"),
+# RTL evidence a gate needs beyond its oracle-checked cases: (image, counter register, minimum, what it shows), read
+# from the register report of that image's run. A register the simulated RTL does not have cannot show anything: the
+# gate is BLOCKED (VERIFICATION_SPEC.md section 3; TT-08 "BLOCKED if prereq missing"), never PASS on its cases alone.
+# A register below its minimum is a FAIL. The last four are the proofs ISA_ABI_SPEC.md section 7 ISA-10 demands of an
+# RTL whose bridges complete by retirement; no RTL provides them yet, so their register names are proposals.
+EV_REPLAY = ("cf_bridge", "cnt_bridge_ld_replays", 1, "spm_wb installs that replayed younger loads of the destination "
+             "line which had already executed (LSU memory-ordering mini-exception)")
+EV_OVERLAP = ("cf_bridge", "cnt_bridge_overlap_loads", 1, "cycles in which a younger load wrote back while a bridge "
+              "was in flight")
+EV_COMMIT = ("cf_bridge", "cnt_bridge_commit_checks", 1, "successful bridges an RTL commit-order monitor saw coherently "
+             "visible by ROB retirement")
+EV_FENCE = ("cf_bridge", "cnt_fence_younger_bridge", 1, "fences that retired while a younger bridge was outstanding")
+EV_IRQ = ("cf_vm", "cnt_bridge_irq_overlap", 1, "interrupt requests that overlapped an in-flight bridge install")
+EV_MULTI = ("cf_bridge", "cnt_bridge_max_outstanding", 2, "most bridge records outstanding at once "
+            "(spm_status.PENDING_BRIDGES > 1)")
+GATE_EVIDENCE = {"O-06": [EV_REPLAY], "O-09": [EV_OVERLAP], "O-10": [EV_COMMIT, EV_FENCE, EV_IRQ, EV_MULTI],
+                 "O-12": [EV_MULTI], "V-016": [EV_IRQ], "ISA-10": [EV_COMMIT, EV_FENCE, EV_IRQ, EV_MULTI]}
+# the oracle-checked cases of a gate, (image, case prefix); default: "<gate>/" of cf_bridge
+GATE_CASES = {
+    # squashed bridges and bridges whose data beats come back denied / corrupt (mid-transfer), besides the bridge that
+    # faults before its first beat
+    "O-11": [("cf_bridge", "O-11/"), ("cf_bridge", "V-012/"), ("cf_faults", "V-020/bus_denied_cp"),
+             ("cf_faults", "V-020/bus_corrupt_cp"), ("cf_faults", "V-020/bus_denied_wb")],
+    "V-016": [("cf_vm", "V-016/")],
+    "ISA-10": [("cf_bridge", "O-10/"), ("cf_vm", "V-016/preempted_bridges")],
 }
+# the gate cells of a width: receipt file, test id, gates, the image whose run the receipt describes
+GATE_CELLS = {
+    "ordering": dict(file="receipts/ordering.json", test_id="TT-08", gates=ORDERING_IDS, image="cf_bridge"),
+    "V-016": dict(file="receipts/v_016.json", test_id="V-016", gates=["V-016"], image="cf_vm"),
+    "ISA-10": dict(file="receipts/isa_10.json", test_id="ISA-10", gates=["ISA-10"], image="cf_bridge"),
+}
+OVERLAY_BOOM = "hw/cacheflex/overlay/generators/boom/src/main/scala"
+# where the RTL rules the missing evidence out: path, first line, last line, text found in that range, consequence
+BLOCKER_CITATIONS = [
+    (OVERLAY_BOOM + "/exu/decode.scala", 545, 563, "BitPat(I.SPM_WB_BITPAT)", "spm_cp / spm_wb decode as is_unique"),
+    (OVERLAY_BOOM + "/exu/core.scala", 705, 707, "wait_for_empty_pipeline",
+     "a unique uop dispatches only into an empty ROB with a drained STQ: no second bridge enters while one is "
+     "outstanding, and no fence retires with a younger bridge outstanding"),
+    (OVERLAY_BOOM + "/cacheflex/CfUnit.scala", 309, 312, "pendingBridges := bridgeInFlight.asUInt",
+     "PENDING_BRIDGES is a 1-bit busy value, never > 1"),
+]
+BLOCKER_PREREQUISITE = ("bridges admitted without an empty ROB through paired regular-LSU / SPM-LSQ entries "
+                        "(HW-009..010), a multi-entry PENDING_BRIDGES count, and RTL monitors for commit-order "
+                        "visibility and interrupt / in-flight-bridge overlap")
+# gates the workload images only earn in part: they run sampled / scaled ROIs of the canonical workloads
+SCOPED_GATES = ("IT-113", "IT-114", "SIM-T12")
+SCOPED_NOTE = ("scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / "
+               "scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates")
 COUNTER_KEYS = ("spm_reads", "spm_writes", "spm_bridge_ops", "spm_lsq_ops")
 TIMEOUT_POLICY = ("deterministic cycle watchdogs; a timeout after launch is FAIL: +max-cycles (catalog budget), "
                   "+stall cycles without a progress-word change (HANG), BOOM's idle-pipeline assertion, plus a "
@@ -125,9 +174,12 @@ def copy(src, dst):
 
 
 def classification(vlen, kind):
-    """VLEN 128/256 hardware runs are diagnostic bring-up (registry consistency rule); at research widths the
-    directed CacheFlex suites are the project extension and the workload images (sampled ROI / query-block
-    subsets, BENCHMARK section 2 shapes scaled for RTL simulation) and the width receipt a functional subset."""
+    """The workload images (sampled query blocks / scaled ROIs of the canonical shapes) are PROJECT_EXTENSION at every
+    width (BENCHMARK_PERF_SPEC.md section 2 CD-012); other VLEN 128/256 runs are diagnostic bring-up (registry
+    consistency rule), at the research widths the directed CacheFlex suites are the project extension and the width
+    receipt a functional subset."""
+    if kind == "workload":
+        return "PROJECT_EXTENSION"
     if vlen <= 256:
         return "DIAGNOSTIC_BRINGUP"
     return "PROJECT_EXTENSION" if kind == "directed" else "FUNCTIONAL_SUBSET"
@@ -243,7 +295,8 @@ def assertion_log(W, name, r):
     txt = open(r["log"], errors="replace").read() if r and os.path.isfile(r["log"]) else ""
     msgs = collections.Counter(m.group(0).split("] ", 1)[-1] for m in p2lib.ASSERT_RE.finditer(txt))
     lines = ["# RTL assertion summary: VLEN=%d image=%s simulator=%s (Verilator --assert: every Chisel/SVA "
-             "assertion of the design active, incl. the CacheFlex L2/SPM/LSQ assertions)" % (
+             "assertion of the design active: BOOM, InclusiveCache with its CacheFlex state-transition checks, OVI "
+             "wrapper; the CfUnit / SPM engine have no bridge commit-order assertion)" % (
                  W.vlen, name, os.path.basename(r["simulator"]) if r else None),
              "verdict=%s rtl_errors=%s cycles=%s" % (r and r["verdict"], r and r["rtl_errors"], r and r["cycles"])]
     lines += ["  %5d x %s" % (n, m) for m, n in sorted(msgs.items())]
@@ -305,6 +358,36 @@ def binding_errors(W, t, r, chk_path):
     return errs
 
 
+def evidence_of(W, gate):
+    """The RTL evidence of a gate from the runs' register reports: value None where the simulated RTL has no such
+    register (state "absent"), else "met" / "below_minimum"."""
+    out = []
+    for image, reg, minimum, what in GATE_EVIDENCE.get(gate, []):
+        run = W.run(p2catalog.by_name([image])[0]) or {}
+        vals = [v for k, v in (run.get("counters") or {}).items() if k.endswith("." + reg)]
+        val = sum(vals) if vals else None
+        out.append(dict(image=image, counter=reg, value=val, minimum=minimum, meaning=what,
+                        state="absent" if val is None else "met" if val >= minimum else "below_minimum"))
+    return out
+
+
+def image_gates(W, t, status):
+    """(gates, gate_status) of an image receipt: the catalog ids it is credited with, and those it is not - gates
+    whose RTL evidence the simulated RTL cannot give, and canonical workload gates its ROI only covers in part."""
+    credited, open_ = [], {}
+    for g in t.get("ids", []):
+        missing = [e["counter"] for e in evidence_of(W, g) if e["state"] == "absent"]
+        if missing:
+            cell = next(c["file"] for c in GATE_CELLS.values() if g in c["gates"])
+            open_[g] = dict(status="BLOCKED", cases=status, reason="required RTL evidence absent (%s); see %s" % (
+                ", ".join(missing), os.path.basename(cell)))
+        elif g in SCOPED_GATES:
+            open_[g] = dict(status="NOT_RUN", scoped_rtl_sim=status, reason=SCOPED_NOTE)
+        else:
+            credited.append(g)
+    return credited, open_
+
+
 def vlenb_of(r):
     if r and r.get("dump") and os.path.isfile(r["dump"]):
         return p2lib.parse_outbuf(r["dump"])[0]["vlenb"]
@@ -316,10 +399,11 @@ def not_run(W, t, path, cls, base, errors, why=None):
     rv = t.get("receipt_variant", variant)
     prof = W.cf if variant == "CF" else W.bl
     st = "NOT_RUN" if why is None else "FAIL"
+    gates, gate_status = image_gates(W, t, st)
     rec = dict(base, run_id="p2-%s-%d-%s-notrun" % (rv.lower(), W.vlen, t["name"]), variant=rv,
                test_id="P2-%s-%s" % (rv, t["name"]), cell_id="%s/%s/%s" % (prof["id"], rv, t["name"]),
                timestamp_utc=now(), environment="rtl_sim", runtime_mode="bare_metal", status=st,
-               gates=list(t.get("ids", [])),
+               gates=gates, gate_status=gate_status,
                workload=dict(shape=dict(op="data_movement", dims={}), layout=None, precision=None, seed=None,
                              input_sha256=None, output_sha256=None, binary_sha256=None),
                execution=dict(argv=None, cwd=None, timeout_s=None, exit_code=None, start_utc=None, end_utc=None),
@@ -378,6 +462,23 @@ def workload_numbers(W, t, r):
     info = [dict(mode=x["mode"], algorithm=p2numeric._key(x).split("/")[0], cycles=x["cycles"],
                  instret=x["instret"], **x["info"]) for x in recs]
     return mine, corr, rep, shape, c, info
+
+
+def attention_kv(t, c, infos):
+    """How the measured records place K/V (the kernel's own block counts, sw/kernels/attention_fp16.c)."""
+    out = dict(kv_bytes_per_head=c["kv_bytes_per_head"], **{k: sum(i.get(k, 0) for i in infos) for k in (
+        "kv_blocks", "pinned_blocks", "pinned_block_uses", "streamed_block_uses")})
+    out["pinned_bytes"] = sum(i.get("pinned_blocks", 0) * i.get("bc", 0) * 4 * c["head_dim"] for i in infos)
+    if t["algos"] == [0]:
+        out["placement"] = "unfused: K^T is gathered, S = Q K^T and O = P V run as GEMMs over the full T; no K/V block " \
+            "is pinned" + ("" if t["variants"] == ["BL"] else " (the SPM ways stage GEMM B panels)")
+    elif t["variants"] == ["BL"]:
+        out["placement"] = "BL streams all %d K/V blocks through the normal L2 for every query block" % out["kv_blocks"]
+    else:
+        out["placement"] = "CF pins %d of %d K/V blocks (%d KiB) in %d SPM ways and streams the rest through the " \
+            "normal L2 for every query block" % (out["pinned_blocks"], out["kv_blocks"], out["pinned_bytes"] // 1024,
+                                                 c["spm_ways"])
+    return out
 
 
 def test_receipt(W, t, errors):
@@ -468,13 +569,20 @@ def test_receipt(W, t, errors):
             workload.update(shape=shape, full_shape=full, layout="BLIS row-major A[M,K] B[K,N] C[M,N] on the full "
                             "workload strides lda=%d ldb=%d ldc=%d (sampled ROI of gemm_bench gemm_roi)" % (
                                 c["lda"], c["ldb"], c["ldc"]),
-                            roi=dict(c["roi"], roi_macs_budget=c["roi_macs"], operator=c["operator"]),
+                            roi=dict(c["roi"], sampling="scaled_roi", roi_macs_budget=c["roi_macs"],
+                                     operator=c["operator"], full=dict(M=c["M"], N=c["N"], K=c["K"]),
+                                     credit=SCOPED_NOTE),
                             description="%s %s: rtl_sim sampled ROI %dx%dx%d of the full %dx%dx%d GEMM (divisor %d)"
                                         % (c["id"], c["operator"], c["roi"]["M"], c["roi"]["N"], c["roi"]["K"],
                                            c["M"], c["N"], c["K"], c["roi"]["divisor"]))
         else:
             algos = " and ".join(p2numeric.ATTN_NAME[a] for a in t.get("algos", [0, 1]))
+            kv = attention_kv(t, c, [x["info"] for x in mine])
             workload.update(shape=shape, layout="Q/K/V/O [heads][tokens][head_dim] row-major",
+                            roi=dict(sampling="query_block_sampling", br=c["br"], query_blocks=c["qblocks"],
+                                     query_rows=len(c["rows"]), kv_tokens=c["tokens"],
+                                     full=dict(tokens=c["tokens"], heads=c["heads"], head_dim=c["head_dim"],
+                                               query_rows=c["tokens"]), kv=kv, credit=SCOPED_NOTE),
                             rows_computed=c["rows"], query_block=dict(br=c["br"], qblocks=c["qblocks"]),
                             kv_reuse=dict(kv_bytes_per_head=c["kv_bytes_per_head"],
                                           normal_l2_bytes=c["normal_l2_bytes"], spm_ways=c["spm_ways"],
@@ -482,11 +590,11 @@ def test_receipt(W, t, errors):
                                           exceeds_normal_l2=c["kv_bytes_per_head"] > c["normal_l2_bytes"],
                                           rule="BENCHMARK_PERF_SPEC.md section 2 CD-012"),
                             description="attention %s T=%d H=%d d=%d, %s, query-block sampling: %d of %d rows "
-                                        "computed in %d blocks (every K/V block streamed or pinned per computed "
-                                        "block: %d KiB of K/V per head > %d KiB normal L2 beside %d SPM ways)" % (
+                                        "computed in %d blocks, each over the full T (%d KiB of K/V per head > %d "
+                                        "KiB normal L2 beside %d SPM ways); %s" % (
                                             c["id"], c["tokens"], c["heads"], c["head_dim"], algos, len(c["rows"]),
                                             c["tokens"], c["qblocks"], c["kv_bytes_per_head"] // 1024,
-                                            c["normal_l2_bytes"] // 1024, c["spm_ways"]))
+                                            c["normal_l2_bytes"] // 1024, c["spm_ways"], kv["placement"]))
         workload.update(precision="fp16 inputs/outputs, fp32 accumulation", seed="0x%08X" % c["seed"],
                         output_sha256=rep["output_sha256"], dump_sha256=r.get("dump_sha256"))
         ways = max([x["info"].get("spm_ways_used", 0) for x in mine] or [0]) if rv == "CF" else 0
@@ -522,11 +630,12 @@ def test_receipt(W, t, errors):
     if variant == "BL":
         meas["counters_note"] = ("the supplied BL RTL has no CacheFlex SPM/LSQ hardware or counters: spm_reads, "
                                  "spm_writes, spm_bridge_ops and spm_lsq_ops are recorded as integer 0")
+    gates, gate_status = image_gates(W, t, status)
     rec = dict(
         base, run_id="p2-%s-%d-%s-%s" % (rv.lower(), W.vlen, name, compact(r["start_utc"])), variant=rv,
         test_id="P2-%s-%s" % (rv, name), cell_id="%s/%s/%s" % (base["build_profile"], rv, name),
         timestamp_utc=r["end_utc"], environment="rtl_sim", runtime_mode="bare_metal", status=status,
-        gates=list(t.get("ids", [])), workload=workload,
+        gates=gates, gate_status=gate_status, workload=workload,
         execution=dict(argv=r["argv"], cwd=r["cwd"], timeout_s=r["timeout_s"], exit_code=r["exit_code"],
                        start_utc=r["start_utc"], end_utc=r["end_utc"], timeout_cycles=r["timeout_cycles"],
                        stall_cycles=r["stall_cycles"], timeout_policy=TIMEOUT_POLICY, sim_verdict=r["verdict"],
@@ -535,7 +644,7 @@ def test_receipt(W, t, errors):
     write(path, rec, errors)
     return dict(status=status, receipt=path, name=name, variant=rv, start_utc=r["start_utc"],
                 end_utc=r["end_utc"], cycles=meas["cycles"], sim_cycles=r.get("cycles"), wall_s=r.get("wall_s"),
-                counters=counters, blockers=[b["reason"] for b in blockers], gates=list(t.get("ids", [])),
+                counters=counters, blockers=[b["reason"] for b in blockers], gates=gates, gate_status=gate_status,
                 kind=kind, workload=t.get("workload"))
 
 
@@ -592,9 +701,9 @@ def identity(vlen, cell):
                     variant="CF")
     if cell == "width":
         return dict(test_id="TT-07", cell_id="%s/CF" % cf, environment="rtl_sim", vlen_bits=vlen, variant="CF")
-    if cell == "ordering":
-        return dict(test_id="TT-08", cell_id="%s/CF/ordering" % cf, environment="rtl_sim", vlen_bits=vlen,
-                    variant="CF")
+    if cell in GATE_CELLS:
+        return dict(test_id=GATE_CELLS[cell]["test_id"], cell_id="%s/CF/%s" % (cf, cell), environment="rtl_sim",
+                    vlen_bits=vlen, variant="CF")
     t = p2catalog.by_name([cell])[0]
     v = t["variants"][0]
     rv = t.get("receipt_variant", v)
@@ -603,19 +712,35 @@ def identity(vlen, cell):
 
 
 def cell_files():
-    return dict(build="build_receipt.json", width="manifest.json", ordering="receipts/ordering.json",
+    return dict(build="build_receipt.json", width="manifest.json", **{k: c["file"] for k, c in GATE_CELLS.items()},
                 **{t["name"]: "receipts/%s.json" % t["name"] for t in p2catalog.by_name([])})
 
 
-def width_cells(vlen):
-    return [(vlen, c) for c in cell_files()]
+def canonical_rows(vlen):
+    """The canonical G3 workload runs of a width (SPEC.md section 7 G3; BENCHMARK_PERF_SPEC.md section 2): unscaled
+    W1-W7 and full-T attention, BL and CF. No catalog image executes one (the images run sampled / scaled ROIs), so
+    no receipt exists and every row is NOT_RUN until an image does."""
+    rows = []
+    for var in ("BL", "CF"):
+        prof = PROFILES[(vlen, var)]["id"]
+        for wid, _, M, K, N in p2workloads.gemm_workloads():
+            rows.append(dict(test_id="IT-113", cell_id="%s/%s/canonical/%s/M%d-N%d-K%d" % (prof, var, wid, M, N, K),
+                             environment="rtl_sim", vlen_bits=vlen, variant=var))
+        for wid, T, H, d in p2workloads.attn_workloads():
+            for algo in p2catalog.ATTN_ALGOS.values():
+                rows.append(dict(test_id="IT-114", cell_id="%s/%s/canonical/%s-%s/T%d-H%d-d%d" % (
+                    prof, var, wid, algo, T, H, d), environment="rtl_sim", vlen_bits=vlen, variant=var))
+    return rows
 
 
-def aggregate(base_dir, cells, kind, description):
-    files = cell_files()
-    paths = [os.path.join(RES_ROOT, "vlen_%d" % v, files[c]) for v, c in cells]
-    paths = [p for p in paths if os.path.isfile(p)]
-    return CR.build_aggregate(paths, [identity(v, c) for v, c in cells], base_dir, kind=kind,
+def scope(vlens):
+    """Every row a qualification aggregate over `vlens` accounts for."""
+    return [i for v in vlens for i in [identity(v, c) for c in cell_files()] + canonical_rows(v)]
+
+
+def aggregate(base_dir, vlens, kind, description):
+    paths = [os.path.join(RES_ROOT, "vlen_%d" % v, f) for v in vlens for f in cell_files().values()]
+    return CR.build_aggregate([p for p in paths if os.path.isfile(p)], scope(vlens), base_dir, kind=kind,
                               description=description)
 
 
@@ -685,7 +810,10 @@ def width_receipt(W, build, cells, order, errors):
     with open(cov, "w") as f:
         f.write("# functional coverage of VLEN=%d: per-image status, gates and RTL counter totals\n" % W.vlen)
         for c in cells:
-            f.write("%-8s %-14s %-3s %s\n" % (c["status"], c["name"], c["variant"], ",".join(c.get("gates") or [])))
+            f.write("%-8s %-20s %-6s %s%s\n" % (
+                c["status"], c["name"], c["variant"], ",".join(c.get("gates") or []) or "-",
+                "".join(" %s=%s" % (g, "scoped" if "scoped_rtl_sim" in v else v["status"])
+                        for g, v in sorted((c.get("gate_status") or {}).items()))))
             for k, v in (c.get("counters") or {}).items():
                 tot[k] += v
         f.write("# counter totals: %s\n" % dict(tot))
@@ -695,6 +823,8 @@ def width_receipt(W, build, cells, order, errors):
         base, run_id="p2-cf-%d-width-%s" % (W.vlen, compact(order["last_run_end_utc"] or now())), test_id="TT-07",
         cell_id="%s/CF" % W.cf["id"], timestamp_utc=order["last_run_end_utc"] or now(), environment="rtl_sim",
         runtime_mode="bare_metal", status=status, gates=WIDTH_GATES,
+        gate_status={g: dict(status="NOT_RUN", scoped_rtl_sim=status, reason=SCOPED_NOTE) for g in SCOPED_GATES
+                     if g.startswith("IT-")},
         workload=dict(shape=dict(op="data_movement", dims={"images": len(cells)}), layout="bare-metal image suite",
                       precision="int64 / raw bits; fp16 workloads judged in their own receipts", seed=None,
                       input_sha256=None, output_sha256=None, binary_sha256=W.sim_sha,
@@ -720,81 +850,138 @@ def width_receipt(W, build, cells, order, errors):
     return dict(status=status, receipt=path)
 
 
-def ordering_receipt(W, cells, errors):
-    """TT-08 / O-01..O-12 cell of the width: the verdict of every O-xx case of the cf_bridge image (its receipt and
-    oracle verdict are the evidence), plus the hardware evidence of ORDERING_COUNTERS (O-06 replays of younger loads
-    by an spm_wb install, O-09 younger loads completing under a bridge) and the O-09 progress measurement (completion
-    cycles of a DRAM-cold spm_cp, of unrelated L1-miss loads, and of both back to back: per round and totals)."""
-    path = os.path.join(W.res, "receipts", "ordering.json")
-    c = next(x for x in cells if x["name"] == "cf_bridge")
-    rb = load(c["receipt"])
-    ver = os.path.join(W.res, "verdicts", "cf_bridge.json")
-    cases = (load(ver).get("cases") if os.path.isfile(ver) else None) or {}
-    run = W.run(p2catalog.by_name(["cf_bridge"])[0]) or {}
-    counters = run.get("counters") or {}
-    per = {}
-    for o in ORDERING_IDS:
-        cs = {k: v.get("verdict") for k, v in cases.items() if k.startswith(o + "/")}
-        ok = bool(cs) and all(v == "PASS" for v in cs.values()) and c["status"] == "PASS"
-        per[o] = dict(cases=cs, functional="PASS" if ok else ("NOT_RUN" if not cs else "FAIL"))
-        if o in ORDERING_COUNTERS:
-            name, what = ORDERING_COUNTERS[o]
-            val = sum(v for k, v in counters.items() if k.endswith("." + name))
-            per[o]["hardware_evidence"] = dict(counter=name, value=val, meaning=what)
-            ok = ok and val > 0
-        per[o]["status"] = "PASS" if ok else ("NOT_RUN" if not cs else "FAIL")
-    timing = (load(ver).get("o09_timing") if os.path.isfile(ver) else None)
-    per["O-09"]["progress"] = timing
-    failing = [o for o, v in per.items() if v["status"] != "PASS"]
-    status = "FAIL" if failing else "PASS"
-    blockers = [dict(reason="ordering cells not passing: %s" % ", ".join(failing),
-                     prerequisite="every O-xx case of cf_bridge PASS with its hardware evidence",
-                     evidence="cf_bridge.json, cf_bridge counters", next_action="see the cf_bridge receipt blockers")
-                ] if failing else []
-    base = common(W, "CF", classification(W.vlen, "directed"), (rb.get("execution") or {}).get("git") or
-                  dict(parent=W.prov.get("parent")))
-    arts = [W.art(os.path.dirname(path), c["receipt"], "receipt", "cf_bridge receipt (O-xx cases)")]
-    if os.path.isfile(ver):
-        arts.append(W.art(os.path.dirname(path), ver, "oracle_verdict", "cf_bridge oracle verdict (per case)"))
-    # the RTL assertion summary of the cf_bridge run (written by its cell receipt) and the ordering coverage
-    alog = os.path.join(W.res, "logs", "cf_bridge.assertions.log")
-    if os.path.isfile(alog):
-        arts.append(W.art(os.path.dirname(path), alog, "assertion_log", "RTL assertion summary of the cf_bridge run"))
-    cov = os.path.join(W.res, "coverage", "ordering.txt")
-    os.makedirs(os.path.dirname(cov), exist_ok=True)
+def judge_gate(W, cells, gate):
+    """One gate: its oracle-checked cases (verdicts/<image>.json) and its RTL evidence (evidence_of).
+    FAIL = a case or a present counter fails; NOT_RUN = no case ran; BLOCKED = the cases pass but the simulated RTL has
+    no register that could give the required evidence."""
+    cases, images, compared = {}, [], 0
+    for image, prefix in GATE_CASES.get(gate, [("cf_bridge", gate + "/")]):
+        cell = next(x for x in cells if x["name"] == image)
+        ver = os.path.join(W.res, "verdicts", image + ".json")
+        for k, v in ((load(ver).get("cases") if os.path.isfile(ver) else None) or {}).items():
+            if k.startswith(prefix):
+                cases[k] = v.get("verdict") if cell["status"] == "PASS" else "FAIL"
+                compared += v.get("compared") or 0
+                if image not in images:
+                    images.append(image)
+    ev = evidence_of(W, gate)
+    functional = "NOT_RUN" if not cases else "PASS" if all(v == "PASS" for v in cases.values()) else "FAIL"
+    status = functional
+    if functional == "PASS" and any(e["state"] == "below_minimum" for e in ev):
+        status = "FAIL"
+    elif functional == "PASS" and any(e["state"] == "absent" for e in ev):
+        status = "BLOCKED"
+    return dict(status=status, cases=cases, functional=functional, rtl_evidence=ev,
+                oracle_evidence=dict(verdicts=["verdicts/%s.json" % i for i in images], compared=compared))
+
+
+def o09_progress(ver):
+    """O-09 progress of the cf_bridge run (completion cycles of a DRAM-cold spm_cp, of unrelated L1-miss loads and of
+    both back to back) against its criterion: >= 8 interleaved rounds, mean hidden time >= half the shorter phase."""
+    t = load(ver).get("o09_timing") if os.path.isfile(ver) else None
+    if not t:
+        return dict(met=False, reason="no O-09 timing recorded")
+    need = 0.5 * min(t["bridge_cycles"], t["loads_cycles"])
+    return dict(t, criterion="rounds >= 8 and bridge_then_loads <= bridge + loads - 0.5 * min(bridge, loads) (totals "
+                "over the rounds)", required_hidden_cycles=need, met=len(t["rounds"]) >= 8 and t["hidden_cycles"] >= need)
+
+
+def evidence_text(v):
+    out = "oracle: %d comparisons in %s" % (v["oracle_evidence"]["compared"],
+                                            "+".join(v["oracle_evidence"]["verdicts"]) or "-")
+    for e in v["rtl_evidence"]:
+        out += "; %s %s (>= %d needed)" % (e["counter"], "ABSENT from the RTL" if e["value"] is None else
+                                          "= %d" % e["value"], e["minimum"])
+    return out
+
+
+def gate_blockers(per, status):
+    """Blockers of a gate cell: one for failing gates, one per BLOCKED gate (what is missing, where the RTL rules it
+    out)."""
+    if status == "PASS":
+        return []
+    out = []
+    bad = ["%s %s" % (g, v["status"]) for g, v in per.items() if v["status"] in ("FAIL", "NOT_RUN")]
+    if bad:
+        out.append(dict(reason="gates not passing: %s" % ", ".join(bad),
+                        prerequisite="every case PASS and every RTL counter at its minimum",
+                        evidence="correctness.orderings; the image receipts", next_action="see the image receipts"))
+    where = "; ".join("%s:%d-%d (%s)" % (p, lo, hi, why) for p, lo, hi, _, why in BLOCKER_CITATIONS)
+    for g, v in per.items():
+        if v["status"] == "BLOCKED":
+            absent = ["%s (%s)" % (e["counter"], e["meaning"]) for e in v["rtl_evidence"] if e["state"] == "absent"]
+            out.append(dict(reason="%s: the cases pass functionally, but the RTL cannot give the required evidence: %s"
+                                   % (g, "; ".join(absent)), prerequisite=BLOCKER_PREREQUISITE, evidence=where,
+                            next_action="implement the paired-LSQ bridge coordinator and the monitors, rebuild the five "
+                                        "CF simulators, requalify 128 -> 2048"))
+    return out
+
+
+def gate_receipt(W, cells, cell, errors):
+    """Receipt of a gate cell (GATE_CELLS): TT-08 over O-01..O-12, V-016, ISA-10. FAIL > NOT_RUN > BLOCKED > PASS."""
+    spec = GATE_CELLS[cell]
+    path = os.path.join(W.res, spec["file"])
+    rdir = os.path.dirname(path)
+    rb = load(next(x for x in cells if x["name"] == spec["image"])["receipt"])
+    per = {g: judge_gate(W, cells, g) for g in spec["gates"]}
+    if "O-09" in per:
+        prog = per["O-09"]["progress"] = o09_progress(os.path.join(W.res, "verdicts", "cf_bridge.json"))
+        if per["O-09"]["status"] == "PASS" and not prog["met"]:
+            per["O-09"]["status"] = "FAIL"
+    have = {v["status"] for v in per.values()}
+    status = next(x for x in ("FAIL", "NOT_RUN", "BLOCKED", "PASS") if x in have)
+    used = {i for g in spec["gates"] for i, _ in GATE_CASES.get(g, [])} | {
+        e[0] for g in spec["gates"] for e in GATE_EVIDENCE.get(g, [])}
+    images = [spec["image"]] + sorted(used - {spec["image"]})
+    arts = []
+    for i in images:
+        x = next(y for y in cells if y["name"] == i)
+        arts.append(W.art(rdir, x["receipt"], "receipt", "%s receipt" % i))
+        for f, kind, desc in (("verdicts/%s.json" % i, "oracle_verdict", "oracle verdict per case"),
+                              ("counters/%s.json" % i, "counters", "register report of the run (cnt_*)"),
+                              ("logs/%s.assertions.log" % i, "assertion_log", "RTL assertion summary of the run")):
+            if os.path.isfile(os.path.join(W.res, f)):
+                arts.append(W.art(rdir, os.path.join(W.res, f), kind, "%s: %s" % (i, desc)))
+    cov = os.path.join(W.res, "coverage", os.path.splitext(os.path.basename(path))[0] + ".txt")
     with open(cov, "w") as f:
-        f.write("# ordering coverage of VLEN=%d: per O-xx status, oracle-checked cf_bridge cases and the hardware "
-                "evidence counters\n" % W.vlen)
-        for o, v in per.items():
-            f.write("%-8s %s cases=%s evidence=%s\n" % (v["status"], o, ",".join(sorted(v["cases"])) or "-",
-                                                       v.get("hardware_evidence")))
-        f.write("# O-09 progress (cycles): %s\n" % timing)
-    arts.append(W.art(os.path.dirname(path), cov, "coverage_log", "ordering coverage: O-xx cases + counters"))
+        f.write("# %s coverage of VLEN=%d: status, oracle-checked cases, evidence\n# BLOCKED = the cases pass, but the "
+                "simulated RTL has no register that could show the required behavior\n" % (spec["test_id"], W.vlen))
+        for g, v in per.items():
+            f.write("%-8s %s cases=%s evidence=[%s]\n" % (v["status"], g, ",".join(sorted(v["cases"])) or "-",
+                                                         evidence_text(v)))
+        if "BLOCKED" in have:
+            f.write("# blocked by: %s\n" % "; ".join("%s:%d-%d" % x[:3] for x in BLOCKER_CITATIONS))
+        if "O-09" in per:
+            f.write("# O-09 progress (cycles): %s\n" % per["O-09"]["progress"])
+    arts.append(W.art(rdir, cov, "coverage_log", "gate coverage: cases + RTL evidence"))
+    exe = rb.get("execution") or {}
     rec = dict(
-        base, run_id="p2-cf-%d-ordering-%s" % (W.vlen, compact(rb.get("timestamp_utc") or now())), test_id="TT-08",
-        cell_id="%s/CF/ordering" % W.cf["id"], timestamp_utc=rb.get("timestamp_utc") or now(),
-        environment="rtl_sim", runtime_mode="bare_metal", status=status, gates=["TT-08"] + ORDERING_IDS,
-        workload=dict(shape=dict(op="data_movement", dims={"orderings": len(ORDERING_IDS)}),
-                      layout="cf_bridge directed ordering cases", precision="raw bits", seed=None,
-                      input_sha256=rb["workload"].get("input_sha256"), output_sha256=rb["workload"].get("output_sha256"),
-                      binary_sha256=rb["workload"].get("binary_sha256")),
-        execution=dict({k: rb["execution"].get(k) for k in ("argv", "cwd", "timeout_s", "exit_code", "start_utc",
-                                                             "end_utc")} if rb.get("execution") else
-                       dict(argv=None, cwd=None, timeout_s=None, exit_code=None, start_utc=None, end_utc=None)),
+        common(W, "CF", classification(W.vlen, "directed"), exe.get("git") or dict(parent=W.prov.get("parent"))),
+        run_id="p2-cf-%d-%s-%s" % (W.vlen, cell.lower(), compact(rb.get("timestamp_utc") or now())),
+        test_id=spec["test_id"], cell_id=identity(W.vlen, cell)["cell_id"],
+        timestamp_utc=rb.get("timestamp_utc") or now(), environment="rtl_sim", runtime_mode="bare_metal", status=status,
+        gates=[g for g, v in per.items() if v["status"] == "PASS"] + (
+            ["TT-08"] if cell == "ordering" and status == "PASS" else []),
+        gate_status={g: dict(status=v["status"]) for g, v in per.items() if v["status"] != "PASS"},
+        workload=dict(shape=dict(op="data_movement", dims={"gates": len(per)}), layout="directed cases of %s" % (
+            ", ".join(images)), precision="raw bits", seed=None, input_sha256=rb["workload"].get("input_sha256"),
+            output_sha256=rb["workload"].get("output_sha256"), binary_sha256=rb["workload"].get("binary_sha256")),
+        execution={k: exe.get(k) for k in ("argv", "cwd", "timeout_s", "exit_code", "start_utc", "end_utc")},
         correctness=dict(oracle=(rb.get("correctness") or {}).get("oracle"), tolerances=numerics.exact_policy(),
-                         atol=0.0, rtol=0.0, norm_error=0.0, nan_inf_count=0, failing_elements=len(failing),
+                         atol=0.0, rtol=0.0, norm_error=0.0, nan_inf_count=0,
+                         failing_elements=sum(v["status"] == "FAIL" for v in per.values()),
                          checksums=(rb.get("correctness") or {}).get("checksums"),
-                         verdict="FAIL" if failing else "PASS", orderings=per,
-                         verdict_note="O-01..O-12 verdicts from the cf_bridge oracle replay; O-06 / O-09 also need "
-                                      "their CfUnit counters nonzero; bridges complete before they retire, so O-10's "
-                                      "retained records are never outstanding at a fence / context switch"),
+                         # RESULT_SCHEMA has no BLOCKED verdict: the cell's required evidence was not obtained
+                         verdict=status if status in ("PASS", "FAIL") else "NOT_RUN", orderings=per,
+                         verdict_note="a gate is PASS only on its oracle-checked cases AND its RTL evidence; "
+                                      "`functional` is the cases alone (bridges run one at a time in this RTL)"),
         measurements=dict(cycles=None, duration_s=None, clock_hz=None, gflops=None, bandwidth_gbps=None,
                           counters=(rb.get("measurements") or {}).get("counters"), repetition_index=0,
-                          roi="cf_bridge ordering cases"),
-        artifacts=arts, blockers=blockers)
+                          roi="%s directed cases" % ", ".join(images)),
+        artifacts=arts, blockers=gate_blockers(per, status))
     rec["config"]["spm_ways"] = MAX_SPM_WAYS
     write(path, rec, errors)
-    return dict(status=status, receipt=path, orderings={o: v["status"] for o, v in per.items()})
+    return dict(status=status, receipt=path, gates={g: v["status"] for g, v in per.items()})
 
 
 def publish_width(vlen, errors):
@@ -805,22 +992,24 @@ def publish_width(vlen, errors):
     cells = [test_receipt(W, t, errors) for t in W.tests]
     order = run_order(W, cells)
     width = width_receipt(W, build, cells, order, errors)
-    ordering = ordering_receipt(W, cells, errors)
+    gate_cells = {k: gate_receipt(W, cells, k, errors) for k in GATE_CELLS}
     if errors:
         return W, None
     agg_path = os.path.join(W.res, WIDTH_AGG)
-    doc = aggregate(W.res, width_cells(vlen), "qualification_summary",
-                    "Phase-2 CacheFlex RTL qualification at VLEN=%d (%s): build_only, width receipt and every "
-                    "image cell (directed CF suites, GEMM W1-W7 / attention CF and BL); detail in %s" % (
+    doc = aggregate(W.res, [vlen], "qualification_summary",
+                    "Phase-2 CacheFlex RTL qualification at VLEN=%d (%s): build_only, width receipt, gate cells "
+                    "(TT-08, V-016, ISA-10), every image cell (directed CF suites; sampled / scaled GEMM W1-W7 and "
+                    "A2048 attention, CF and BL) and the canonical workload runs; detail in %s" % (
                         vlen, W.cf["id"], WIDTH_DETAILS))
     write_json(agg_path, doc)
     errors += ["%s: %s" % (WIDTH_AGG, e) for e in CR.validate_aggregate_file(
-        agg_path, required_scope=[identity(v, c) for v, c in width_cells(vlen)])]
-    details = dict(details_schema="phase2-cf-details/1", aggregate=binding(agg_path, W.res), vlen=vlen,
+        agg_path, required_scope=scope([vlen]))]
+    details = dict(details_schema="phase2-cf-details/2", aggregate=binding(agg_path, W.res), vlen=vlen,
                    width_receipt=dict(path="manifest.json", sha256=sha256(width["receipt"]), status=width["status"]),
                    build=dict(path="build_receipt.json", sha256=sha256(build["receipt"]), status=build["status"]),
-                   ordering=dict(path="receipts/ordering.json", sha256=sha256(ordering["receipt"]),
-                                 status=ordering["status"], orderings=ordering["orderings"]),
+                   gate_cells={k: dict(path=GATE_CELLS[k]["file"], sha256=sha256(g["receipt"]), status=g["status"],
+                                       gates=g["gates"]) for k, g in gate_cells.items()},
+                   totals=doc["totals"],
                    run_order=order,
                    cells={c["name"]: {k: v for k, v in c.items() if k != "receipt"} for c in cells},
                    inputs=dict(simulator_sha256=W.sim_sha, bl_simulator_sha256=W.bl_sim_sha,
@@ -834,27 +1023,47 @@ def publish_width(vlen, errors):
 
 
 def publish_summary(errors):
-    cells = [(v, c) for v in VLENS for c in cell_files()]
     path = os.path.join(RES_ROOT, SUMMARY)
-    doc = aggregate(RES_ROOT, cells, "qualification_summary",
-                    "Phase-2 CacheFlex RTL qualification, every width 128 -> 2048 (G3): build_only, width receipt "
-                    "and image cells per width; widths without receipts are NOT_RUN")
+    doc = aggregate(RES_ROOT, VLENS, "qualification_summary",
+                    "Phase-2 CacheFlex RTL qualification, every width 128 -> 2048 (G3): per width the build_only and "
+                    "width receipts, the gate cells (TT-08 O-01..O-12, V-016, ISA-10), the image cells and the "
+                    "canonical workload runs (unscaled W1-W7, full-T A2048 / A4096 / A256H2). A row without a receipt "
+                    "is NOT_RUN")
     write_json(path, doc)
-    errors += ["%s: %s" % (SUMMARY, e) for e in CR.validate_aggregate_file(
-        path, required_scope=[identity(v, c) for v, c in cells])]
+    errors += ["%s: %s" % (SUMMARY, e) for e in CR.validate_aggregate_file(path, required_scope=scope(VLENS))]
     widths = {}
     for v in VLENS:
-        m = os.path.join(RES_ROOT, "vlen_%d" % v, "manifest.json")
-        o = os.path.join(RES_ROOT, "vlen_%d" % v, "receipts", "ordering.json")
+        d = os.path.join(RES_ROOT, "vlen_%d" % v)
+        m = os.path.join(d, "manifest.json")
+        if not os.path.isfile(m):
+            widths[v] = dict(status="NOT_RUN", manifest=None, ordering_status="NOT_RUN", gates={})
+            continue
+        gates = {}
+        for c in GATE_CELLS.values():
+            gates.update({g: o["status"] for g, o in load(os.path.join(d, c["file"]))["correctness"][
+                "orderings"].items()})
         widths[v] = dict(status=load(m)["status"], manifest=dict(path=os.path.relpath(m, RES_ROOT), sha256=sha256(m)),
-                         ordering_status=load(o)["status"] if os.path.isfile(o) else "NOT_RUN") \
-            if os.path.isfile(m) else dict(status="NOT_RUN", manifest=None, ordering_status="NOT_RUN")
-    g3 = all(w["status"] == "PASS" and w["ordering_status"] == "PASS" for w in widths.values())
+                         ordering_status=load(os.path.join(d, GATE_CELLS["ordering"]["file"]))["status"], gates=gates)
+    # G3 is PASS only when every row is; otherwise the rows that keep it open, by status and cell
+    open_ = {}
+    for e in doc["entries"]:
+        if e["status"] != "PASS":
+            what = "%s %s" % (e["test_id"], "/".join(e["cell_id"].split("/")[2:]) or "width")
+            open_.setdefault(e["status"], {}).setdefault(what, []).append("%s/%d" % (e["variant"], e["vlen_bits"]))
+    ordering = [w["gates"].get(o) for w in widths.values() for o in ORDERING_IDS]
+    mech = "PASS" if all(x == "PASS" for x in ordering) else "FAIL" if "FAIL" in ordering else "BLOCKED"
     write_json(os.path.join(RES_ROOT, SUMMARY_DETAILS),
-               dict(details_schema="phase2-cf-details/1", aggregate=binding(path, RES_ROOT), widths=widths,
-                    g3_status="PASS" if g3 else "OPEN",
-                    g3_note="G3 needs every width receipt (TT-07) and every TT-08 ordering cell (O-01..O-12) PASS",
-                    totals=doc["totals"], generated_utc=now()))
+               dict(details_schema="phase2-cf-details/2", aggregate=binding(path, RES_ROOT), widths=widths,
+                    g3_status="OPEN" if open_ else "PASS",
+                    g3_note="G3 is PASS only when every row of the aggregate is PASS (SPEC.md section 7; "
+                            "VERIFICATION_SPEC.md section 6 aggregates); g3_open lists the rows that are not",
+                    g3_open=open_,
+                    cacheflex_mechanism_equivalent=dict(
+                        status=mech, rule="VERIFICATION_SPEC.md section 3: O-01..O-12 all PASS on the OoO dual-LSQ",
+                        open_requirement=None if mech == "PASS" else dict(
+                            id="HW-009..010", missing=BLOCKER_PREREQUISITE,
+                            evidence=["%s:%d-%d: %s" % (p, lo, hi, why) for p, lo, hi, _, why in BLOCKER_CITATIONS])),
+                    scoped_workloads=SCOPED_NOTE, totals=doc["totals"], generated_utc=now()))
 
 
 def invalidate(vlen):
@@ -876,21 +1085,25 @@ def invalidate(vlen):
 
 
 def archive(W, out_root):
-    """Immutable copy of the published width under <out_root>/<date>/<run_id>/<profile>/ (BUILD_REPRO section 4);
-    an existing archive is never modified (identical: kept, different: refused)."""
+    """Immutable copy of the published width under <out_root>/<date>/<run_id>/<profile>/ (BUILD_REPRO section 4). An
+    existing archive is never modified: identical contents are kept, a republication of the same runs with other
+    receipts goes to <run_id>-r2, -r3, ..."""
     man = load(os.path.join(W.res, "manifest.json"))
-    dst = os.path.join(out_root, man["timestamp_utc"][:10], man["run_id"], man["build_profile"])
     files = {}
     for dp, _, fn in os.walk(W.res):
         for f in fn:
             files[os.path.relpath(os.path.join(dp, f), W.res)] = os.path.join(dp, f)
     sums = {k: sha256(v) for k, v in sorted(files.items())}
-    if os.path.isdir(dst):
-        old = load(os.path.join(dst, "archive.json")).get("files") if os.path.isfile(
-            os.path.join(dst, "archive.json")) else None
-        if old != sums:
-            raise SystemExit("archive %s exists with other contents; refusing to modify it" % dst)
-        return dst
+    rev = 1
+    while True:
+        dst = os.path.join(out_root, man["timestamp_utc"][:10], man["run_id"] + ("" if rev == 1 else "-r%d" % rev),
+                           man["build_profile"])
+        if not os.path.isdir(dst):
+            break
+        meta = os.path.join(dst, "archive.json")
+        if os.path.isfile(meta) and load(meta).get("files") == sums:
+            return dst
+        rev += 1
     for k, v in files.items():
         copy(v, os.path.join(dst, k))
     with open(os.path.join(dst, "SHA256SUMS"), "w") as f:
@@ -913,10 +1126,15 @@ def print_status():
         return 1
     d = load(det)
     for v in VLENS:
-        w = d["widths"].get(str(v)) or d["widths"].get(v) or {}
-        print("[phase2] VLEN=%-4d %s width receipt (TT-07) %s, ordering (TT-08) %s" % (
-            v, PROFILES[(v, "CF")]["id"], w.get("status", "NOT_RUN"), w.get("ordering_status", "NOT_RUN")))
-    print("[phase2] totals %s; G3 (RTL functional, 128 -> 2048) %s" % (d["totals"], d["g3_status"]))
+        w = d["widths"].get(str(v)) or {}
+        bad = ["%s %s" % (g, x) for g, x in (w.get("gates") or {}).items() if x != "PASS"]
+        print("[phase2] VLEN=%-4d %s width receipt (TT-07) %s, ordering (TT-08) %s%s" % (
+            v, PROFILES[(v, "CF")]["id"], w.get("status", "NOT_RUN"), w.get("ordering_status", "NOT_RUN"),
+            " [%s]" % ", ".join(bad) if bad else ""))
+    for st, rows in sorted(d["g3_open"].items()):
+        print("[phase2] %s at rtl_sim: %s" % (st, "; ".join(sorted(rows))))
+    print("[phase2] totals %s; CACHEFLEX_MECHANISM_EQUIVALENT %s; G3 (RTL functional, 128 -> 2048) %s" % (
+        d["totals"], d["cacheflex_mechanism_equivalent"]["status"], d["g3_status"]))
     return 0
 
 
