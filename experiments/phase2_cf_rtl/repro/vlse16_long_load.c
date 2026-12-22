@@ -1,8 +1,10 @@
 // HW-SAFE-01 item 5 (MICROARCH_HW_SPEC.md section 3): one strided regular vector load whose elements lie on separate
-// 64 B lines. The upstream Ocelot / BOOM vector LSU completes it at vl = 384 and never completes it at vl = 416 / 448
-// (VLEN 2048, e16, m4): the pipeline stops committing and BoomCore's "Pipeline has hung" assertion fires. No CacheFlex
-// instruction is used, so the same ELF runs on the unmodified Phase-1 BL simulator and on the CacheFlex simulator.
-// Not a qualification image (not in scripts/p2catalog.py); scripts/repro_vlse16.py builds, runs and publishes it.
+// 64 B lines. The Ocelot / BOOM vector LSU serves such a load one line at a time (~23 cycles per element at VLEN 2048)
+// and nothing younger commits meanwhile, so beyond ~350 elements it outlasts BoomCore's 8192-cycle no-commit watchdog
+// assertion ("Pipeline has hung", simulation only). The load itself completes correctly: this image shows both, with the
+// assertions on and off. No CacheFlex instruction is used, so the same ELF runs on the unmodified Phase-1 BL simulator
+// and on the CacheFlex simulator. Not a qualification image (not in scripts/p2catalog.py);
+// scripts/repro_long_strided_load.py builds, runs and publishes it.
 #include "p1_rt.h"
 
 #ifndef REPRO_VL
@@ -13,7 +15,7 @@
 static uint8_t src[REPRO_VL * STRIDE] __attribute__((section(".noinit"), aligned(4096)));
 static uint16_t dst[REPRO_VL] __attribute__((aligned(64)));
 
-static inline uint16_t pattern(uint64_t i) { return (uint16_t)(i * 0x9e37u + 0x1234u); }   // = repro_vlse16.py
+static inline uint16_t pattern(uint64_t i) { return (uint16_t)(i * 0x9e37u + 0x1234u); }   // = repro_long_strided_load.py
 
 int main(void) {
   p1_out_init(P1_TEST_ID);
@@ -43,5 +45,5 @@ int main(void) {
   r->meta[3] = bad;
   p1_memcpy(p1_rec_data(r), dst, sizeof(dst));
   p1_printf("[repro] vlse16.v e16 m4 vl=%lu stride=%u: completed in %lu cycles\n", vl, STRIDE, c1 - c0);
-  return p1_finish("vlse16_hang");
+  return p1_finish("vlse16_long_load");
 }

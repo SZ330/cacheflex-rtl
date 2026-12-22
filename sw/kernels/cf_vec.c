@@ -393,9 +393,9 @@ void cf_vec_f32_to_f16_scaled(const float *x, size_t n, float a, uint16_t *out) 
 #endif
 }
 
-/* Elements per strided vector load. The Ocelot / BOOM vector LSU never completes one strided load of more than
- * ~384 elements on separate 64 B lines: the pipeline hangs (VLEN = 2048, e16 / m4, vlmax = 512; reproduced on the
- * unmodified Phase-1 BL simulator as well as the CacheFlex one). 256 = vlmax(e16, m4) at VLEN = 1024, so every
+/* Elements per strided vector load. The Ocelot / BOOM vector LSU serves one 64 B line at a time (~23 cycles per element
+ * at VLEN = 2048, BL and CacheFlex alike), so ~350+ elements of one load outlast BoomCore's 8192-cycle no-commit
+ * watchdog assertion in RTL simulation (the load itself completes). 256 = vlmax(e16, m4) at VLEN = 1024, so every
  * VLEN <= 1024 strip-mines exactly as without the cap. */
 #define CF_VEC_STRIDED_MAX_VL 256u
 
