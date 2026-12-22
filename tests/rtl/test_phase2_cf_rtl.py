@@ -393,6 +393,8 @@ def test_workload_receipts_claim_scoped_credit_only():
             r = _load(RES / ("vlen_%d" % v) / "receipts" / (t["name"] + ".json"))
             roi = r["workload"]["roi"]
             assert r["classification"] == "PROJECT_EXTENSION" and roi["credit"], t["name"]
+            # no workload-level gate is credited outright; the idle run's V-018 does not depend on the shape
+            assert set(r["gates"]) == ({"V-018"} if t.get("idle") else set()), t["name"]
             if t["kind"] == "gemm":
                 assert roi["M"] * roi["N"] * roi["K"] < roi["full"]["M"] * roi["full"]["N"] * roi["full"]["K"]
                 continue

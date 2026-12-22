@@ -17,7 +17,7 @@ receipt (results/phase1/vlen_N/build_receipt.json).  Outputs under results/phase
   vlen_N/receipts/<test>.json       one rtl_sim receipt per catalog image (p2catalog.py): directed CF suites on the
                                     CF simulator; GEMM W1-W7 / attention CF images on the CF simulator and their BL
                                     images on the Phase-1 BL simulator
-  vlen_N/manifest.json              width receipt (TT-07, G3 at this VLEN): PASS iff every cell receipt is PASS;
+  vlen_N/manifest.json              width receipt (TT-07; G3 is judged in the summary): PASS iff every image is;
                                     its cell receipts are child-receipt artifacts (SHA-bound)
   vlen_N/receipts/ordering.json     TT-08: O-01..O-12; receipts/v_016.json, receipts/isa_10.json: V-016 / ISA-10
   vlen_N/qualification.json         cforacle-aggregate/1 over the width's cells (build, width, every image, the gate
@@ -121,7 +121,7 @@ BLOCKER_PREREQUISITE = ("bridges admitted without an empty ROB through paired re
                         "(HW-009..010), a multi-entry PENDING_BRIDGES count, and RTL monitors for commit-order "
                         "visibility and interrupt / in-flight-bridge overlap")
 # gates the workload images only earn in part: they run sampled / scaled ROIs of the canonical workloads
-SCOPED_GATES = ("IT-113", "IT-114", "SIM-T12")
+SCOPED_GATES = ("IT-113", "IT-114", "SIM-T11", "SIM-T12")
 SCOPED_NOTE = ("scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / "
                "scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates")
 COUNTER_KEYS = ("spm_reads", "spm_writes", "spm_bridge_ops", "spm_lsq_ops")
