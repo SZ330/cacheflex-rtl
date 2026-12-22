@@ -69,17 +69,14 @@ Mandatory for `CACHEFLEX_MECHANISM_EQUIVALENT` (mark `BLOCKED` if OoO dual-LSQ i
 ---
 
 ## 4. Simulation, Linux & Cross-Stack Integration Gates (`SIM-*`, `V-LNX-*`, `IT-*`)
-
 - **Simulation (`SIM-001` – `SIM-011`, `SIM-T01` – `SIM-T13`):**
   - `SIM-001..002` Qualify supplied `SZ330` Ocelot/Chipyard in RTL sim ascending `128 → 256 → 512 → 1024 → 2048` (BL then CF); elaboration alone is `build_only`, never functional `PASS`.
   - `SIM-003..005` Independent architectural SPM model; isolated 191-cell Arm gem5 tree; custom-op emulator validation if used.
   - `SIM-006..011` Scoreboards/monitors; random latency/backpressure/squash/preemption stress; liveness watchdog + exactly-once assertions; mid-multibeat 2048-bit trap check; host-register/firmware RTL tests; stable test catalog (`SIM-T01` RVV smoke, `SIM-T02` `vlenb`+FP16, `SIM-T03` mask/tail/trap, `SIM-T04` SPM roundtrip, `SIM-T05` dirty conversion, `SIM-T06` alias hazards, `SIM-T07` squashed/faulting zero-effect, `SIM-T08` two-owner isolation, `SIM-T09` randomized backpressure, `SIM-T10` host reg/FW protocol, `SIM-T11` BL/CF numeric equality, `SIM-T12` GEMM/attention sim, `SIM-T13` Arm gem5 comparator).
-- **Linux Verification (`V-LNX-01..03`):** Boot RV64 Linux to PID 1 (`normal L2` → `CF-disabled` → `CF-enabled`) ascending `128 → 2048` in RTL and U50; run two-task preemption, bridge page faults, signals, `fork`/`exec`, teardown, and all `LNX-T01..T16` (`OS_LINUX_SPEC.md`).
+- **Linux Verification (`V-LNX-01..03`):** Boot RV64 Linux to PID 1 (`normal L2` → `CF-disabled` → `CF-enabled`) ascending `128 → 2048` in RTL and U50 (per `SPEC.md` §4 `SYS-22`, including `DEC-SYS22-G5L-PARALLEL-2026-12-22` allowing `G5L-RTL` parallel `512/1024/2048` after `128` and `256` sequentially pass all 16 `G5L-RTL` cells); run two-task preemption, bridge page faults, signals, `fork`/`exec`, teardown, and all environment-applicable `LNX-T01..T16` cells (`OS_LINUX_SPEC.md`): in `rtl_sim`, require `PASS` for all RTL-applicable cells (the 16 `G5L-RTL` cells for normal-L2 Linux; `LNX-T01..T12`, `LNX-T07b` per `OS_LINUX_SPEC.md` §3 `LNX-OVL-01`, `T15`, `T16` for `G5C-RTL`) while retaining explicit `BLOCKED` receipts for board-only U50 cells (`LNX-T13`/`LNX-T14`), which remain mandatory `PASS` gates on physical U50 (`G5L-U50`/`G5C-U50`).
 - **Cross-Stack Integration (`IT-001` – `IT-007`, `IT-101` – `IT-120`):**
   - `IT-001..007` Strict single-environment labeling; paired BL/CF inputs & disclosure of any HW delta; ascending `128/256` diagnostic before `512/1024/2048` research pairs; edge/stall/trap cases per width; Arm reference matrix never silently expanded; numeric oracle + nonzero SPM counters mandatory for CF claims; reproducible raw logs & causal failure tags.
   - `IT-101` Git/nested SHA match; `IT-102` Config↔RTL↔ISA `vlenb`; `IT-103` Compiler↔RTL decode; `IT-104` Compiler↔guest ABI; `IT-105` OS↔L2 owner/bounds; `IT-106` RVV↔SPM LSQ; `IT-107` Bridge↔L2/HBM coherence; `IT-108` OoO↔precise traps; `IT-109` FW↔host control; `IT-110` Guest cache↔HBM↔PCIe DMA; `IT-111` RTL↔U50 synth/timing; `IT-112` Host↔U50 card receipt; `IT-113` GEMM W1–W7 BL/CF; `IT-114` Attention BL/CF; `IT-115` 191-cell Arm gem5; `IT-116` U50 power/BW telemetry; `IT-117` FW→SBI→Linux PID 1; `IT-118` Linux kernel→CF ISA; `IT-119` Linux scheduler→RVV/SPM preemption; `IT-120` Linux `libcacheflex`→W1–W7/L2 BL vs CF.
-
----
 
 ## 5. Physical Alveo U50 Acceptance Suites (`U50-*`, `FPGA-HW-01..12`)
 
