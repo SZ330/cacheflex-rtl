@@ -1,9 +1,10 @@
 """CD-012 workload fidelity of rtl_sim GEMM / attention receipts (BENCHMARK_PERF_SPEC.md section 2).
 
 A bare-metal rtl_sim PASS receipt of test_id IT-113 (GEMM W1-W7 BL/CF) or IT-114 (attention BL/CF) either executed
-a whole canonical workload or a declared subset of it.  A subset earns scoped credit only: classification
-PROJECT_EXTENSION with its exact scope in ``measurements.roi``, and it never fills a canonical G3 row; canonical_scope() lists those
-rows, and receipts.build_aggregate reports every row without a full-workload receipt as NOT_RUN.
+a whole canonical workload or a declared subset of it.  A subset earns scoped credit only, with its exact scope in
+``measurements.roi``, and never fills a canonical G3 row; it is classified PROJECT_EXTENSION (at VLEN 128 / 256 also
+DIAGNOSTIC_BRINGUP).  canonical_scope() lists the canonical rows, and receipts.build_aggregate reports every row without
+a full-workload receipt as NOT_RUN.
 
 ``measurements.roi`` of these receipts is an object::
 
