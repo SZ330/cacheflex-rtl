@@ -364,6 +364,37 @@ def test_published_gates_are_credited_only_with_their_evidence():
             assert {g for g in t["ids"] if g in not_credited} == set(st), (v, t["name"])
 
 
+def test_o09_credit_carries_its_raw_evidence():
+    """O-09 is credited (cf_bridge image, TT-08 cell) only with the raw rounds and the live overlap count next to it:
+    >= 8 rounds, hidden time >= half the shorter phase (recomputed here in integers), counter > 0."""
+    for v in _widths():
+        for f in ("cf_bridge", "ordering"):
+            r = _load(RES / ("vlen_%d" % v) / "receipts" / (f + ".json"))
+            assert "O-09" in r["gates"], (v, f)
+            ev = r["correctness"]["orderings"]["O-09"]
+            rounds = ev["progress"]["rounds"]
+            b, l, bl = (sum(x[k] for x in rounds) for k in ("bridge", "loads", "bridge_then_loads"))
+            assert len(rounds) >= 8 and all(type(x[k]) is int and x[k] > 0 for x in rounds for k in x), (v, f)
+            assert 2 * (b + l - bl) >= min(b, l), (v, f)
+            hw = ev["hardware_evidence"]
+            assert hw["counter"] == "cnt_bridge_overlap_loads" and type(hw["value"]) is int and hw["value"] > 0
+            assert hw["value"] == sum(x for k, x in _load(RES / ("vlen_%d" % v) / "counters" / "cf_bridge.json").items()
+                                      if k.endswith("." + hw["counter"]))
+
+
+@pytest.mark.parametrize("overlap,then,want", [(5, 120, "credited"), (0, 120, "FAIL"), (5, 190, "FAIL"),
+                                               (None, 120, "BLOCKED")])
+def test_an_image_is_not_credited_with_a_gate_its_evidence_fails(tmp_path, overlap, then, want):
+    MR = _make_receipts()
+    W = _FakeWidth(tmp_path, {}, {} if overlap is None else {"cnt_bridge_overlap_loads": overlap})
+    (tmp_path / "verdicts" / "cf_bridge.json").write_text(json.dumps(dict(o09_timing=dict(
+        rounds=[dict(bridge=50, loads=150, bridge_then_loads=then)] * 8, bridge_cycles=400, loads_cycles=1200,
+        bridge_then_loads_cycles=8 * then, hidden_cycles=8 * (200 - then)))))
+    credited, open_ = MR.image_gates(W, dict(name="cf_bridge", ids=["O-09"]), "PASS")
+    assert (credited, {g: x["status"] for g, x in open_.items()}) == (
+        (["O-09"], {}) if want == "credited" else ([], {"O-09": want}))
+
+
 def test_g3_is_open_while_any_row_is_not_pass():
     """SPEC.md section 7 G3 / VERIFICATION_SPEC.md section 6: the canonical workload runs are explicit rows of every
     aggregate, and one row that is not PASS keeps G3 open."""
@@ -372,8 +403,10 @@ def test_g3_is_open_while_any_row_is_not_pass():
     rows = {(e["test_id"], e["cell_id"]): e["status"] for e in summ["entries"]}
     for v in p2lib.VLENS:
         canon = MR.canonical_rows(v)
-        shapes = {r["cell_id"].split("/canonical/")[1].split("/")[0].split("-")[0] for r in canon}
-        assert shapes == {"W%d" % i for i in range(1, 8)} | {"A2048", "A4096", "A256H2"}
+        assert len(canon) == 26 and {(r["test_id"], r["cell_id"]) for r in canon} == {
+            ("IT-113" if w[0] == "W" else "IT-114", "%s/%s/vlen%d" % (w, var, v)) for var in ("BL", "CF")
+            for w in ["W%d" % i for i in range(1, 8)] + [a + s for a in ("A2048", "A4096", "A256H2")
+                                                        for s in ("", "-unfused")]}
         assert {r["variant"] for r in canon} == {"BL", "CF"}
         for r in canon:
             assert rows[(r["test_id"], r["cell_id"])] == "NOT_RUN", r     # until a catalog image runs it

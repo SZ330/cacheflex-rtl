@@ -373,11 +373,16 @@ def evidence_of(W, gate):
 
 def image_gates(W, t, status):
     """(gates, gate_status) of an image receipt: the catalog ids it is credited with, and those it is not - gates
-    whose RTL evidence the simulated RTL cannot give, and canonical workload gates its ROI only covers in part."""
+    whose RTL evidence the simulated RTL cannot give or whose evidence fails, and canonical workload gates its ROI
+    only covers in part."""
     credited, open_ = [], {}
     for g in t.get("ids", []):
-        missing = [e["counter"] for e in evidence_of(W, g) if e["state"] == "absent"]
-        if missing:
+        ev = evidence_of(W, g)
+        missing = [e["counter"] for e in ev if e["state"] == "absent"]
+        if not missing and (any(e["state"] == "below_minimum" for e in ev) or
+                            g == "O-09" and not o09_progress(W)["met"]):
+            open_[g] = dict(status="FAIL", cases=status, reason="the required RTL evidence is below its minimum")
+        elif missing:
             cell = next(c["file"] for c in GATE_CELLS.values() if g in c["gates"])
             open_[g] = dict(status="BLOCKED", cases=status, reason="required RTL evidence absent (%s); see %s" % (
                 ", ".join(missing), os.path.basename(cell)))
@@ -386,6 +391,25 @@ def image_gates(W, t, status):
         else:
             credited.append(g)
     return credited, open_
+
+
+def o09_progress(W):
+    """O-09 progress of the cf_bridge run (completion cycles of a DRAM-cold spm_cp, of unrelated L1-miss loads and of
+    both back to back) against its criterion: >= 8 interleaved rounds, mean hidden time >= half the shorter phase."""
+    ver = os.path.join(W.res, "verdicts", "cf_bridge.json")
+    t = load(ver).get("o09_timing") if os.path.isfile(ver) else None
+    if not t:
+        return dict(met=False, reason="no O-09 timing recorded")
+    need = 0.5 * min(t["bridge_cycles"], t["loads_cycles"])
+    return dict(t, criterion="rounds >= 8 and bridge_then_loads <= bridge + loads - 0.5 * min(bridge, loads) (totals "
+                "over the rounds)", required_hidden_cycles=need, met=len(t["rounds"]) >= 8 and t["hidden_cycles"] >= need)
+
+
+def o09_evidence(W):
+    """The raw evidence behind an O-09 credit, next to it in the receipt (correctness.orderings["O-09"]): every
+    round's cycles and the live count of younger loads that completed while a bridge was in flight."""
+    e = evidence_of(W, "O-09")[0]
+    return dict(progress=o09_progress(W), hardware_evidence=dict(counter=e["counter"], value=e["value"]))
 
 
 def vlenb_of(r):
@@ -631,6 +655,8 @@ def test_receipt(W, t, errors):
         meas["counters_note"] = ("the supplied BL RTL has no CacheFlex SPM/LSQ hardware or counters: spm_reads, "
                                  "spm_writes, spm_bridge_ops and spm_lsq_ops are recorded as integer 0")
     gates, gate_status = image_gates(W, t, status)
+    if "O-09" in gates:
+        corr["orderings"] = {"O-09": dict(o09_evidence(W), status="PASS")}
     rec = dict(
         base, run_id="p2-%s-%d-%s-%s" % (rv.lower(), W.vlen, name, compact(r["start_utc"])), variant=rv,
         test_id="P2-%s-%s" % (rv, name), cell_id="%s/%s/%s" % (base["build_profile"], rv, name),
@@ -718,19 +744,12 @@ def cell_files():
 
 def canonical_rows(vlen):
     """The canonical G3 workload runs of a width (SPEC.md section 7 G3; BENCHMARK_PERF_SPEC.md section 2): unscaled
-    W1-W7 and full-T attention, BL and CF. No catalog image executes one (the images run sampled / scaled ROIs), so
-    no receipt exists and every row is NOT_RUN until an image does."""
-    rows = []
-    for var in ("BL", "CF"):
-        prof = PROFILES[(vlen, var)]["id"]
-        for wid, _, M, K, N in p2workloads.gemm_workloads():
-            rows.append(dict(test_id="IT-113", cell_id="%s/%s/canonical/%s/M%d-N%d-K%d" % (prof, var, wid, M, N, K),
-                             environment="rtl_sim", vlen_bits=vlen, variant=var))
-        for wid, T, H, d in p2workloads.attn_workloads():
-            for algo in p2catalog.ATTN_ALGOS.values():
-                rows.append(dict(test_id="IT-114", cell_id="%s/%s/canonical/%s-%s/T%d-H%d-d%d" % (
-                    prof, var, wid, algo, T, H, d), environment="rtl_sim", vlen_bits=vlen, variant=var))
-    return rows
+    W1-W7 and full-T fused / unfused attention, BL and CF. No catalog image executes one (the images run sampled /
+    scaled ROIs), so no receipt exists and every row is NOT_RUN until an image does."""
+    names = [("IT-113", w[0]) for w in p2workloads.gemm_workloads()] + [
+        ("IT-114", w[0] + s) for w in p2workloads.attn_workloads() for s in ("", "-unfused")]
+    return [dict(test_id=tid, cell_id="%s/%s/vlen%d" % (name, var, vlen), environment="rtl_sim", vlen_bits=vlen,
+                 variant=var) for var in ("BL", "CF") for tid, name in names]
 
 
 def scope(vlens):
@@ -875,17 +894,6 @@ def judge_gate(W, cells, gate):
                 oracle_evidence=dict(verdicts=["verdicts/%s.json" % i for i in images], compared=compared))
 
 
-def o09_progress(ver):
-    """O-09 progress of the cf_bridge run (completion cycles of a DRAM-cold spm_cp, of unrelated L1-miss loads and of
-    both back to back) against its criterion: >= 8 interleaved rounds, mean hidden time >= half the shorter phase."""
-    t = load(ver).get("o09_timing") if os.path.isfile(ver) else None
-    if not t:
-        return dict(met=False, reason="no O-09 timing recorded")
-    need = 0.5 * min(t["bridge_cycles"], t["loads_cycles"])
-    return dict(t, criterion="rounds >= 8 and bridge_then_loads <= bridge + loads - 0.5 * min(bridge, loads) (totals "
-                "over the rounds)", required_hidden_cycles=need, met=len(t["rounds"]) >= 8 and t["hidden_cycles"] >= need)
-
-
 def evidence_text(v):
     out = "oracle: %d comparisons in %s" % (v["oracle_evidence"]["compared"],
                                             "+".join(v["oracle_evidence"]["verdicts"]) or "-")
@@ -925,8 +933,8 @@ def gate_receipt(W, cells, cell, errors):
     rb = load(next(x for x in cells if x["name"] == spec["image"])["receipt"])
     per = {g: judge_gate(W, cells, g) for g in spec["gates"]}
     if "O-09" in per:
-        prog = per["O-09"]["progress"] = o09_progress(os.path.join(W.res, "verdicts", "cf_bridge.json"))
-        if per["O-09"]["status"] == "PASS" and not prog["met"]:
+        per["O-09"].update(o09_evidence(W))
+        if per["O-09"]["status"] == "PASS" and not per["O-09"]["progress"]["met"]:
             per["O-09"]["status"] = "FAIL"
     have = {v["status"] for v in per.values()}
     status = next(x for x in ("FAIL", "NOT_RUN", "BLOCKED", "PASS") if x in have)
@@ -1048,7 +1056,9 @@ def publish_summary(errors):
     open_ = {}
     for e in doc["entries"]:
         if e["status"] != "PASS":
-            what = "%s %s" % (e["test_id"], "/".join(e["cell_id"].split("/")[2:]) or "width")
+            parts = e["cell_id"].split("/")     # <workload>/<variant>/vlen<N> or <profile>/<variant>/<cell>
+            what = "%s %s" % (e["test_id"], parts[0] if e["test_id"] in ("IT-113", "IT-114") else
+                              "/".join(parts[2:]) or "width")
             open_.setdefault(e["status"], {}).setdefault(what, []).append("%s/%d" % (e["variant"], e["vlen_bits"]))
     ordering = [w["gates"].get(o) for w in widths.values() for o in ORDERING_IDS]
     mech = "PASS" if all(x == "PASS" for x in ordering) else "FAIL" if "FAIL" in ordering else "BLOCKED"

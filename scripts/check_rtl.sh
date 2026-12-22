@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# fresh-check: Phase2-CacheFlex-RTL CHG-50 resubmission (comment only, no behavior change)
 # V3 rtl-sim check (OCELOT_JOBS<=8): Verilator 5.026, pinned canonical CPU sources, generated Scala
 # contracts and fail-closed rtl-* entry points; then the tests/rtl domain suite, which must pass once
 # it exists.  hw/ or a change to boom, rocket-chip, sifive-cache, generators/chipyard or the chipyard
@@ -31,4 +30,3 @@ fi
 cf_log "-- Phase-2 CacheFlex gate status (from the results/phase2 receipts)"
 cf_python "${CF_ROOT}/experiments/phase2_cf_rtl/scripts/make_receipts.py" --status \
   || cf_die "results/phase2 not published or unreadable (experiments/phase2_cf_rtl/scripts/make_receipts.py --status)"
-# fresh-check: Phase2-CacheFlex-RTL (rtl-cf flow, results/phase2)

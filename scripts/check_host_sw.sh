@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# fresh-check: Phase2-CacheFlex-RTL CHG-50 resubmission (comment only, no behavior change)
 # Fresh verification run for Phase2-Compiler-Kernels 3 (TASK-16): comment only, no behavior change.
 # V1 host-sw check: host register header with gcc-toolset-14 C++, register map parity and
 # fail-closed u50-run targets without a card; then the tests/host domain suite, which must pass once

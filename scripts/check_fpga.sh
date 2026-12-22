@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# fresh-check: Phase2-CacheFlex-RTL CHG-50 resubmission (comment only, no behavior change)
 # Fresh verification run for Phase2-Compiler-Kernels 3 (TASK-16): comment only, no behavior change.
 # V6 fpga-u50 check (OCELOT_JOBS<=8): Vivado/Vitis 2025.1 recorded, timing-closure receipt rules
 # fail closed; then the tests/fpga domain suite (fpga/u50 shell RTL under Verilator, XDC / CATTRIP
