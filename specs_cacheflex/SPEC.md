@@ -77,7 +77,6 @@ All hardware, RTL simulation, synthesis, place-and-route, physical U50, and gues
 - RVV's runtime active element count `vl` is distinct from fixed architectural `VLEN`.
 
 ## 5. Continuous Single-Run Phased Execution Roadmap
-
 To preserve unified cost tracking, decision lineage, and provenance in a **single continuous project run** (rather than resetting across disconnected waves), work executes in five dependency-ordered phases:
 
 | Phase | Gates | Scope & Entry/Exit Criteria | Host Prerequisites |
@@ -85,10 +84,8 @@ To preserve unified cost tracking, decision lineage, and provenance in a **singl
 | **Phase 0: Contract Freeze & Readiness** | `G0`, `G1` | Lock `SZ330` gitlinks; inspect `sifive-cache` (`InclusiveCache`) vs tile-private L2 and ratify L2 strategy; freeze ISA opcodes, CSRs, sub-slot 128/256 semantics, Linux UAPI, HBM map, and FP16 tolerances in versioned interface registry (human or review-agent ratified); audit host tools & Ocelot capabilities. | Local Git + Verilator/Chisel container |
 | **Phase 1: Ocelot RVV Qualification** | `G1` | Independently qualify supplied `SZ330` Ocelot/Chipyard BL configs in ascending order `128 → 256 → 512 → 1024 → 2048`: scalar smoke, `vlenb`, FP16 arithmetic/FMA vs oracle, masks/tails/stripmining, vector memory backpressure, and precise vector traps. | Local Verilator/Chisel container |
 | **Phase 2: CacheFlex RTL, Bare-Metal SW & Verification** | `G2`, `G3` | Implement CacheFlex ISA decode, CSRs, L2 way conversion (`X` state), SPM LSQ, dual-LSQ bridge coordinator, and counters; build compiler/assembler/intrinsics + bare-metal runtime + W1–W7 GEMM + attention + L2 microbenchmarks; pass `ISA-*`, `V-001..018`, `O-01..12`, `SIM-*`, `L2-*` in RTL sim ascending `128 → 2048`. | Local Verilator/Chisel + RISC-V toolchain |
-| **Phase 3: Mandatory Guest RV64 Linux + CacheFlex (RTL)** | `G5L-RTL`, `G5C-RTL` | Reuse/verify Chipyard FireMarshal/Buildroot + OpenSBI + DTB + RV64 Linux kernel on Ocelot; boot to PID 1 (normal L2 → CF-disabled); implement `/dev/cacheflex` kernel driver + UAPI + scheduler/preemption/signal/teardown RVV+SPM context save/restore; pass `LNX-T01..T16` & paired BL/CF workloads in RTL sim ascending `128 → 2048`. | Local Verilator + Linux cross-toolchain |
+| **Phase 3: Mandatory Guest RV64 Linux + CacheFlex (RTL)** | `G5L-RTL`, `G5C-RTL` | Reuse/verify Chipyard FireMarshal/Buildroot + OpenSBI + DTB + RV64 Linux kernel on Ocelot; boot to PID 1 (normal L2 → CF-disabled); implement `/dev/cacheflex` kernel driver + UAPI + scheduler/preemption/signal/teardown RVV+SPM context save/restore; pass all RTL-applicable cells of `LNX-T01..T16` (the 16 `G5L-RTL` cells for normal-L2 Linux; `LNX-T01..T12`, `LNX-T07b` per `OS_LINUX_SPEC.md` §3 `LNX-OVL-01`, `T15`, `T16` & paired BL/CF workloads for `G5C-RTL`) while emitting explicit `BLOCKED` receipts for board-only U50 cells (`LNX-T13`/`LNX-T14`, mandatory PASS on U50 under `G5L-U50`/`G5C-U50`), ascending `128 → 2048` per §4 `SYS-22` (including `DEC-SYS22-G5L-PARALLEL-2026-12-22` allowing `G5L-RTL` parallel `512/1024/2048` after `128` and `256` sequentially pass all 16 `G5L-RTL` cells). | Local Verilator + Linux cross-toolchain |
 | **Phase 4: Alveo U50 FPGA Deployment & Arm gem5 Reference** | `G4`, `G5`, `G5L-U50`, `G5C-U50`, `G6` | Execute U50 synthesis, SLR timing closure, CATTRIP/power checks, XRT/PCIe host loader, on-card bare-metal & Linux BL-vs-CF benchmarks (156-cell L2 grid + W1–W7 + attention), and independent 191-cell Arm SVE gem5 reproduction in `3rdparty/cacheflex-ae`. Tasks lacking Vivado/Vitis/U50/gem5 on the current host must cleanly report `BLOCKED` without stalling Phases 0–3. | Vivado/Vitis/XRT + Alveo U50 host; Arm/gem5 host |
-
----
 
 ## 6. Top-Level System Requirements (`SYS-01` – `SYS-23`)
 
