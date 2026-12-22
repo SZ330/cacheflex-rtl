@@ -409,6 +409,18 @@ def test_canonical_rows_stay_not_run_beside_scoped_receipts(tmp_path):
         receipts.build_aggregate(["r2/receipt.json"], rows, str(tmp_path), reg=REG)
 
 
+def test_only_rtl_sim_it113_it114_entries_fill_canonical_rows():
+    """The same cell under another environment (model, board) or test_id (e.g. P2-CF-*) leaves the G3 row open."""
+    rows = cd012.canonical_scope((512,))
+    entries = [dict(r, status="PASS") for r in rows]
+    assert cd012.open_rows({"entries": entries}, (512,)) == []
+    everything = [r["cell_id"] for r in rows]
+    for env in ("isa_model", "u50_board", "fpga_hardware_emulation", None):
+        assert cd012.open_rows({"entries": [dict(e, environment=env) for e in entries]}, (512,)) == everything, env
+    assert cd012.open_rows({"entries": [dict(e, test_id="P2-CF-gemm") for e in entries]}, (512,)) == everything
+    assert cd012.open_rows({"entries": [dict(e, status="NOT_RUN") for e in entries]}, (512,)) == everything
+
+
 def test_cd012_tables_match_the_spec():
     text = (SPECS / "BENCHMARK_PERF_SPEC.md").read_text()
     rows = re.findall(r"^\|\s*`(W\d)`\s*\|[^|]*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|", text, re.M)

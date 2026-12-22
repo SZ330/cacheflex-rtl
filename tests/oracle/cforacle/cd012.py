@@ -201,6 +201,9 @@ def credit(receipt: Dict[str, Any], reg: Optional[Dict[str, Any]] = None) -> Opt
 
 
 def open_rows(aggregate: Dict[str, Any], vlens: Sequence[int] = VLENS) -> List[str]:
-    """Canonical G3 rows an aggregate does not show as PASS; coverage is complete only when this is empty."""
-    done = {(e.get("test_id"), e.get("cell_id")) for e in aggregate.get("entries", []) if e.get("status") == "PASS"}
-    return [i["cell_id"] for i in canonical_scope(vlens) if (i["test_id"], i["cell_id"]) not in done]
+    """Canonical G3 rows an aggregate does not show as PASS; coverage is complete only when this is empty.  Only an
+    rtl_sim entry of the row's own test_id counts: a model or board PASS of the same cell leaves the RTL row open."""
+    def key(e: Dict[str, Any]) -> Any:
+        return e.get("test_id"), e.get("cell_id"), e.get("environment")
+    done = {key(e) for e in aggregate.get("entries", []) if e.get("status") == "PASS"}
+    return [i["cell_id"] for i in canonical_scope(vlens) if key(i) not in done]
