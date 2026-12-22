@@ -11,7 +11,7 @@
  *  - C padding / the guard band around the computed region still hold the sentinel (no pad-data
  *    bleed, no stray writes).
  * Parameters (cf_app.h): CF_GEMM_FULL (1: whole matrices - mandatory for u50_board and the host
- * model; 0: rtl_sim functional subset, see gemm_roi), CF_GEMM_ROI_MACS (sampled-ROI MAC budget),
+ * model; 0: rtl_sim scaled ROI, see gemm_roi), CF_GEMM_ROI_MACS (sampled-ROI MAC budget),
  * CF_GEMM_CASES (bitmask, default all), CF_CHECK_MAX (elements checked against the oracle per case,
  * deterministic sample beyond it), CF_SPM_WAYS, CF_INJECT_ERROR (SW-T08: corrupt one checked output
  * element; the run must then FAIL).  Every result line carries "full", "classification" and the

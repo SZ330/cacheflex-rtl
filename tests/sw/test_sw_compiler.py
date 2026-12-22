@@ -32,13 +32,14 @@ SW = REPO / "sw"
 BUILD = SW / "build"
 GENERATED = REPO / "contracts" / "generated"
 GOLDEN = pathlib.Path(__file__).resolve().parent / "golden"
-for _p in (REPO / "contracts", SW / "compiler"):
+for _p in (REPO / "contracts", SW / "compiler", REPO / "tests" / "oracle"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
 import cacheflex_asm as cfasm  # noqa: E402
 from cfcontracts import fp16scan, isa as cfisa, minischema, tolerance  # noqa: E402
 from cfcontracts.registry import load_registry, to_int  # noqa: E402
+from cforacle import cd012  # noqa: E402  (CD-012 receipt rules)
 
 JOBS = min(max(int(os.environ.get("CF_JOBS", "8") or "8"), 1), 8)
 OPTS = ("O0", "O3")
@@ -120,7 +121,29 @@ def expected_classification(reg, variant, vlen_bits, complete):
     p = next(p for p in reg["hardware_profiles"]["profiles"]
              if p["mode"] == variant.upper() and p["vlen_bits"] == vlen_bits)
     dflt = p["default_classification"]
-    return dflt if complete or dflt == "DIAGNOSTIC_BRINGUP" else "FUNCTIONAL_SUBSET"
+    return dflt if complete or dflt == "DIAGNOSTIC_BRINGUP" else "PROJECT_EXTENSION"
+
+
+def cd012_receipt(r, vlenb):
+    """The fields the CD-012 receipt rules read, filled from one gemm / attention result line as an rtl_sim producer
+    would (host-model lines here: this checks the kernels' reported scope, it is no RTL evidence)."""
+    mode, vlen = r["mode"][-2:], vlenb * 8
+    if r["kind"] == "gemm":
+        roi = dict(r["sampled_roi"], workload=r["id"], scope="full" if r["full"] else "scaled")
+        shape = {"op": "gemm", "dims": {k: roi[k] for k in "MNK"}}
+        ways = r["tiles"]["spm_ways"]
+    else:
+        roi = {k: r[k] for k in ("br", "bc", "qblocks", "rows_computed", "kv_blocks", "pinned_blocks",
+                                 "pinned_block_uses", "streamed_block_uses", "spm_ways")}
+        roi.update(workload=r["id"], scope="full" if r["full"] else "sampled", algorithm=r["algo"])
+        shape = {"op": "attention", "dims": {"tokens": r["T"], "heads": r["H"], "head_dim": r["d"]}}
+        ways = r["spm_ways"]
+    canonical = r["full"] and r.get("algo") != "UNFUSED_ATTN"
+    return {"environment": "rtl_sim", "status": "PASS", "test_id": "IT-113" if r["kind"] == "gemm" else "IT-114",
+            "cell_id": cd012.canonical_cell(r["id"], mode, vlen) + ("" if canonical else "/subset"),
+            "classification": r["classification"], "variant": "CF-ON" if mode == "CF" else "BL",
+            "vector": {"VLEN_bits": vlen, "vlenb": vlenb}, "config": {"spm_ways": ways},
+            "workload": {"shape": shape}, "measurements": {"roi": roi}}
 
 
 HOST_SUITE = [(v, prog, vb) for v in VARIANTS for prog in ("cf_selftest", "gemm_bench", "attn_bench") for vb in VLENBS]
@@ -1688,7 +1711,7 @@ def _roi_expect(M, N, K, budget):
 def test_rtl_sampled_roi_cd012(built, reg, vlenb, budget):
     """CD-012 sampled rtl_sim mode (CF_GEMM_FULL=0): aspect-proportional M/N/K ROI on the true strides,
     tiled for its own shape; W1..W7 keep distinct shapes and panel/tile traces (W3 never collapses onto
-    W5); every record is tagged FUNCTIONAL_SUBSET / DIAGNOSTIC_BRINGUP with the exact sampled_roi."""
+    W5); every record is tagged PROJECT_EXTENSION / DIAGNOSTIC_BRINGUP with the exact sampled_roi."""
     params = {"CF_GEMM_FULL": 0, "CF_GEMM_CASES": 0x7F}
     if budget:
         params["CF_GEMM_ROI_MACS"] = budget
@@ -1706,6 +1729,7 @@ def test_rtl_sampled_roi_cd012(built, reg, vlenb, budget):
         d = roi["divisor"]
         assert d > 1 and (roi["M"] * d, roi["N"] * d, roi["K"] * d) == (M, N, K), roi  # aspect-proportional
         assert r["full"] == 0 and r["classification"] == want_class, r
+        assert cd012.receipt_errors(cd012_receipt(r, vlenb)) == [] and cd012.credit(cd012_receipt(r, vlenb)) == "scoped"
         assert r["region"] == [0, roi["M"], 0, roi["N"]]
         t = r["tiles"]
         assert t["nr"] == vlenb // 2 and t["mr"] == 8 and t["kc"] <= roi["K"] and t["mc"] <= -(-roi["M"] // 8) * 8
@@ -2079,6 +2103,85 @@ def test_fp16_probe_gates_guest_entry_in_every_image(built):
         assert b"FP16 vector probe (vfwcvt.f.f.v / vfwmacc.vv / vfncvt.f.f.w, e16) trapped or gave a wrong result\0" in ro, im["path"]
 
 
+# every RVV strided / indexed (segment) memory op; unit-stride vle / vse / vlseg / vsseg do not match
+_STRIDED_INDEXED = re.compile(r"^v[ls](s(seg[2-8])?e\d+|[uo]x(seg[2-8])?ei\d+)\.v$")
+MAX_LINES_PER_VECTOR_OP = 256
+
+
+def _run_strided(ins, vlenb, args):
+    """Interpret one compiled leaf function (integer ops, vsetvli, e16 vlse16.v / vse16.v on v8; anything else fails)
+    and return ([distinct 64 B lines of each strided load], {stored address: address it was loaded from})."""
+    at = {a: k for k, (a, _, _) in enumerate(ins)}
+    x, mem, loads, stored = dict(args, sp=1 << 40, zero=0), {}, [], {}
+    i, vl, vreg = 0, 0, []
+    for _ in range(100000):
+        _, op, text = ins[i]
+        o = [f.strip() for f in text.split("<")[0].split(",")]
+        i += 1
+        if op == "ret":
+            return loads, stored
+        if op in ("ld", "sd"):
+            off, base = re.match(r"(-?\d+)\((\w+)\)$", o[1]).groups()
+            addr = x[base] + int(off)
+            if op == "ld":
+                x[o[0]] = mem[addr]
+            else:
+                mem[addr] = x.get(o[0], 0)               # callee-saved registers hold any value
+        elif op in ("li", "mv"):
+            x[o[0]] = int(o[1], 0) if op == "li" else x[o[1]]
+        elif op in ("addi", "slli"):
+            x[o[0]] = x[o[1]] + int(o[2], 0) if op == "addi" else x[o[1]] << int(o[2], 0)
+        elif op in ("add", "sub", "mul"):
+            a, b = x[o[1]], x[o[2]]
+            x[o[0]] = {"add": a + b, "sub": a - b, "mul": a * b}[op]
+        elif op in ("beqz", "bnez"):
+            if (x[o[0]] == 0) == (op == "beqz"):
+                i = at[int(o[1], 16)]
+        elif op == "bgeu":
+            if x[o[0]] >= x[o[1]]:
+                i = at[int(o[2], 16)]
+        elif op == "vsetvli":
+            assert o[2:4] == ["e16", "m4"], text
+            vl = x[o[0]] = min(x[o[1]], 4 * vlenb // 2)
+        elif op == "vlse16.v":
+            vreg = [x[o[1].strip("()")] + k * x[o[2]] for k in range(vl)]
+            assert o[0] == "v8" and all(a % 2 == 0 for a in vreg)      # aligned e16: no element crosses a line
+            loads.append(len({a // 64 for a in vreg}))
+        elif op == "vse16.v":
+            stored.update((x[o[1].strip("()")] + 2 * k, a) for k, a in enumerate(vreg))
+        else:
+            assert op == "nop", (op, text)
+    raise AssertionError("function did not return")
+
+
+def test_strided_and_indexed_ops_touch_at_most_256_lines(built):
+    """Shared BL / CF kernels touch <= 256 distinct 64 B lines per strided / indexed vector memory op (Ocelot
+    vector-LSU limit reproduced at VLEN 2048).  All 80 images hold one such op, the vlse16.v of cf_vec_gather_u16;
+    its compiled code (O0 and O3, every profile) is interpreted over lengths around the cap and the attention strides."""
+    checked = set()
+    for im in built["images"]:
+        f = _dis_functions(BUILD / im["disassembly"])
+        users = {fn: ops for fn, ops in ((fn, [op for _, op, _ in _insns(b) if _STRIDED_INDEXED.match(op)])
+                                         for fn, b in f.items()) if ops}
+        assert set(users) <= {"cf_vec_gather_u16"} and all(ops == ["vlse16.v"] for ops in users.values()), (im["path"], users)
+        assert users or im["prog"] in ("gemm_bench", "l2_microbench"), im["path"]
+        if not users:
+            continue
+        ins, vlenb = _insns(f["cf_vec_gather_u16"]), int(im["profile"].split("-")[1]) // 8
+        for n in (0, 1, 127, 255, 256, 257, 384, 511, 512, 513, 2048, 4096):
+            for stride in (1, 31, 64, 128):
+                src, dst = 0x80200000 + 2, 0x90000000
+                loads, stored = _run_strided(ins, vlenb, {"a0": src, "a1": stride, "a2": n, "a3": dst})
+                assert all(k <= MAX_LINES_PER_VECTOR_OP for k in loads), (im["path"], n, stride, max(loads))
+                assert stored == {dst + 2 * k: src + 2 * k * stride for k in range(n)}, (im["path"], n, stride)
+        checked.add((im["profile"], im["opt"]))
+        if vlenb == 256:                                 # the audit sees an uncapped loop: vlmax(e16, m4) = 512 lines
+            uncapped = [(a, op, t.replace(",256", ",4096") if op == "li" else t) for a, op, t in ins]
+            loads, _ = _run_strided(uncapped, vlenb, {"a0": 0x80200000, "a1": 64, "a2": 2048, "a3": 0x90000000})
+            assert max(loads) == 512
+    assert checked == {("%s-%d" % (v, vb * 8), opt) for v in VARIANTS for vb in VLENBS for opt in OPTS}
+
+
 @pytest.mark.parametrize("variant", VARIANTS)
 def test_l2_microbench_host(built, reg, variant):
     rc, out, res, last = run_host(variant, "l2_microbench", 64)
@@ -2395,11 +2498,34 @@ def test_attention_host(host_suite, reg, variant, vlenb):
         assert r["kv_bytes_per_head"] == 2 * r["T"] * r["d"] * 2
         if r["mode"] == "RVV_CF" and r["T"] >= 2048:
             assert r["kv_bytes_per_head"] > r["normal_l2_bytes"], r  # CD-012: K/V reuse beyond remaining L2
-            if r["algo"] == "FUSED_FLASH_ATTN":
-                assert r["pinned_blocks"] > 0 and r["pinned_block_uses"] > 0 and r["bridge_slots"] > 0, r
+            if r["algo"] == "FUSED_FLASH_ATTN":  # capacity-bounded pinned subset, the rest streams
+                assert 0 < r["pinned_blocks"] < r["kv_blocks"] and r["bridge_slots"] > 0, r
+                assert r["pinned_block_uses"] > 0 and r["streamed_block_uses"] > 0, r
+        if r["algo"] == "FUSED_FLASH_ATTN":
+            assert cd012.credit(cd012_receipt(r, vlenb)) == "canonical", cd012.receipt_errors(cd012_receipt(r, vlenb))
     if variant == "cf":
         ex = [r for r in res if r["kind"] == "attention_blcf"]
         assert len(ex) == 6 and all(r["pass"] and r["mismatches"] == 0 and r["compared"] > 0 for r in ex)
+
+
+@pytest.mark.parametrize("vlenb", VLENBS)
+def test_attention_a2048_two_query_blocks(built, vlenb):
+    """CD-012 rtl_sim sampling of A2048 at its minimum of two query blocks: each still processes every K/V block
+    over the full T; BL streams all of them, CF pins a capacity-bounded subset in SPM and streams the remainder."""
+    rc, out, res, last = run_host("cf", "attn_bench", vlenb, CF_ATTN_CONFIGS_MASK=1, CF_ATTN_QBLOCKS=2)
+    assert rc == 0 and last == "PASS", out[-2000:]
+    fused = {r["mode"]: r for r in res if r["kind"] == "attention" and r["algo"] == "FUSED_FLASH_ATTN"}
+    assert sorted(fused) == ["RVV_BL", "RVV_CF"]
+    for mode, r in fused.items():
+        assert (r["id"], r["T"], r["full"], r["qblocks"]) == ("A2048", 2048, 0, 2) and r["br"] >= cd012.UKR_MR
+        assert r["pinned_block_uses"] + r["streamed_block_uses"] == 2 * r["kv_blocks"] == 2 * -(-2048 // r["bc"]), r
+        assert (r["pinned_blocks"] == 0) if mode == "RVV_BL" else (0 < r["pinned_blocks"] < r["kv_blocks"]), r
+        rec = cd012_receipt(r, vlenb)
+        assert cd012.receipt_errors(rec) == [] and cd012.credit(rec) == "scoped"
+        assert cd012.receipt_errors(dict(rec, cell_id=rec["cell_id"][:-len("/subset")]))   # never the canonical row
+    # one query block is no sample: K/V is never reused
+    rc, out, res, last = run_host("cf", "attn_bench", vlenb, CF_ATTN_CONFIGS_MASK=1, CF_ATTN_QBLOCKS=1)
+    assert rc == 0 and all(cd012.credit(cd012_receipt(r, vlenb)) is None for r in res if r["kind"] == "attention")
 
 
 @pytest.mark.parametrize("vlenb", (16, 64))

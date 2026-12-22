@@ -592,7 +592,7 @@ def gen_header() -> str:
             lines.append("#define CF_INPUT_RANGE_%s_HI %s" % (k.upper(), _c_double(v[1])))
     lines.append("#define CF_RESULT_SCHEMA_VERSION \"%s\"" % reg["versions"]["result_schema_version"])
     classes = reg["result_schema"]["enumerations"]["classification"]
-    for c in ("FUNCTIONAL_SUBSET", "DIAGNOSTIC_BRINGUP"):
+    for c in ("PROJECT_EXTENSION", "DIAGNOSTIC_BRINGUP"):  # the literals of sw/apps/cf_app.c
         if c not in classes:
             raise SystemExit("gen-header: result_schema classification lacks %s" % c)
     lines.append("/* hardware_profiles: X(code, id, default_classification) */")
