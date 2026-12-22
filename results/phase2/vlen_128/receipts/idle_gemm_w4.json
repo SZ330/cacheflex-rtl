@@ -15,7 +15,7 @@
   "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
   "rtl_built_at_parent": "2b93d1fc8cea9812f742b93b5a7150fc7e9de284",
   "phase2_inputs_dirty_at_run": false,
-  "receipts_generated_at_parent": "37388190c190e7473d29bc2217eb9f6f67788a07",
+  "receipts_generated_at_parent": "e649ffea1ae0bbd94b4214153b0ca18d703d37c4",
   "patch_note": "CacheFlex RTL = pinned 3rdparty/chipyard + versioned overlay hw/cacheflex/overlay (patch_hash = overlay tree SHA-256, cacheflex_provenance.json); 3rdparty untouched"
  },
  "spec_revisions": {
@@ -94,10 +94,15 @@
  "runtime_mode": "bare_metal",
  "status": "PASS",
  "gates": [
-  "V-018",
-  "SIM-T11"
+  "V-018"
  ],
- "gate_status": {},
+ "gate_status": {
+  "SIM-T11": {
+   "status": "NOT_RUN",
+   "scoped_rtl_sim": "PASS",
+   "reason": "scoped rtl_sim credit only (BENCHMARK_PERF_SPEC.md section 2 CD-012): the image runs a sampled / scaled ROI (workload.roi); the canonical run is NOT_RUN in the aggregates"
+  }
+ },
  "workload": {
   "layout": "BLIS row-major A[M,K] B[K,N] C[M,N] on the full workload strides lda=768 ldb=768 ldc=768 (sampled ROI of gemm_bench gemm_roi)",
   "precision": "fp16 inputs/outputs, fp32 accumulation",
