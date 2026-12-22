@@ -857,6 +857,32 @@ def test_spec_profiles_and_vlen_table(reg):
             (cf["vlenb"], cf["fp16_elems_lmul1"], cf["spm_slots_per_vector"]), r
 
 
+def test_spec_sys22_parallel_exception(reg):
+    """SPEC.md section 4 owner decision on the SYS-22 order: same id, 16-cell scope and prerequisites in the registry's
+    qualification_order and in decision log entry R11."""
+    dec = "DEC-SYS22-G5L-PARALLEL-2026-12-22"
+    sec4 = _spec_section("SPEC.md", 4)
+    order = reg["hardware_profiles"]["qualification_order"]
+    log = (CONTRACTS / "decision_log.md").read_text(encoding="utf-8")
+    r11 = re.search(r"^## R11 [^\n]*\n(.*?)(?=^## )", log, re.S | re.M).group(0)
+    row = re.search(r"^\| R11 \|[^\n]*", log, re.M).group(0)
+    assert all(dec in t for t in (sec4, order, r11, row))
+    # the default order still leads; the exception is G5L-RTL only and needs 128, then 256
+    widths = sorted({p["vlen_bits"] for p in profiles(reg)})
+    assert order.startswith("Ascending VLEN %s independently per stage" % " -> ".join(map(str, widths)))
+    for needle in ("G5L-RTL only", "PASS at VLEN=128 before VLEN=256", "PASS at VLEN=256 before any of 512, 1024 or 2048",
+                   "G3", "G5C-RTL", "U50"):
+        assert needle in order, needle
+    scope = re.search(r"\*Required 16-cell[^\n]*?:\*(.*?)The remaining 10 matrix cells", sec4).group(1)
+    cells = [c for c in _ticks(scope) if not c.endswith("/*")]
+    assert len(cells) == len(set(cells)) == 16
+    assert not [c for c in cells if "`%s`" % c not in r11]
+    # the evidence R11 quotes is the evidence section 4 quotes, and full-RVV G1 stays open
+    for needle in ("aeb5e8080d3d9aae1d51a9824a2de63f13864caa05142a561acc437131b1a776", "139,659,099", "rtl_errors=0"):
+        assert needle in sec4 and needle in r11, needle
+    assert "`LNX-T07b`" in r11 and "OPEN" in r11
+
+
 def test_spec_l2_geometry_and_memory_map(reg):
     """MICROARCH_HW_SPEC section 3 (HW-006..008 reference geometry) and section 4 (guest physical map)."""
     g = reg["spm"]["geometry"]
@@ -1322,6 +1348,6 @@ def test_adr_and_decision_log():
                    "`HW-SAFE-01`"):
         assert needle in l2.group(0), needle
     log = (CONTRACTS / "decision_log.md").read_text(encoding="utf-8")
-    assert all("| R%d |" % n in log for n in range(1, 11))
+    assert all("| R%d |" % n in log for n in range(1, 12))
     assert "not yet in this tree" not in log and "spec_proposal_delta" not in log
     assert "## Open discrepancies" not in log and "min(vlenb, 64)` alignment," not in log

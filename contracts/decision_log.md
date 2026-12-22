@@ -18,6 +18,81 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 | R8 | Owner confirmation (CHG-8 receipt conventions) | `workload.shape` = `{op, dims}` (`gemm` M, N, K; `attention` tokens, head_dim; `elementwise`; `data_movement`) is authoritative; SW-009 K for end-to-end attention = `max(head_dim, tokens)`, per contraction `head_dim` (QK^T) or `tokens` (PV); grid receipts use the BENCHMARK_PERF_SPEC §1 mode names, functional/directed receipts may use `BL`/`BL-*` (0 SPM ways) and `CF`/`CF-*` (1..`max_spm_ways`) |
 | R9 | Manager, OSK-012 multi-task alignment (SPE-76 spec review) | Save, check and spill the per-thread `ctx.way_mask`, never the global `ACTIVE_WAYS[8:1]` (which may hold other tasks' retained ways): verify `(ctx.way_mask & ~ACTIVE_WAYS) == 0` and spill with `spm_deallocate(ctx.way_mask, PRESERVE = 1)`; the spilled restore refills with `spm_cp` only the spilled slots inside the saved `[spm_base, spm_bound)` window (windows smaller than a 64 KiB way never trap `BOUNDS`), then waits for `PENDING_BRIDGES == 0` before restoring the saved ENABLE |
 | R10 | Coordinator, Phase-0 spec edits landed with this work (ISA_ABI §§1-4, MICROARCH_HW §§1, 4, COMPILER_SW §3, OS_LINUX §3, U50_FPGA_HOST §3, BENCHMARK_PERF §2) | Encoding cells name every fixed field (`funct7`/`[31:26]`/`rd`/`rs2` = 0, `vm` = `[25]`), which together make up exactly the frozen decode masks; `spm_deallocate(PRESERVE = 1)` spills only live `X_STATE` slots, so OSK-012 zero-fills the in-window backing buffer before `spm_deallocate(ctx.way_mask, PRESERVE = 1)` and never writes the raw saved `spm_ctl` word; `spm_status[55:40]` is `ISA_VER` and `spm_ctl` reserved bits are WARL 0; MMIO window `0x0200_0000`-`0x5FFF_FFFF` with the Chipyard DTB regions; `InclusiveCache` extension with `subBankingFactor = 8` and `HW-SAFE-01` race guards; 8-field `cf_caps_t` and the SW-009 thresholds/input ranges in COMPILER_SW §3; LNX-OVL-01 (G5C): RTL `medeleg[24]` + full 64-bit `stval`, OpenSBI overlay, `do_trap_spm_fault` with `struct cacheflex_ctx` and SIGSEGV/SIGBUS, `LNX-T07b` direct U->S delivery next to an unchanged `LNX-T07`; host registers at `HOST_REG_BASE` + relative offset; co-design rules `CD-001`-`CD-012` |
+| R11 | Human owner, `DEC-SYS22-G5L-PARALLEL-2026-12-22`, signed off 2026-12-22 (SPEC.md §4 under §2; spec edits SPE-249..SPE-257 in SPEC §§4-6, OS_LINUX §3, VERIFICATION §§1, 4, BENCHMARK_PERF §§1, 4) | `SYS-22` exception for `G5L-RTL` (`linux_bl`) only: once all 16 `G5L-RTL` cells PASS at `VLEN=128` and then at `VLEN=256`, the widths 512, 1024 and 2048 may run concurrently. `G3`, `G5C-RTL` and U50 flows keep the strict ascending order. Scope, rationale, evidence and the registry-version exception: section "R11" below |
+
+## R11 - DEC-SYS22-G5L-PARALLEL-2026-12-22: parallel G5L-RTL research widths
+
+Mirror of the versioned human-owner decision in `SPEC.md` §4, signed off 2026-12-22 under the §2 approval authority. If
+this entry and the spec ever differ, the spec wins. Aligned registry field: `hardware_profiles.qualification_order`.
+
+**Decision.** `SYS-22` keeps the ascending order `128 -> 256 -> 512 -> 1024 -> 2048` per stage and variant, BL before CF.
+For `G5L-RTL` (`linux_bl`, `rtl_sim`, `linux_guest`) only, the order becomes:
+
+1. All 16 `G5L-RTL` cells PASS at `VLEN=128` (`results/phase3/vlen_128/qualification.details.json`) before 256 launches.
+2. All 16 PASS at `VLEN=256` (`results/phase3/vlen_256/qualification.details.json`) before any of 512, 1024 or 2048
+   launches.
+3. Only then may 512, 1024 and 2048 run concurrently (3 Verilator processes in total).
+
+Each research width runs its unmodified Phase-1 BL simulator (`results/phase1/vlen_{512,1024,2048}/build_receipt.json`),
+executes all 16 cells, records the 128 and 256 16/16 PASS prerequisites in its `<run-dir>/sequence.json`, and emits its own
+`RESULT_SCHEMA`-validated receipts before `summarize.py` writes the cross-width aggregates. A width that fails is
+diagnosed, fixed and requalified under the standard rule. The exception does not relax `SYS-22` for `G3` (CF RTL),
+`G5C-RTL` (`linux_cf_*`) or any U50 board flow.
+
+**The 16 `G5L-RTL` cells per width.** `LNX-T01`, `LNX-T02`, `LNX-T03`; the 11 normal-L2 workload cells
+`LNX-T04/gemm_16x16x64`, `LNX-T04/gemm_W1_s64`, `LNX-T04/gemm_W2_s64`, `LNX-T04/gemm_W3_s64`, `LNX-T04/gemm_W4_s64`,
+`LNX-T04/gemm_W5_s64`, `LNX-T04/gemm_W6_s64`, `LNX-T04/gemm_W7_s64`, `LNX-T04/attention`, `LNX-T04/attention_fused`,
+`LNX-T04/l2bench`; `LNX-T15`; `LNX-T16`.
+
+**Status mapping.** Cells that a gate can't run are reported as explicit `BLOCKED` receipts, never dropped (`SYS-08`).
+
+| Cells | `G5L-RTL` (`rtl_sim`) | `G5C-RTL` (`rtl_sim`) | `G5L-U50` / `G5C-U50` (`u50_board`) |
+|---|---|---|---|
+| the 16 cells above (`LNX-T01..T04`, `T15`, `T16`) | PASS required | PASS required | unchanged by R11 |
+| `LNX-T05..T09`, `LNX-T11`, `LNX-T12` | `BLOCKED` (needs Phase-2 CacheFlex RTL) | PASS required | unchanged by R11 |
+| `LNX-T10` | `BLOCKED` (`LINUX_SCALAR_ONLY`) | PASS required | unchanged by R11 |
+| `LNX-T07b` (`LNX-OVL-01`, OS_LINUX §3) | not a `G5L` cell | PASS required, with evidence separate from `LNX-T07` | unchanged by R11 |
+| `LNX-T13`, `LNX-T14` | `BLOCKED` (physical U50 only) | `BLOCKED` (physical U50 only) | PASS mandatory |
+
+On `rtl_sim`, `LNX-T01..T03`, `LNX-T15`, `LNX-T16` and the simulator harness cover what a simulation can show of
+`LNX-T14`: clean guest poweroff, zero oops/panic/BUG/WARNING, `rtl_errors=0`, and progress, stall, cycle and wall-timeout
+capture. That coverage never turns `LNX-T14` into a PASS.
+
+**Rationale.** `linux_bl` boots one identical pinned `LINUX_SCALAR_ONLY` guest bundle at every width (`V` not advertised in
+the DTB, driver fail-closed with `backend=none`). It exercises only scalar RV64, Sv39, CLINT/PLIC and normal-L2 paths on
+the unmodified Phase-1 BL simulators. Once 128 and 256 have passed all 16 cells in sequence, the three research-width
+simulators are independent and share no mutable state. Running them concurrently keeps the same per-width coverage and
+provenance and is expected to cut their wall time about 3x.
+
+**Evidence, Phase 1** (`results/phase1/`, supplied BL RTL). The BL build and the kernel-required core subset PASS at all
+five widths. **Full-RVV `G1` stays OPEN: full RVV is FAIL at every width** (`bl_qualification_report.md:11-12`), because of
+the ext-tier gaps of the supplied RTL; the diagnostic `vstart != 0` restart probes also hang or corrupt at every width.
+A core-subset PASS does not close `G1`. This is why `G5L-RTL` runs `LINUX_SCALAR_ONLY` and `LNX-T10` is `BLOCKED`.
+
+| VLEN | BL build | core subset (`vlen_N/core_subset.json`) | `scalar` | class | full RVV | ext checks passed |
+|---:|---|---|---|---|---|---|
+| 128 | PASS | PASS, 772/772 | 11/11 | `DIAGNOSTIC_BRINGUP` | FAIL | 31/47 |
+| 256 | PASS | PASS, 772/772 | 11/11 | `DIAGNOSTIC_BRINGUP` | FAIL | 31/47 |
+| 512 | PASS | PASS, 756/756 | 11/11 | `FUNCTIONAL_SUBSET` | FAIL | 41/63 |
+| 1024 | PASS | PASS, 737/737 | 11/11 | `FUNCTIONAL_SUBSET` | FAIL | 50/84 |
+| 2048 | PASS | PASS, 724/724 | 11/11 | `FUNCTIONAL_SUBSET` | FAIL | 67/107 |
+
+**Evidence, Phase 3, `VLEN=128`.** 16/16 `G5L-RTL` cells PASS and the other 10 are `BLOCKED`, in one boot of
+139,659,099 cycles with `rtl_errors=0` and 46,006.08 s of wall time. `results/phase3/vlen_128/qualification.json` has
+SHA-256 `aeb5e8080d3d9aae1d51a9824a2de63f13864caa05142a561acc437131b1a776`. The run used the unmodified Phase-1 simulator:
+its SHA-256 `c723681ce05a09b7f2c25bd089be436a14b00cca89d7d8b871e88282c4b5a0fa` equals the one in
+`results/phase1/vlen_128/build_receipt.json`. These receipts belong to the Phase-3 work item (TASK-19, commit
+`ac6008da85624dcc3d2c158327cabc55eb8ee28f`) and arrive under `results/phase3/` when it lands. For this entry they were read
+from that commit and checked against the figures above.
+
+**Not yet shown.** When R11 was written, no `VLEN=256` receipt had been committed, so step 2 was not met and the exception
+could not yet be used. 512, 1024 and 2048 were `NOT_RUN`. R11 claims no `G5L-RTL` result for any width but 128.
+
+**Registry version.** `registry_version` stays `1.0.0`. This is the owner exception that `registry.change_policy` asks for
+on a prose-only reconciliation, directed by the SOLACE Manager under `SPEC.md` §2 (TASK-21). `qualification_order` is rule
+text that now matches the ratified decision. No constant, encoding, offset, field or layout changed, no generated artifact
+carries the text, and the regenerated `contracts/generated/*` differ only in the registry SHA-256. A bump would invalidate
+every committed receipt, because validators compare `spec_revisions.interface_registry_version` with the registry.
 
 ## Worker-level choices (needing confirmation where noted)
 
