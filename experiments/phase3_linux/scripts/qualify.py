@@ -6,12 +6,14 @@
     qualify.py --vlen N --order-check-only [--spec SPEC.md]
 
 1. order check: VLEN=128 starts the sequence; any other width runs when the previous width's
-   G5L-RTL cells are PASS (results/phase3/vlen_<prev>/qualification.details.json).  The research
-   widths 512/1024/2048 may also run concurrently once 128 and 256 are both PASS, under the
-   G5L-RTL parallel research-widths rule (human owner approval 2026-12-22, SYS-22), but only
-   when the SPEC.md given (--spec, default specs_cacheflex/SPEC.md) carries that rule in section 4.
-   The check, the prerequisite receipt states and the section-4 text hash are recorded in
-   <run-dir>/sequence.json before anything runs;
+   16 G5L-RTL cells are all PASS (results/phase3/vlen_<prev>/qualification.details.json).  The
+   research widths 512/1024/2048 may also run concurrently once 128 and 256 both pass all 16,
+   under the G5L-RTL parallel research-widths rule (human owner decision
+   DEC-SYS22-G5L-PARALLEL-2026-12-22, SYS-22), but only when the SPEC.md given (--spec, default
+   specs_cacheflex/SPEC.md) carries that rule in section 4.  The simulator must be the unmodified
+   Phase-1 build (its sha256 equals results/phase1/vlen_N/build_receipt.json).  The check, the
+   prerequisite cell states, the decision, the section-4 text hash and the simulator provenance
+   are recorded in <run-dir>/sequence.json before anything runs;
 2. the bundle (default $P3_OUT/bundle) is snapshotted to $P3_OUT/runs/bundle_<manifest sha12> so a
    run's inputs never change under it (safe against concurrent qualify runs of one bundle);
 3. run_boot.py on the unmodified Phase-1 simulator of that width, with the kernel's jiffies as the
@@ -26,21 +28,31 @@ exit 0: every G5L-RTL cell of the width PASS; 1: receipts written with a FAIL; 2
 import argparse
 import datetime
 import hashlib
+import importlib.util
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+_rb = importlib.util.spec_from_file_location("run_boot", HERE / "run_boot.py")
+run_boot = importlib.util.module_from_spec(_rb)
+_rb.loader.exec_module(run_boot)
 WIDTHS = (128, 256, 512, 1024, 2048)
 RESEARCH = (512, 1024, 2048)
 SPEC = ROOT / "specs_cacheflex/SPEC.md"
 PARALLEL_RULE = ("SYS-22 G5L-RTL parallel research widths (human owner approval 2026-12-22, SPEC.md section 4, "
                  "Spec-SYS22-G5L-Parallel): once VLEN=128 and VLEN=256 G5L-RTL are PASS, 512/1024/2048 may run "
                  "concurrently on the unmodified Phase-1 simulators")
+DECISION_RE = re.compile(r"DEC-SYS22-G5L-PARALLEL-\d{4}-\d{2}-\d{2}")
+# the 16 G5L-RTL cells of a width (SPEC.md section 4, DEC-SYS22-G5L-PARALLEL-2026-12-22)
+G5L_RTL_CELLS = ("LNX-T01", "LNX-T02", "LNX-T03", "LNX-T04/gemm_16x16x64",
+                 *("LNX-T04/gemm_W%d_s64" % w for w in range(1, 8)),
+                 "LNX-T04/attention", "LNX-T04/attention_fused", "LNX-T04/l2bench", "LNX-T15", "LNX-T16")
 KERNEL_VA, KERNEL_PA = 0xffffffff80000000, 0x80200000
 
 
@@ -53,9 +65,14 @@ def p3_out() -> pathlib.Path:
 
 
 def width_status(results: pathlib.Path, vlen: int) -> dict:
+    """A width passed when its width status and each of the 16 G5L-RTL cells are PASS."""
     det = results / ("vlen_%d" % vlen) / "qualification.details.json"
     st = json.loads(det.read_text()) if det.exists() else None
+    cells = (st.get("g5l_rtl_cells") or {}) if st else {}       # {cell: status} (make_receipts.py)
+    ok = [c for c in G5L_RTL_CELLS if cells.get(c) == "PASS"]
     return {"details": str(det) if st else None, "status": st.get("g5l_rtl_width_status") if st else "missing",
+            "cells_pass": "%d/%d" % (len(ok), len(G5L_RTL_CELLS)),
+            "passed": bool(st) and st.get("g5l_rtl_width_status") == "PASS" and len(ok) == len(G5L_RTL_CELLS),
             "cells": st.get("g5l_rtl_cells") if st else None}
 
 
@@ -65,8 +82,19 @@ def parallel_rule(spec: pathlib.Path) -> dict:
     sec = text[text.find("\n## 4."):] if "\n## 4." in text else ""
     sec = sec[:sec.find("\n## ", 4)] if sec.find("\n## ", 4) > 0 else sec
     low = sec.lower()
+    dec = DECISION_RE.search(sec)
     return {"spec": str(spec), "section4_sha256": hashlib.sha256(sec.encode()).hexdigest(),
-            "in_force": "g5l" in low and ("parallel" in low or "concurren" in low)}
+            "decision": dec.group(0) if dec else None,
+            "in_force": bool(dec) or ("g5l" in low and ("parallel" in low or "concurren" in low))}
+
+
+def phase1_simulator(vlen: int, sim: pathlib.Path, receipt: pathlib.Path) -> dict:
+    """The simulator is the unmodified Phase-1 BL build of the width (SPEC.md section 4)."""
+    want = json.loads(receipt.read_text())["build"]["simulator_sha256"] if receipt.exists() else None
+    got = hashlib.sha256(sim.read_bytes()).hexdigest() if sim.exists() else None
+    return {"vlen": vlen, "simulator": str(sim), "simulator_sha256": got,
+            "build_receipt": str(receipt), "build_receipt_simulator_sha256": want,
+            "unmodified": bool(got) and got == want}
 
 
 def order_check(vlen: int, results: pathlib.Path, spec: pathlib.Path = SPEC) -> dict:
@@ -82,21 +110,24 @@ def order_check(vlen: int, results: pathlib.Path, spec: pathlib.Path = SPEC) -> 
     rec["previous_width"] = prev
     rec["previous_width_details"] = ps["details"]
     rec["previous_width_status"] = ps["status"]
+    rec["previous_width_cells_pass"] = ps["cells_pass"]
     rec["previous_width_cells"] = ps["cells"]
-    rec["allowed"] = ps["status"] == "PASS"
-    rec["reason"] = ("VLEN=%d G5L-RTL cells all PASS" % prev) if rec["allowed"] else \
-        ("VLEN=%d G5L-RTL status is %s" % (prev, ps["status"]))
+    rec["allowed"] = ps["passed"]
+    rec["reason"] = ("VLEN=%d G5L-RTL cells all PASS (%s)" % (prev, ps["cells_pass"])) if rec["allowed"] else \
+        ("VLEN=%d G5L-RTL status is %s, %s cells PASS" % (prev, ps["status"], ps["cells_pass"]))
     if vlen in RESEARCH:
         par = parallel_rule(spec)
         pre = {str(v): width_status(results, v) for v in (128, 256)}
         rec["parallel_research_widths"] = {"rule": PARALLEL_RULE, "spec": par, "prerequisites": pre}
-        if not rec["allowed"] and par["in_force"] and all(p["status"] == "PASS" for p in pre.values()):
+        if not rec["allowed"] and par["in_force"] and all(p["passed"] for p in pre.values()):
             rec.update(allowed=True, rule=PARALLEL_RULE,
-                       reason="VLEN=128 and VLEN=256 G5L-RTL cells all PASS (parallel research widths)")
+                       reason="VLEN=128 and VLEN=256 G5L-RTL cells all PASS (16/16 each; parallel research "
+                              "widths, %s)" % (par["decision"] or "SPEC.md section 4"))
         elif not rec["allowed"]:
             rec["reason"] += "; parallel research widths: %s" % (
-                "128/256 are %s/%s" % (pre["128"]["status"], pre["256"]["status"]) if par["in_force"]
-                else "rule not in %s section 4" % spec)
+                "128/256 are %s/%s with %s/%s cells PASS" % (pre["128"]["status"], pre["256"]["status"],
+                                                             pre["128"]["cells_pass"], pre["256"]["cells_pass"])
+                if par["in_force"] else "rule not in %s section 4" % spec)
     return rec
 
 
@@ -123,6 +154,11 @@ def main():
     a = ap.parse_args()
     results = pathlib.Path(a.results).resolve()
     seq = order_check(a.vlen, results, pathlib.Path(a.spec).resolve())
+    seq["phase1_simulator"] = phase1_simulator(a.vlen, run_boot.simulator(a.vlen),
+                                               ROOT / ("results/phase1/vlen_%d/build_receipt.json" % a.vlen))
+    if not seq["phase1_simulator"]["unmodified"]:
+        seq.update(allowed=False, reason="%s; the simulator is not the Phase-1 build in %s" % (
+            seq.get("reason"), seq["phase1_simulator"]["build_receipt"]))
     if a.order_check_only:
         print(json.dumps(seq, indent=1))
         return 0 if seq["allowed"] else 2

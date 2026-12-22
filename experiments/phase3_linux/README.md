@@ -61,7 +61,7 @@ for v in 256 512 1024 2048; do python3 experiments/phase3_linux/scripts/qualify.
 ```
 Then commit `results/phase3/`.
 
-The human owner approved a parallel rule on 2026-12-22 (`SYS-22`, spec edit `Spec-SYS22-G5L-Parallel`): once 128 and 256 PASS, the research widths 512, 1024 and 2048 may run concurrently. `qualify.py` honours this only when the `SPEC.md` passed with `--spec` (default: `specs_cacheflex/SPEC.md`) carries the rule in section 4. It records the rule, the section-4 hash and the 128/256 receipt states in `sequence.json`. Concurrent runs:
+The human owner approved a parallel rule on 2026-12-22 (`SYS-22`, decision `DEC-SYS22-G5L-PARALLEL-2026-12-22`, spec edit `Spec-SYS22-G5L-Parallel`): once 128 and then 256 pass all 16 G5L-RTL cells, the research widths 512, 1024 and 2048 may run concurrently. `qualify.py` honours this only when the `SPEC.md` passed with `--spec` (default: `specs_cacheflex/SPEC.md`) carries the rule in section 4. A width counts as passed only when its width status and each of the 16 cells (`G5L_RTL_CELLS`: T01, T02, T03, the 11 T04 cells, T15, T16) are PASS. Every width must also run the unmodified Phase-1 simulator, whose sha256 must equal `results/phase1/vlen_N/build_receipt.json`. `sequence.json` records the rule, the decision, the section-4 hash, the 128/256 cell states and the simulator provenance. Concurrent runs:
 ```
 for v in 512 1024 2048; do python3 experiments/phase3_linux/scripts/qualify.py --vlen $v --no-summarize & done; wait
 python3 experiments/phase3_linux/scripts/summarize.py      # once; it also takes an exclusive lock on results/phase3

@@ -1,9 +1,12 @@
 """qualify.py order check (SPEC.md section 4, SYS-22) for G5L-RTL.
 
-The ascending rule: VLEN N runs only after VLEN N-1 is PASS.  The research widths 512/1024/2048 may
-also run in parallel once 128 and 256 are PASS, but only when the SPEC.md section 4 in force carries
-that rule (human owner approval 2026-12-22, Spec-SYS22-G5L-Parallel).
+The ascending rule: VLEN N runs only after VLEN N-1's 16 G5L-RTL cells are PASS.  The research
+widths 512/1024/2048 may also run in parallel once 128 and 256 pass all 16, but only when the
+SPEC.md section 4 in force carries that rule (human owner decision DEC-SYS22-G5L-PARALLEL-2026-12-22,
+Spec-SYS22-G5L-Parallel).  The fixtures build both spec variants from the in-repo SPEC.md, so the
+tests hold before and after that edit lands.
 """
+import hashlib
 import importlib.util
 import json
 
@@ -14,30 +17,57 @@ spec = importlib.util.spec_from_file_location("qualify", ROOT / "experiments/pha
 qualify = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qualify)
 
-RULE_LINE = "- G5L-RTL (normal-L2 BL Linux): once 128 and 256 PASS, 512/1024/2048 may run in parallel.\n"
+# abridged from the approved SPEC.md section 4 text
+RULE_TEXT = (
+    "  - **Versioned Owner Decision `DEC-SYS22-G5L-PARALLEL-2026-12-22` (Human-Approved Exception for "
+    "`G5L-RTL`):**\n"
+    "    - *Two-step sequential diagnostic gate before parallel research widths:* Only after both `128` and "
+    "`256` have sequentially passed all 16 `G5L-RTL` cells may `512`, `1024`, and `2048` run **concurrently "
+    "in parallel** (3 Verilator processes total).\n")
+APPROVED_CELLS = ["LNX-T01", "LNX-T02", "LNX-T03", "LNX-T04/gemm_16x16x64", "LNX-T04/gemm_W1_s64",
+                  "LNX-T04/gemm_W2_s64", "LNX-T04/gemm_W3_s64", "LNX-T04/gemm_W4_s64", "LNX-T04/gemm_W5_s64",
+                  "LNX-T04/gemm_W6_s64", "LNX-T04/gemm_W7_s64", "LNX-T04/attention", "LNX-T04/attention_fused",
+                  "LNX-T04/l2bench", "LNX-T15", "LNX-T16"]
 
 
-def results(tmp_path, statuses):
+def results(tmp_path, statuses, drop=()):
     res = tmp_path / "results"
     for vl, st in statuses.items():
         d = res / ("vlen_%d" % vl)
         d.mkdir(parents=True)
-        (d / "qualification.details.json").write_text(json.dumps({"g5l_rtl_width_status": st, "g5l_rtl_cells": {}}))
+        cells = {c: st for c in qualify.G5L_RTL_CELLS if c not in drop}     # make_receipts.py's details shape
+        (d / "qualification.details.json").write_text(json.dumps({"g5l_rtl_width_status": st,
+                                                                  "g5l_rtl_cells": cells}))
     return res
 
 
 def spec_file(tmp_path, with_rule):
-    text = (ROOT / "specs_cacheflex/SPEC.md").read_text()
-    if with_rule:
-        head, sep, tail = text.partition("\n## 5.")
-        text = head.rstrip("\n") + "\n" + RULE_LINE + "\n" + sep + tail
+    head, sep, tail = (ROOT / "specs_cacheflex/SPEC.md").read_text().partition("\n## 5.")
+    pre, h4, sec4 = head.partition("\n## 4.")
+    sec4 = "".join(ln for ln in sec4.splitlines(True) if "g5l" not in ln.lower())    # pre-decision text
+    sec4 = sec4.rstrip("\n") + "\n" + (RULE_TEXT if with_rule else "") + "\n"
     p = tmp_path / ("SPEC_rule.md" if with_rule else "SPEC.md")
-    p.write_text(text)
+    p.write_text(pre + h4 + sec4 + sep + tail)
     return p
 
 
-def test_current_spec_has_no_parallel_rule():
-    assert not qualify.parallel_rule(qualify.SPEC)["in_force"]
+def test_cells_are_the_16_of_the_decision():
+    assert sorted(qualify.G5L_RTL_CELLS) == sorted(APPROVED_CELLS) and len(set(APPROVED_CELLS)) == 16
+
+
+def test_committed_vlen128_passes_all_16_cells():
+    st = qualify.width_status(ROOT / "results/phase3", 128)
+    assert st["passed"] and st["cells_pass"] == "16/16", st["status"]
+
+
+def test_rule_detection(tmp_path):
+    off, on = qualify.parallel_rule(spec_file(tmp_path, False)), qualify.parallel_rule(spec_file(tmp_path, True))
+    assert not off["in_force"] and off["decision"] is None
+    assert on["in_force"] and on["decision"] == "DEC-SYS22-G5L-PARALLEL-2026-12-22"
+    assert off["section4_sha256"] != on["section4_sha256"]
+    # the in-repo SPEC.md: in force exactly when it carries the decision (before or after it lands)
+    cur = qualify.parallel_rule(qualify.SPEC)
+    assert cur["in_force"] == bool(cur["decision"])
 
 
 @pytest.mark.parametrize("vlen,prior,allowed", [
@@ -56,6 +86,11 @@ def test_ascending_rule_without_the_parallel_rule(tmp_path, vlen, prior, allowed
     assert rec["allowed"] is allowed, rec["reason"]
 
 
+def test_previous_width_needs_all_16_cells(tmp_path):
+    rec = qualify.order_check(256, results(tmp_path, {128: "PASS"}, drop=("LNX-T16",)), spec_file(tmp_path, False))
+    assert not rec["allowed"] and rec["previous_width_cells_pass"] == "15/16", rec["reason"]
+
+
 @pytest.mark.parametrize("vlen", [512, 1024, 2048])
 def test_parallel_research_widths_once_128_and_256_pass(tmp_path, vlen):
     rec = qualify.order_check(vlen, results(tmp_path, {128: "PASS", 256: "PASS"}), spec_file(tmp_path, True))
@@ -64,16 +99,30 @@ def test_parallel_research_widths_once_128_and_256_pass(tmp_path, vlen):
     assert rec["rule"] == (qualify.PARALLEL_RULE if vlen > 512 else qualify.order_check(128, tmp_path)["rule"])
     par = rec["parallel_research_widths"]
     assert par["spec"]["in_force"] and len(par["spec"]["section4_sha256"]) == 64
-    assert {k: v["status"] for k, v in par["prerequisites"].items()} == {"128": "PASS", "256": "PASS"}
+    assert par["spec"]["decision"] == "DEC-SYS22-G5L-PARALLEL-2026-12-22"
+    assert {k: (v["status"], v["cells_pass"]) for k, v in par["prerequisites"].items()} == \
+        {"128": ("PASS", "16/16"), "256": ("PASS", "16/16")}
 
 
-@pytest.mark.parametrize("prior", [{128: "PASS"}, {128: "PASS", 256: "FAIL"}, {256: "PASS"}])
-def test_parallel_rule_still_needs_128_and_256(tmp_path, prior):
+@pytest.mark.parametrize("prior,drop", [({128: "PASS"}, ()), ({128: "PASS", 256: "FAIL"}, ()), ({256: "PASS"}, ()),
+                                        ({128: "PASS", 256: "PASS"}, ("LNX-T04/l2bench",))])
+def test_parallel_rule_still_needs_128_and_256(tmp_path, prior, drop):
     for vlen in (1024, 2048):
-        rec = qualify.order_check(vlen, results(tmp_path / str(vlen), prior), spec_file(tmp_path, True))
+        rec = qualify.order_check(vlen, results(tmp_path / str(vlen), prior, drop), spec_file(tmp_path, True))
         assert not rec["allowed"], (vlen, rec["reason"])
 
 
 def test_parallel_rule_never_reorders_the_diagnostic_widths(tmp_path):
     rec = qualify.order_check(256, results(tmp_path, {}), spec_file(tmp_path, True))
     assert not rec["allowed"] and "parallel_research_widths" not in rec
+
+
+def test_simulator_must_be_the_phase1_build(tmp_path):
+    sim = tmp_path / "simulator"
+    sim.write_bytes(b"verilated")
+    receipt = tmp_path / "build_receipt.json"
+    receipt.write_text(json.dumps({"build": {"simulator_sha256": hashlib.sha256(b"verilated").hexdigest()}}))
+    assert qualify.phase1_simulator(512, sim, receipt)["unmodified"]
+    sim.write_bytes(b"rebuilt")
+    assert not qualify.phase1_simulator(512, sim, receipt)["unmodified"]
+    assert not qualify.phase1_simulator(512, tmp_path / "missing", receipt)["unmodified"]
