@@ -14,8 +14,7 @@ Measure conventional private L2 (`BL`) vs dynamically way-repurposed CacheFlex L
 - **Linux Extension (`L2-LNX-01`):** Repeat paired BL/CF L2 microbenchmarks from guest Linux userspace across `512/1024/2048` (after diagnostic `128/256`), separating kernel/ioctl/scheduling overhead from bare-metal.
 
 ### Normative 156-Cell Standalone L2 Target Grid (`L2-REQ-018` – `L2-REQ-020`)
-
-Cartesian product over `VLEN ∈ {512, 1024, 2048}` × `environment ∈ {rtl_sim, u50_board}` (all start `NOT_RUN`; cell ID: `L2-{scenario}-{BL|CF}-{VLEN}-{ways}-{environment}`). Diagnostic `128/256` runs precede wider qualification as separate `PROJECT_EXTENSION` entries and do not expand this 156-cell grid.
+Cartesian product over `VLEN ∈ {512, 1024, 2048}` × `environment ∈ {rtl_sim, u50_board}` (all start `NOT_RUN`; cell ID: `L2-{scenario}-{BL|CF}-{VLEN}-{ways}-{environment}`). Diagnostic `128/256` qualification runs precede wider qualification as separate `DIAGNOSTIC_BRINGUP` entries (with extra performance runs at `128/256` classified `PROJECT_EXTENSION` per `SPEC.md` `SYS-06`/`SYS-23`) and do not expand this 156-cell grid.
 
 | Scenario | Protocol | Mode / Initial SPM Ways | Checks | Cells / (VLEN × Env) |
 |---|---|---|---|---:|
@@ -37,8 +36,6 @@ Cartesian product over `VLEN ∈ {512, 1024, 2048}` × `environment ∈ {rtl_sim
 
 **Total:** `(8×2 + 6 + 4) × 3 × 2 = 156` target cells.
 **L2 Acceptance Tests (`L2-T01..T24`):** `T01` SRAM/way identity; `T02..T04` 512/1024/2048 configs; `T05` L2 hit latency; `T06` miss/HBM latency; `T07` sequential R/W BW; `T08` random/conflict eviction; `T09` dirty victim WB; `T10` BL zero-SPM & CF-off cost; `T11` cache capacity regression; `T12` SPM read latency; `T13` SPM store BW; `T14` `spm_cp` cost/coherence; `T15` `spm_wb` cost/coherence; `T16` lazy conversion overhead; `T17` dealloc restoration; `T18` 0/1/2/4-way sweep; `T19` contention stress; `T20` BL/CF fairness & oracle; `T21` W1–W7 end-to-end; `T22` amortization break-even; `T23` U50 clock/SLR/sensor telemetry; `T24` raw provenance.
-
----
 
 ## 2. Canonical FP16 GEMM Workloads (`W1` – `W7`) & Co-Design Rules (`CD-001` – `CD-012`)
 
