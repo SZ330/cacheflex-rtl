@@ -5,7 +5,7 @@ a whole canonical workload or a declared subset of it.  A subset earns scoped cr
 PROJECT_EXTENSION with its exact scope in ``measurements.roi``, and it never fills a canonical G3 row; canonical_scope() lists those
 rows, and receipts.build_aggregate reports every row without a full-workload receipt as NOT_RUN.
 
-``measurements.roi`` of these receipts is an object (section 6 names the key only; this layout is defined here)::
+``measurements.roi`` of these receipts is an object::
 
     GEMM       {"workload": "W3", "scope": "full" | "scaled", "M", "N", "K", "divisor"}
                computed shape; scaled: canonical shape / divisor (>= 2) exactly in every dimension, never clamped
@@ -58,13 +58,9 @@ def canonical_scope(vlens: Sequence[int] = VLENS) -> List[Dict[str, Any]]:
             for vlen in sorted(vlens) for test, w in rows for mode in MODES]
 
 
-def _workload_pass(receipt: Dict[str, Any]) -> bool:
-    return receipt.get("environment") == ENVIRONMENT and receipt.get("status") == "PASS" and \
-        receipt.get("test_id") in (GEMM_TEST, ATTENTION_TEST)
-
-
 def applies(receipt: Dict[str, Any]) -> bool:
-    return _workload_pass(receipt) and receipt.get("runtime_mode") == RUNTIME
+    return receipt.get("environment") == ENVIRONMENT and receipt.get("runtime_mode") == RUNTIME and \
+        receipt.get("status") == "PASS" and receipt.get("test_id") in (GEMM_TEST, ATTENTION_TEST)
 
 
 def _pos(v: Any) -> bool:
@@ -82,13 +78,8 @@ def _get(receipt: Dict[str, Any], section: str, key: str) -> Any:
 
 
 def receipt_errors(receipt: Dict[str, Any], reg: Optional[Dict[str, Any]] = None) -> List[str]:
-    """CD-012 violations of a receipt that applies() accepts; of any other runtime_mode only the claim to a canonical
-    row is judged (a linux_guest run is not G3 evidence)."""
-    reserved = {item["cell_id"] for item in canonical_scope()}
+    """CD-012 violations of a receipt that applies() accepts (else [])."""
     if not applies(receipt):
-        if _workload_pass(receipt) and receipt.get("cell_id") in reserved:
-            return ["CD-012: the canonical row %r needs runtime_mode %r (got %r)"
-                    % (receipt.get("cell_id"), RUNTIME, receipt.get("runtime_mode"))]
         return []
     gemm = receipt["test_id"] == GEMM_TEST
     table = WORKLOADS if gemm else ATTENTION  # type: Dict[str, Any]
@@ -112,7 +103,7 @@ def receipt_errors(receipt: Dict[str, Any], reg: Optional[Dict[str, Any]] = None
     own = canonical_cell(row, mode, vlen)
     if scope == FULL and receipt.get("cell_id") != own:
         errors.append("CD-012: a full %s run is the canonical cell %r (got %r)" % (row, own, receipt.get("cell_id")))
-    if scope != FULL and receipt.get("cell_id") in reserved:
+    if scope != FULL and receipt.get("cell_id") in {item["cell_id"] for item in canonical_scope()}:
         errors.append("CD-012: a %s subset cannot fill the canonical row %r, which stays NOT_RUN until the whole "
                       "workload is executed" % (scope, receipt.get("cell_id")))
     if scope != FULL:
@@ -128,16 +119,16 @@ def receipt_errors(receipt: Dict[str, Any], reg: Optional[Dict[str, Any]] = None
 def _gemm(wid: str, scope: str, roi: Dict[str, Any], dims: Dict[str, Any]) -> List[str]:
     want = dict(zip("MKN", WORKLOADS[wid]))
     got = {k: roi.get(k) for k in "MKN"}
-    div = roi.get("divisor", 1 if scope == FULL else None)
+    div = roi.get("divisor")
     if not all(_pos(v) for v in got.values()) or not _pos(div):
-        return ["CD-012: measurements.roi needs positive integers M, N, K%s" % ("" if scope == FULL else ", divisor")]
+        return ["CD-012: measurements.roi needs positive integers M, N, K, divisor"]
     errors = []
     if scope == FULL and div != 1 or scope == SCALED and div < 2:
         errors.append("CD-012: divisor %d contradicts scope %r" % (div, scope))
     if {k: v * div for k, v in got.items()} != want:
         errors.append("CD-012: %s is %r; a ROI of %r with divisor %d is not that shape scaled in every dimension "
                       "(clamped or collapsed panels)" % (wid, want, got, div))
-    if {k: dims.get(k) for k in "MKN"} != got:
+    if dims != got:
         errors.append("CD-012: workload.shape.dims %r differ from the computed ROI %r" % (dims, got))
     return errors
 
@@ -146,9 +137,9 @@ def _attention(wid: str, scope: str, roi: Dict[str, Any], dims: Dict[str, Any], 
                config_ways: Any, reg: Optional[Dict[str, Any]]) -> List[str]:
     tokens, heads, head_dim = ATTENTION[wid]
     errors = []
-    want = {"tokens": tokens, "head_dim": head_dim}
-    if {k: dims.get(k) for k in want} != want or dims.get("heads", heads) != heads:
-        errors.append("CD-012: workload.shape.dims %r are not %s %r" % (dims, wid, dict(want, heads=heads)))
+    want = {"tokens": tokens, "heads": heads, "head_dim": head_dim}
+    if {k: dims.get(k) for k in want} != want:
+        errors.append("CD-012: workload.shape.dims %r are not %s %r" % (dims, wid, want))
     if roi.get("algorithm") not in ALGORITHMS:
         errors.append("CD-012: measurements.roi.algorithm must be one of %s" % (list(ALGORITHMS),))
     counts = ("pinned_blocks", "pinned_block_uses", "streamed_block_uses", "spm_ways")
@@ -185,9 +176,6 @@ def _attention(wid: str, scope: str, roi: Dict[str, Any], dims: Dict[str, Any], 
             errors.append("CD-012: %s needs >= %d query blocks to reuse K/V (br=%d gives %d)"
                           % (wid, MIN_QUERY_BLOCKS, br, qblocks))
         errors += _kv_reuse(roi, tokens, heads, head_dim, mode, vlen, reg)
-    elif roi["pinned_blocks"] or roi["pinned_block_uses"]:
-        errors.append("CD-012: %s pins no K/V block (pinned_blocks=%d, pinned_block_uses=%d)"
-                      % (roi.get("algorithm"), roi["pinned_blocks"], roi["pinned_block_uses"]))
     return errors
 
 

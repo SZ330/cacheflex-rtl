@@ -1,12 +1,13 @@
 """O-09 / O-10 (ISA-10) evidence rules of VERIFICATION_SPEC.md section 3, shared by both users:
 
   * the SIM-006 self-qualification (osuite.py, environment isa_model) applies them to TLM measurements;
-  * the receipt validator (receipts.py) applies them to hardware PASS receipts of test_id O-09 / O-10 / ISA-10.
+  * the receipt validator (receipts.py) applies them to hardware PASS receipts of test_id O-09 / O-10 / ISA-10 and to
+    composite hardware receipts of any status that credit one of these as PASS.
 
 Every verdict is recomputed from raw samples and counts; a summary flag in the evidence is never trusted.
 
-Evidence lives in ``correctness.orderings["O-09"]`` / ``correctness.orderings["O-10"]``.  Section 6 and the
-registry do not define these paths; this module does (counts are JSON integers, never booleans)::
+Evidence lives in ``correctness.orderings["O-09"]`` / ``correctness.orderings["O-10"]``, the normative layout of the
+section 3 receipt evidence contract (counts are JSON integers, never booleans)::
 
     "O-09": {"progress": {"rounds": [{"bridge": cyc, "loads": cyc, "bridge_then_loads": cyc}, ...]},
              "hardware_evidence": {"counter": name, "value": n}}
@@ -199,10 +200,8 @@ def composite_claim_errors(receipt: Dict[str, Any], newly_emitted: bool = False)
     its evidence.  Immutable receipts from before the layout was frozen may hold it in ``correctness.gates`` and give
     the O-09 overlap counter in an ``rtl_evidence`` list; the same raw rounds and count are then judged by the same
     checks.  A legacy O-10 object lacks most of the evidence and is never enough.  newly_emitted=True (producers)
-    accepts ``correctness.orderings`` in the frozen layout only.
-
-    validate_receipt judges only the reserved test_ids; callers that publish or consume composite receipts apply this
-    function as well."""
+    accepts ``correctness.orderings`` in the frozen layout only; validate_receipt cannot tell when a receipt was
+    emitted and uses the default."""
     correctness = receipt.get("correctness") if isinstance(receipt.get("correctness"), dict) else {}
     orderings, gates = correctness.get("orderings"), correctness.get("gates")
     names = _credited(receipt.get("gates")) + _credited(gates) + _credited(orderings)

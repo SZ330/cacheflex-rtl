@@ -833,12 +833,17 @@ def _pass(r: Dict[str, Any], t: _Tables, base_dir: Optional[str], lock_pins: Opt
 
 
 def _domain_rules(r: Dict[str, Any], reg: Dict[str, Any], errors: List[str]) -> None:
-    """Evidence rules of reserved test_ids; an isa_model O-xx receipt was already rejected by _consistency."""
-    rule = ordering.EVIDENCE_TEST_IDS.get(r["test_id"]) if isinstance(r.get("test_id"), str) else None
-    if rule is not None and r.get("environment") != "isa_model":
-        orderings = get_path(r, "correctness.orderings")
-        errors += ["%s PASS: %s" % (r["test_id"], e)
-                   for e in ordering.evidence_errors(rule, None if orderings is _MISSING else orderings)]
+    """Section 3 evidence contract and CD-012.  O-09 / O-10 / ISA-10 evidence is judged on (a) PASS receipts of these
+    test_ids and (b) composite receipts of any status that credit one of them as PASS.  Model receipts are SIM-006
+    self-qualification: an isa_model O-xx receipt was already rejected by _consistency."""
+    if r.get("environment") != "isa_model":
+        own = []  # type: List[str]
+        rule = ordering.EVIDENCE_TEST_IDS.get(r["test_id"]) if isinstance(r.get("test_id"), str) else None
+        if rule is not None and r.get("status") == "PASS":
+            orderings = get_path(r, "correctness.orderings")
+            own = ordering.evidence_errors(rule, None if orderings is _MISSING else orderings)
+        errors += ["%s PASS: %s" % (r["test_id"], e) for e in own]
+        errors += ["credited subgate: %s" % e for e in ordering.composite_claim_errors(r) if e not in own]
     errors += cd012.receipt_errors(r, reg)
 
 
@@ -865,7 +870,7 @@ def validate_receipt(receipt: Any, reg: Optional[Dict[str, Any]] = None, base_di
     _status(receipt, t, errors)
     if receipt.get("status") == t.st_pass:
         _pass(receipt, t, base_dir, lock_pins, errors)
-        _domain_rules(receipt, reg, errors)
+    _domain_rules(receipt, reg, errors)
     return errors
 
 

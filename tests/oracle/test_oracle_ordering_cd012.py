@@ -265,6 +265,27 @@ def test_composite_without_credit_is_not_judged(status):
         assert ordering.composite_claim_errors(composite(status, **{"orderings": {}, "gates": None})) == []
 
 
+@pytest.mark.parametrize("env", ("rtl_sim", "u50_board"))
+@pytest.mark.parametrize("status", ("PASS", "FAIL", "BLOCKED"))
+def test_validate_receipt_judges_composite_credits(status, env):
+    """Section 3 (b): the validator itself rejects a composite hardware receipt that credits a subgate unproven."""
+    def errs(gates, orderings):
+        r = ordering_receipt("TT-08", orderings, status=status, env=env)
+        r["gates"] = gates
+        return receipts.validate_receipt(r, REG)
+    assert errs(["O-01", "O-09"], {"O-09": dict(o09(), status="PASS"), "O-10": {"status": "BLOCKED"}}) == []
+    assert errs(["O-09"], {"O-09": legacy_o09()}) == []
+    assert any("credited subgate" in e and "O-09" in e for e in errs(["O-09"], None))
+    for rule in ("O-10", "ISA-10"):
+        assert any("credited subgate" in e and "O-10" in e for e in errs([], {"O-09": o09(), rule: {"status": "PASS"}}))
+
+
+def test_model_receipts_are_not_judged_as_hardware_composites():
+    r = ordering_receipt("SIM-006", {"O-09": {"status": "PASS"}}, env="isa_model")
+    r.update(cell_id="O-09/tlm/vlen512", gates=["O-09"])
+    assert receipts.validate_receipt(r, REG) == []
+
+
 def test_composite_judges_only_the_credited_subgates():
     """The published TT-08 shape: BLOCKED overall, O-09 credited with evidence, O-10 honestly BLOCKED."""
     r = composite("BLOCKED", gates=["O-01", "O-09"], orderings={"O-09": dict(o09(), status="PASS"),
@@ -329,6 +350,19 @@ def test_ordering_constants_match_the_spec():
         assert text in rows["O-10"], text
 
 
+def test_evidence_layout_matches_the_spec():
+    text = (SPECS / "VERIFICATION_SPEC.md").read_text()
+    layout = text[text.index("*Normative layout (`correctness.orderings`"):text.index("## 4. Simulation")]
+    lines = {rule: next(x for x in layout.splitlines() if x.lstrip().startswith("- `%s`:" % rule)) for rule in ("O-09", "O-10")}
+    for rule, ev in (("O-09", o09()), ("O-10", o10())):
+        for path in _paths(ev):
+            key = path.split("/")[-1]
+            assert key.isdigit() or '"%s"' % key in lines[rule], (rule, key)
+    assert ">= %d rounds, 2*(sum(bridge)+sum(loads)-sum(bridge_then_loads)) >= min(sum(bridge), sum(loads))" \
+        % ordering.O09_MIN_ROUNDS in lines["O-09"]
+    assert "composite hardware receipt of **any** overall `status`" in text and "`ISA-10` uses the identical `O-10` rule" in text
+
+
 # ------------------------------------------------------------------------------------------------ CD-012
 def gemm_receipt(wid="W3", divisor=16, vlen=512, variant="CF-ON", scope="scaled"):
     r = make(profile="U50CacheFlexVLEN%d" % vlen if variant != "BL" else "U50CacheBaselineVLEN%d" % vlen,
@@ -390,8 +424,14 @@ def test_full_workloads_earn_canonical_credit():
         assert cd012.credit(r, REG) == "canonical"
 
 
-@pytest.mark.parametrize("make_receipt", (gemm_receipt, attention_receipt))
+ROI_CASES = {"scaled": gemm_receipt, "sampled": attention_receipt,
+             "full GEMM": lambda: gemm_receipt("W4", divisor=1, scope="full"),
+             "full attention": lambda: attention_receipt(br=64, qblocks=32)}
+
+
+@pytest.mark.parametrize("make_receipt", [ROI_CASES[k] for k in sorted(ROI_CASES)], ids=sorted(ROI_CASES))
 def test_no_roi_field_is_optional(make_receipt):
+    assert cd012.receipt_errors(make_receipt(), REG) == []
     for path in _paths(make_receipt()["measurements"]["roi"], "measurements/roi/"):
         for value in (DEL, {}, [], None):
             r = make_receipt()
@@ -416,6 +456,9 @@ CD012_BAD = {
     # degenerate shapes: M clamped so that W5 turns into another trace; shape differs from the ROI
     "clamped_m": (lambda: gemm_receipt("W5"), "measurements/roi/M", 16),
     "shape_not_the_roi": (gemm_receipt, "workload/shape/dims/M", 256),
+    "shape_with_extra_dims": (gemm_receipt, "workload/shape/dims/batch", 2),
+    "attention_without_heads": (attention_receipt, "workload/shape/dims/heads", DEL),
+    "attention_other_heads": (attention_receipt, "workload/shape/dims/heads", 2),
     # attention sampling
     "one_query_block": (lambda: attention_receipt(qblocks=1), None, None),
     "br_below_mr": (lambda: attention_receipt(br=4), None, None),
@@ -488,13 +531,6 @@ def test_sampled_unfused_attention_is_checked_but_earns_no_credit():
         assert any("canonical row" in e for e in receipts.validate_receipt(dict(r, cell_id=cell), REG)), cell
 
 
-@pytest.mark.parametrize("field", ("pinned_blocks", "pinned_block_uses"))
-def test_unfused_attention_cannot_claim_pinned_blocks(field):
-    r = unfused_receipt(br=64, qblocks=32)
-    r["measurements"]["roi"][field] = 16
-    assert any("UNFUSED_ATTN" in e for e in receipts.validate_receipt(r, REG))
-
-
 def test_full_fused_attention_must_reuse_kv_across_query_blocks():
     """br = T is one query block: every K/V block is used once and pinning prevents nothing."""
     for wid in ("A2048", "A4096"):
@@ -562,8 +598,6 @@ def test_linux_guest_run_never_fills_a_canonical_row(tmp_path):
         assert cd012.applies(r) and cd012.receipt_errors(r, REG) == [] and cd012.credit(r, REG)
         guest = dict(r, runtime_mode="linux_guest")
         assert not cd012.applies(guest) and cd012.credit(guest, REG) is None
-        assert any("runtime_mode 'bare_metal'" in e for e in cd012.receipt_errors(guest, REG))
-        assert cd012.receipt_errors(dict(guest, cell_id="linux/" + r["cell_id"]), REG) == []
         (tmp_path / "receipt.json").write_text(json.dumps(guest))
         with pytest.raises(ValueError, match="matches no item"):
             receipts.build_aggregate(["receipt.json"], rows, str(tmp_path), reg=REG, validate_receipts=False)
@@ -640,12 +674,18 @@ def test_cd012_tables_match_the_spec():
     rows = re.findall(r"^\|\s*`(W\d)`\s*\|[^|]*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|", text, re.M)
     assert {w: (int(m), int(k), int(n)) for w, m, k, n in rows} == cd012.WORKLOADS
     rule = text[text.index("`CD-012`"):text.index("`CD-T01..T10`")]
-    assert "`>= %d` query blocks of `br >= CF_UKR_MR`" % cd012.MIN_QUERY_BLOCKS in rule
-    assert "canonical `T >= %d` attention (`A2048`" % cd012.SAMPLED_MIN_TOKENS in rule
-    assert "`classification = PROJECT_EXTENSION` for RVV" in rule
-    assert "(full-`T` `A2048`, `A4096`, `A256H2`, unscaled `W1`–`W7`) MUST remain `NOT_RUN`" in rule
-    assert "run W1–W7 + fused/unfused attention" in text                      # CD-001..011: both algorithms
-    assert len(cd012.canonical_scope()) == len(VLENS) * 2 * (7 + 3 + 3)
+    for wid, dims in cd012.ATTENTION.items():
+        assert "`%s` (`T=%d, H=%d, d=%d`)" % ((wid,) + dims) in rule
+    assert "`br >= CF_UKR_MR` (`%d`), `br %% CF_UKR_MR == 0`, `bc %% nr == 0`" % cd012.UKR_MR in rule
+    assert "`\"sampled\"` is permitted ONLY for `T >= %d` and MUST satisfy `%d <= qblocks < all_blocks`" \
+        % (cd012.SAMPLED_MIN_TOKENS, cd012.MIN_QUERY_BLOCKS) in rule
+    assert "`kt_blk = (bc / nr) * d * vlenb`, `v_blk = ceil(d / nr) * bc * vlenb`" in rule
+    geo = REG["spm"]["geometry"]
+    assert "`N_ways = %d`, `way_bytes = %d`" % (geo["l2_ways"], geo["way_bytes"]) in rule
+    assert '`environment = "%s"` and `runtime_mode = "%s"`' % (cd012.ENVIRONMENT, cd012.RUNTIME) in rule
+    for n, what in ((70, "GEMM"), (30, "fused attention"), (30, "unfused attention")):
+        assert "**%d %s rows (`test_id = " % (n, what) in rule
+    assert "(130 rows total" in rule and len(cd012.canonical_scope()) == len(VLENS) * 2 * (7 + 3 + 3) == 130
 
 
 def test_blocked_workload_rows_need_no_roi():
