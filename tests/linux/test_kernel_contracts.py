@@ -201,6 +201,22 @@ def test_ocelot_sfence_erratum_is_pinned_and_complete():
     assert "cacheflex: errata ocelot_sfence_addr: " in line
 
 
+def test_ocelot_sc_fail_count_erratum_is_pinned_and_complete():
+    """0004: every trap return ends with a failed SC to a second address, so the Ocelot BOOM L1D
+    failed-SC debug count (dcache.scala:704) never accumulates on restore_all's clearing SC."""
+    cfg = (ROOT / "linux/kernel/config").read_text()
+    assert "CONFIG_RISCV_ERRATA_OCELOT_SC_FAIL_COUNT=y" in cfg.splitlines()
+    p = ROOT / "linux/patches/linux/0004-riscv-ocelot-sc-fail-count-errata.patch"
+    entry = patch_file_added_lines(p, "arch/riscv/kernel/entry.S")
+    assert "#ifdef CONFIG_RISCV_ERRATA_OCELOT_SC_FAIL_COUNT" in entry
+    # AMOs take no offset: the second SC's address is formed in t0, which restore_all reloads
+    assert "addi t0, sp, PT_STATUS" in entry and "REG_SC x0, a0, (t0)" in entry
+    body = p.read_text().split("\ndiff --git a/arch/riscv/kernel/entry.S", 1)[1]
+    assert body.index(" \tREG_SC x0, a2, PT_EPC(sp)") < body.index("+\tREG_SC x0, a0, (t0)")
+    line = patch_file_added_lines(p, "arch/riscv/kernel/cacheflex.c")
+    assert "cacheflex: errata ocelot_sc_fail_count: " in line
+
+
 def test_reserved_memory_scan_precedes_top_down_allocations():
     """0003: memblock is bottom-up from paging_init() until /reserved-memory is registered, so the
     dram_layout no-map regions at the top of RAM (MAILBOX) cannot be taken first."""

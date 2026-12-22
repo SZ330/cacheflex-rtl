@@ -50,7 +50,7 @@ Boot HART PMP Address Bits: 54
 Boot HART MHPM Count      : 0
 Boot HART MIDELEG         : 0x0000000000000222
 Boot HART MEDELEG         : 0x000000000000b109
-[    0.000000] Linux version 6.2.0-cacheflex (cacheflex@build-host-phase3) (riscv64-unknown-linux-gnu-gcc (g2ee5e430018) 12.2.0, GNU ld (GNU Binutils) 2.39) #6 @1798761600
+[    0.000000] Linux version 6.2.0-cacheflex (cacheflex@build-host-phase3) (riscv64-unknown-linux-gnu-gcc (g2ee5e430018) 12.2.0, GNU ld (GNU Binutils) 2.39) #7 @1798761600
 [    0.000000] random: crng init done
 [    0.000000] OF: fdt: Ignoring memory range 0x80000000 - 0x80200000
 [    0.000000] Machine model: ucbbar,spike-bare
@@ -100,16 +100,17 @@ Boot HART MEDELEG         : 0x000000000000b109
 [    0.005435] cacheflex: boot handoff hart=0 a1=0x82200000 satp=0x0 sstatus=0x8000000200000600 (S-mode entry, MMU off)
 [    0.006065] cacheflex: boot_mode=linux_bl hw=absent (no sz330,cacheflex device-tree node (normal-L2 SoC)) l2_ways=0 l2_sets=0 hw_vlenb=16
 [    0.006785] cacheflex: errata ocelot_sfence_addr: page TLB flushes use the full sfence.vma (NBDTLB tlb.scala:339)
-[    0.007620] cacheflex: Linux RVV user context ENABLED (V in riscv,isa), vlenb=16, 544 B/task
-[    0.008225] clocksource: Switched to clocksource riscv_clocksource
-[    0.009050] Unpacking initramfs...
-[    0.013585] Freeing initrd memory: 2844K
-[    0.013830] workingset: timestamp_bits=62 max_order=16 bucket_order=0
-[    0.015490] Freeing unused kernel image (initmem) memory: 2104K
-[    0.015840] Run /init as init process
+[    0.007395] cacheflex: errata ocelot_sc_fail_count: trap return clears the reservation with a second SC to another address (L1D dcache.scala:704)
+[    0.008375] cacheflex: Linux RVV user context ENABLED (V in riscv,isa), vlenb=16, 544 B/task
+[    0.008995] clocksource: Switched to clocksource riscv_clocksource
+[    0.009790] Unpacking initramfs...
+[    0.014340] Freeing initrd memory: 2844K
+[    0.014580] workingset: timestamp_bits=62 max_order=16 bucket_order=0
+[    0.016245] Freeing unused kernel image (initmem) memory: 2104K
+[    0.016595] Run /init as init process
 @@CF PID1 pid=1 comm=init cmdline=earlycon=sbi console=hvc0 rdinit=/init
 @@CF STAGE pid1 uptime=0.01
-@@CF UNAME Linux cacheflex 6.2.0-cacheflex #6 @1798761600 riscv64
+@@CF UNAME Linux cacheflex 6.2.0-cacheflex #7 @1798761600 riscv64
 @@CF BEGIN cpuinfo
 processor	: 0
 hart		: 0
@@ -124,7 +125,7 @@ mimpid		: 0x0
 80000000-8003ffff : Reserved
 80200000-8dffffff : System RAM
   80201000-80cc64bf : Kernel image
-    80201000-80317f49 : Kernel code
+    80201000-80317f51 : Kernel code
     80800000-809fffff : Kernel rodata
     80c00000-80c8e73f : Kernel data
     80c8f000-80cc64bf : Kernel bss
@@ -132,8 +133,8 @@ mimpid		: 0x0
 @@CF END iomem
 @@CF BEGIN meminfo
 MemTotal:         213096 kB
-MemFree:          207116 kB
-MemAvailable:     204380 kB
+MemFree:          209108 kB
+MemAvailable:     206372 kB
 Buffers:               0 kB
 Cached:             2876 kB
 SwapCached:            0 kB
@@ -180,17 +181,17 @@ hart=0 a1=0x82200000 satp=0x0 sstatus=0x8000000200000600
 @@CF STAGE hello_static uptime=0.04
 @@CF ELF name=/usr/bin/cf_hello pid=21 ppid=1 uid=0 machine=riscv64 release=6.2.0-cacheflex
 @@CF EXIT hello_static rc=0
-@@CF STAGE hello_dynamic uptime=0.04
+@@CF STAGE hello_dynamic uptime=0.05
 @@CF ELF name=/usr/bin/cf_hello.dyn pid=22 ppid=1 uid=0 machine=riscv64 release=6.2.0-cacheflex
 @@CF EXIT hello_dynamic rc=0
 @@CF STAGE lnx_sys uptime=0.05
 @@CF BEGIN T03 pid=23
-@@CF CHECK T03 uname PASS sysname=Linux release=6.2.0-cacheflex machine=riscv64 version="#6 @1798761600"
+@@CF CHECK T03 uname PASS sysname=Linux release=6.2.0-cacheflex machine=riscv64 version="#7 @1798761600"
 @@CF CHECK T03 nanosleep_2ms PASS slept_ns=2080000
-@@CF CHECK T03 clock_monotonic PASS t0=0.053310000 t1=0.055390000
+@@CF CHECK T03 clock_monotonic PASS t0=0.054395000 t1=0.056475000
 @@CF CHECK T03 clock_realtime PASS r0=0 r1=0
 @@CF CHECK T03 itimer_sigalrm PASS alarms=3 after_ns=3025000
-@@CF KV T03 uptime="0.05 0.00"
+@@CF KV T03 uptime="0.06 0.00"
 @@CF CHECK T03 null_load_sigsegv PASS sig=11 code=1 addr=0x0
 @@CF CHECK T03 kernel_va_load_sigsegv PASS sig=11 code=1 addr=0xffffffff80000000 (user/kernel protection)
 @@CF CHECK T03 text_store_sigsegv PASS sig=11 code=2
@@ -203,28 +204,28 @@ hart=0 a1=0x82200000 satp=0x0 sstatus=0x8000000200000600
 @@CF CHECK T03 munmap_load_sigsegv PASS sig=11 code=1
 @@CF CHECK T03 pipe_rw PASS bytes=9
 @@CF CHECK T03 brk PASS grew=1048576
-@@CF CHECK T03 proc_version PASS "Linux version 6.2.0-cacheflex (cacheflex@build-host-phase3) (riscv64-unknown-linux-gnu-gcc (g2ee5e430018) 12.2.0, GNU ld (GNU Binutils) 2.39) #6 @1798761600"
+@@CF CHECK T03 proc_version PASS "Linux version 6.2.0-cacheflex (cacheflex@build-host-phase3) (riscv64-unknown-linux-gnu-gcc (g2ee5e430018) 12.2.0, GNU ld (GNU Binutils) 2.39) #7 @1798761600"
 @@CF CHECK T03 getpid PASS pid=23 ppid=1 uid=0
 @@CF CHECK T03 fork_cow_wait PASS pid=24 status=0x2a00
 @@CF CHECK T03 fork_exec_wait PASS pid=25 status=0x700
 @@CF CHECK T03 kill_sigterm PASS status=0xf
-[    0.069705] cf_lnx_sys[27]: unhandled signal 11 code 0x1 at 0x0000000000000000 in cf-tools[10000+67000]
-[    0.070275] CPU: 0 PID: 27 Comm: cf_lnx_sys Not tainted 6.2.0-cacheflex #6
-[    0.070675] Hardware name: ucbbar,spike-bare (DT)
-[    0.070950] epc : 0000000000011ce8 ra : 0000000000011ce6 sp : 00ffffffce12cbd0
-[    0.071385]  gp : 000000000007a0d0 tp : 00000000389ff7a0 t0 : 0000000000000000
-[    0.071805]  t1 : 000000000000000f t2 : 0000000000000000 s0 : 0000000000055000
-[    0.072240]  s1 : 0000000000054000 a0 : 0000000000000000 a1 : 0000000000000000
-[    0.072660]  a2 : 0000000000000000 a3 : 0000000000000000 a4 : 00000000000794c8
-[    0.073080]  a5 : 00000000000794e8 a6 : 0000000000021dde a7 : 00000000000000dc
-[    0.073515]  s2 : 00ffffffce12cf95 s3 : 0000000000054000 s4 : 00000000000103c8
-[    0.073935]  s5 : 0000000000000008 s6 : 000000002ec7c828 s7 : 0000000000000000
-[    0.074370]  s8 : 0000000000000000 s9 : 000000002ec7e5b8 s10: 0000000000000000
-[    0.074790]  s11: ffffffffffffffff t3 : 0000000000000000 t4 : 0000000000000000
-[    0.075210]  t5 : 0000000000000020 t6 : 0000000000000010
-[    0.075535] status: 0000000200004020 badaddr: 0000000000000000 cause: 000000000000000d
+[    0.070555] cf_lnx_sys[27]: unhandled signal 11 code 0x1 at 0x0000000000000000 in cf-tools[10000+67000]
+[    0.071125] CPU: 0 PID: 27 Comm: cf_lnx_sys Not tainted 6.2.0-cacheflex #7
+[    0.071525] Hardware name: ucbbar,spike-bare (DT)
+[    0.071800] epc : 0000000000011ce8 ra : 0000000000011ce6 sp : 00ffffffc45c6bd0
+[    0.072235]  gp : 000000000007a0d0 tp : 000000001371b7a0 t0 : 0000000000000000
+[    0.072655]  t1 : 000000000000000f t2 : 0000000000000000 s0 : 0000000000055000
+[    0.073090]  s1 : 0000000000054000 a0 : 0000000000000000 a1 : 0000000000000000
+[    0.073510]  a2 : 0000000000000000 a3 : 0000000000000000 a4 : 00000000000794c8
+[    0.073930]  a5 : 00000000000794e8 a6 : 0000000000021dde a7 : 00000000000000dc
+[    0.074365]  s2 : 00ffffffc45c6f95 s3 : 0000000000054000 s4 : 00000000000103c8
+[    0.074785]  s5 : 0000000000000008 s6 : 0000000017504828 s7 : 0000000000000000
+[    0.075220]  s8 : 0000000000000000 s9 : 00000000175065b8 s10: 0000000000000000
+[    0.075640]  s11: ffffffffffffffff t3 : 0000000000000000 t4 : 0000000000000000
+[    0.076075]  t5 : 0000000000000020 t6 : 0000000000000010
+[    0.076385] status: 0000000200004020 badaddr: 0000000000000000 cause: 000000000000000d
 @@CF CHECK T03 child_segv_killed PASS status=0xb
-@@CF CHECK T03 preemption PASS spins=98866,95512 child_nonvoluntary_switches=2,2 parent_before=6
+@@CF CHECK T03 preemption PASS spins=98866,94626 child_nonvoluntary_switches=2,2 parent_before=5
 @@CF CHECK T03 sched_yield PASS ok
 @@CF RESULT T03 PASS checks=25 failed=0
 @@CF EXIT lnx_sys rc=0
@@ -242,8 +243,8 @@ hart=0 a1=0x82200000 satp=0x0 sstatus=0x8000000200000600
 @@CF GEMM name=W1 scale=64 M=2 N=172 K=64 seed=53014 algo=0 rc=0 ns=485000 macs=22016 sha256=aae34cce698f5c3ce7989b4660b4757b02913ad6b0a5e6002d7f74753489a333
 @@CF GEMM name=W2 scale=64 M=4 N=64 K=64 seed=53015 algo=0 rc=0 ns=260000 macs=16384 sha256=677256113d8231307d6fbeaf47b6713d90f61b457f8831756279a3d8b22a915d
 @@CF GEMM name=W3 scale=64 M=4 N=32 K=32 seed=53016 algo=0 rc=0 ns=65000 macs=4096 sha256=1b0ff175df639dcde27193848f17f32e3573aea06f6091675ec1eb783ea4327a
-@@CF GEMM name=W4 scale=64 M=8 N=12 K=12 seed=53017 algo=0 rc=0 ns=20000 macs=1152 sha256=f41df9e58860611188ccd4fd147d98fc78e9a0907150fae54aa58170642d4ac4
-@@CF GEMM name=W5 scale=64 M=32 N=32 K=32 seed=53018 algo=0 rc=0 ns=380000 macs=32768 sha256=1410528d51c17731363f43b666f1f8bfe796034d2529793dd5258e88cdadeec0
+@@CF GEMM name=W4 scale=64 M=8 N=12 K=12 seed=53017 algo=0 rc=0 ns=35000 macs=1152 sha256=f41df9e58860611188ccd4fd147d98fc78e9a0907150fae54aa58170642d4ac4
+@@CF GEMM name=W5 scale=64 M=32 N=32 K=32 seed=53018 algo=0 rc=0 ns=395000 macs=32768 sha256=1410528d51c17731363f43b666f1f8bfe796034d2529793dd5258e88cdadeec0
 @@CF GEMM name=W6 scale=64 M=32 N=32 K=1 seed=53019 algo=0 rc=0 ns=50000 macs=1024 sha256=2012d87f2badafe33eb70d9fab7cd0fb4d0c98fd674c20302f92fb5d5d4d0460
 @@CF GEMM name=W7 scale=64 M=13 N=16 K=4 seed=53020 algo=0 rc=0 ns=20000 macs=832 sha256=7c5a27934c8b3e0da40c4d39a81519341e2818271b949a9e7a757a1a35b62a5e
 @@CF EXIT gemm_w_scaled rc=0
@@ -276,12 +277,12 @@ hart=0 a1=0x82200000 satp=0x0 sstatus=0x8000000200000600
 @@CF L2 ws_kib=1024 lines=16384 accesses=512 ns=5000 ns_per_access=9.8 cycles_per_access=5.0 checksum=279570368
 @@CF MEMCPY kib=64 ns=35000 bytes_per_us=1872.5 equal=1 sha256=729512428e9663885f746f2b8b2aaafd55f8324b84600b79ff1cf4ea73b385ba
 @@CF EXIT l2bench rc=0
-@@CF STAGE uapi uptime=0.13
+@@CF STAGE uapi uptime=0.14
 @@CF BEGIN T16 pid=36 uid=0
 @@CF CHECK T16 no_driver_notsup PASS cf_query_caps=-95 (CF_ERR_NOTSUP)
-[    0.143195] cacheflex: loading out-of-tree module taints kernel.
-[    0.147330] cacheflex: /dev/cacheflex UAPI 1.0 backend=none ways=8 x 65536 B spm_way_mask=0xfe quota_ways=4
-[    0.147900] cacheflex: CacheFlex hardware absent (no sz330,cacheflex device-tree node (normal-L2 SoC)): every ioctl except QUERY_CAPS fails closed with EOPNOTSUPP
+[    0.143865] cacheflex: loading out-of-tree module taints kernel.
+[    0.147985] cacheflex: /dev/cacheflex UAPI 1.0 backend=none ways=8 x 65536 B spm_way_mask=0xfe quota_ways=4
+[    0.148570] cacheflex: CacheFlex hardware absent (no sz330,cacheflex device-tree node (normal-L2 SoC)): every ioctl except QUERY_CAPS fails closed with EOPNOTSUPP
 @@CF CHECK T16 insmod PASS finit_module(/lib/modules/cacheflex.ko)=0
 @@CF CHECK T16 dev_node PASS mode=0666
 @@CF KV T16 /sys/class/misc/cacheflex/features uapi_version=0x00010000 backend=none hw_present=0 hw_reason="no sz330,cacheflex device-tree node (normal-L2 SoC)" boot_mode=linux_bl caps_flags=0x11 hardware_profile_id=0x0107 vlen_bits=128 l2_ways=8 way_bytes=65536 min_normal_ways=1 spm_way_mask=0xfe quota_ways=4 linux_label=LINUX_RVV
@@ -309,12 +310,12 @@ hart=0 a1=0x82200000 satp=0x0 sstatus=0x8000000200000600
 @@CF CHECK T16 counters PASS eproto=21 enotsup=9 eperm=1 alloc=0
 @@CF CHECK T16 zero_spm_ops PASS kernel spm_ops=0 ctx_save=0
 @@CF CHECK T16 rmmod_busy PASS delete_module with open fds -> -11
-[    0.164285] cacheflex: /dev/cacheflex unloaded (alloc=0 release=0)
+[    0.164945] cacheflex: /dev/cacheflex unloaded (alloc=0 release=0)
 @@CF CHECK T16 rmmod PASS delete_module=0
 @@CF RESULT T16 FAIL checks=25 failed=1
 @@CF BEGIN DIAG_SWMODEL
-[    0.169170] cacheflex: /dev/cacheflex UAPI 1.0 backend=swmodel ways=8 x 65536 B spm_way_mask=0xfe quota_ways=4
-[    0.169770] cacheflex: DIAGNOSTIC software SPM model (swmodel=1, hardware absent: no sz330,cacheflex device-tree node (normal-L2 SoC)): not CacheFlex hardware, never qualification evidence
+[    0.169850] cacheflex: /dev/cacheflex UAPI 1.0 backend=swmodel ways=8 x 65536 B spm_way_mask=0xfe quota_ways=4
+[    0.170450] cacheflex: DIAGNOSTIC software SPM model (swmodel=1, hardware absent: no sz330,cacheflex device-tree node (normal-L2 SoC)): not CacheFlex hardware, never qualification evidence
 @@CF CHECK DIAG_SWMODEL insmod_swmodel PASS finit_module(swmodel=1 quota_ways=4)=0
 @@CF KV DIAG_SWMODEL /sys/class/misc/cacheflex/features uapi_version=0x00010000 backend=swmodel(DIAGNOSTIC) hw_present=0 hw_reason="no sz330,cacheflex device-tree node (normal-L2 SoC)" boot_mode=linux_bl caps_flags=0x11 hardware_profile_id=0x0107 vlen_bits=128 l2_ways=8 way_bytes=65536 min_normal_ways=1 spm_way_mask=0xfe quota_ways=4 linux_label=LINUX_RVV
 @@CF CHECK DIAG_SWMODEL caps_never_claim_spm PASS flags=0x11
@@ -347,7 +348,7 @@ hart=0 a1=0x82200000 satp=0x0 sstatus=0x8000000200000600
 @@CF KV DIAG_SWMODEL /sys/class/misc/cacheflex/counters alloc=5 release=5 release_preserve=1 bridges=385 spills=1 exec_release=1 close_release=2 spm_trap=0 spm_ops=0 eproto=0 eperm=2 enotsup=0 einval=8 ebadf=4 efault=3 enospc=3 eio=0
 @@CF CHECK DIAG_SWMODEL spill_counted PASS release_preserve=1 spills=1
 @@CF CHECK DIAG_SWMODEL kernel_zero_spm_ops PASS software model: the kernel executed spm_ops=0
-[    0.188255] cacheflex: /dev/cacheflex unloaded (alloc=5 release=5)
+[    0.188910] cacheflex: /dev/cacheflex unloaded (alloc=5 release=5)
 @@CF CHECK DIAG_SWMODEL rmmod PASS delete_module=0
 @@CF RESULT DIAG_SWMODEL PASS checks=28 failed=0
 @@CF EXIT uapi rc=1
@@ -374,4 +375,4 @@ hart=0 a1=0x82200000 satp=0x0 sstatus=0x8000000200000600
 @@CF DONE
 @@CF STAGE poweroff uptime=0.19
 @@CF POWEROFF
-[    0.197600] reboot: Power down
+[    0.198280] reboot: Power down
