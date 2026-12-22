@@ -166,6 +166,31 @@ def test_o10_bad_evidence_rejected(test_id, path, value):
     assert receipts.validate_receipt(r, REG)
 
 
+def _paths(node, prefix=""):
+    """Every key / index path below a JSON node."""
+    items = node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ()
+    for k, v in items:
+        yield "%s%s" % (prefix, k)
+        for sub in _paths(v, "%s%s/" % (prefix, k)):
+            yield sub
+
+
+@pytest.mark.parametrize("name,make_ev,judge", [
+    ("O-09", o09, ordering.o09_errors),
+    ("O-10/by_retirement", o10, lambda ev: ordering.o10_errors(ev, o09())),
+    ("O-10/retained", lambda: o10("retained"), ordering.o10_errors)], ids=lambda v: v if isinstance(v, str) else "")
+def test_no_evidence_field_is_optional(name, make_ev, judge):
+    """Deleting, emptying or nulling any part of accepted evidence rejects it (an empty object is missing evidence)."""
+    assert judge(make_ev()) == []
+    for value in ({}, [], None):
+        assert judge(value), value
+    for path in _paths(make_ev()):
+        for value in (DEL, {}, [], None):
+            ev = make_ev()
+            _set(ev, path, value)
+            assert judge(ev), "%s: %s=%r accepted" % (name, path, "DEL" if value is DEL else value)
+
+
 def test_o10_same_event_commit_counts_as_visible():
     ev = o10()
     ev["commit_order"].update(visible_before_commit=0, visible_on_commit=68)
@@ -271,6 +296,16 @@ def test_full_workloads_earn_canonical_credit():
               attention_receipt("A256H2", br=64, qblocks=4, pinned=4, spm_ways=4)):
         assert _ok(r), receipts.validate_receipt(r, REG)
         assert cd012.credit(r, REG) == "canonical"
+
+
+@pytest.mark.parametrize("make_receipt", (gemm_receipt, attention_receipt))
+def test_no_roi_field_is_optional(make_receipt):
+    for path in _paths(make_receipt()["measurements"]["roi"], "measurements/roi/"):
+        for value in (DEL, {}, [], None):
+            r = make_receipt()
+            _set(r, path, value)
+            assert cd012.receipt_errors(r, REG), "%s=%r accepted" % (path, "DEL" if value is DEL else value)
+            assert cd012.credit(r, REG) is None
 
 
 CD012_BAD = {

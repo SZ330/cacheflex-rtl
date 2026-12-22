@@ -54,16 +54,17 @@ def _name(v: Any) -> bool:
 
 
 def _object(parent: Any, key: str, where: str, errors: List[str]) -> Dict[str, Any]:
+    """Non-empty evidence object, or {} after reporting it: an empty object is missing evidence, not a pass."""
     v = parent.get(key) if isinstance(parent, dict) else None
-    if not isinstance(v, dict):
-        errors.append("%s.%s must be an object" % (where, key))
+    if not isinstance(v, dict) or not v:
+        errors.append("%s.%s must be a non-empty object" % (where, key))
         return {}
     return v
 
 
 def _need(obj: Dict[str, Any], where: str, errors: List[str], names: Sequence[str] = (), positive: Sequence[str] = (),
           counts: Sequence[str] = (), zero: Sequence[str] = ()) -> bool:
-    """Typed fields of an evidence object; an absent object was already reported."""
+    """Typed fields of an evidence object; {} means _object already reported it as absent or empty."""
     if not obj:
         return False
     n = len(errors)
