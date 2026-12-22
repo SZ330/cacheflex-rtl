@@ -359,7 +359,7 @@ def attention_receipt(wid="A2048", variant="CF-ON", br=8, qblocks=2, vlen=512, a
     r["measurements"]["roi"] = {
         "workload": wid, "scope": "full" if full else "sampled", "algorithm": algorithm, "br": br, "bc": bc,
         "qblocks": qblocks, "rows_computed": min(T, qblocks * br), "kv_blocks": kv, "pinned_blocks": pinned,
-        "pinned_block_uses": qblocks * pinned * H, "streamed_block_uses": qblocks * (kv - pinned) * H,
+        "pinned_block_uses": qblocks * pinned * H, "streamed_block_uses": qblocks * max(0, kv - pinned) * H,
         "spm_ways": spm_ways}
     return r
 
@@ -426,7 +426,6 @@ CD012_BAD = {
     "rows_mismatch": (attention_receipt, "measurements/roi/rows_computed", 64),
     # K/V pinning
     "cf_pins_nothing": (lambda: attention_receipt(pinned=0), None, None),
-    "cf_pins_nothing_short_t": (lambda: attention_receipt("A256H2", br=64, qblocks=4, pinned=0), None, None),
     "cf_pins_everything": (lambda: attention_receipt(pinned=32, spm_ways=7), None, None),
     "pinned_beyond_spm": (lambda: attention_receipt(pinned=17), None, None),
     "eight_spm_ways": (lambda: attention_receipt(spm_ways=8), None, None),
@@ -530,6 +529,22 @@ def test_pinned_blocks_must_fit_the_spm_ways_as_packed():
     # the bound holds for every CF fused run, also below T = 2048
     r = attention_receipt("A256H2", br=64, qblocks=4, pinned=4, spm_ways=1)
     assert any("packed" in e for e in receipts.validate_receipt(r, REG))
+
+
+@pytest.mark.parametrize("pinned,ok", [(0, False), (1, True), (3, True), (4, True), (5, False)])
+def test_cf_a256h2_pins_between_one_and_all_kv_blocks(pinned, ok):
+    """T = 256, bc = 64: 4 K/V blocks per head, which may all fit; pinning none (an oversized tile) is not a CF run."""
+    r = attention_receipt("A256H2", br=64, qblocks=4, pinned=pinned)
+    errs = receipts.validate_receipt(r, REG)
+    assert (errs == []) is ok and cd012.credit(r, REG) == ("canonical" if ok else None)
+    assert ok or any("pins 1..4 K/V blocks (got %d)" % pinned in e for e in errs)
+
+
+def test_cf_long_t_pins_a_proper_subset():
+    for pinned, text in ((0, "pins 1..32 K/V blocks"), (32, "stream the rest"), (33, "pins 1..32 K/V blocks")):
+        errs = receipts.validate_receipt(attention_receipt(pinned=pinned, spm_ways=7), REG)
+        assert any(text in e for e in errs), pinned
+    assert receipts.validate_receipt(attention_receipt(pinned=28, spm_ways=7), REG) == []       # all that 7 ways hold
 
 
 @pytest.mark.parametrize("variant", ("BL", "CF-ON"))

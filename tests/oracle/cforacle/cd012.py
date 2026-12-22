@@ -214,14 +214,14 @@ def _kv_reuse(roi: Dict[str, Any], tokens: int, heads: int, head_dim: int, mode:
         errors.append("CD-012: CF needs 1..%d SPM ways (got %d)" % (ways - 1, spm_ways))
     if roi["pinned_block_uses"] != q * pinned * heads or roi["streamed_block_uses"] != q * (kv - pinned) * heads:
         errors.append("CD-012: every K/V block must be processed for every query block: expected %d pinned + %d "
-                      "streamed uses, got %d + %d" % (q * pinned * heads, q * (kv - pinned) * heads, roi["pinned_block_uses"],
-                                             roi["streamed_block_uses"]))
+                      "streamed uses, got %d + %d" % (q * pinned * heads, q * (kv - pinned) * heads,
+                                                      roi["pinned_block_uses"], roi["streamed_block_uses"]))
     need = pinned * packed_block_bytes(roi["bc"], head_dim, vlen)
     if mode == "CF" and need > spm_ways * way_bytes:
         errors.append("CD-012: %d pinned K/V blocks need %d B packed, more than %d SPM ways (%d B)"
                       % (pinned, need, spm_ways, spm_ways * way_bytes))
-    if mode == "CF" and not pinned:
-        errors.append("CD-012: a CF %s run must pin at least one K/V block" % FUSED)
+    if mode == "CF" and not 1 <= pinned <= kv:         # the kernel refuses to run CF when not even one block fits
+        errors.append("CD-012: a CF %s run pins 1..%d K/V blocks (got %d)" % (FUSED, kv, pinned))
     if tokens >= SAMPLED_MIN_TOKENS and mode == "CF":      # "remaining" L2 = the ways the SPM partition leaves
         if 4 * tokens * head_dim <= (ways - spm_ways) * way_bytes:
             errors.append("CD-012: K/V (%d B per head) fit the remaining normal L2 (%d B)"
