@@ -88,13 +88,12 @@ To preserve unified cost tracking, decision lineage, and provenance in a **singl
 | **Phase 4: Alveo U50 FPGA Deployment & Arm gem5 Reference** | `G4`, `G5`, `G5L-U50`, `G5C-U50`, `G6` | Execute U50 synthesis, SLR timing closure, CATTRIP/power checks, XRT/PCIe host loader, on-card bare-metal & Linux BL-vs-CF benchmarks (156-cell L2 grid + W1–W7 + attention), and independent 191-cell Arm SVE gem5 reproduction in `3rdparty/cacheflex-ae`. Tasks lacking Vivado/Vitis/U50/gem5 on the current host must cleanly report `BLOCKED` without stalling Phases 0–3. | Vivado/Vitis/XRT + Alveo U50 host; Arm/gem5 host |
 
 ## 6. Top-Level System Requirements (`SYS-01` – `SYS-23`)
-
 - `SYS-01` Record exact CPU RTL revision, ISA extensions, vector datapath, OoO behavior, cache topology, board/device/tool versions, and gaps in a readiness matrix.
 - `SYS-02` Freeze a versioned ISA/ABI contract for the seven CacheFlex instructions and CSRs, ratified by human or review-agent approval before cross-stack implementation.
 - `SYS-03` Provide conventional-cache baseline (BL) and CacheFlex/SPM (CF) variants running identical FP16 workloads with independent numerical correctness references before interpreting performance.
 - `SYS-04` Support VLEN=512, 1024, and 2048 in source, emulation, RTL, and U50 FPGA flows (plus diagnostic 128 and 256 per `SYS-22`), or explicitly mark each unsupported stage with evidence.
 - `SYS-05` Verify SPM owner isolation, lazy slot conversion, dirty eviction, cross-domain RAW/WAW/WAR ordering, squash, precise exceptions, post-retirement bridge completion, and context switches.
-- `SYS-06` Keep the 191 canonical Arm reference gem5 cells (`21` capacity + `42` GEMM + `12` alternatives + `108` layer + `8` attention) fixed; place 1024-bit extensions and all RVV/U50 results under `extensions/` as `PROJECT_EXTENSION`.
+- `SYS-06` Keep the 191 canonical Arm reference gem5 cells (`21` capacity + `42` GEMM + `12` alternatives + `108` layer + `8` attention) fixed; place 1024-bit Arm extensions and RVV/U50 research/extra-perf results under `extensions/` as `PROJECT_EXTENSION` (with `128/256` diagnostic bring-up qualification runs classified `DIAGNOSTIC_BRINGUP` per `SYS-23` and `VERIFICATION_SPEC.md` §6).
 - `SYS-07` Maintain end-to-end provenance per experiment: SHAs, config, VLEN, shape, tiling, variant, binary/input/output hashes, commands, logs, stats, clock, and environment.
 - `SYS-08` Enforce explicit `PASS | FAIL | BLOCKED | UNSUPPORTED | NOT_RUN` labels; never alter approved specs silently, shrink VLEN, or drop failed cells.
 - `SYS-09` Store human-readable summaries separately from immutable raw artifacts; base architectural deviations on supporting evidence and explicit human or review-agent approval.
@@ -110,10 +109,8 @@ To preserve unified cost tracking, decision lineage, and provenance in a **singl
 - `SYS-19` Develop and test the OS and compiler as full co-design products; scalar-only Linux boot is an intermediate milestone (`LINUX_SCALAR_ONLY`), never final Linux+CacheFlex completion.
 - `SYS-20` Independently measure conventional L2 vs CacheFlex L2/SPM performance using the 156-cell protocol in `BENCHMARK_PERF_SPEC.md` preserving the same physical private-L2 SRAM.
 - `SYS-21` Use `SZ330/chipyard` and `SZ330/riscv-ocelot` as authoritative implementation sources, preserving existing corrective work while independently revalidating all claims.
-- `SYS-22` Enforce the ascending VLEN qualification sequence `128 → 256 → 512 → 1024 → 2048` independently per stage and variant (BL before CF).
-- `SYS-23` Preserve the three research target widths (`512/1024/2048`), six research BL/CF profiles, 191-cell Arm reference suite, and 156-cell L2 grid unchanged; classify `128/256` runs as diagnostic bring-up (or `PROJECT_EXTENSION` for extra perf).
-
----
+- `SYS-22` Enforce the ascending VLEN qualification sequence `128 → 256 → 512 → 1024 → 2048` independently per stage and variant (BL before CF), subject strictly to the human-approved `G5L-RTL` parallel `512/1024/2048` exception after `128` and `256` sequentially pass all 16 `G5L-RTL` cells defined in §4 (`DEC-SYS22-G5L-PARALLEL-2026-12-22`).
+- `SYS-23` Preserve the three research target widths (`512/1024/2048`), six research BL/CF profiles, 191-cell Arm reference suite, and 156-cell L2 grid unchanged; classify `128/256` diagnostic bring-up qualification runs as `DIAGNOSTIC_BRINGUP` (or `PROJECT_EXTENSION` for extra perf) and `512/1024/2048` RVV/U50 runs as `PROJECT_EXTENSION`.
 
 ## 7. Stage Gates (`G0` – `G6`)
 
