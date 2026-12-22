@@ -60,6 +60,7 @@
 | `LNX-T05` | CacheFlex driver & UAPI discovery | Driver log, `/dev/cacheflex` feature report |
 | `LNX-T06` | Single-process alloc/copy/compute/wb/free | Oracle match, SPM counters >0, zero handle leak |
 | `LNX-T07` | Privilege, bad VA, stale handle, quota | `EPERM`/`EFAULT`/`ENOSPC`, zero unauthorized writes |
+| `LNX-T07b` | Directed cause-24 direct U→S delivery (`LNX-OVL-01`, `G5C` only; not a `G5L` cell) | `medeleg[24]` set by OpenSBI, `do_trap_spm_fault` dispatch, exact `sepc` & 64-bit `stval`, clean signal delivery, no oops |
 | `LNX-T08` | Two-task preemption & RVV+SPM switch | Preemption trace, exact state restore (`128 → 2048`) |
 | `LNX-T09` | `fork`/`exec`/`exit`/signal/kill mid-bridge | Safe cleanup, zero leakage, no torn writes |
 | `LNX-T10` | Linux `vlenb` & RVV across widths | `16/32/64/128/256` B readback + numeric/mask/tail |
