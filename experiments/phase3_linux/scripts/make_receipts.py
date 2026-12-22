@@ -272,7 +272,11 @@ def publish_run(W):
     write_json(d / "oracle.json", orc)
     klog = None
     if (W.run / "log_buf.bin").exists() and (W.run / "printk_infos.bin").exists():
-        recs, problems = kmsg.decode((W.run / "log_buf.bin").read_bytes(), (W.run / "printk_infos.bin").read_bytes())
+        try:
+            recs, problems = kmsg.decode((W.run / "log_buf.bin").read_bytes(),
+                                         (W.run / "printk_infos.bin").read_bytes())
+        except ValueError as e:     # the console stays the primary evidence; record why the dump is unusable
+            recs, problems = [], [str(e)]
         (d / "kernel_log.txt").write_text(kmsg.render(recs) + "".join("kmsg: %s\n" % p for p in problems))
         klog = {"records": len(recs), "problems": problems}
     hl = (W.run / "harness.log").read_text(errors="replace").splitlines() if (W.run / "harness.log").exists() else []
