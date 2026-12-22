@@ -72,7 +72,6 @@ BLIS convention `C[M,N] = A[M,K] × B[K,N]` in FP16 storage (`FLOPs = 2*M*N*K`),
 ---
 
 ## 4. Immutable 191-Cell Arm SVE / gem5 Reference Suite (`3rdparty/cacheflex-ae`)
-
 Strictly isolated as `REFERENCE_REPRODUCTION` (`environment = arm_reference_gem5`). Requires x86-64 Linux, Python 3.11/3.12, GCC 10–14, AArch64 GCC 15.2 (`-O3 -march=armv8.2-a+sve+fp16`), QEMU 7.2.0, gem5 ARM (`build/ARM/gem5.opt` + `m5op.o`), and ~20 GB disk. Re-plotting via `reproduce.sh` does **not** satisfy `G4`; full `run_all.sh -j 8` with unmodified 5% comparator (`RESULT COMPARISON PASSED`) + 1.5% GEMM checksum receipts (`CHECKSUM_LOGICAL*`) + `spmReads > 0` is required.
 
 | Suite | Scope | Reference Widths | Pinned gem5 Cells |
@@ -84,7 +83,7 @@ Strictly isolated as `REFERENCE_REPRODUCTION` (`environment = arm_reference_gem5
 | Attention | LLaMA-3.2-1B FlashAttention K/V (`T ∈ {256, 1024, 2048, 4096}`, reusing T=256/4096 from Layer) | **512, 2048 only** | 8 |
 | **Total** | **Immutable Reference Grid** | — | **191** |
 
-*Any 1024-bit Alternatives/Layer/Attention run or any RVV/U50 result goes under `extensions/` as `PROJECT_EXTENSION`.*
+*Any 1024-bit Alternatives/Layer/Attention run or RVV/U50 research/extra-perf result goes under `extensions/` as `PROJECT_EXTENSION` (`128/256` diagnostic bring-up qualification runs remain `DIAGNOSTIC_BRINGUP` per `SPEC.md` `SYS-06`/`SYS-23` and `VERIFICATION_SPEC.md` §6).*
 
 ### Rounded Arm Reference Headline Values (Comparator Sanity Only — Not FPGA Thresholds)
 
