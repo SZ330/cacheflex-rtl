@@ -55,11 +55,18 @@ It writes a BLOCKED receipt until the Phase-2 CacheFlex RTL exists.
 
 All five Phase-1 configurations generate a byte-identical hardware DTS, so one bundle serves every width.
 
-Each width costs about half a day of simulation, and the widths run one after another. To continue the sequence and publish each width:
+Each width costs about half a day of simulation. Widths normally run one after another. To continue the sequence and publish each width:
 ```
 for v in 256 512 1024 2048; do python3 experiments/phase3_linux/scripts/qualify.py --vlen $v || break; done
 ```
 Then commit `results/phase3/`.
+
+The human owner approved a parallel rule on 2026-12-22 (`SYS-22`, spec edit `Spec-SYS22-G5L-Parallel`): once 128 and 256 PASS, the research widths 512, 1024 and 2048 may run concurrently. `qualify.py` honours this only when the `SPEC.md` passed with `--spec` (default: `specs_cacheflex/SPEC.md`) carries the rule in section 4. It records the rule, the section-4 hash and the 128/256 receipt states in `sequence.json`. Concurrent runs:
+```
+for v in 512 1024 2048; do python3 experiments/phase3_linux/scripts/qualify.py --vlen $v --no-summarize & done; wait
+python3 experiments/phase3_linux/scripts/summarize.py      # once; it also takes an exclusive lock on results/phase3
+```
+Concurrent runs of one bundle share its snapshot safely.
 
 Before an RTL run, check the bundle on Spike (`results/phase3/diagnostics/spike_precheck`), where a boot takes minutes. What Spike reproduces:
 - the MAILBOX reserved-memory failure;

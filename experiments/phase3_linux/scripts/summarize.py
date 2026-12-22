@@ -8,10 +8,14 @@
                                       keys in readiness_matrix.details.json are derived
 Each aggregate has a <stem>.details.json companion binding it by path and SHA-256 ("aggregate") and
 listing its inputs; a width without receipts is listed NOT_RUN (receipt null), never omitted.
+Concurrent invocations (widths qualified in parallel) serialize on an exclusive flock of the
+results directory.
 """
 import argparse
 import datetime
+import fcntl
 import json
+import os
 import pathlib
 import sys
 
@@ -87,6 +91,15 @@ def main():
     a = ap.parse_args()
     res = pathlib.Path(a.results).resolve()
     res.mkdir(parents=True, exist_ok=True)
+    lock = os.open(res, os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return summarize(res)
+    finally:
+        os.close(lock)
+
+
+def summarize(res: pathlib.Path) -> int:
     for f in (details_name(SUMMARY), SUMMARY, details_name(MATRIX), MATRIX):
         if (res / f).exists():
             (res / f).unlink()
