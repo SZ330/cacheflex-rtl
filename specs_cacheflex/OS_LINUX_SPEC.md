@@ -51,13 +51,12 @@
 - `LNX-023..026` Pin kernel/SBI/rootfs/toolchain/driver/DTB/bitstream SHAs; preserve seven-op ISA compatibility with bare-metal monitor; measure paired BL/CF Linux workloads separating syscall/driver/scheduling cost from core cycles; report per-test statuses without collapsing `kernel_banner`, `PID1`, `LINUX_SCALAR_ONLY`, `LINUX_RVV`, `LINUX_CF_SINGLE_TASK`, and `LINUX_CF_PREEMPTIVE`. Full Linux+CacheFlex completion (`G5C`) requires multi-task preemption, precise traps, and paired BL/CF proof (separately gated for RTL `G5C-RTL` and on-card `G5C-U50`).
 
 ### Mandatory Linux Test Matrix (`LNX-T01` – `LNX-T16`)
-
 | ID | Check | Required Evidence |
 |---|---|---|
 | `LNX-T01` | Firmware → OpenSBI → Linux entry | Console trace, hart/`a1` DTB/`satp=0`, manifest |
 | `LNX-T02` | Kernel reaches PID 1 | Full boot log, `/init` & user ELF execution |
 | `LNX-T03` | Timers, traps, VM, syscalls, scheduler | `uname`, VM fault & `fork`/`exec` pass, no oops |
-| `LNX-T04` | Normal-L2 Linux correctness | BL microbench + scalar/FP16 oracle outputs |
+| `LNX-T04` | Normal-L2 Linux correctness | BL microbench + scalar/FP16 oracle outputs (11 cells: `gemm_16x16x64`, `gemm_W1_s64..W7_s64`, `attention`, `attention_fused`, `l2bench`) |
 | `LNX-T05` | CacheFlex driver & UAPI discovery | Driver log, `/dev/cacheflex` feature report |
 | `LNX-T06` | Single-process alloc/copy/compute/wb/free | Oracle match, SPM counters >0, zero handle leak |
 | `LNX-T07` | Privilege, bad VA, stale handle, quota | `EPERM`/`EFAULT`/`ENOSPC`, zero unauthorized writes |
@@ -66,7 +65,7 @@
 | `LNX-T10` | Linux `vlenb` & RVV across widths | `16/32/64/128/256` B readback + numeric/mask/tail |
 | `LNX-T11` | Linux W1–W7 GEMM: BL vs CF | Equal inputs, oracle, cycles/time, SPM/HBM counters |
 | `LNX-T12` | Linux fused/unfused attention: BL vs CF | FP16 oracle, per-width feature & timeout receipts |
-| `LNX-T13` | Host ↔ Linux guest HBM/PCIe handoff | DMA fence/flush/invalidate, isolation, hashes |
-| `LNX-T14` | Cold/warm boot, panic, watchdog recovery | Card SKU/shell/bitstream SHAs, recovery log |
+| `LNX-T13` | Host ↔ Linux guest HBM/PCIe handoff | DMA fence/flush/invalidate, isolation, hashes (U50 board gate; explicit `BLOCKED` receipt on `rtl_sim`, mandatory PASS on `G5L-U50`/`G5C-U50`) |
+| `LNX-T14` | Cold/warm boot, panic, watchdog recovery | Card SKU/shell/bitstream SHAs, recovery log (U50 board gate; explicit `BLOCKED` receipt on `rtl_sim`, where `LNX-T01..T03`/`T15`/`T16` + harness cover clean shutdown, zero oops/panic, and progress/stall/timeout capture; mandatory PASS on `G5L-U50`/`G5C-U50`) |
 | `LNX-T15` | CacheFlex disabled regression | Normal cache/scheduler intact, zero SPM ops |
 | `LNX-T16` | Driver/UAPI compat & ABI mismatch | Version rejection fails closed, compiler tests |
