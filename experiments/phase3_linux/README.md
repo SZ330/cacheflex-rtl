@@ -44,3 +44,26 @@ Every run cell also requires a clean simulator run: the harness `RESULT verdict=
 
 `make rtl-linux-N` (`scripts/run_rtl.sh linux N`) remains the CacheFlex-profile flow (G5C-RTL).
 It writes a BLOCKED receipt until the Phase-2 CacheFlex RTL exists.
+
+## Status and cost
+
+| VLEN | run | result |
+|---|---|---|
+| 128 | `g5l_vlen128_d`, bundle `15ca3f7341c1` | **PASS**: every G5L-RTL cell; harness PASS, `rtl_errors=0`. PID 1 at 0.27 s guest after 4.5 h, poweroff at 1.14 s; 139.7 Mcycles in 12.8 h at 3.0 kHz |
+| 256 | `g5l_vlen256_a`, same bundle | started after the 128 PASS |
+| 512, 1024, 2048 | — | NOT_RUN: each waits for the previous width (SYS-22) |
+
+All five Phase-1 configurations generate a byte-identical hardware DTS, so one bundle serves every width.
+
+Each width costs about half a day of simulation, and the widths run one after another. To continue the sequence and publish each width:
+```
+for v in 256 512 1024 2048; do python3 experiments/phase3_linux/scripts/qualify.py --vlen $v || break; done
+```
+Then commit `results/phase3/`.
+
+Before an RTL run, check the bundle on Spike (`results/phase3/diagnostics/spike_precheck`), where a boot takes minutes. What Spike reproduces:
+- the MAILBOX reserved-memory failure;
+- the L1D failed-SC count, through `sc_fail_replay.py` on a Spike commit log;
+- the receipt-pipeline bugs.
+
+Spike cannot show RTL assertions such as the NBDTLB `sfence.vma` check.
