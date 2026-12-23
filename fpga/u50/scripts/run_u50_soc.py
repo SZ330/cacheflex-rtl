@@ -224,9 +224,13 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
     if stage == "synth":
         per_slr = {f"SLR{i}": flow.parse_used(text(f"utilization_pblock_slr{i}_synth.rpt")) for i in (0, 1)}
         source = "pblock assignment (impl_soc.tcl) of the synthesized netlist: guest SoC in SLR1, shell in SLR0"
-        if steps[0]["span_slrs"] or steps[-1]["span_slrs"]:
-            source = ("shell cells assigned to SLR0; the guest SoC is not assigned to one SLR before placement, so it is "
-                      "reported in unassigned and split per SLR by the routed receipt")
+        if steps[-1]["span_slrs"]:
+            source = ("only the shell is assigned to an SLR before placement: the guest SoC is counted in unassigned, and no "
+                      "routed design exists that would split it")
+            slr = wd / "utilization_slr_routed.rpt"
+            if last.get("report", {}).get("ok") and last["place"]["span_slrs"] and slr.is_file():
+                per_slr = flow.parse_slr(slr.read_text(errors="replace"))
+                source = "report_utilization -slr of this netlist after placement and routing (the SoC spans both SLRs)"
     else:
         per_slr = flow.parse_slr(text("utilization_slr_routed.rpt"))
         source = "report_utilization -slr of the routed design"

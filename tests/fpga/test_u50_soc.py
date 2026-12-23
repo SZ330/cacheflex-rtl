@@ -284,6 +284,24 @@ def test_soc_receipts_of_a_clean_build(tmp_path, monkeypatch, mode, profile, var
         ["tt_id.sv", "tt_mask_fsm.sv"] + (["tt_store_buffer.sv"] if mode == "bl" else [])
 
 
+@pytest.mark.parametrize("routed", [True, False])
+def test_soc_receipt_of_a_profile_that_spans_both_slrs(tmp_path, monkeypatch, routed):
+    """BUILD-06 takes the per-SLR split from the placed design, or says that nothing splits the SoC"""
+    wd, rec = _soc_work(tmp_path, monkeypatch)
+    for x in rec:
+        x["span_slrs"] = True
+    (wd / "utilization_pblock_slr1_synth.rpt").unlink()   # no SLR1 pblock in this floorplan
+    (wd / "steps.json").write_text(json.dumps(rec if routed else rec[:2]))
+    rc, got = _soc_receipts(tmp_path, monkeypatch)
+    fp = got["BUILD-06"]["measurements"]["fpga"]
+    assert rc == 0 and got["BUILD-06"]["status"] == "PASS" and set(got) == (
+        {"BUILD-06", "U50-P02", "BUILD-07"} if routed else {"BUILD-06"})
+    if routed:
+        assert fp["per_slr"] == got["U50-P02"]["measurements"]["fpga"]["per_slr"] and fp["per_slr"]["SLR1"]["LUT"] > 0
+    else:
+        assert fp["per_slr"]["SLR1"]["LUT"] == 0 and fp["unassigned"]["LUT"] > 0 and "unassigned" in fp["per_slr_source"]
+
+
 @pytest.mark.parametrize("what", ["slack", "place_failed", "clock_mismatch", "latches", "rtl_changed", "missing_step"])
 def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
     wd, rec = _soc_work(tmp_path, monkeypatch)
