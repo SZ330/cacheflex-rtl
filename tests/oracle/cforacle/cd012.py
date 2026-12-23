@@ -177,6 +177,9 @@ def _attention(wid: str, scope: str, roi: Dict[str, Any], dims: Dict[str, Any], 
             errors.append("CD-012: %s needs >= %d query blocks to reuse K/V (br=%d gives %d)"
                           % (wid, MIN_QUERY_BLOCKS, br, qblocks))
         errors += _kv_reuse(roi, tokens, heads, head_dim, mode, vlen, reg)
+    if roi.get("algorithm") == UNFUSED and (roi["pinned_blocks"] or roi["pinned_block_uses"]):
+        errors.append("CD-012: %s pins no K/V block (pinned_blocks=%d, pinned_block_uses=%d)"
+                      % (UNFUSED, roi["pinned_blocks"], roi["pinned_block_uses"]))
     return errors
 
 

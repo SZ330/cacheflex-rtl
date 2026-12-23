@@ -36,7 +36,9 @@ section 3 receipt evidence contract (counts are JSON integers, never booleans)::
   1-bit busy flag fails); quiesced_reads: CSR reads at quiesced retired boundaries, all of which must return 0.
 """
 
-from typing import Any, Dict, List, Sequence
+import datetime
+import re
+from typing import Any, Dict, List, Optional, Sequence
 
 O09_MIN_ROUNDS = 8
 ROUND_KEYS = ("bridge", "loads", "bridge_then_loads")
@@ -46,6 +48,25 @@ BOUNDARIES = ("fence", "spm_deallocate", "context_switch")
 EVIDENCE_TEST_IDS = {"O-09": "O-09", "O-10": "O-10", "ISA-10": "O-10"}
 #: the O-09 overlap counter as named in receipts older than the hardware_evidence object
 LEGACY_OVERLAP_COUNTER = "cnt_bridge_overlap_loads"
+#: schema freeze: only receipts with an earlier timestamp_utc may use the legacy layout
+LEGACY_CUTOFF_UTC = "2026-12-23T00:00:00Z"
+_UTC = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?Z", re.ASCII)
+
+
+def _utc_second(v: Any) -> Optional[datetime.datetime]:
+    """The whole UTC second a timestamp_utc lies in, or None if it is not one."""
+    m = _UTC.fullmatch(v) if isinstance(v, str) else None
+    try:
+        return datetime.datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S") if m else None
+    except ValueError:
+        return None
+
+
+def pre_freeze(timestamp_utc: Any) -> bool:
+    """Whether the instant lies before LEGACY_CUTOFF_UTC; False for anything unreadable.  The cutoff is a whole second,
+    so comparing whole seconds is exact for any number of fractional digits (as text, ".1Z" would sort before "Z")."""
+    second = _utc_second(timestamp_utc)
+    return second is not None and second < _utc_second(LEGACY_CUTOFF_UTC)
 
 
 def _count(v: Any, minimum: int = 0) -> bool:
@@ -197,17 +218,17 @@ def composite_claim_errors(receipt: Dict[str, Any], newly_emitted: bool = False)
     them as PASS under another test_id, through ``gates``, ``correctness.gates`` or ``correctness.orderings``.
 
     The overall status is irrelevant: a BLOCKED or FAIL composite may credit single subgates, and each credit needs
-    its evidence.  Immutable receipts from before the layout was frozen may hold it in ``correctness.gates`` and give
-    the O-09 overlap counter in an ``rtl_evidence`` list; the same raw rounds and count are then judged by the same
-    checks.  A legacy O-10 object lacks most of the evidence and is never enough.  newly_emitted=True (producers)
-    accepts ``correctness.orderings`` in the frozen layout only; validate_receipt cannot tell when a receipt was
-    emitted and uses the default."""
+    its evidence; a receipt that credits none of them needs none.  Immutable receipts with a timestamp_utc before
+    LEGACY_CUTOFF_UTC may hold it in ``correctness.gates`` and give the O-09 overlap counter in an ``rtl_evidence``
+    list; the same raw rounds and count are then judged by the same checks.  A legacy O-10 object lacks most of the
+    evidence and is never enough.  Later receipts, and any with newly_emitted=True (producers, in-place reruns), must
+    use ``correctness.orderings`` in the normative layout."""
     correctness = receipt.get("correctness") if isinstance(receipt.get("correctness"), dict) else {}
     orderings, gates = correctness.get("orderings"), correctness.get("gates")
     names = _credited(receipt.get("gates")) + _credited(gates) + _credited(orderings)
     claimed = {EVIDENCE_TEST_IDS[g] for g in names if g in EVIDENCE_TEST_IDS}
     evidence = dict(orderings) if isinstance(orderings, dict) else {}
-    if not newly_emitted:
+    if not newly_emitted and pre_freeze(receipt.get("timestamp_utc")):
         for rule in ("O-09", "O-10"):
             if rule not in evidence and isinstance(gates, dict) and isinstance(gates.get(rule), dict):
                 evidence[rule] = gates[rule]

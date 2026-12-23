@@ -318,6 +318,52 @@ def test_legacy_layout_is_judged_by_the_same_raw_checks(place):
         assert errs(cell), name
 
 
+# (timestamp_utc, legacy layout accepted): the freeze is an instant; ".1Z" sorts before "Z" as text but is later
+CUTOFF_CASES = [("2026-12-21T08:00:00Z", True), ("2026-12-22T23:59:59Z", True), ("2026-12-22T23:59:59.999Z", True),
+                ("2026-12-22T23:59:59.9999999Z", True), ("2026-12-23T00:00:00Z", False),
+                ("2026-12-23T00:00:00.0Z", False), ("2026-12-23T00:00:00.1Z", False),
+                ("2026-12-23T00:00:00.0000001Z", False), ("2026-12-23T00:00:01Z", False), ("2027-01-01T00:00:00Z", False)]
+
+
+@pytest.mark.parametrize("place", ("orderings", "gates"))
+@pytest.mark.parametrize("stamp,legacy_ok", CUTOFF_CASES)
+def test_legacy_layout_only_before_the_freeze(stamp, legacy_ok, place):
+    r = composite("BLOCKED", gates=["O-09"])
+    r["timestamp_utc"] = stamp
+    r["correctness"][place] = {"O-09": legacy_o09()}
+    assert (ordering.composite_claim_errors(r) == []) is legacy_ok
+    assert (receipts.validate_receipt(r, REG) == []) is legacy_ok
+    assert ordering.composite_claim_errors(r, newly_emitted=True)                       # whatever the timestamp says
+    r["correctness"]["orderings"] = {"O-09": dict(o09(), status="PASS")}
+    assert receipts.validate_receipt(r, REG) == []                                      # normative: always accepted
+
+
+def test_the_cutoff_is_not_a_text_comparison():
+    stamp = "2026-12-23T00:00:00.1Z"
+    assert stamp < ordering.LEGACY_CUTOFF_UTC and receipts.is_iso_utc(stamp)             # text order would accept it
+    assert not ordering.pre_freeze(stamp)
+
+
+@pytest.mark.parametrize("stamp", (None, "", 0, True, [], "2026-12-21", "2026-12-21T08:00:00", "2026-12-21T08:00:00+00:00",
+                                   "2026-02-30T00:00:00Z", "2026-12-21T08:00:00Z\n", " 2026-12-21T08:00:00Z", DEL))
+def test_unreadable_timestamp_does_not_unlock_the_legacy_layout(stamp):
+    r = composite("BLOCKED", orderings={"O-09": legacy_o09()})
+    if stamp is DEL:
+        del r["timestamp_utc"]
+    else:
+        r["timestamp_utc"] = stamp
+    assert ordering.composite_claim_errors(r)
+
+
+@pytest.mark.parametrize("stamp", ("2026-12-21T08:00:00Z", "2026-12-23T00:00:00.1Z"))
+@pytest.mark.parametrize("status", ("BLOCKED", "FAIL"))
+def test_composite_with_no_credited_subgate_needs_no_evidence(status, stamp):
+    """A fully BLOCKED TT-08 makes no O-09 / O-10 / ISA-10 claim, before or after the freeze."""
+    r = composite(status, gates=[], orderings={"O-09": {"status": "BLOCKED"}, "O-10": {"status": "BLOCKED"}})
+    r["timestamp_utc"] = stamp
+    assert receipts.validate_receipt(r, REG) == []
+
+
 def test_legacy_o10_counters_never_credit_o10():
     """A legacy counter list has no boundary, quiesced-read or torn-state evidence, so an O-10 credit on it fails."""
     ev = [{"counter": c, "value": 9, "minimum": 1, "state": "met"} for c in
@@ -360,7 +406,8 @@ def test_evidence_layout_matches_the_spec():
             assert key.isdigit() or '"%s"' % key in lines[rule], (rule, key)
     assert ">= %d rounds, 2*(sum(bridge)+sum(loads)-sum(bridge_then_loads)) >= min(sum(bridge), sum(loads))" \
         % ordering.O09_MIN_ROUNDS in lines["O-09"]
-    assert "composite hardware receipt of **any** overall `status`" in text and "`ISA-10` uses the identical `O-10` rule" in text
+    for op in ("<", ">="):
+        assert "`timestamp_utc %s %s`" % (op, ordering.LEGACY_CUTOFF_UTC) in text
 
 
 # ------------------------------------------------------------------------------------------------ CD-012
@@ -531,6 +578,17 @@ def test_sampled_unfused_attention_is_checked_but_earns_no_credit():
         assert any("canonical row" in e for e in receipts.validate_receipt(dict(r, cell_id=cell), REG)), cell
 
 
+@pytest.mark.parametrize("variant", ("BL", "CF-ON"))
+@pytest.mark.parametrize("scope", (dict(br=64, qblocks=32), dict(br=8, qblocks=2)), ids=("full", "sampled"))
+@pytest.mark.parametrize("field", ("pinned_blocks", "pinned_block_uses"))
+def test_unfused_attention_pins_nothing(field, scope, variant):
+    r = unfused_receipt(variant=variant, **scope)
+    assert receipts.validate_receipt(r, REG) == []
+    r["measurements"]["roi"][field] = 1
+    assert any("UNFUSED_ATTN pins no K/V block" in e for e in receipts.validate_receipt(r, REG))
+    assert cd012.credit(r, REG) is None
+
+
 def test_full_fused_attention_must_reuse_kv_across_query_blocks():
     """br = T is one query block: every K/V block is used once and pinning prevents nothing."""
     for wid in ("A2048", "A4096"):
@@ -680,6 +738,7 @@ def test_cd012_tables_match_the_spec():
     assert "`\"sampled\"` is permitted ONLY for `T >= %d` and MUST satisfy `%d <= qblocks < all_blocks`" \
         % (cd012.SAMPLED_MIN_TOKENS, cd012.MIN_QUERY_BLOCKS) in rule
     assert "`kt_blk = (bc / nr) * d * vlenb`, `v_blk = ceil(d / nr) * bc * vlenb`" in rule
+    assert '`algorithm == "UNFUSED_ATTN"`, `pinned_blocks == 0` and `pinned_block_uses == 0`' in rule
     geo = REG["spm"]["geometry"]
     assert "`N_ways = %d`, `way_bytes = %d`" % (geo["l2_ways"], geo["way_bytes"]) in rule
     assert '`environment = "%s"` and `runtime_mode = "%s"`' % (cd012.ENVIRONMENT, cd012.RUNTIME) in rule
