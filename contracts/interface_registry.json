@@ -1826,7 +1826,7 @@
         "supplied_reference_config": "SmallBobcatV2048Config"
       }
     ],
-    "qualification_order": "Ascending VLEN 128 -> 256 -> 512 -> 1024 -> 2048 independently per stage, BL before CF (SYS-22)",
+    "qualification_order": "Ascending VLEN 128 -> 256 -> 512 -> 1024 -> 2048 independently per stage, BL before CF (SYS-22). Sole exception, for G5L-RTL only (linux_bl, rtl_sim, linux_guest), per human-owner decision DEC-SYS22-G5L-PARALLEL-2026-12-22 (SPEC.md section 4; contracts/decision_log.md R11): all 16 G5L-RTL cells (LNX-T01..T03, the 11 LNX-T04/* normal-L2 workload cells, LNX-T15, LNX-T16) must PASS at VLEN=128 before VLEN=256 launches, and all 16 must PASS at VLEN=256 before any of 512, 1024 or 2048 launches; only then may 512, 1024 and 2048 run concurrently. G3 (CF RTL), G5C-RTL (linux_cf_*) and U50 board flows keep the strict ascending order.",
     "manifest_rule": "CFG-06..09: each built profile emits a versioned profile manifest whose vlen_bits equals the guest vlenb CSR * 8, spm_status.VLENB and the host VLEN_BITS register"
   },
   "memory_map": {
