@@ -1153,6 +1153,8 @@ def test_intrinsics_emit_exact_encodings(opt, treg, tmp_path):
     assert masked == {"spm_ld", "spm_st"}, masked
     dump = objdump(obj)
     assert re.search(r"csrr[sw]?\s+\w+,0x5c4|csrrs\s+\w+,0x5c4,zero", dump), "spm_status read missing"
+    # SEW is 8: an exclusive bound of vlenb = 256 (VLEN 2048) would be compared as 0 and select no byte
+    assert len(re.findall(r"vmsleu\.vx\s+v3,v1", dump)) == 2 and not re.search(r"vmsltu\.vx\s+v3", dump)
     r = subprocess.run(base + ["-DCF_VARIANT_CF=0", "-DCF_PRIVILEGED=1"], capture_output=True, text=True)
     assert r.returncode != 0
 
