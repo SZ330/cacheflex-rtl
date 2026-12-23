@@ -683,8 +683,9 @@ int u50_program(u50_device_t *d, const char *path) {
     if (d->lost) return U50_E_DEVICE_LOST;
     if (ends_with(path, ".mcs") || ends_with(path, ".prm") || ends_with(path, ".bin") || contains_ci(path, "golden") ||
         contains_ci(path, "qspi") || contains_ci(path, "flash")) {
-        u50_set_err(d, "refusing '%s': only volatile .xclbin / .bit images are loaded; the golden QSPI recovery "
-                       "flash is never written (BOARD-010)", path);
+        /* reason first: a long path must not push it out of the bounded message */
+        u50_set_err(d, "the golden QSPI recovery flash is never written (BOARD-010), only volatile .xclbin / .bit "
+                       "images are loaded: refusing '%s'", path);
         return U50_E_PERM;
     }
     int xclbin = ends_with(path, ".xclbin"), bit = ends_with(path, ".bit");
