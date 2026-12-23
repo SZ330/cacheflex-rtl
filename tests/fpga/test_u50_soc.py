@@ -377,6 +377,19 @@ def test_soc_receipts_of_a_failed_synthesis(tmp_path, monkeypatch):
     assert fp["wns_ns"] is None and fp["total"]["LUT"] == 0 and fp["fpga_category"] is None
 
 
+def test_soc_receipt_of_a_route_that_did_not_converge(tmp_path, monkeypatch):
+    wd, rec = _soc_work(tmp_path, monkeypatch)
+    rec = rec[:4]
+    rec[3].update(ok=False, exit_code=124)
+    (wd / "steps.json").write_text(json.dumps(rec))
+    (wd / "vivado_route.log").write_text("".join(" Number of Nodes with overlaps = %d\n" % n for n in (1981603, 1208733)))
+    _, got = _soc_receipts(tmp_path, monkeypatch)
+    why = got["U50-P02"]["measurements"]["fpga"]["status_reasons"]
+    assert {t: r["status"] for t, r in got.items()} == {"BUILD-06": "PASS", "U50-P02": "FAIL", "BUILD-07": "FAIL"}
+    assert "route was stopped at its time limit" in why and "step report was not run" in why
+    assert "route: routing did not converge, 1208733 nodes still overlapped (first count 1981603)" in why
+
+
 @pytest.mark.parametrize("opt,status", [("841019", "PASS"), ("871681", "FAIL")])
 def test_soc_receipt_of_a_netlist_that_only_fits_after_opt_design(tmp_path, monkeypatch, opt, status):
     """synth_design needs more LUTs than there are; whether that fails BUILD-06 is decided by the size opt_design reaches"""

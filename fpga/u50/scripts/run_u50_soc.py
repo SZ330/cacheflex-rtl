@@ -176,6 +176,7 @@ NO_BITSTREAM = ("the kernel is implemented out of context on the bare part; link
 OVERFLOW = re.compile(r"^(ERROR: \[(?:Place|DRC|Opt|Route|Common|Synth)[^\]]*\].*)$", re.M)
 # step: (when, report) of the utilization a step writes before its long part, readable when the step fails later
 EARLY_SIZE = {"synth": ("after synth_design", "utilization_synth.rpt"), "place": ("after opt_design", "utilization_placed.rpt")}
+OVERLAPS = re.compile(r"Number of Nodes with overlaps = (\d+)")   # the router's shorts after each negotiation pass
 GZ_LIMIT = 64 << 10   # larger reports are committed gzip-compressed
 
 
@@ -223,6 +224,9 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
         elif not last[x]["ok"]:
             late = f"{x} was stopped at its time limit" if last[x]["exit_code"] == 124 else f"{x} failed without an ERROR line"
             reasons += [f"{x}: {e}" for e in vivado_errors(wd, x)] or [late]
+            n = OVERLAPS.findall((wd / f"vivado_{x}.log").read_text(errors="replace")) if (wd / f"vivado_{x}.log").is_file() else []
+            if n and int(n[-1]):
+                reasons.append(f"{x}: routing did not converge, {n[-1]} nodes still overlapped (first count {n[0]})")
             when, util = EARLY_SIZE.get(x, ("", ""))
             if util and (wd / util).is_file():
                 reasons += [f"{when}: {e}" for e in flow.over_capacity((wd / util).read_text(errors="replace"))]
