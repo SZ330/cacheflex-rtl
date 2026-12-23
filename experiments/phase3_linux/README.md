@@ -43,7 +43,7 @@ Every run cell also requires a clean simulator run: the harness `RESULT verdict=
 `tests/linux/test_receipt_pipeline.py` checks this on synthetic logs.
 
 `make rtl-linux-N` (`scripts/run_rtl.sh linux N`) remains the CacheFlex-profile flow (G5C-RTL).
-It writes a BLOCKED receipt until the Phase-2 CacheFlex RTL exists.
+It still writes a BLOCKED receipt: the Phase-2 CacheFlex RTL has landed, but its G3 gate is open and the G5C flow script `scripts/flows/rtl_linux.sh` does not exist yet.
 
 ## Status and cost
 
