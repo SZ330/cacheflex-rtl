@@ -51,11 +51,11 @@ It writes a BLOCKED receipt until the Phase-2 CacheFlex RTL exists.
 |---|---|---|
 | 128 | `g5l_vlen128_d`, bundle `15ca3f7341c1` | **PASS**: every G5L-RTL cell; harness PASS, `rtl_errors=0`. PID 1 at 0.27 s guest after 4.5 h, poweroff at 1.14 s; 139.7 Mcycles in 12.8 h at 3.0 kHz |
 | 256 | `g5l_vlen256_a`, same bundle | **PASS**: every G5L-RTL cell; harness PASS, `rtl_errors=0`. Poweroff at 1.14 s guest; 139.7 Mcycles in 14.9 h at 2.6 kHz. GEMM, attention and memcpy outputs are identical to VLEN 128's |
-| 512, 1024, 2048 | `g5l_vlen<N>_a`, same bundle | NOT_RUN: launched in parallel on 2026-12-23 04:33Z after 256 passed, and killed from outside at about 05:43Z when the coordination system restarted. No RTL message and no verdict; the run directories are kept and the widths must be rerun from the start |
+| 512, 1024, 2048 | `g5l_vlen<N>_b`, same bundle | NOT_RUN until they finish: running in parallel since 2026-12-23 05:49Z. A first attempt (`g5l_vlen<N>_a`, 04:33Z) was killed from outside at about 05:43Z when the coordination system restarted; it has no RTL message and no verdict |
 
 All five Phase-1 configurations generate a byte-identical hardware DTS, so one bundle serves every width.
 
-Each width costs about half a day of simulation. Widths normally run one after another. To continue the sequence and publish each width:
+The wall time grows with VLEN because the simulator gets slower, not because the guest does more: 12.8 h at 128 and 14.9 h at 256. Scaled by when the first OpenSBI lines appeared, expect roughly 19 h at 512, 29 h at 1024 and 63 h at 2048. A killed run cannot resume and starts again from the beginning. Widths normally run one after another. To continue the sequence and publish each width:
 ```
 for v in 256 512 1024 2048; do python3 experiments/phase3_linux/scripts/qualify.py --vlen $v || break; done
 ```
