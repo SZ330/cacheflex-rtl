@@ -50,8 +50,8 @@ It writes a BLOCKED receipt until the Phase-2 CacheFlex RTL exists.
 | VLEN | run | result |
 |---|---|---|
 | 128 | `g5l_vlen128_d`, bundle `15ca3f7341c1` | **PASS**: every G5L-RTL cell; harness PASS, `rtl_errors=0`. PID 1 at 0.27 s guest after 4.5 h, poweroff at 1.14 s; 139.7 Mcycles in 12.8 h at 3.0 kHz |
-| 256 | `g5l_vlen256_a`, same bundle | started after the 128 PASS |
-| 512, 1024, 2048 | — | NOT_RUN: each waits for the previous width (SYS-22) |
+| 256 | `g5l_vlen256_a`, same bundle | **PASS**: every G5L-RTL cell; harness PASS, `rtl_errors=0`. Poweroff at 1.14 s guest; 139.7 Mcycles in 14.9 h at 2.6 kHz. GEMM, attention and memcpy outputs are identical to VLEN 128's |
+| 512, 1024, 2048 | `g5l_vlen<N>_a`, same bundle | NOT_RUN: launched in parallel on 2026-12-23 04:33Z after 256 passed, and killed from outside at about 05:43Z when the coordination system restarted. No RTL message and no verdict; the run directories are kept and the widths must be rerun from the start |
 
 All five Phase-1 configurations generate a byte-identical hardware DTS, so one bundle serves every width.
 
