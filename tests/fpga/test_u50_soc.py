@@ -432,3 +432,27 @@ def test_link_is_blocked_without_the_platform(tmp_path, monkeypatch, capsys):
     assert run_u50_soc.main() == 2 and "BLOCKED" in capsys.readouterr().out
     monkeypatch.setattr(sys, "argv", argv + ["--platform", str(tmp_path / "absent.xpfm")])
     assert run_u50_soc.main() == 2 and "absent.xpfm" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------------------- co-simulation record
+def test_cosim_record_refuses_runs_of_other_sources(tmp_path, monkeypatch):
+    import record_soc_sim as rec
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    _export(tmp_path / "cache")
+    sf.stage(tmp_path / "cache", "bl", 128, tmp_path / "soc")
+    exe = rec.run_soc_sim.work_dir("bl", 128, (tmp_path / "soc").resolve(), 2, []) / "Vtb_soc"
+    row = {"run": 0, "ok": True, "mailbox_state": 2, "mcause": 99, "mepc": "0x1"}
+    elf, log, out = tmp_path / "a.elf", tmp_path / "run.out", tmp_path / "cosim.json"
+    elf.write_text("elf")
+    argv = ["record_soc_sim.py", "--mode", "bl", "--vlen", "128", "--soc", str(tmp_path / "soc"), "--case", "t",
+            "--elf", str(elf), "--stdout", str(log), "-o", str(out)]
+    monkeypatch.setattr(sys, "argv", argv)
+    log.write_text("RESULT %s\nPASS\n%s\n" % (json.dumps(row), exe))
+    assert rec.main() == 0
+    (case,) = h.load(out)["cases"]
+    assert case["pass"] and case["runs"][0]["mcause"] is None and case["elf_sha256"] == sf.sha256(elf)
+    log.write_text("RESULT %s\nFAIL\n%s\n" % (json.dumps(dict(row, ok=False)), exe))
+    assert rec.main() == 1 and len(h.load(out)["cases"]) == 1
+    log.write_text("RESULT %s\nPASS\n%s\n" % (json.dumps(row), str(exe).replace("bl128-", "bl128-0")))
+    with pytest.raises(SystemExit, match="present sources"):
+        rec.main()

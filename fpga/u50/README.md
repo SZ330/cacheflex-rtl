@@ -62,6 +62,8 @@ scripts/audit_xdc_cattrip.py
 scripts/run_u50_flow.py     shell-only Vivado flow + RESULT_SCHEMA receipts, per-width build gates
 scripts/soc_filelist.py     module closure of a Chipyard export, recorded source fix-ups, staging with SHA-256s
 scripts/run_soc_sim.py      Verilator co-simulation of the shell with the staged SoC
+scripts/record_soc_sim.py   summary of finished co-simulations, bound to the present sources (diagnostic, no receipt)
+scripts/board_receipts.py   BLOCKED receipts of the on-card tests and the readiness matrix
 scripts/run_u50_soc.py      resumable Vivado build of the shell with the staged SoC + BUILD-06/07, U50-P02 receipts
 evidence/<date>/<run_id>/   committed receipts (manifest.json) and Vivado reports of the evidence run
 ```
