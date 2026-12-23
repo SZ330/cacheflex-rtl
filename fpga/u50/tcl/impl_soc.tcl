@@ -1,0 +1,61 @@
+# impl_soc.tcl - one resumable implementation step of the SoC build (BUILD_REPRO_SPEC.md u50-route-{128..2048}).
+#
+#   vivado -mode batch -source fpga/u50/tcl/impl_soc.tcl -tclargs out=<dir> step=<place|route|report> \
+#          root=<repo> [span=<0|1>] [threads=8]
+#
+#   place   synth.dcp  -> opt_design, place_design, phys_opt_design          -> placed.dcp
+#   route   placed.dcp -> route_design (+ phys_opt_design when WNS < 0)      -> routed.dcp
+#   report  routed.dcp -> reports, facts_routed.json, netlist
+#
+# Each step is one Vivado process, so a long build can be split over several bounded jobs and resumed.
+# Floorplan: shell control, HBM guard and the HBM-side slice in SLR0 (next to HBM).  span=0 keeps the guest in
+# SLR1 like the shell-only build; span=1 leaves the guest unconstrained, for profiles that do not fit one SLR
+# (Vivado then crosses SLRs inside the SoC, which the stated clock must absorb).
+set script_dir [file dirname [file normalize [info script]]]
+source "$script_dir/u50_common.tcl"
+cf_parse_args $argv {out "" step "" root "" span 0 threads 8}
+set_param general.maxThreads $CF(threads)
+set out $CF(out)
+
+switch -- $CF(step) {
+  place {
+    open_checkpoint "$out/synth.dcp"
+    create_pblock pblock_slr0
+    resize_pblock [get_pblocks pblock_slr0] -add SLR0
+    add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells {u_hreg u_guard u_slr_hbm u_xreg_from_guest u_sync_cal u_sync_cattrip}]
+    add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells -quiet {rst_n_q_reg hbm_ready_q_reg}]
+    if {!$CF(span)} {
+      create_pblock pblock_slr1
+      resize_pblock [get_pblocks pblock_slr1] -add SLR1
+      add_cells_to_pblock [get_pblocks pblock_slr1] [get_cells {u_slr_guest u_xreg_to_guest g_guest_soc.u_guest}]
+    }
+    opt_design
+    place_design
+    phys_opt_design
+    write_checkpoint -force "$out/placed.dcp"
+    report_timing_summary -max_paths 10 -file "$out/timing_summary_placed.rpt"
+  }
+  route {
+    open_checkpoint "$out/placed.dcp"
+    route_design
+    set p [get_timing_paths -quiet -max_paths 1 -nworst 1 -setup]
+    if {[llength $p] && [get_property SLACK $p] < 0} { phys_opt_design }
+    write_checkpoint -force "$out/routed.dcp"
+  }
+  report {
+    open_checkpoint "$out/routed.dcp"
+    cf_reports $out routed
+    report_utilization -slr -file "$out/utilization_slr_routed.rpt"
+    report_route_status -file "$out/route_status_routed.rpt"
+    report_design_analysis -congestion -file "$out/congestion_routed.rpt"
+    report_design_analysis -logic_level_distribution -file "$out/logic_levels_routed.rpt"
+    report_power -file "$out/power_routed.rpt"
+    set facts [cf_facts]
+    set unrouted [llength [get_nets -quiet -hierarchical -filter {ROUTE_STATUS == UNROUTED || ROUTE_STATUS == CONFLICTS}]]
+    lappend facts [list stage routed str] [list part [get_property PART [current_design]] str] \
+      [list unrouted_nets $unrouted num] [list span_slrs $CF(span) num] [list vivado_version [version -short] str]
+    cf_write_json "$out/facts_routed.json" $facts
+  }
+  default { error "unknown step $CF(step)" }
+}
+puts "CF_U50_SOC_[string toupper $CF(step)]_DONE"

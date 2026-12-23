@@ -89,6 +89,7 @@ def render(reg):
         lines.append("  localparam logic [63:0] MM_%s_LIMIT = 64'h%016X;" % (_ident(w), _int(win["limit"])))
     mailbox = [r for r in mm["dram_layout"] if r["name"] == "MAILBOX"][0]
     lines.append("  localparam logic [63:0] MM_MAILBOX_BASE = 64'h%016X;" % _int(mailbox["base"]))
+    lines.append("  localparam logic [63:0] MM_MAILBOX_SIZE = 64'h%016X;" % _int(mailbox["size"]))
     lines.append("")
     lines.append("  // Mailbox layout (byte offsets from MM_MAILBOX_BASE)")
     for f in mm["mailbox_layout"]:

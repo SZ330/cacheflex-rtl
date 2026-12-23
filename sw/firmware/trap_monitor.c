@@ -331,7 +331,12 @@ static void hpm_program(void) {
   } while (0);
   CF_HPM_EVENTS(CF_HPM_PROGRAM_)
 #undef CF_HPM_PROGRAM_
-  if (open) __asm__ volatile("csrs mcounteren, %0" ::"r"(open));
+  if (open) {
+    uint64_t misa;
+    __asm__ volatile("csrs mcounteren, %0" ::"r"(open));
+    __asm__ volatile("csrr %0, misa" : "=r"(misa));
+    if ((misa >> ('S' - 'A')) & 1) __asm__ volatile("csrs scounteren, %0" ::"r"(open));
+  }
 }
 
 void cf_fw_main(void) {
