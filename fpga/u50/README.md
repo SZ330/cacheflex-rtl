@@ -157,7 +157,7 @@ The device has 871,680 LUTs.  Fmax is `1 / (period - WNS)` of the routed design,
 | BL 1024 | not routed; placed at 841,019 (96.5%) | - | - | PASS | FAIL | FAIL |
 | CF 1024 | not routed; placed at 850,617 (97.6%) | - | - | PASS | FAIL | FAIL |
 | BL 2048 | not placed; 1,820,299 after `opt_design` (209%) | - | - | FAIL | FAIL | FAIL |
-| CF 2048 | not placed; @CF2048@ | - | - | FAIL | FAIL | FAIL |
+| CF 2048 | not placed; 1,827,277 after `opt_design` (210%) | - | - | FAIL | FAIL | FAIL |
 
 * VLEN 128 and 256 keep the SoC in SLR1.  From 512 it spans both SLRs and uses the directives of Vivado's
   `Congestion_SSI_SpreadLogic_high` strategy; with the default ones BL 512 still had 256,487 overlapping nodes after
