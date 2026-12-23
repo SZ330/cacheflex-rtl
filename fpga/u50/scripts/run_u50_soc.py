@@ -195,6 +195,9 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
     want = ("synth", "floorplan") if stage == "synth" else ("place", "route", "report")
     last = {x["step"]: x for x in load_steps(wd)}
     steps = [last[x] for x in want if x in last]
+    unsynthesized = stage == "route" and not steps and not last.get("synth", {"ok": True})["ok"]
+    if unsynthesized:
+        steps = [last["synth"]]
     if not steps:
         raise SystemExit(f"run_u50_soc: no {'/'.join(want)} step recorded in {wd}")
     period = steps[0]["period_ns"]
@@ -241,6 +244,12 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
     total = flow.parse_used(text(f"utilization_{s}.rpt"))
 
     status, blockers = ("FAIL" if reasons else "PASS"), []
+    if unsynthesized:
+        status = "BLOCKED"
+        blockers = [flow.blocker(
+            f"{prof['id']} was not placed or routed and has no .xclbin: its synthesis failed",
+            "a synthesized netlist of this profile", "the BUILD-06 receipt of this profile in the same run holds the failure",
+            "fix the synthesis failure, then run the place, route and report steps")]
     if test_id == "BUILD-07" and not reasons:
         status = "BLOCKED"
         blockers = [flow.blocker(
@@ -354,6 +363,10 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
     return r, out_dir, flow.write_receipt(reg, r, out_dir)
 
 
+def synth_failed(wd: Path) -> bool:
+    return any(x["step"] == "synth" and not x["ok"] for x in load_steps(wd))
+
+
 def synth_current(wd: Path, man: dict, period: float) -> bool:
     x = {s["step"]: s for s in load_steps(wd)}.get("synth")
     return bool(x and x["ok"] and (wd / "synth.dcp").is_file() and x["export_sha256"] == man["export_sha256"]
@@ -372,13 +385,13 @@ def gate(args, reg: dict, step: str, mode: str, vlen: int, soc: Path) -> str:
                              threads=args.threads, timeout=args.timeout))
     man = json.loads((wd / "soc_manifest.json").read_text())
     status = "FAIL"
-    for test_id in ("BUILD-06",) if step == "synth" else ("U50-P02", "BUILD-07"):
-        if step == "route" and not any(s["step"] == "place" for s in load_steps(wd)):
-            return "FAIL"   # synthesis did not finish: nothing was placed
+    for test_id in ("BUILD-06",) if step == "synth" else ("BUILD-07",) if synth_failed(wd) else ("U50-P02", "BUILD-07"):
+        if step == "route" and not synth_failed(wd) and not any(s["step"] == "place" for s in load_steps(wd)):
+            return "FAIL"   # the floorplan did not finish: nothing was placed
         r, out_dir, errs = soc_receipt(args, reg, man, wd, step, test_id)
         flow.report(r, out_dir, errs)
         status = r["status"] if not errs else "FAIL"
-    return status
+    return "FAIL" if step == "route" and synth_failed(wd) else status
 
 
 def receipts(a) -> int:
@@ -390,7 +403,8 @@ def receipts(a) -> int:
     reg = flow.load_registry()
     done = {x["step"] for x in load_steps(wd)}
     rc = 0
-    todo = [("synth", "BUILD-06")] + ([("route", "U50-P02"), ("route", "BUILD-07")] if "place" in done else [])
+    todo = [("synth", "BUILD-06")] + ([("route", "U50-P02"), ("route", "BUILD-07")] if "place" in done else
+                                     [("route", "BUILD-07")] if synth_failed(wd) else [])
     for stage, test_id in todo:
         rc |= flow.report(*soc_receipt(a, reg, man, wd, stage, test_id))
     return rc

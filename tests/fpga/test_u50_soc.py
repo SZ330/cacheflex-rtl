@@ -363,6 +363,20 @@ def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
         assert fp["wns_ns"] is None and fp["total"]["LUT"] == 0
 
 
+def test_soc_receipts_of_a_failed_synthesis(tmp_path, monkeypatch):
+    """BUILD-06 FAILs with Vivado's reason; BUILD-07 is BLOCKED on it and reads none of the older routed reports"""
+    wd, rec = _soc_work(tmp_path, monkeypatch)
+    rec[0].update(ok=False, exit_code=1)
+    (wd / "steps.json").write_text(json.dumps(rec[:1]))
+    (wd / "vivado_synth.log").write_text("ERROR: [Synth 8-4556] size of variable 'data_mux' is too large to handle\n")
+    rc, got = _soc_receipts(tmp_path, monkeypatch)
+    assert rc == 1 and {t: r["status"] for t, r in got.items()} == {"BUILD-06": "FAIL", "BUILD-07": "BLOCKED"}
+    assert any("Synth 8-4556" in x for x in got["BUILD-06"]["measurements"]["fpga"]["status_reasons"])
+    fp = got["BUILD-07"]["measurements"]["fpga"]
+    assert "synthesis failed" in got["BUILD-07"]["blockers"][0]["reason"] and "xclbin" in json.dumps(got["BUILD-07"])
+    assert fp["wns_ns"] is None and fp["total"]["LUT"] == 0 and fp["fpga_category"] is None
+
+
 @pytest.mark.parametrize("step,gone,left", [
     ("synth", ["facts_synth.json", "facts_routed.json", "cdc_routed.rpt"], []),
     ("place", ["facts_routed.json", "timing_summary_routed.rpt", "routed.dcp"], ["facts_synth.json", "synth.dcp"]),
