@@ -12,6 +12,8 @@ source "$script_dir/u50_common.tcl"
 cf_parse_args $argv {root "" out "" vlen "" cf "" part "" files "" xdc "" threads 8}
 
 set_param general.maxThreads $CF(threads)
+# the scoreboard read mux of the VPU (tt_ffs data_mux) exceeds the default 1,000,000 bits per variable from VLEN 1024
+set_param synth.elaboration.rodinMoreOptions "rt::set_parameter var_size_limit 33554432"
 file mkdir $CF(out)
 set root $CF(root)
 
