@@ -48,6 +48,7 @@ NEEDS = {"floorplan": "synth.dcp", "place": "synth.dcp", "route": "placed.dcp", 
 # (ap_clk period in ns, span both SLRs) each profile is built with by make u50-synth-<w> / u50-route-<w>.
 # From VLEN 512 the SoC needs more LUTs than one SLR has.
 STATED = {(m, w): (20.0, w >= 512) for m in ("bl", "cf") for w in soc_filelist.VLENS}
+SYNTH_DIRECTIVE = {2048: "RuntimeOptimized"}   # twice the device: only its size matters, and the default takes over two hours
 
 
 def work_dir(mode: str, vlen: int) -> Path:
@@ -398,7 +399,7 @@ def gate(args, reg: dict, step: str, mode: str, vlen: int, soc: Path) -> str:
     if step == "route" and synth_current(wd, man, period):
         steps.remove("synth")
     build(argparse.Namespace(mode=mode, vlen=vlen, soc=soc, period=period, steps=",".join(steps), span=span,
-                             synth_directive=None, threads=args.threads, timeout=args.timeout))
+                             synth_directive=SYNTH_DIRECTIVE.get(vlen), threads=args.threads, timeout=args.timeout))
     man = json.loads((wd / "soc_manifest.json").read_text())
     status = "FAIL"
     for test_id in ("BUILD-06",) if step == "synth" else ("BUILD-07",) if synth_failed(wd) else ("U50-P02", "BUILD-07"):
