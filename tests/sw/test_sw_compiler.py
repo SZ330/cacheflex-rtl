@@ -125,8 +125,8 @@ def expected_classification(reg, variant, vlen_bits, complete):
 
 
 def cd012_receipt(r, vlenb):
-    """The fields the CD-012 receipt rules read, filled from one gemm / attention result line as an rtl_sim producer
-    would (host-model lines here: this checks the kernels' reported scope, it is no RTL evidence)."""
+    """The fields the CD-012 receipt rules read, filled from one gemm / attention result line as a bare-metal rtl_sim
+    producer would (host-model lines here: this checks the kernels' reported scope, it is no RTL evidence)."""
     mode, vlen = r["mode"][-2:], vlenb * 8
     if r["kind"] == "gemm":
         roi = dict(r["sampled_roi"], workload=r["id"], scope="full" if r["full"] else "scaled")
@@ -138,12 +138,15 @@ def cd012_receipt(r, vlenb):
         roi.update(workload=r["id"], scope="full" if r["full"] else "sampled", algorithm=r["algo"])
         shape = {"op": "attention", "dims": {"tokens": r["T"], "heads": r["H"], "head_dim": r["d"]}}
         ways = r["spm_ways"]
-    canonical = r["full"] and r.get("algo") != "UNFUSED_ATTN"
-    return {"environment": "rtl_sim", "status": "PASS", "test_id": "IT-113" if r["kind"] == "gemm" else "IT-114",
-            "cell_id": cd012.canonical_cell(r["id"], mode, vlen) + ("" if canonical else "/subset"),
-            "classification": r["classification"], "variant": "CF-ON" if mode == "CF" else "BL",
-            "vector": {"VLEN_bits": vlen, "vlenb": vlenb}, "config": {"spm_ways": ways},
-            "workload": {"shape": shape}, "measurements": {"roi": roi}}
+    row = r["id"] + (cd012.UNFUSED_SUFFIX if r.get("algo") == cd012.UNFUSED else "")
+    rec = {"environment": cd012.ENVIRONMENT, "runtime_mode": cd012.RUNTIME, "status": "PASS",
+           "test_id": cd012.GEMM_TEST if r["kind"] == "gemm" else cd012.ATTENTION_TEST,
+           "cell_id": cd012.canonical_cell(row, mode, vlen) + ("" if r["full"] else "/subset"),
+           "classification": r["classification"], "variant": "CF-ON" if mode == "CF" else "BL",
+           "vector": {"VLEN_bits": vlen, "vlenb": vlenb}, "config": {"spm_ways": ways},
+           "workload": {"shape": shape}, "measurements": {"roi": roi}}
+    assert cd012.applies(rec), rec     # else receipt_errors() is [] without looking at anything
+    return rec
 
 
 HOST_SUITE = [(v, prog, vb) for v in VARIANTS for prog in ("cf_selftest", "gemm_bench", "attn_bench") for vb in VLENBS]
@@ -2501,8 +2504,9 @@ def test_attention_host(host_suite, reg, variant, vlenb):
             if r["algo"] == "FUSED_FLASH_ATTN":  # capacity-bounded pinned subset, the rest streams
                 assert 0 < r["pinned_blocks"] < r["kv_blocks"] and r["bridge_slots"] > 0, r
                 assert r["pinned_block_uses"] > 0 and r["streamed_block_uses"] > 0, r
-        if r["algo"] == "FUSED_FLASH_ATTN":
-            assert cd012.credit(cd012_receipt(r, vlenb)) == "canonical", cd012.receipt_errors(cd012_receipt(r, vlenb))
+        rec = cd012_receipt(r, vlenb)
+        want = "canonical" if r["algo"] == "FUSED_FLASH_ATTN" else "canonical_unfused"
+        assert cd012.receipt_errors(rec) == [] and cd012.credit(rec) == want, (rec, cd012.receipt_errors(rec))
     if variant == "cf":
         ex = [r for r in res if r["kind"] == "attention_blcf"]
         assert len(ex) == 6 and all(r["pass"] and r["mismatches"] == 0 and r["compared"] > 0 for r in ex)
@@ -2525,7 +2529,9 @@ def test_attention_a2048_two_query_blocks(built, vlenb):
         assert cd012.receipt_errors(dict(rec, cell_id=rec["cell_id"][:-len("/subset")]))   # never the canonical row
     # one query block is no sample: K/V is never reused
     rc, out, res, last = run_host("cf", "attn_bench", vlenb, CF_ATTN_CONFIGS_MASK=1, CF_ATTN_QBLOCKS=1)
-    assert rc == 0 and all(cd012.credit(cd012_receipt(r, vlenb)) is None for r in res if r["kind"] == "attention")
+    single = [cd012_receipt(r, vlenb) for r in res if r["kind"] == "attention"]
+    assert rc == 0 and len(single) == 4 and all(cd012.credit(rec) is None for rec in single)
+    assert all(any("query blocks" in e for e in cd012.receipt_errors(rec)) for rec in single), single
 
 
 @pytest.mark.parametrize("vlenb", (16, 64))

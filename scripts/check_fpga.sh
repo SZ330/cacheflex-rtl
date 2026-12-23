@@ -13,4 +13,4 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 # shellcheck source=lib/domain_check.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/domain_check.sh"
 cf_domain_check fpga tests/preflight/test_fpga_preflight.py tests/fpga "BUILD-05..09, TT-09" fpga
-# fresh-check: Phase2-Ordering-CD012-Align (TASK-20)
+# fresh-check: Phase2-Ordering-CD012-Align (TASK-20) r2

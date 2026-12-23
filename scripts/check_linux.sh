@@ -7,7 +7,7 @@
 # and the check exits 0.  A failing preflight or domain test exits 1.
 set -uo pipefail
 CF_CHECK_NAME=check_linux
-# fresh-check: Phase2-Ordering-CD012-Align (TASK-20)
+# fresh-check: Phase2-Ordering-CD012-Align (TASK-20) r2
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 # shellcheck source=lib/domain_check.sh
