@@ -30,8 +30,9 @@ void cf_app_dump(const char *name, const void *p, size_t bytes);
 void *cf_app_alloc(size_t bytes);
 
 /* Result classification (result_schema.enumerations.classification) of a measurement on the running
- * hardware profile: the profile's registry default_classification for a complete run; a sampled run
- * (rtl_sim functional subset) is FUNCTIONAL_SUBSET unless the profile is already DIAGNOSTIC_BRINGUP. */
+ * hardware profile: the profile's registry default_classification for a complete run; a sampled run is
+ * PROJECT_EXTENSION (CD-012, its scope is in the result line's ROI fields) unless the profile is
+ * DIAGNOSTIC_BRINGUP.  It never stands for the canonical workload row, which stays NOT_RUN. */
 const char *cf_app_classification(int complete);
 
 /* uniform header line with build/caps provenance (SW-T02) */

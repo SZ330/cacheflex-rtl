@@ -13,9 +13,15 @@ checks:
       WAW  older write/install  -> younger write/install      (O-03, O-07, O-12)
       WAR  older read/capture   -> younger write/install      (O-01, O-04, O-08, O-12)
   * O-04 commit gating (no bridge installs before it retires), O-09 no false stalls (every wait names
-    a genuinely conflicting older op or a fence), O-10 fences / context switches complete only after
-    every older retained bridge record installed, O-11 squashed / faulting bridges have zero destination
-    events, O-12 exactly-once install, in-order commit and liveness (no deadlock).
+    a genuinely conflicting older op or a fence), O-10 fences / context switches / spm_deallocate complete
+    only after every older bridge installed (in flight or retained) and never wait for a younger one, every
+    spm_status read returns the live number of outstanding bridges (0 when quiesced), O-11 squashed / faulting
+    bridges have zero destination events, O-12 exactly-once install, in-order commit and liveness (no deadlock).
+
+completion = "by_retirement" judges a device that completes bridges by ROB retirement: each bridge must be
+visible before or atomically on its commit event (same cycle = same event, in either log order; later is an
+O-10 violation: a retired-but-pending record), and O-04 then means that no install precedes the retirement of
+an older op.  check() also fills `stats` (what the run exercised): see STATS.
 """
 
 import collections
@@ -23,7 +29,8 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 from . import isa
 from .archmodel import ArchModel, S
-from .lsqtlm import keys_of
+from .lsqtlm import DRAIN_KINDS, keys_of
+from .ordering import BY_RETIREMENT, COMPLETIONS, RETAINED
 
 READ_EV = {"ld": "read", "sld": "read", "cp": "src_read", "wb": "src_read"}
 WRITE_EV = {"st": "write", "sst": "write", "cp": "install", "wb": "install"}
@@ -36,6 +43,15 @@ WAR_RULE = {("wb", "sst"): "O-08", ("wb", "cp"): "O-08", ("cp", "st"): "O-01", (
             ("ld", "wb"): "O-04", ("sld", "cp"): "O-04", ("ld", "st"): "LSU", ("sld", "sst"): "SPM-LSQ"}
 
 
+#: coverage counters of Scoreboard.stats, so that a clean run can be told from a vacuous one
+STATS = ("overlap_loads",               # unrelated younger loads that read while a bridge was in flight (O-09)
+         "bridges_visible_before_commit", "bridges_visible_on_commit", "bridges_visible_after_commit",
+         "drains_with_older_pending",   # fence / ctxsw / dealloc requested with an older bridge pending
+         "fences_with_younger_outstanding",   # fence completed while a younger bridge was outstanding
+         "preempt_overlap",             # preemption requested while an older bridge install was in flight (V-016)
+         "status_reads", "quiesced_status_reads", "max_pending_read")
+
+
 class Violation(NamedTuple):
     rule: str
     uid: int
@@ -44,7 +60,11 @@ class Violation(NamedTuple):
 
 class Scoreboard(object):
     def __init__(self, program: List[Dict[str, Any]], vlen: int = 512,
-                 init_mem: Optional[Dict[int, bytes]] = None):
+                 init_mem: Optional[Dict[int, bytes]] = None, completion: str = RETAINED):
+        if completion not in COMPLETIONS:
+            raise ValueError("completion must be one of %s" % (COMPLETIONS,))
+        self.completion = completion
+        self.stats = dict.fromkeys(STATS, 0)
         self.p = program
         self.vlen, self.vlenb = vlen, vlen // 8
         self.pos = {op["uid"]: i for i, op in enumerate(program)}
@@ -132,7 +152,8 @@ class Scoreboard(object):
 
         arch = [op for op in self.p if not op.get("wrong_path")]
         # exactly-once retirement in program order; squash / fault discipline (O-11, O-12)
-        prev = 0
+        prev, prev_t = 0, 0
+        self.stats = dict.fromkeys(STATS, 0)
         for op in self.p:
             uid, k = op["uid"], op["kind"]
             commits, traps = by_uid[uid].get("commit", []), by_uid[uid].get("trap", [])
@@ -151,31 +172,31 @@ class Scoreboard(object):
                     v.append(Violation("O-11", uid, "faulting bridge mid-multibeat changed its destination"))
                 if not by_uid[uid].get("fault"):
                     v.append(Violation("O-11", uid, "trap without a bus fault beat"))
-                retire = traps[0]["seq"] if traps else None
+                retire = traps[0] if traps else None
             else:
                 if len(commits) != 1:
                     v.append(Violation("O-12", uid, "op committed %d times" % len(commits)))
-                retire = commits[0]["seq"] if commits else None
+                retire = commits[0] if commits else None
                 if k in ("cp", "wb"):
                     n = len(by_uid[uid].get("install", []))
                     if n != 1:
                         v.append(Violation("O-12", uid, "bridge installed %d times (exactly once required)" % n))
                     inst = first(uid, "install")
-                    if inst and commits and inst["seq"] < commits[0]["seq"]:
-                        v.append(Violation("O-04", uid, "bridge destination installed before retirement"))
+                    if inst and commits:
+                        self._completion(v, uid, inst, commits[0], prev_t)
             if retire is not None:
-                if retire < prev:
+                if retire["seq"] < prev:
                     v.append(Violation("O-12", uid, "out-of-order retirement"))
-                prev = retire
+                prev, prev_t = retire["seq"], retire["t"]
 
         # pairwise ordering on shared address keys
         for yi, y in enumerate(arch):
             ky = y["kind"]
-            if ky not in READ_EV and ky not in WRITE_EV and ky not in ("fence", "ctxsw"):
+            if ky not in READ_EV and ky not in WRITE_EV and ky not in DRAIN_KINDS:
                 continue
             for x in arch[:yi]:
                 kx = x["kind"]
-                if ky in ("fence", "ctxsw"):
+                if ky in DRAIN_KINDS:
                     if kx in ("cp", "wb") and not x.get("fault"):
                         inst, comp = first(x["uid"], "install"), first(y["uid"], "complete")
                         if inst is None or comp is None or comp["seq"] < inst["seq"]:
@@ -200,13 +221,16 @@ class Scoreboard(object):
             for b in e.get("blocked_by", []):
                 x = self.op.get(b)
                 if x is None or self.pos[b] >= self.pos[e["uid"]]:
-                    v.append(Violation("O-09", e["uid"], "blocked by unknown or younger op %r" % b))
+                    v.append(Violation("O-10" if y["kind"] in DRAIN_KINDS else "O-09", e["uid"],
+                                       "%s blocked by unknown or younger op %r" % (y["kind"], b)))
                     continue
-                if x["kind"] in ("fence", "ctxsw") or y["kind"] in ("fence", "ctxsw"):
+                if x["kind"] in DRAIN_KINDS or y["kind"] in DRAIN_KINDS:
                     continue
                 kx, ky = self.keys[b], self.keys[e["uid"]]
                 if not (kx["w"] & (ky["r"] | ky["w"]) or kx["r"] & ky["w"]):
                     v.append(Violation("O-09", e["uid"], "false stall on unrelated op %d" % b))
+
+        self._bridge_windows(v, events, by_uid)
 
         # values against the SIM-003 program-order reference
         for op in arch:
@@ -224,6 +248,61 @@ class Scoreboard(object):
             if result["spm"].get(s, bytes(64)) != data:
                 v.append(Violation("FINAL", -1, "SPM slot %d differs from oracle" % s))
         return v
+
+    def _completion(self, v, uid, inst, commit, prev_t) -> None:
+        """Install against the bridge's own commit and the retirement (cycle prev_t) of the op before it."""
+        same = inst["t"] == commit["t"]
+        self.stats["bridges_visible_%s_commit" % ("on" if same else "before" if inst["seq"] < commit["seq"]
+                                                  else "after")] += 1
+        if self.completion == BY_RETIREMENT:
+            if inst["t"] < prev_t:
+                v.append(Violation("O-04", uid, "bridge destination installed before an older op retired"))
+            if not same and inst["seq"] > commit["seq"]:
+                v.append(Violation("O-10", uid, "retired-but-pending bridge: visible %d cycles after its commit"
+                                   % (inst["t"] - commit["t"])))
+        elif inst["seq"] < commit["seq"]:
+            v.append(Violation("O-04", uid, "bridge destination installed before retirement"))
+
+    def _bridge_windows(self, v, events, by_uid) -> None:
+        """Replay the outstanding-bridge set (dispatch .. install / trap / squash) against drains, loads and
+        spm_status reads: the live PENDING_BRIDGES value (O-10) and what the run really overlapped."""
+        live, copying, gone = set(), set(), set()    # outstanding / source captured, install pending / finished
+        for e in events:
+            uid, ev = e["uid"], e["ev"]
+            op = self.op[uid]
+            k = op["kind"]
+            if k in ("cp", "wb"):
+                if ev == "dispatch" and uid not in gone:
+                    live.add(uid)
+                elif ev == "src_read" and uid in live:
+                    copying.add(uid)
+                elif ev in ("install", "trap", "squash"):
+                    gone.add(uid)
+                    live.discard(uid)
+                    copying.discard(uid)
+            older = [b for b in live if self.pos[b] < self.pos[uid]]
+            if k in DRAIN_KINDS and ev == "dispatch":
+                self.stats["drains_with_older_pending"] += bool(older)
+                self.stats["preempt_overlap"] += k == "ctxsw" and any(b in copying for b in older)
+            elif k == "fence" and ev == "complete":
+                self.stats["fences_with_younger_outstanding"] += len(live) > len(older)
+            elif k == "ld" and ev == "read" and not op.get("wrong_path"):
+                self.stats["overlap_loads"] += any(b in copying and not self._related(b, uid) for b in older)
+            elif ev == "csr_read":
+                want = min(len(live), 255)
+                self.stats["status_reads"] += 1
+                self.stats["quiesced_status_reads"] += want == 0
+                self.stats["max_pending_read"] = max(self.stats["max_pending_read"], e["value"])
+                if e["value"] != want:
+                    v.append(Violation("O-10", uid, "PENDING_BRIDGES read %d with %d bridges outstanding"
+                                       % (e["value"], want)))
+        for op in self.p:
+            if op["kind"] == "stat" and len(by_uid[op["uid"]].get("csr_read", [])) != 1:
+                v.append(Violation("O-10", op["uid"], "spm_status read produced no value"))
+
+    def _related(self, x: int, y: int) -> bool:
+        kx, ky = self.keys[x], self.keys[y]
+        return bool((kx["r"] | kx["w"]) & (ky["r"] | ky["w"]))
 
     def _order(self, v, rule, x, xev, y, yev, last, first) -> None:
         ex = first(x["uid"], xev) if xev in ("write", "install") else last(x["uid"], xev)
@@ -248,6 +327,6 @@ class Scoreboard(object):
 
 def run_check(program: List[Dict[str, Any]], vlen: int = 512, seed: int = 0, bugs=(), **tlm_kw) -> List[Violation]:
     from .lsqtlm import TLM
-    sb = Scoreboard(program, vlen)
+    sb = Scoreboard(program, vlen, completion=tlm_kw.get("completion", RETAINED))
     res = TLM(program, vlenb=vlen // 8, seed=seed, bugs=bugs, **tlm_kw).run()
     return sb.check(res)

@@ -7,26 +7,38 @@ after retirement (retained records, ISA_ABI_SPEC.md section 3).  Every architect
 logged as an event with a global sequence number:
 
   dispatch / wait(blocked_by) / read(data) / src_read(data) / beat / write(data) / commit /
-  install(data) / complete (fence, ctxsw) / squash / fault
+  install(data) / complete (fence, ctxsw, dealloc) / csr_read(value) (stat) / squash / fault
+
+completion selects how a bridge completes (O-10): "retained" (default) retires first and installs from a
+retained record; "by_retirement" installs before or in the same cycle as its commit event, so no
+retired-but-pending record ever exists.  A bridge is outstanding from dispatch (its paired LSQ entries are
+allocated) until it installs, faults or is squashed; spm_status.PENDING_BRIDGES counts all outstanding
+bridges, younger ones and retained records included.
 
 The model keeps its own flat state (it never calls the SIM-003 oracle) and enforces the HW-009..010
 hazard table; `bugs` disables individual rules so the tests can prove the scoreboard catches each
 O-01..O-12 violation.
 
 Program op dicts: {uid, kind, A?, a?, data?, wrong_path?, fault?, fault_beat?}
-  kind  st(A,data)  ld(A)  sst(a,data)  sld(a)  cp(A->a)  wb(a->A)  fence  ctxsw  br
+  kind  st(A,data)  ld(A)  sst(a,data)  sld(a)  cp(A->a)  wb(a->A)  fence  ctxsw  dealloc  stat  br
+        (ctxsw: preemption, its request arrives at dispatch; dealloc: spm_deallocate of a way the program
+        does not use, i.e. only its drain; stat: spm_status CSR read at retirement)
   A is a 64 B-aligned physical line address, a an SPM byte offset (64 B aligned for bridges, vlenb
   aligned for sld/sst whose span is vlenb bytes).  wrong_path ops are squashed by the nearest older
   mispredicted br (or by a faulting bridge) and must have zero architectural effect.
 """
 
 import random
-from typing import Any, Dict, List, Set
+from typing import Any, Dict, List, Optional, Set
+
+from .ordering import BY_RETIREMENT, COMPLETIONS, RETAINED
 
 BUGS = ("o01_stale_source", "o02_no_hold", "o03_waw", "o04_early_install", "o05_stale_capture",
         "o06_placeholder", "o07_waw", "o08_late_capture", "o09_global_stall", "o10_fence_no_drain",
-        "o11_squash_leak", "o12_double_install")
+        "o10_fence_waits_younger", "o10_pending_busy_flag", "o10_pending_leak", "o11_squash_leak",
+        "o12_double_install")
 MEM_KINDS = ("st", "ld", "sst", "sld", "cp", "wb")
+DRAIN_KINDS = ("fence", "ctxsw", "dealloc")     # boundaries that wait for every older bridge (O-10)
 LATE = object()    # o08_late_capture placeholder for a deferred source capture
 
 
@@ -50,7 +62,7 @@ def keys_of(op: Dict[str, Any], vlenb: int) -> Dict[str, Set[str]]:
 class TLM(object):
     def __init__(self, program: List[Dict[str, Any]], vlenb: int = 64, seed: int = 0, bugs=(),
                  rob: int = 16, width: int = 2, beat_bytes: int = 16, init_mem=None, init_spm=None,
-                 max_cycles: int = 20000):
+                 max_cycles: int = 20000, completion: str = RETAINED, fixed_lat: Optional[Dict[str, int]] = None):
         self.p = program
         self.vlenb = vlenb
         self.rng = random.Random(seed)
@@ -58,6 +70,10 @@ class TLM(object):
         unknown = self.bugs - set(BUGS)
         if unknown:
             raise ValueError("unknown bugs %s" % sorted(unknown))
+        if completion not in COMPLETIONS:
+            raise ValueError("completion must be one of %s" % (COMPLETIONS,))
+        self.completion = completion
+        self.fixed_lat = dict(fixed_lat or {})      # kind -> latency; other kinds stay random
         self.rob, self.width, self.beat_bytes, self.max_cycles = rob, width, beat_bytes, max_cycles
         self.mem = {a: bytes(d) for a, d in (init_mem or {}).items()}      # line -> 64 B
         self.spm = {s: bytes(d) for s, d in (init_spm or {}).items()}      # slot index -> 64 B
@@ -67,8 +83,8 @@ class TLM(object):
         self.deadlock = False
         n = len(program)
         self.st = [dict(disp=None, ready=None, done_at=None, executed=False, committed=False,
-                        squashed=False, installed=0, write_done=False, src=None, beats=0,
-                        waiting=None) for _ in range(n)]
+                        squashed=False, trapped=False, installed=0, write_done=False, src=None, beats=0,
+                        waiting=None, commit_at=None) for _ in range(n)]
         self.keys = [keys_of(op, vlenb) for op in program]
 
     # ------------------------------------------------------------- state access
@@ -110,7 +126,7 @@ class TLM(object):
         for j in self._older_active(i):
             o, s = self.p[j], self.st[j]
             ok = o["kind"]
-            if ok in ("fence", "ctxsw") and not s["committed"] and k in MEM_KINDS:
+            if ok in DRAIN_KINDS and not s["committed"] and k in MEM_KINDS:
                 out.append(j)
                 continue
             if "o09_global_stall" in self.bugs and ok in ("cp", "wb") and s["installed"] == 0 \
@@ -139,7 +155,7 @@ class TLM(object):
         for j in self._older_active(i):
             o, s = self.p[j], self.st[j]
             ok = o["kind"]
-            if ok in ("fence", "ctxsw") and not s["committed"]:
+            if ok in DRAIN_KINDS and not s["committed"]:
                 out.append(j)
                 continue
             if self._conflict(j, i, "w", "w"):       # WAW: in program order
@@ -158,9 +174,27 @@ class TLM(object):
                     out.append(j)
         return out
 
+    def _outstanding(self, i: int) -> bool:
+        """Dispatched bridge whose destination is still pending (in flight, or retired with a retained record)."""
+        s = self.st[i]
+        return self.p[i]["kind"] in ("cp", "wb") and s["disp"] is not None and s["installed"] == 0 and \
+            not s["squashed"] and not s["trapped"]
+
+    def pending_bridges(self) -> int:
+        """Live spm_status.PENDING_BRIDGES (registry: saturating at 255)."""
+        n = sum(1 for i in range(len(self.p)) if self._outstanding(i))
+        if "o10_pending_leak" in self.bugs:            # bug: a squashed bridge never releases its entry
+            n += sum(1 for i, s in enumerate(self.st) if s["squashed"] and s["disp"] is not None
+                     and self.p[i]["kind"] in ("cp", "wb"))
+        if "o10_pending_busy_flag" in self.bugs:       # bug: a 1-bit busy flag instead of a count
+            n = min(n, 1)
+        return min(n, 255)
+
     # ------------------------------------------------------------- per-op actions
     def _lat(self, kind: str) -> int:
         r = self.rng
+        if kind in self.fixed_lat:
+            return self.fixed_lat[kind]
         if kind in ("cp",):
             return r.choice((2, 3, 5, 8, 13, 21, 34))      # out-of-order source latency (O-12)
         if kind in ("ld", "wb"):
@@ -170,7 +204,7 @@ class TLM(object):
     def _try_exec(self, i: int) -> None:
         op, s = self.p[i], self.st[i]
         k = op["kind"]
-        if k in ("fence", "ctxsw", "br"):
+        if k in DRAIN_KINDS or k in ("br", "stat"):
             if s["done_at"] is None:
                 s["done_at"] = self.cycle + 1
                 s["executed"] = True
@@ -228,11 +262,13 @@ class TLM(object):
             if not self._beats(i):     # denied/corrupt mid-multibeat: precise trap, zero destination effect
                 if "o11_squash_leak" in self.bugs and s["installed"] == 0:
                     self._install(i, leak=True)
-                s["committed"] = True
+                s["committed"] = s["trapped"] = True
                 self._ev(i, "trap", "rob")
                 self._squash_younger(i)
                 return True
             if s["beats"] < 64 // self.beat_bytes:
+                return False
+            if self.completion == BY_RETIREMENT and not self._visible_by_commit(i):
                 return False
         if k in ("st", "sst"):
             blockers = self._blockers_write(i)
@@ -249,9 +285,13 @@ class TLM(object):
                 self._spm_write(op["a"], data)
                 self._ev(i, "write", "spm_lsq", key="S:%d" % (op["a"] // 64), data=data.hex())
             s["write_done"] = True
-        if k in ("fence", "ctxsw"):
+        if k == "stat":
+            self._ev(i, "csr_read", "rob", value=self.pending_bridges())
+        if k in DRAIN_KINDS:
             pending = [j for j in self._older_active(i) if self.p[j]["kind"] in ("cp", "wb")
                        and self.st[j]["installed"] == 0 and not self.p[j].get("fault")]
+            if "o10_fence_waits_younger" in self.bugs:   # bug: waits for PENDING_BRIDGES == 0, younger ones included
+                pending += [j for j in range(i + 1, len(self.p)) if self._outstanding(j)]
             if pending and "o10_fence_no_drain" not in self.bugs:
                 if s["waiting"] != pending:
                     s["waiting"] = list(pending)
@@ -264,8 +304,23 @@ class TLM(object):
         if k == "br" and op.get("mispredict"):
             self._squash_younger(i)
         if k in ("cp", "wb"):
-            s["install_at"] = self.cycle + self.rng.randrange(1, 12)
+            if self.completion == BY_RETIREMENT:
+                if s["installed"] == 0:                  # same event, logged after the commit record
+                    self._install(i)
+            else:
+                s["install_at"] = self.cycle + self.rng.randrange(1, 12)
         return True
+
+    def _visible_by_commit(self, i: int) -> bool:
+        """by_retirement: the bridge is the oldest op and all its beats arrived.  Install some cycles before the
+        commit, or in the commit cycle (either record order: a monitor sees one event); True = commit now."""
+        s = self.st[i]
+        if s["commit_at"] is None:
+            lead = self.rng.randrange(0, 4)
+            s["commit_at"] = self.cycle + lead
+            if s["installed"] == 0 and (lead or self.rng.random() < 0.5):
+                self._install(i)
+        return self.cycle >= s["commit_at"]
 
     def _install(self, i: int, leak: bool = False) -> None:
         op, s = self.p[i], self.st[i]
@@ -290,6 +345,8 @@ class TLM(object):
             and not s["committed"] and not op.get("wrong_path")
         if not early and (not s["committed"] or self.cycle < s.get("install_at", 0)):
             return
+        if self.completion == BY_RETIREMENT and s["installed"] == 0 and not early:
+            return                                       # installs only through _visible_by_commit / its commit
         if s["installed"] == 0:
             blockers = self._blockers_write(i)
             if blockers:
@@ -368,6 +425,20 @@ def committed_counters(program: List[Dict[str, Any]], result: Dict[str, Any]) ->
         c["spm_reads"] += kind == "sld"
         c["spm_writes"] += kind == "sst"
     return c
+
+
+def with_status_reads(program: List[Dict[str, Any]], seed: int, p: float = 0.2) -> List[Dict[str, Any]]:
+    """Copy of program with spm_status reads and spm_deallocate drains sprinkled between its architectural ops, plus
+    a final fence and a quiesced read (own random stream: the ops of `program` are unchanged)."""
+    r = random.Random("stat-%d" % seed)
+    uid = max([op["uid"] for op in program] + [-1]) + 1
+    out = []
+    for op in program:
+        if not op.get("wrong_path") and r.random() < p:
+            out.append({"uid": uid, "kind": r.choice(("stat", "stat", "stat", "dealloc"))})
+            uid += 1
+        out.append(op)
+    return out + [{"uid": uid, "kind": "fence"}, {"uid": uid + 1, "kind": "stat"}]
 
 
 def random_program(seed: int, n: int = 40, vlenb: int = 64, lines: int = 3, slots: int = 3,

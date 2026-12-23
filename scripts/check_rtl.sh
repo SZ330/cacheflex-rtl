@@ -18,6 +18,7 @@
 # width / gate / G3 status as results/phase2 records it (make_receipts.py --status; an unpublished one exits 1).
 set -uo pipefail
 CF_CHECK_NAME=check_rtl
+# fresh-check: Phase2-Ordering-CD012-Align (TASK-20) r4
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 # shellcheck source=lib/domain_check.sh
