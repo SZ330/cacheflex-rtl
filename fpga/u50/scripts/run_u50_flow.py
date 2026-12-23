@@ -46,6 +46,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -150,13 +151,25 @@ def run_vivado(tcl: str, tclargs: dict, workdir: Path, log_name: str, timeout_s:
     argv = [vivado_bin(), "-mode", "batch", "-nojournal", "-log", str(workdir / log_name),
             "-source", str(U50 / "tcl" / tcl), "-tclargs"] + [f"{k}={v}" for k, v in tclargs.items()]
     start = now_utc()
+    p = subprocess.Popen(argv, cwd=str(workdir), env=vivado_env(), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     try:
-        r = subprocess.run(argv, cwd=str(workdir), env=vivado_env(), stdout=subprocess.DEVNULL,
-                           stderr=subprocess.STDOUT, timeout=timeout_s)
-        rc = r.returncode
+        rc = p.wait(timeout_s)
     except subprocess.TimeoutExpired:
+        kill_tree(p.pid)   # vivado is a shell wrapper: killing only that would leave the tool running
+        p.wait()
         rc = 124
     return rc, argv, start, now_utc()
+
+
+def kill_tree(pid: int) -> None:
+    """SIGKILL a process and all its descendants, parents first so that nothing is respawned"""
+    kids = subprocess.run(["ps", "-o", "pid=", "--ppid", str(pid)], capture_output=True, text=True).stdout.split()
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    for k in kids:
+        kill_tree(int(k))
 
 
 # ---------------------------------------------------------------------------------------------- report parsing

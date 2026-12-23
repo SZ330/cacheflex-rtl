@@ -377,6 +377,32 @@ def test_soc_receipts_of_a_failed_synthesis(tmp_path, monkeypatch):
     assert fp["wns_ns"] is None and fp["total"]["LUT"] == 0 and fp["fpga_category"] is None
 
 
+def test_soc_receipt_of_a_synthesis_that_ran_out_of_time(tmp_path, monkeypatch):
+    """the size written right after synth_design is still reported, the later reports are not"""
+    wd, rec = _soc_work(tmp_path, monkeypatch)
+    rec[0].update(ok=False, exit_code=124)
+    (wd / "steps.json").write_text(json.dumps(rec[:1]))
+    (wd / "utilization_synth.rpt").write_text(FULL)
+    rc, got = _soc_receipts(tmp_path, monkeypatch)
+    r = got["BUILD-06"]
+    assert rc == 1 and r["status"] == "FAIL" and got["BUILD-07"]["status"] == "BLOCKED"
+    why = r["measurements"]["fpga"]["status_reasons"]
+    assert "synth: synth was stopped at its time limit" not in why and "synth was stopped at its time limit" in why
+    assert "after synth_design: does not fit the device: 876245 of 871680 CLB LUTs" in why
+    assert [a["path"] for a in r["artifacts"] if "utilization" in a["path"]] and "timing_summary" not in json.dumps(r["artifacts"])
+
+
+def test_a_vivado_step_that_times_out_leaves_no_process(tmp_path, monkeypatch):
+    fake = tmp_path / "vivado"
+    fake.write_text("#!/bin/bash\nsleep 300.25 &\necho $! > child\nwait\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(h.flow, "vivado_bin", lambda: str(fake))
+    rc = h.flow.run_vivado("synth_soc.tcl", {}, tmp_path, "x.log", 1)[0]
+    pid = int((tmp_path / "child").read_text())
+    stat = pathlib.Path("/proc/%d/stat" % pid)
+    assert rc == 124 and (not stat.exists() or stat.read_text().split(") ")[1][0] == "Z")
+
+
 @pytest.mark.parametrize("step,gone,left", [
     ("synth", ["facts_synth.json", "facts_routed.json", "cdc_routed.rpt"], []),
     ("place", ["facts_routed.json", "timing_summary_routed.rpt", "routed.dcp"], ["facts_synth.json", "synth.dcp"]),

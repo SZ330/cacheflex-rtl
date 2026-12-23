@@ -2,14 +2,15 @@
 # SoC in the guest slot (GUEST_KIND=1; BUILD_REPRO_SPEC.md u50-synth-{128..2048}, BUILD-06).
 #
 #   vivado -mode batch -source fpga/u50/tcl/synth_soc.tcl -tclargs root=<repo> out=<dir> vlen=<bits> cf=<0|1> \
-#          part=xcu50-fsvh2104-2-e files=<out/soc_files.txt> xdc=<out/soc_timing.xdc> [threads=8]
+#          part=xcu50-fsvh2104-2-e files=<out/soc_files.txt> xdc=<out/soc_timing.xdc> [threads=8] \
+#          [directive=<synth_design directive>]
 #
 # files: one "kind value" pair per line (source PATH | include DIR | define NAME), written by run_u50_soc.py from
 # the staged SoC closure (soc_filelist.py).  xdc: u50_kernel_timing.xdc with the stated ap_clk period of this
 # profile.  Writes the checkpoint synth.dcp, the pre-route reports and facts_synth.json.
 set script_dir [file dirname [file normalize [info script]]]
 source "$script_dir/u50_common.tcl"
-cf_parse_args $argv {root "" out "" vlen "" cf "" part "" files "" xdc "" threads 8}
+cf_parse_args $argv {root "" out "" vlen "" cf "" part "" files "" xdc "" threads 8 directive ""}
 
 set_param general.maxThreads $CF(threads)
 # the scoreboard read mux of the VPU (tt_ffs data_mux) exceeds the default 1,000,000 bits per variable from VLEN 1024
@@ -39,11 +40,12 @@ read_verilog -sv [concat [cf_rtl_files $root] $sources]
 read_xdc $CF(xdc)
 read_xdc "$root/fpga/u50/xdc/u50_cdc.xdc"
 
-synth_design -top cf_u50_shell_top -part $CF(part) -mode out_of_context -flatten_hierarchy rebuilt \
+synth_design {*}[expr {$CF(directive) eq "" ? {} : [list -directive $CF(directive)]}] -top cf_u50_shell_top -part $CF(part) -mode out_of_context -flatten_hierarchy rebuilt \
   -include_dirs $includes -verilog_define $defines \
   -generic VLEN_BITS=$CF(vlen) -generic CF_ENABLE=1'b$CF(cf) -generic GUEST_KIND=1 \
   -generic C_M_AXI_HBM_DATA_WIDTH=64 -generic C_M_AXI_HBM_ID_WIDTH=4 -generic DRAM_SIZE=64'h10000000
 
+report_utilization -file "$CF(out)/utilization_synth.rpt"   ;# first: the size is known even if a later report is cut off
 write_checkpoint -force "$CF(out)/synth.dcp"
 cf_reports $CF(out) synth
 report_ram_utilization -file "$CF(out)/ram_utilization_synth.rpt"

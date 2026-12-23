@@ -131,6 +131,8 @@ def build(a) -> int:
             tcl, args = "synth_soc.tcl", OrderedDict([
                 ("root", flow.ROOT), ("out", wd), ("vlen", a.vlen), ("cf", int(a.mode == "cf")),
                 ("part", flow.PARTS["u50"][0]), ("files", wd / "soc_files.txt"), ("xdc", wd / "soc_timing.xdc")])
+            if a.synth_directive:
+                args["directive"] = a.synth_directive
         else:
             tcl, args = "impl_soc.tcl", OrderedDict([("out", wd), ("step", s), ("root", flow.ROOT), ("span", int(a.span))])
         args["threads"] = flow.threads(a.threads)
@@ -172,6 +174,8 @@ SHELL = "flow_a_rtl_kernel_out_of_context(ap_ctrl_none, HOST_REG_BASE=0x0000, pl
 NO_BITSTREAM = ("the kernel is implemented out of context on the bare part; linking it into an .xclbin needs the "
                 "installed U50 platform (xpfm / xsa of xilinx_u50_gen3x16_xdma_5_202210_1), absent on this host")
 OVERFLOW = re.compile(r"^(ERROR: \[(?:Place|DRC|Opt|Route|Common|Synth)[^\]]*\].*)$", re.M)
+# step: (when, report) of the utilization a step writes before its long part, readable when the step fails later
+EARLY_SIZE = {"synth": ("after synth_design", "utilization_synth.rpt"), "place": ("after opt_design", "utilization_placed.rpt")}
 GZ_LIMIT = 64 << 10   # larger reports are committed gzip-compressed
 
 
@@ -217,10 +221,11 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
         if x not in last:
             reasons.append(f"step {x} was not run")
         elif not last[x]["ok"]:
-            reasons += [f"{x}: {e}" for e in vivado_errors(wd, x)] or [f"{x} failed without an ERROR line"]
-            util = wd / "utilization_placed.rpt"   # written after opt_design, before placement
-            if x == "place" and util.is_file():
-                reasons += [f"after opt_design: {e}" for e in flow.over_capacity(util.read_text(errors="replace"))]
+            late = f"{x} was stopped at its time limit" if last[x]["exit_code"] == 124 else f"{x} failed without an ERROR line"
+            reasons += [f"{x}: {e}" for e in vivado_errors(wd, x)] or [late]
+            when, util = EARLY_SIZE.get(x, ("", ""))
+            if util and (wd / util).is_file():
+                reasons += [f"{when}: {e}" for e in flow.over_capacity((wd / util).read_text(errors="replace"))]
     if any(x["period_ns"] != period or x["export_sha256"] != man["export_sha256"] for x in steps):
         reasons.append("steps were run with different clocks or SoC exports")
     sources = shell_sources()
@@ -353,8 +358,9 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
             p = rd / pat.format(s=s)
             if p.is_file():
                 add_report(r, out_dir, p, kind, desc)
-        if stage == "route" and not reported and (wd / "utilization_placed.rpt").is_file():
-            add_report(r, out_dir, wd / "utilization_placed.rpt", "utilization_report", "utilization after opt_design, before placement")
+        when, util = EARLY_SIZE["synth" if stage == "synth" else "place"]
+        if not reported and (wd / util).is_file():
+            add_report(r, out_dir, wd / util, "utilization_report", f"utilization {when}")
         for x in steps:
             log = wd / f"vivado_{x['step']}.log"
             if log.is_file():
@@ -382,7 +388,7 @@ def gate(args, reg: dict, step: str, mode: str, vlen: int, soc: Path) -> str:
     if step == "route" and synth_current(wd, man, period):
         steps.remove("synth")
     build(argparse.Namespace(mode=mode, vlen=vlen, soc=soc, period=period, steps=",".join(steps), span=span,
-                             threads=args.threads, timeout=args.timeout))
+                             synth_directive=None, threads=args.threads, timeout=args.timeout))
     man = json.loads((wd / "soc_manifest.json").read_text())
     status = "FAIL"
     for test_id in ("BUILD-06",) if step == "synth" else ("BUILD-07",) if synth_failed(wd) else ("U50-P02", "BUILD-07"):
@@ -536,6 +542,7 @@ def main() -> int:
     ap.add_argument("--period", type=float, help="stated ap_clk period in ns (default: STATED)")
     ap.add_argument("--steps", default=",".join(STEPS))
     ap.add_argument("--span", action="store_true", help="let the SoC use both SLRs, with logic-spreading directives")
+    ap.add_argument("--synth-directive", help="synth_design -directive (default: none)")
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--timeout", type=int, default=7000, help="seconds per Vivado step")
     ap.add_argument("--platform", type=Path, help="link: the installed U50 .xpfm")
