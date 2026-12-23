@@ -154,18 +154,18 @@ The device has 871,680 LUTs.  Fmax is `1 / (period - WNS)` of the routed design,
 | CF 256 | 333,014 (38.2%) | +1.352 / +0.011 | 53.6 | PASS | PASS | BLOCKED |
 | BL 512 | 493,909 (56.7%) | +0.562 / +0.004 | 51.5 | PASS | PASS | BLOCKED |
 | CF 512 | 497,689 (57.1%) | +1.278 / +0.007 | 53.4 | PASS | PASS | BLOCKED |
-| BL 1024 | not routed; placed at 841,019 (96.5%) | - | - | PASS | FAIL | FAIL |
-| CF 1024 | not routed; placed at 850,617 (97.6%) | - | - | PASS | FAIL | FAIL |
+| BL 1024 | not routed; placed at 841,019 (96.5%) | - | - | FAIL | FAIL | FAIL |
+| CF 1024 | not routed; placed at 850,617 (97.6%) | - | - | FAIL | FAIL | FAIL |
 | BL 2048 | not placed; 1,820,299 after `opt_design` (209%) | - | - | FAIL | FAIL | FAIL |
 | CF 2048 | not placed; 1,827,277 after `opt_design` (210%) | - | - | FAIL | FAIL | FAIL |
 
 * VLEN 128 and 256 keep the SoC in SLR1.  From 512 it spans both SLRs and uses the directives of Vivado's
   `Congestion_SSI_SpreadLogic_high` strategy; with the default ones BL 512 still had 256,487 overlapping nodes after
   50 minutes of routing.
-* VLEN 1024 needs more LUTs than the device has after synthesis (BL 876,245, CF 879,308); the area-driven
-  `opt_design` makes it fit and it is placed with positive slack.  Routing was stopped by its time limit of 118
-  minutes while the overlaps were still falling (BL: 1,981,603 -> 1,208,733 -> 688,952).  That is a FAIL of this
-  build, not a proof that the width cannot be routed.
+* VLEN 1024 needs more LUTs than the device has after synthesis (BL 876,245, CF 879,308), so BUILD-06 fails.  The
+  area-driven `opt_design` makes both fit and they are placed with positive slack (+0.534 / +0.517 ns), but routing
+  did not converge within its time limit of 118 minutes.  Overlapping nodes after each pass: BL 1,981,603 ->
+  1,208,733 -> 688,952; CF 2,180,015 -> 1,453,937 -> 2,340,990.  No longer run was tried.
 * VLEN 2048 is more than twice the device: Vivado refuses to place it (DRC UTLZ-1).  It is synthesized with
   `RuntimeOptimized`, which also keeps 488 JTAG debug registers whose clock pin is constant; `check_timing` lists them
   as unconstrained.  The default directive removes them at the other widths.

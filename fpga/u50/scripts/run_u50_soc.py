@@ -235,8 +235,9 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
                 reasons += [f"{when}: {e}" for e in flow.over_capacity((wd / util).read_text(errors="replace"))]
     opt_util = wd / EARLY_SIZE["place"][1]
     after_opt = opt_util.read_text(errors="replace") if "place" in last and opt_util.is_file() else ""
-    if stage == "synth" and after_opt and not flow.over_capacity(after_opt):   # opt_design made it fit: the raw netlist size is no failure
-        reasons = [x for x in reasons if not x.startswith("does not fit the device")]
+    if stage == "synth" and after_opt:   # still a failure of the synthesized netlist, but say what opt_design makes of it
+        luts = flow.parse_used(after_opt)["LUT"]
+        reasons = [f"{x} ({luts} after opt_design)" if x.startswith("does not fit the device") else x for x in reasons]
     if any(x["period_ns"] != period or x["export_sha256"] != man["export_sha256"] for x in steps):
         reasons.append("steps were run with different clocks or SoC exports")
     sources = shell_sources()

@@ -391,9 +391,8 @@ def test_soc_receipt_of_a_route_that_did_not_converge(tmp_path, monkeypatch):
     assert "route: routing did not converge, nodes with overlaps after each pass: 1981603 -> 1208733" in why
 
 
-@pytest.mark.parametrize("opt,status", [("841019", "PASS"), ("871681", "FAIL")])
-def test_soc_receipt_of_a_netlist_that_only_fits_after_opt_design(tmp_path, monkeypatch, opt, status):
-    """synth_design needs more LUTs than there are; whether that fails BUILD-06 is decided by the size opt_design reaches"""
+def test_soc_receipt_of_a_netlist_that_only_fits_after_opt_design(tmp_path, monkeypatch):
+    """a synthesized netlist larger than the device fails BUILD-06; the receipt also says what opt_design makes of it"""
     wd, rec = _soc_work(tmp_path, monkeypatch)
     rec = rec[:3]
     rec[2].update(ok=False, exit_code=1)
@@ -401,11 +400,12 @@ def test_soc_receipt_of_a_netlist_that_only_fits_after_opt_design(tmp_path, monk
     p = wd / "utilization_synth.rpt"
     row = next(x for x in p.read_text().splitlines() if x.startswith("| CLB LUTs"))
     p.write_text(p.read_text().replace(row, FULL.splitlines()[3]))
-    (wd / "utilization_placed.rpt").write_text(FULL.replace("876245", opt))
+    (wd / "utilization_placed.rpt").write_text(FULL.replace("876245", "841019"))
     _, got = _soc_receipts(tmp_path, monkeypatch)
     fp = got["BUILD-06"]["measurements"]["fpga"]
-    assert got["BUILD-06"]["status"] == status, fp["status_reasons"]
-    assert (fp["total"]["LUT"], fp["total_after_opt_design"]["LUT"]) == (876245, int(opt))
+    assert got["BUILD-06"]["status"] == "FAIL"
+    assert fp["status_reasons"] == ["does not fit the device: 876245 of 871680 CLB LUTs (841019 after opt_design)"]
+    assert (fp["total"]["LUT"], fp["total_after_opt_design"]["LUT"]) == (876245, 841019)
     assert got["U50-P02"]["status"] == got["BUILD-07"]["status"] == "FAIL"
 
 
