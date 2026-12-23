@@ -8,9 +8,14 @@
 # test exits 1.
 # tests/rtl holds the Phase-1 BL qualification suite (results/phase1 consistency, receipts and
 # cforacle-aggregate/1 aggregates accepted by the landed validator tests/oracle/cforacle/receipts.py, the
-# rtl-bl-<w> flow).  The check then prints each gate's status as the Phase-1 receipts record it
-# (experiments/phase1_bl_qual/scripts/check_results.py --gates; an inconsistent results/phase1 exits 1):
-# passing this check claims no gate PASS.
+# rtl-bl-<w> flow) and the Phase-2 CacheFlex suite (tests/rtl/test_phase2_cf_rtl.py: the workload generator and
+# numerical oracle, catalog coverage of V-001..V-025 / O-01..O-12 / SIM-T*, the rtl-cf-<w> flow, and results/phase2
+# receipts / aggregates accepted by the landed validator; all five width receipts must be published and PASS, so an
+# empty / invalidated results/phase2 fails; a gate without its RTL evidence must be BLOCKED and an unexecuted canonical
+# workload run NOT_RUN, either of which keeps G3 OPEN).  The check passes on consistent, honest receipts: it does not
+# require G3 PASS.  It then prints each gate's status as the Phase-1 receipts record it
+# (experiments/phase1_bl_qual/scripts/check_results.py --gates; an inconsistent results/phase1 exits 1) and the Phase-2
+# width / gate / G3 status as results/phase2 records it (make_receipts.py --status; an unpublished one exits 1).
 set -uo pipefail
 CF_CHECK_NAME=check_rtl
 # shellcheck source=lib/common.sh
@@ -23,4 +28,6 @@ if [ -d "${CF_ROOT}/results/phase1" ]; then
   cf_python "${CF_ROOT}/experiments/phase1_bl_qual/scripts/check_results.py" --gates \
     || cf_die "results/phase1 is inconsistent (experiments/phase1_bl_qual/scripts/check_results.py)"
 fi
-# fresh-check: Phase1-Ocelot-BL-Qual-3 (orphan-details sweep)
+cf_log "-- Phase-2 CacheFlex gate status (from the results/phase2 receipts)"
+cf_python "${CF_ROOT}/experiments/phase2_cf_rtl/scripts/make_receipts.py" --status \
+  || cf_die "results/phase2 not published or unreadable (experiments/phase2_cf_rtl/scripts/make_receipts.py --status)"
