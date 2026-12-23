@@ -7,6 +7,10 @@
   run_u50_soc.py status --mode bl|cf --vlen W         print the recorded steps and the last timing numbers
   run_u50_soc.py receipts --mode bl|cf --vlen W [--run-id ID] [--out-root DIR]
         write the BUILD-06, U50-P02 and BUILD-07 receipts of the recorded steps
+  run_u50_soc.py package --mode bl|cf --vlen W --soc DIR
+        package the same sources as the Vitis RTL kernel cacheflex_top: <work>/xo/cacheflex_top.xo + link.cfg
+  run_u50_soc.py link --mode bl|cf --vlen W --platform XPFM
+        v++ --link of that kernel into an .xclbin; exit 2 (BLOCKED) when the U50 platform is not installed
 
 DIR is a staged SoC closure (soc_filelist.py stage).  The stated clock is --period: the ap_clk period written
 into <work>/soc_timing.xdc (u50_kernel_timing.xdc with only that number changed), never a frequency quoted
@@ -284,6 +288,14 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
         ("steps", [OrderedDict((k, x[k]) for k in ("step", "ok", "exit_code", "start_utc", "end_utc", "period_ns",
                                                    "span_slrs", "tcl_sha256", "output")) for x in steps]),
     ])
+    xo = wd / "xo/xo.json"
+    if test_id == "BUILD-07" and xo.is_file():
+        k = json.loads(xo.read_text())
+        if k["export_sha256"] == man["export_sha256"] and all(
+                flow.sha256_file(flow.U50 / "rtl" / ("soc" if n in adapter else "") / n) == v for n, v in k["sources"].items()):
+            r["config"]["fpga"]["kernel_package"] = OrderedDict(
+                [("kernel", "cacheflex_top"), ("ctrl_protocol", "user_managed")]
+                + [(x, k[x]) for x in ("xo", "sha256", "bytes", "link_cfg_sha256")])
     ts = j["ts"]
     timing = OrderedDict((k, ts.get(k)) for k in ("wns_ns", "tns_ns", "whs_ns", "ths_ns", "wpws_ns", "tpws_ns"))
     timing.update(failing_endpoints=ts.get("tns_failing"), total_endpoints=ts.get("tns_total"))
@@ -374,9 +386,126 @@ def receipts(a) -> int:
     return rc
 
 
+def registers() -> str:
+    """name:offset:bits:description of every host register; _LO / _HI pairs become one 64-bit register"""
+    regs = {x["name"]: int(str(x["offset"]), 0) for x in flow.load_registry()["host_registers"]["registers"]}
+    out = []
+    for n, off in regs.items():
+        if n.endswith("_HI") or n == "RESERVED":
+            continue
+        wide = n.endswith("_LO")
+        name = n[:-3] if wide else n
+        out.append(f"{name}:0x{off:03x}:{64 if wide else 32}:HREG-MAP-1 {name}")
+    return ";".join(out)
+
+
+def missing_includes(headers: dict, sources: dict) -> dict:
+    """{source: headers to include}: some exported files use macros that only an earlier file of the build order
+    defines.  An IP does not keep that order, so the packaged copy includes the defining header itself."""
+    inc = re.compile(r'^\s*`include\s+"([^"]+)"', re.M)
+    defs = {h: set(re.findall(r"^\s*`define\s+(\w+)", x, re.M)) for h, x in headers.items()}
+
+    def reach(text: str, seen: set) -> set:
+        for h in inc.findall(text):
+            if h in headers and h not in seen:
+                seen.add(h)
+                reach(headers[h], seen)
+        return seen
+    provides = {h: set().union(*(defs[x] for x in reach(headers[h], {h}))) for h in headers}
+    out = {}
+    for name, text in sources.items():
+        have = set(re.findall(r"^\s*`define\s+(\w+)", text, re.M)).union(*(defs[h] for h in reach(text, set())))
+        need = set(re.findall(r"`(\w+)", re.sub(r"//.*", "", text))) - have
+        add = []
+        for m in sorted(need & set().union(*defs.values())):
+            if any(m in provides[h] for h in add):
+                continue
+            home = [h for h in headers if m in defs[h]]
+            if len(home) != 1:
+                raise SystemExit(f"run_u50_soc: macro {m} used by {name} is defined in {home}")
+            add.append(home[0])
+        if add:
+            out[name] = add
+    return out
+
+
+def package(a) -> int:
+    """one flat source directory with the defines and parameter values written into the sources, then an .xo"""
+    man, wd = soc_filelist.load_staged(a.soc), work_dir(a.mode, a.vlen) / "xo"
+    if (man["mode"], man["vlen_bits"]) != (a.mode, a.vlen):
+        raise SystemExit(f"run_u50_soc: {a.soc} holds {man['mode']} {man['vlen_bits']}")
+    if wd.exists():
+        shutil.rmtree(wd)
+    src = wd / "src"
+    src.mkdir(parents=True)
+    ours = [flow.ROOT / p for p in shell_sources()] + [Path(e["path"]) for e in man["adapter_files"]]
+    ours.append(flow.U50 / "rtl/cacheflex_top.sv")
+    defines = "".join(f"`define {d}\n" for d in man["defines"])
+    for p in ours:
+        text = p.read_text()
+        if p.name == "cacheflex_top.sv":
+            for name, val in (("VLEN_BITS", str(a.vlen)), ("CF_ENABLE", f"1'b{int(a.mode == 'cf')}")):
+                text, n = re.subn(rf"(parameter .*\b{name}\s*= )[^,]+,", rf"\g<1>{val},", text)
+                if n != 1:
+                    raise SystemExit(f"run_u50_soc: parameter {name} not found in cacheflex_top.sv")
+        elif "`ifdef CF_U50_SOC" in text or "`ifndef CF_U50_SOC" in text:
+            text = defines + text
+        (src / p.name).write_text(text)
+    text = {k: {Path(e["path"]).name: Path(e["path"]).read_text(errors="surrogateescape")
+                for e in man["export_files"] if (e["kind"] == "source") == k} for k in (True, False)}
+    includes = missing_includes(text[False], text[True])
+    for name, x in {**text[False], **text[True]}.items():
+        if (src / name).exists():
+            raise SystemExit(f"run_u50_soc: two kernel sources are called {name}")
+        x = "".join(f'`include "{h}"\n' for h in includes.get(name, [])) + ASSERTION.sub(r"\1;", x)
+        (src / name).write_text(x, errors="surrogateescape")
+    order = [e["path"] for e in man["export_files"] if e["kind"] == "source"]   # headers, then the order of synth_soc.tcl
+    order = ([e["path"] for e in man["export_files"] if e["kind"] != "source"] + ours[:len(shell_sources())] + order
+             + ours[len(shell_sources()):])
+    (wd / "files.txt").write_text("\n".join(Path(p).name for p in order) + "\n")
+    period = a.period or STATED[(a.mode, a.vlen)][0]
+    (wd / "link.cfg").write_text(
+        f"# v++ --link configuration of {a.mode.upper()} VLEN {a.vlen} (MEM-MAP-1: guest DRAM is HBM PC0..PC7)\n"
+        "[connectivity]\nnk=cacheflex_top:1:cacheflex_top\nsp=cacheflex_top.m_axi_hbm:HBM[0:7]\n"
+        f"[clock]\nfreqHz={round(1e9 / period)}:cacheflex_top.ap_clk\n")
+    xo = wd / "cacheflex_top.xo"
+    rc, _, start, end = flow.run_vivado("package_kernel.tcl", OrderedDict([
+        ("src", src), ("out", wd), ("part", flow.PARTS["u50"][0]), ("xo", xo), ("regs", registers()),
+        ("threads", flow.threads(a.threads))]), wd, "vivado_package.log", a.timeout)
+    ok = rc == 0 and xo.is_file()
+    if ok:
+        (wd / "xo.json").write_text(json.dumps(OrderedDict([
+            ("xo", str(xo)), ("sha256", flow.sha256_file(xo)), ("bytes", xo.stat().st_size), ("start_utc", start),
+            ("end_utc", end), ("export_sha256", man["export_sha256"]), ("link_cfg_sha256", flow.sha256_file(wd / "link.cfg")),
+            ("includes_added", includes), ("sources", {p.name: flow.sha256_file(p) for p in ours})]), indent=1) + "\n")
+    print(f"[package] {'ok' if ok else 'FAILED'} exit {rc} {start} -> {end}  {xo if ok else wd / 'vivado_package.log'}")
+    return 0 if ok else 1
+
+
+def link(a) -> int:
+    wd = work_dir(a.mode, a.vlen) / "xo"
+    xo, out = wd / "cacheflex_top.xo", wd / "cacheflex_top.xclbin"
+    if not xo.is_file():
+        print(f"[link] {xo} is missing: run package first")
+        return 1
+    if a.platform is None or not a.platform.is_file():
+        print(f"[link] BLOCKED: platform {a.platform or '(none given)'} is not installed; {NO_BITSTREAM}")
+        return 2
+    vpp = Path(flow.vivado_bin()).parents[2] / "Vitis/bin/v++"
+    argv = [str(vpp), "--link", "--target", "hw", "--platform", str(a.platform), "--config", str(wd / "link.cfg"),
+            "--jobs", str(flow.threads(a.threads)), "--temp_dir", str(wd / "link"), "--log_dir", str(wd / "link_logs"),
+            "--report_dir", str(wd / "link_reports"), "--save-temps", "-o", str(out), str(xo)]
+    start = flow.now_utc()
+    with open(wd / "vpp_link.log", "w") as fh:
+        rc = flow.subprocess.run(argv, cwd=wd, env=flow.vivado_env(), stdout=fh, stderr=flow.subprocess.STDOUT).returncode
+    ok = rc == 0 and out.is_file()
+    print(f"[link] {'ok ' + flow.sha256_file(out) if ok else 'FAILED'} exit {rc} {start} -> {flow.now_utc()} {wd / 'vpp_link.log'}")
+    return 0 if ok else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=("build", "status", "receipts"))
+    ap.add_argument("cmd", choices=("build", "status", "receipts", "package", "link"))
     ap.add_argument("--mode", choices=("bl", "cf"), required=True)
     ap.add_argument("--vlen", type=int, choices=soc_filelist.VLENS, required=True)
     ap.add_argument("--soc", type=Path)
@@ -385,11 +514,12 @@ def main() -> int:
     ap.add_argument("--span", action="store_true", help="let the SoC use both SLRs")
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--timeout", type=int, default=7000, help="seconds per Vivado step")
+    ap.add_argument("--platform", type=Path, help="link: the installed U50 .xpfm")
     ap.add_argument("--run-id")
     ap.add_argument("--out-root", default=str(flow.ROOT / "out"))
     a = ap.parse_args()
-    if a.cmd == "receipts":
-        return receipts(a)
+    if a.cmd in ("receipts", "link"):
+        return receipts(a) if a.cmd == "receipts" else link(a)
     if a.cmd == "status":
         wd = work_dir(a.mode, a.vlen)
         for s in load_steps(wd):
@@ -398,7 +528,9 @@ def main() -> int:
             summary(wd, s)
         return 0
     if a.soc is None or set(a.steps.split(",")) - set(STEPS):
-        ap.error("build needs --soc and steps out of " + ",".join(STEPS))
+        ap.error("build / package need --soc and steps out of " + ",".join(STEPS))
+    if a.cmd == "package":
+        return package(a)
     a.period = a.period or STATED[(a.mode, a.vlen)][0]
     return build(a)
 

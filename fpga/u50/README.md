@@ -46,6 +46,7 @@ rtl/soc/cf_u50_ocelot_guest.sv
                             GUEST_KIND=1: exported ChipTop + SerialRAM, telemetry taps, power-on reset
 rtl/soc/cf_u50_tsi_host.sv  hardware TSI host: mailbox clear, boot at ENTRY_PC, poll, L2 line flush, DONE / FAULT
 rtl/soc/cf_u50_soc_cells.sv clock-gate pass-through and divide-by-1 cells replacing two harness models
+rtl/cacheflex_top.sv        Vitis RTL kernel (the name the host library opens): shell + SoC, board sideband tied off
 rtl/board/cf_u50_flowb_safe_top.sv
                             Flow B board top used only to place the board XDCs (J18 driven Low)
 tb/                         Verilator 5.026 C++ suites: tb_hreg, tb_guard, tb_cattrip, tb_shell, tb_tsi; tb_soc (manual co-sim)
@@ -117,6 +118,17 @@ python3 $S/run_u50_soc.py build --mode bl --vlen 128 --soc out/soc/bl_128      #
 python3 $S/run_u50_soc.py receipts --mode bl --vlen 128 --out-root fpga/u50/evidence
 ```
 
+Kernel and `.xclbin` (the package step needs no platform; the link step does):
+
+```sh
+python3 $S/run_u50_soc.py package --mode bl --vlen 128 --soc out/soc/bl_128    # <work>/xo/cacheflex_top.xo, link.cfg
+python3 $S/run_u50_soc.py link --mode bl --vlen 128 --platform <U50 .xpfm>     # v++ --link; exit 2 without the platform
+# on the U50 host (XRT, volatile load only): host/README.md, e.g.
+#   u50-run --device xrt:0 --program cacheflex_top.xclbin --elf <u50_board image>
+```
+
+* `package` elaborates the packaged IP and fails on a black box.  `link.cfg` maps `m_axi_hbm` to HBM PC0..PC7 and
+  asks for the stated clock.  Sign off timing again inside the shell after linking.
 * The SoC, the L2 and the shell run on the single `ap_clk`; the stated clock of each profile is in `STATED`
   (`run_u50_soc.py`).  Each step is one Vivado process and can be rerun alone with `--steps`.
 * The build is **out of context on the bare XCU50**, because no U50 platform is installed here: routed WNS / TNS

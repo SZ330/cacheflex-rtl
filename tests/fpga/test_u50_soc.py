@@ -371,3 +371,46 @@ def test_build_gate_builds_the_soc_when_an_export_is_named(tmp_path, monkeypatch
     assert len(got) == 2 * len(want)
     assert all(r["status"] == want[r["test_id"]] and not h.flow.validate_file(h.flow.load_registry(), p)
                for p, r in ((p, h.load(p)) for p in (tmp_path / "out").rglob("manifest.json")))
+
+
+# ---------------------------------------------------------------------------------------- Vitis kernel package
+def test_kernel_package_adds_only_the_includes_a_source_lacks():
+    headers = {"ops.h": "`define OPA 1\n", "all.h": '`include "ops.h"\n`define TOP 2\n', "other.vi": "`define X 3\n"}
+    sources = {"has_it.sv": '`include "all.h"\nwire a = `OPA + `TOP;\n', "own.sv": "`define OPA 5\nwire a = `OPA;\n",
+               "lacks.sv": "`ifdef FOO\n`endif\nwire a = `OPA + `TOP; // `X\n", "none.sv": "wire b;\n"}
+    got = run_u50_soc.missing_includes(headers, sources)
+    assert got == {"lacks.sv": ["ops.h", "all.h"]}
+    with pytest.raises(SystemExit, match="OPA"):   # two possible definitions: refuse to guess
+        run_u50_soc.missing_includes(dict(headers, **{"dup.h": "`define OPA 9\n"}), sources)
+
+
+def test_kernel_registers_are_the_registry_map():
+    regs = [x.split(":") for x in run_u50_soc.registers().split(";")]
+    got = {n: (int(off, 16), int(bits)) for n, off, bits, _ in regs}
+    hreg = {x["name"]: int(str(x["offset"]), 0) for x in h.flow.load_registry()["host_registers"]["registers"]}
+    assert got["CONTROL"] == (hreg["CONTROL"], 32) and got["IMAGE_ADDR"] == (hreg["IMAGE_ADDR_LO"], 64)
+    assert got["RESULT_ADDR"] == (hreg["RESULT_ADDR_LO"], 64) and "RESERVED" not in got
+    assert len(got) == sum(not n.endswith("_HI") for n in hreg) - 1
+
+
+def test_kernel_name_and_tie_offs_match_the_host_library():
+    """the host opens this kernel by name; under Flow A the shell owns HBM calibration and the CATTRIP pin"""
+    name = re.search(r'kernel = "(\w+)"', (h.REPO_ROOT / "host/src/u50_xrt_impl.cpp").read_text()).group(1)
+    text = (h.U50 / "rtl" / (name + ".sv")).read_text()
+    assert re.search(r"^module %s\b" % name, text, re.M)
+    assert re.search(r"\.hbm_cal_done\s+\(1'b1\)", text) and re.search(r"\.hbm_cattrip_ls\s+\(\)", text)
+    ports = text[:text.index("cf_u50_shell_top #(")]
+    assert "cattrip" not in re.sub(r"//.*", "", ports) and "hbm_cal_done" not in re.sub(r"//.*", "", ports)
+
+
+def test_link_is_blocked_without_the_platform(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    xo = run_u50_soc.work_dir("bl", 128) / "xo" / "cacheflex_top.xo"
+    argv = ["run_u50_soc.py", "link", "--mode", "bl", "--vlen", "128"]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert run_u50_soc.main() == 1 and "run package first" in capsys.readouterr().out
+    xo.parent.mkdir(parents=True)
+    xo.write_text("kernel\n")
+    assert run_u50_soc.main() == 2 and "BLOCKED" in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", argv + ["--platform", str(tmp_path / "absent.xpfm")])
+    assert run_u50_soc.main() == 2 and "absent.xpfm" in capsys.readouterr().out

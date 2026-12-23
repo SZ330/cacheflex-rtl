@@ -82,6 +82,9 @@ SOC_LINT_SETS = [dict(top="cf_u50_shell_top", extra=SOC_ADAPTER,
                       params=dict(VLEN_BITS=v, CF_ENABLE=f"1'b{cf}", GUEST_KIND=1, C_M_AXI_HBM_DATA_WIDTH=64,
                                   C_M_AXI_HBM_ID_WIDTH=4, DRAM_SIZE=f"64'h{DRAM_SIM:X}"))
                  for v in VLENS for cf in (0, 1)]
+SOC_LINT_SETS += [dict(top="cacheflex_top", extra=SOC_ADAPTER + ["rtl/cacheflex_top.sv"],
+                       macros=["CF_U50_SOC_GUEST"] + (["CF_U50_SOC_CF"] if cf else []),
+                       params=dict(VLEN_BITS=128, CF_ENABLE=f"1'b{cf}")) for cf in (0, 1)]
 
 
 def jobs() -> int:
