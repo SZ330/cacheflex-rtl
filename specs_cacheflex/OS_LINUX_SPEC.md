@@ -41,9 +41,9 @@
   2. **OpenSBI & Linux patches:** Build OpenSBI via a versioned overlay under `linux/opensbi/` setting `medeleg[24]` (without mutating read-only `opensbi`); patch `boards/default/linux/arch/riscv/kernel/entry.S` (`excp_vect_table[24]`) and `traps.c` (`do_trap_spm_fault`) to decode 64-bit `stval`, latch per-task fault metadata in `struct cacheflex_ctx`, and deliver `SIGSEGV`/`SIGBUS` cleanly (never `do_trap_unknown`), alongside RVV+SPM context switch and `/dev/cacheflex`.
   3. **Directed Cause-24 Delivery Test (`LNX-T07b`, in addition to `LNX-T07`):** Retaining all existing `LNX-T07` checks (privilege, bad VA, stale handle, quota, zero unauthorized writes), `G5C` MUST also pass `LNX-T07b` with separate evidence: trigger synchronous `spm_fault` from userspace and verify **direct U→S delivery** with `medeleg[24]` set by OpenSBI, `do_trap_spm_fault` dispatch, exact `sepc` & 64-bit `stval`, and clean signal delivery without kernel oops.
 
-- `LNX-001..004` Mandatory deliverables, separately qualified across `(A) normal-L2 Linux`, `(B) CF-present/disabled Linux`, `(C) CF-enabled single-task Linux`, and `(D) preemptive multi-task Linux+CacheFlex`, independently labeled per environment (`rtl_sim`, `fpga_hardware_emulation`, `u50_board`) and ascending VLEN `128 → 256 → 512 → 1024 → 2048`.
+- `LNX-001..004` Mandatory deliverables, separately qualified across `(A) normal-L2 Linux`, `(B) CF-present/disabled Linux`, `(C) CF-enabled single-task Linux`, and `(D) preemptive multi-task Linux+CacheFlex`, independently labeled per environment (`rtl_sim`, `fpga_hardware_emulation`, `u50_board`) and ascending VLEN `128 → 256 → 512 → 1024 → 2048` per `SPEC.md` §4 (`SYS-22`, including `DEC-SYS22-G5L-PARALLEL-2026-12-22` allowing `G5L-RTL` parallel `512/1024/2048` after `128` and `256` sequentially pass all 16 `G5L-RTL` cells).
 - `LNX-005..011` Verify actual Ocelot S/U modes, Sv39 MMU, TLBs, `satp`/`sfence.vma`, interrupts/timers (CLINT/PLIC), OpenSBI services (plus `medeleg[24]` delegation for `G5C`, keeping normal-L2 `G5L` independently qualifiable), host-visible console (UART, virtio, or MMIO ring buffer — never assume host terminal = UART), accurate DTB (do not advertise `V` or CacheFlex in DTB until trap/context handling works; gate `zvfh` on BOTH trap/context handling AND implemented/qualified `Zfhmin`, never advertising `zvfh`/`zfhmin`/`zfh` before `Zfhmin` is qualified), pinned `Image` + initramfs (`/init` via BusyBox) + DTB + SBI, valid non-UEFI handoff, and verified U50 HBM memory map.
-- `LNX-012..014` **Bare Linux Boot Gate:** Reach PID 1, execute real RV64 user ELF, log `uname`, `/proc/cpuinfo`, memory map, timer ticks, `fork`/`exec`, VM faults, user/kernel protection, and scalar GEMM/memcpy. If RVV traps are incomplete, boot with `V` disabled and label `LINUX_SCALAR_ONLY`. Verify warm/cold reboot, panic capture, and host watchdog recovery.
+- `LNX-012..014` **Bare Linux Boot Gate:** Reach PID 1, execute real RV64 user ELF, log `uname`, `/proc/cpuinfo`, memory map, timer ticks, `fork`/`exec`, VM faults, user/kernel protection, and scalar GEMM/memcpy. If RVV traps are incomplete, boot with `V` disabled and label `LINUX_SCALAR_ONLY`. Verify warm/cold reboot, panic capture, and host watchdog recovery: in `G5L-RTL` (`rtl_sim`), clean guest poweroff, zero kernel oops/panic/BUG/WARNING (HTIF console + dumped `printk` ring buffer `kernel_log.txt`), zero RTL assertions (`rtl_errors=0`), and simulation progress/stall/cycle/wall-timeout watchdog capture (`+progress=<jiffies> +stall`, `+max-cycles`, wall timeout failing closed with full logs) are covered across the 16 `G5L-RTL` cells (`LNX-T01..T03`, `LNX-T04/*`, `LNX-T15`, `LNX-T16`), while physical board cold/warm reboot, panic recovery, and host PCIe watchdog reset are covered by `LNX-T14` (reported `BLOCKED` on `rtl_sim` without physical U50 hardware and mandatory PASS on `G5L-U50`/`G5C-U50`).
 - `LNX-015..022` **CacheFlex Linux Kernel Driver & Userspace:**
   - Implement `/dev/cacheflex` kernel driver + frozen `ioctl` UAPI + `libcacheflex` (matching `ISA_ABI_SPEC.md` §5).
   - Enforce privilege, handle generation, quotas, user VA pinning/page-fault safety (never presume `copy_to_user()` alone makes bridges precise), full Linux scheduler hook integration (`switch_to`, timer preemption, signals, `fork`/`exec`/`exit`, driver `release`, OOM, module unload), and complete RVV+SPM state save/restore matching hardware `vlenb`.
@@ -51,22 +51,22 @@
 - `LNX-023..026` Pin kernel/SBI/rootfs/toolchain/driver/DTB/bitstream SHAs; preserve seven-op ISA compatibility with bare-metal monitor; measure paired BL/CF Linux workloads separating syscall/driver/scheduling cost from core cycles; report per-test statuses without collapsing `kernel_banner`, `PID1`, `LINUX_SCALAR_ONLY`, `LINUX_RVV`, `LINUX_CF_SINGLE_TASK`, and `LINUX_CF_PREEMPTIVE`. Full Linux+CacheFlex completion (`G5C`) requires multi-task preemption, precise traps, and paired BL/CF proof (separately gated for RTL `G5C-RTL` and on-card `G5C-U50`).
 
 ### Mandatory Linux Test Matrix (`LNX-T01` – `LNX-T16`)
-
 | ID | Check | Required Evidence |
 |---|---|---|
 | `LNX-T01` | Firmware → OpenSBI → Linux entry | Console trace, hart/`a1` DTB/`satp=0`, manifest |
 | `LNX-T02` | Kernel reaches PID 1 | Full boot log, `/init` & user ELF execution |
 | `LNX-T03` | Timers, traps, VM, syscalls, scheduler | `uname`, VM fault & `fork`/`exec` pass, no oops |
-| `LNX-T04` | Normal-L2 Linux correctness | BL microbench + scalar/FP16 oracle outputs |
+| `LNX-T04` | Normal-L2 Linux correctness | BL microbench + scalar/FP16 oracle outputs (11 cells: `gemm_16x16x64`, `gemm_W1_s64..W7_s64`, `attention`, `attention_fused`, `l2bench`) |
 | `LNX-T05` | CacheFlex driver & UAPI discovery | Driver log, `/dev/cacheflex` feature report |
 | `LNX-T06` | Single-process alloc/copy/compute/wb/free | Oracle match, SPM counters >0, zero handle leak |
 | `LNX-T07` | Privilege, bad VA, stale handle, quota | `EPERM`/`EFAULT`/`ENOSPC`, zero unauthorized writes |
+| `LNX-T07b` | Directed cause-24 direct U→S delivery (`LNX-OVL-01`, `G5C` only; not a `G5L` cell) | `medeleg[24]` set by OpenSBI, `do_trap_spm_fault` dispatch, exact `sepc` & 64-bit `stval`, clean signal delivery, no oops |
 | `LNX-T08` | Two-task preemption & RVV+SPM switch | Preemption trace, exact state restore (`128 → 2048`) |
 | `LNX-T09` | `fork`/`exec`/`exit`/signal/kill mid-bridge | Safe cleanup, zero leakage, no torn writes |
 | `LNX-T10` | Linux `vlenb` & RVV across widths | `16/32/64/128/256` B readback + numeric/mask/tail |
 | `LNX-T11` | Linux W1–W7 GEMM: BL vs CF | Equal inputs, oracle, cycles/time, SPM/HBM counters |
 | `LNX-T12` | Linux fused/unfused attention: BL vs CF | FP16 oracle, per-width feature & timeout receipts |
-| `LNX-T13` | Host ↔ Linux guest HBM/PCIe handoff | DMA fence/flush/invalidate, isolation, hashes |
-| `LNX-T14` | Cold/warm boot, panic, watchdog recovery | Card SKU/shell/bitstream SHAs, recovery log |
+| `LNX-T13` | Host ↔ Linux guest HBM/PCIe handoff | DMA fence/flush/invalidate, isolation, hashes (U50 board gate; explicit `BLOCKED` receipt on `rtl_sim`, mandatory PASS on `G5L-U50`/`G5C-U50`) |
+| `LNX-T14` | Cold/warm boot, panic, watchdog recovery | Card SKU/shell/bitstream SHAs, recovery log (U50 board gate; explicit `BLOCKED` receipt on `rtl_sim`, where `LNX-T01..T03`/`T15`/`T16` + harness cover clean shutdown, zero oops/panic, and progress/stall/timeout capture; mandatory PASS on `G5L-U50`/`G5C-U50`) |
 | `LNX-T15` | CacheFlex disabled regression | Normal cache/scheduler intact, zero SPM ops |
 | `LNX-T16` | Driver/UAPI compat & ABI mismatch | Version rejection fails closed, compiler tests |
