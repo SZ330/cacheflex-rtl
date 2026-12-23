@@ -218,23 +218,25 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
     net = wd / f"cf_u50_shell_top_{s}_funcsim.v"
     rc = next((x["exit_code"] or 1 for x in steps if not x["ok"]), 0)
     j = flow.judge(rd, stage, rc, facts, clocks, net.is_file())
-    reasons = j["reasons"]
+    reasons = j["reasons"] if reported else []   # without reports only the failed step is a reason, not every unread check
     for x in want:
         if x not in last:
             reasons.append(f"step {x} was not run")
         elif not last[x]["ok"]:
             late = f"{x} was stopped at its time limit" if last[x]["exit_code"] == 124 else f"{x} failed without an ERROR line"
             reasons += [f"{x}: {e}" for e in vivado_errors(wd, x)] or [late]
-            n = OVERLAPS.findall((wd / f"vivado_{x}.log").read_text(errors="replace")) if (wd / f"vivado_{x}.log").is_file() else []
-            if n and int(n[-1]):
-                reasons.append(f"{x}: routing did not converge, {n[-1]} nodes still overlapped (first count {n[0]})")
+            log = wd / f"vivado_{x}.log"
+            n = [int(v) for v in OVERLAPS.findall(log.read_text(errors="replace"))] if log.is_file() else []
+            if n and n[-1]:
+                passes = " -> ".join(str(v) for v in n if v)
+                reasons.append(f"{x}: routing did not converge, nodes with overlaps after each pass: {passes}")
             when, util = EARLY_SIZE.get(x, ("", ""))
             if util and (wd / util).is_file():
                 reasons += [f"{when}: {e}" for e in flow.over_capacity((wd / util).read_text(errors="replace"))]
     opt_util = wd / EARLY_SIZE["place"][1]
-    after_opt = opt_util.read_text(errors="replace") if stage == "synth" and "place" in last and opt_util.is_file() else ""
-    if after_opt and not flow.over_capacity(after_opt):   # opt_design made it fit: the raw netlist size is no failure
-        reasons = j["reasons"] = [x for x in reasons if not x.startswith("does not fit the device")]
+    after_opt = opt_util.read_text(errors="replace") if "place" in last and opt_util.is_file() else ""
+    if stage == "synth" and after_opt and not flow.over_capacity(after_opt):   # opt_design made it fit: the raw netlist size is no failure
+        reasons = [x for x in reasons if not x.startswith("does not fit the device")]
     if any(x["period_ns"] != period or x["export_sha256"] != man["export_sha256"] for x in steps):
         reasons.append("steps were run with different clocks or SoC exports")
     sources = shell_sources()
@@ -256,6 +258,10 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
         per_slr = flow.parse_slr(text("utilization_slr_routed.rpt"))
         source = "report_utilization -slr of the routed design"
     total = flow.parse_used(text(f"utilization_{s}.rpt"))
+    if not reported:   # not measured is not zero
+        reasons.append(f"no {s} reports exist, so the checks of this stage were not evaluated")
+        per_slr, source, total = None, "not measured", None
+        j.update(cdc_clean=None, cdc=None, ct=None, drc=None)
 
     status, blockers = ("FAIL" if reasons else "PASS"), []
     if unsynthesized:
@@ -339,11 +345,11 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
         ("black_boxes", facts.get("black_boxes")), ("clocks", facts.get("clocks")),
         ("leaf_cells", facts.get("leaf_cells")), ("clock_period_ns", period), ("stated_clock_mhz", round(1000 / period, 3)),
     ])
+    if after_opt:
+        fp["total_after_opt_design"] = flow.parse_used(after_opt)
     if stage == "synth":
-        assigned = {k: sum(per_slr[x][k] for x in flow.SLRS) for k in flow.RESOURCES}
-        if after_opt:
-            fp["total_after_opt_design"] = flow.parse_used(after_opt)
-        fp["unassigned"] = {k: round(total[k] - assigned[k], 1) for k in flow.RESOURCES}
+        assigned = total and {k: sum(per_slr[x][k] for x in flow.SLRS) for k in flow.RESOURCES}
+        fp["unassigned"] = total and {k: round(total[k] - assigned[k], 1) for k in flow.RESOURCES}
         fp["timing_estimate"] = timing
         fp["timing_signoff"] = {"applicable": False, "basis": "post-synthesis estimate; see the routed U50-P02 receipt"}
     else:

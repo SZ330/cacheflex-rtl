@@ -16,6 +16,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -360,7 +361,7 @@ def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
         assert "after opt_design: does not fit the device: 876245 of 871680 CLB LUTs" in fp["status_reasons"]
         assert any("utilization_placed" in a["path"] for a in got["U50-P02"]["artifacts"])
     if what in ("place_failed", "missing_step"):   # the old routed reports in the directory are not read
-        assert fp["wns_ns"] is None and fp["total"]["LUT"] == 0
+        assert fp["wns_ns"] is fp["total"] is fp["per_slr"] is None and not any("= None" in x for x in fp["status_reasons"])
 
 
 def test_soc_receipts_of_a_failed_synthesis(tmp_path, monkeypatch):
@@ -374,7 +375,7 @@ def test_soc_receipts_of_a_failed_synthesis(tmp_path, monkeypatch):
     assert any("Synth 8-4556" in x for x in got["BUILD-06"]["measurements"]["fpga"]["status_reasons"])
     fp = got["BUILD-07"]["measurements"]["fpga"]
     assert "synthesis failed" in got["BUILD-07"]["blockers"][0]["reason"] and "xclbin" in json.dumps(got["BUILD-07"])
-    assert fp["wns_ns"] is None and fp["total"]["LUT"] == 0 and fp["fpga_category"] is None
+    assert fp["wns_ns"] is fp["total"] is fp["per_slr"] is fp["cdc"] is fp["fpga_category"] is None
 
 
 def test_soc_receipt_of_a_route_that_did_not_converge(tmp_path, monkeypatch):
@@ -382,12 +383,12 @@ def test_soc_receipt_of_a_route_that_did_not_converge(tmp_path, monkeypatch):
     rec = rec[:4]
     rec[3].update(ok=False, exit_code=124)
     (wd / "steps.json").write_text(json.dumps(rec))
-    (wd / "vivado_route.log").write_text("".join(" Number of Nodes with overlaps = %d\n" % n for n in (1981603, 1208733)))
+    (wd / "vivado_route.log").write_text("".join(" Number of Nodes with overlaps = %d\n" % n for n in (0, 1981603, 1208733)))
     _, got = _soc_receipts(tmp_path, monkeypatch)
     why = got["U50-P02"]["measurements"]["fpga"]["status_reasons"]
     assert {t: r["status"] for t, r in got.items()} == {"BUILD-06": "PASS", "U50-P02": "FAIL", "BUILD-07": "FAIL"}
     assert "route was stopped at its time limit" in why and "step report was not run" in why
-    assert "route: routing did not converge, 1208733 nodes still overlapped (first count 1981603)" in why
+    assert "route: routing did not converge, nodes with overlaps after each pass: 1981603 -> 1208733" in why
 
 
 @pytest.mark.parametrize("opt,status", [("841019", "PASS"), ("871681", "FAIL")])
@@ -430,8 +431,16 @@ def test_a_vivado_step_that_times_out_leaves_no_process(tmp_path, monkeypatch):
     monkeypatch.setattr(h.flow, "vivado_bin", lambda: str(fake))
     rc = h.flow.run_vivado("synth_soc.tcl", {}, tmp_path, "x.log", 1)[0]
     pid = int((tmp_path / "child").read_text())
-    stat = pathlib.Path("/proc/%d/stat" % pid)
-    assert rc == 124 and (not stat.exists() or stat.read_text().split(") ")[1][0] == "Z")
+
+    def running():
+        try:
+            return pathlib.Path("/proc/%d/stat" % pid).read_text().split(") ")[1][0] != "Z"
+        except OSError:
+            return False
+    end = time.monotonic() + 10   # SIGKILL takes effect asynchronously
+    while running() and time.monotonic() < end:
+        time.sleep(0.05)
+    assert rc == 124 and not running()
 
 
 @pytest.mark.parametrize("step,gone,left", [
