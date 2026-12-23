@@ -103,7 +103,7 @@ width (U50-P01, or U50-P01 + U50-P02) and then the width's BL and CF SoC: with `
 (the directory holding `phase1_bl_qual/` and `phase2_cf_rtl/`) it builds them with `run_u50_soc.py`; without it
 the BUILD-06 / BUILD-07 receipts are **BLOCKED** and cite the shell receipt, never substituting it.  Exit code
 0 = gate PASS, 2 = gate BLOCKED (BUILD-07 always is while no platform is installed), 1 = something FAILED.
-`make` receipts go to `${CF_OUT_ROOT:-out}/`.
+`make` receipts go to `${CF_OUT_ROOT:-out}/`.  A Vivado step takes over an hour from VLEN 1024 on.
 
 Receipts go to `<out-root>/<UTC date>/<run_id>/<cell>/<stage>/manifest.json` (default out-root `out/`,
 git-ignored) with the Vivado reports copied next to them under `reports/` (artifact SHA-256s are checked by
@@ -134,12 +134,44 @@ python3 $S/run_u50_soc.py link --mode bl --vlen 128 --platform <U50 .xpfm>     #
 * The SoC, the L2 and the shell run on the single `ap_clk`; the stated clock of each profile is in `STATED`
   (`run_u50_soc.py`).  Each step is one Vivado process and can be rerun alone with `--steps`.
 * The build is **out of context on the bare XCU50**, because no U50 platform is installed here: routed WNS / TNS
-  are not an in-shell sign-off, and there is no `.xclbin`.  BUILD-07 therefore stays BLOCKED on the bitstream.
+  are not an in-shell sign-off, and there is no `.xclbin`.  BUILD-07 of a profile that meets timing therefore stays
+  BLOCKED on the bitstream; of one that does not route it is FAIL.
 * `soc_filelist.py` edits two exported files (three for BL) so that Vivado accepts them and infers no latches;
   each edit is recorded with its reason in `soc.json` and in the receipts.
 * The host is not coherent with the SoC's L2, so `cf_u50_tsi_host` flushes the mailbox, the used part of the log
   ring and the result window with the L2 `Flush64` register before it raises DONE or FAULT.
 * The exported SoC decodes 256 MiB of DRAM at `0x8000_0000`, not the registry's 2 GiB `u50_board` window.
+
+### Results (Vivado 2025.1, `xcu50-fsvh2104-2-e`, stated clock 50 MHz, out of context)
+
+The device has 871,680 LUTs.  Fmax is `1 / (period - WNS)` of the routed design, not a frequency that was run.
+
+| Profile | LUTs routed (share) | WNS / WHS ns | Fmax MHz | BUILD-06 | U50-P02 | BUILD-07 |
+|---|---|---|---|---|---|---|
+| BL 128 | 238,016 (27.3%) | +2.016 / +0.007 | 55.6 | PASS | PASS | BLOCKED |
+| CF 128 | 248,305 (28.5%) | +2.048 / +0.016 | 55.7 | PASS | PASS | BLOCKED |
+| BL 256 | 321,774 (36.9%) | +1.574 / +0.007 | 54.3 | PASS | PASS | BLOCKED |
+| CF 256 | 333,014 (38.2%) | +1.352 / +0.011 | 53.6 | PASS | PASS | BLOCKED |
+| BL 512 | 493,909 (56.7%) | +0.562 / +0.004 | 51.5 | PASS | PASS | BLOCKED |
+| CF 512 | 497,689 (57.1%) | +1.278 / +0.007 | 53.4 | PASS | PASS | BLOCKED |
+| BL 1024 | not routed; placed at 841,019 (96.5%) | - | - | PASS | FAIL | FAIL |
+| CF 1024 | not routed; placed at 850,617 (97.6%) | - | - | PASS | FAIL | FAIL |
+| BL 2048 | not placed; 1,820,299 after `opt_design` (209%) | - | - | FAIL | FAIL | FAIL |
+| CF 2048 | not placed; @CF2048@ | - | - | FAIL | FAIL | FAIL |
+
+* VLEN 128 and 256 keep the SoC in SLR1.  From 512 it spans both SLRs and uses the directives of Vivado's
+  `Congestion_SSI_SpreadLogic_high` strategy; with the default ones BL 512 still had 256,487 overlapping nodes after
+  50 minutes of routing.
+* VLEN 1024 needs more LUTs than the device has after synthesis (BL 876,245, CF 879,308); the area-driven
+  `opt_design` makes it fit and it is placed with positive slack.  Routing was stopped by its time limit of 118
+  minutes while the overlaps were still falling (BL: 1,981,603 -> 1,208,733 -> 688,952).  That is a FAIL of this
+  build, not a proof that the width cannot be routed.
+* VLEN 2048 is more than twice the device: Vivado refuses to place it (DRC UTLZ-1).  It is synthesized with
+  `RuntimeOptimized`, which also keeps 488 JTAG debug registers whose clock pin is constant; `check_timing` lists them
+  as unconstrained.  The default directive removes them at the other widths.
+* The co-simulation (`cosim.json` in the evidence run) passes `cf_selftest` at all ten profiles.  CF 2048 failed at
+  first because of a runtime bug (`sw/compiler/cacheflex_intrinsics.h`, byte ranges that end at `vlenb` = 256 copied
+  nothing); that run is kept as `selftest_before_spm_range_fix`.
 
 ## Receipt gates (fail closed)
 

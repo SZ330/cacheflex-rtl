@@ -144,7 +144,7 @@ def build(a) -> int:
         rec = load_steps(wd)
         rec.append(OrderedDict([
             ("step", s), ("ok", ok), ("exit_code", rc), ("argv", argv), ("start_utc", start), ("end_utc", end),
-            ("period_ns", a.period), ("span_slrs", bool(a.span)), ("export_sha256", man["export_sha256"]),
+            ("timeout_s", a.timeout), ("period_ns", a.period), ("span_slrs", bool(a.span)), ("export_sha256", man["export_sha256"]),
             ("adapter", {Path(e["path"]).name: e["sha256"] for e in man["adapter_files"]}),
             ("shell_rtl", rtl), ("tcl_sha256", tcl_sha),
             ("output", OrderedDict([("path", str(out)), ("sha256", flow.sha256_file(out) if ok else None)]))]))
@@ -284,7 +284,8 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
         environment=flow.ENVIRONMENTS[stage], runtime_mode="none", status=status,
         classification=prof["default_classification"], backend_id="riscv_rvv_cacheflex" if cf else "riscv_rvv_baseline",
         build_profile=prof["id"], variant="CF-ON" if cf else "BL", vlen=vlen, argv=steps[-1]["argv"], cwd=str(wd),
-        exit_code=rc, start=steps[0]["start_utc"], end=steps[-1]["end_utc"])
+        exit_code=rc, start=steps[0]["start_utc"], end=steps[-1]["end_utc"],
+        timeout_s=steps[-1].get("timeout_s"))
     r["blockers"] = blockers
     if status == "BLOCKED":
         r["correctness"]["verdict"] = "NOT_RUN"
