@@ -252,7 +252,7 @@
    "vlen_bits": 128,
    "pass": true,
    "elf": "cf_selftest.elf",
-   "elf_sha256": "240be45850546d57384a012ebc9ef8fcfe0f3a007d10da5f617208a46ba6879a",
+   "elf_sha256": "81ce07f018c3b013a4a01fbeffb2f25c4de9826f17d622ef208218fb71d7c413",
    "export_sha256": "27d22b6acb00b212f450df0fbca92bb8c028c7f385e5dab78be87a4da5197004",
    "simulator": "cf128-4029304d06c8d79b",
    "adapter": {
@@ -269,11 +269,11 @@
      "error_code": 0,
      "mailbox_state": 2,
      "exit_code": 0,
-     "cycles": 6763573,
-     "heartbeat": 2860170,
-     "spm_reads": 18785,
+     "cycles": 6756333,
+     "heartbeat": 2860200,
+     "spm_reads": 18788,
      "spm_writes": 11572,
-     "hbm_bytes": 1019328,
+     "hbm_bytes": 1015488,
      "fault_pc": "0x0",
      "mcause": null,
      "mepc": null,
@@ -344,7 +344,7 @@
    "vlen_bits": 256,
    "pass": true,
    "elf": "cf_selftest.elf",
-   "elf_sha256": "2b709d6ef1c6074a1f53a828adeea3e6883668794bc8461b1d4ebfa0d62ef326",
+   "elf_sha256": "3c2df32f96c5a6479cc97601f1a448d499c7e8f4e956e7ba2ec166f4093fd6f7",
    "export_sha256": "e7b1e8755c17f1666fd32b7b03cdcfd69e0025055743175e8796b644ead97a8b",
    "simulator": "cf256-31a89b0b9065cb53",
    "adapter": {
@@ -361,11 +361,11 @@
      "error_code": 0,
      "mailbox_state": 2,
      "exit_code": 0,
-     "cycles": 6158833,
-     "heartbeat": 2739721,
-     "spm_reads": 13842,
+     "cycles": 6151247,
+     "heartbeat": 2739737,
+     "spm_reads": 13843,
      "spm_writes": 10364,
-     "hbm_bytes": 1023232,
+     "hbm_bytes": 1019520,
      "fault_pc": "0x0",
      "mcause": null,
      "mepc": null,
@@ -436,7 +436,7 @@
    "vlen_bits": 512,
    "pass": true,
    "elf": "cf_selftest.elf",
-   "elf_sha256": "b5bfcfda3f8d9f02a4ba1b860d080107d901b6e3181a08654d37ff4011b6e5f3",
+   "elf_sha256": "03a50c3e526f3e7683fd7192e17e1537414f7e9987c3af6b2d7aeed7113415f3",
    "export_sha256": "2d1bbea5f54303545724ba754b2a8dc5a56a50162901588fa7de54a2e12edee2",
    "simulator": "cf512-c8f60901cfef108e",
    "adapter": {
@@ -453,11 +453,11 @@
      "error_code": 0,
      "mailbox_state": 2,
      "exit_code": 0,
-     "cycles": 5859870,
-     "heartbeat": 2680640,
-     "spm_reads": 11189,
+     "cycles": 5866210,
+     "heartbeat": 2680649,
+     "spm_reads": 11149,
      "spm_writes": 9760,
-     "hbm_bytes": 1022080,
+     "hbm_bytes": 1031552,
      "fault_pc": "0x0",
      "mcause": null,
      "mepc": null,
@@ -611,6 +611,98 @@
      "checks": 44,
      "failed": 0,
      "pass": 1
+    }
+   ]
+  },
+  {
+   "case": "selftest",
+   "mode": "cf",
+   "vlen_bits": 2048,
+   "pass": true,
+   "elf": "cf_selftest.elf",
+   "elf_sha256": "c39d823bf95f4f3cf02dec7ec85ad6478a2da44b70462a387514b00511b309b1",
+   "export_sha256": "8924f244459f3c91bcb191bd3c14ee48433ca7ea7c96d6b296e567b2a4de222a",
+   "simulator": "cf2048-0e3e3f9408c098e9",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "49535813d4fb43af6049321326467250947788c58d946eef5f8b449fbfb3ddf2",
+    "cf_u50_ocelot_guest.sv": "d0e3adabff4fe9c0368239052c6a02f404f2bcbfc85b9ff3e0558cc1f9a43fdb"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 5692367,
+     "heartbeat": 2629276,
+     "spm_reads": 15020,
+     "spm_writes": 10963,
+     "hbm_bytes": 1036288,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 2048,
+     "profile_code": "0x20b",
+     "log_bytes": 1937
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "cf_selftest",
+     "checks": 160,
+     "failed": 0,
+     "pass": 1
+    }
+   ]
+  },
+  {
+   "case": "selftest_before_spm_range_fix",
+   "mode": "cf",
+   "vlen_bits": 2048,
+   "pass": false,
+   "elf": "cf_selftest.elf",
+   "elf_sha256": "2a1fb6b35b0dec65f570ca260ac725c8bf18f16d7abd186215517ce216fb2fd0",
+   "export_sha256": "8924f244459f3c91bcb191bd3c14ee48433ca7ea7c96d6b296e567b2a4de222a",
+   "simulator": "cf2048-0e3e3f9408c098e9",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "49535813d4fb43af6049321326467250947788c58d946eef5f8b449fbfb3ddf2",
+    "cf_u50_ocelot_guest.sv": "d0e3adabff4fe9c0368239052c6a02f404f2bcbfc85b9ff3e0558cc1f9a43fdb"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": false,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 1,
+     "cycles": 5701031,
+     "heartbeat": 2631287,
+     "spm_reads": 14978,
+     "spm_writes": 10959,
+     "hbm_bytes": 1038528,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 2048,
+     "profile_code": "0x20b",
+     "log_bytes": 2029
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "cf_selftest",
+     "checks": 160,
+     "failed": 1,
+     "pass": 0
     }
    ]
   }
