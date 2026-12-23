@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# fresh-check: Phase2-CacheFlex-RTL CHG-54 resubmission (comment only, no behavior change)
 # V3 rtl-sim check (OCELOT_JOBS<=8): Verilator 5.026, pinned canonical CPU sources, generated Scala
 # contracts and fail-closed rtl-* entry points; then the tests/rtl domain suite, which must pass once
 # it exists.  hw/ or a change to boom, rocket-chip, sifive-cache, generators/chipyard or the chipyard
