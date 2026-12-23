@@ -45,8 +45,9 @@ OUTPUT = {"synth": "synth.dcp", "floorplan": "facts_floorplan.json", "place": "p
 NEEDS = {"floorplan": "synth.dcp", "place": "synth.dcp", "route": "placed.dcp", "report": "routed.dcp"}
 
 
-# (ap_clk period in ns, span both SLRs) each profile is built with by make u50-synth-<w> / u50-route-<w>
-STATED = {(m, w): (20.0, False) for m in ("bl", "cf") for w in soc_filelist.VLENS}
+# (ap_clk period in ns, span both SLRs) each profile is built with by make u50-synth-<w> / u50-route-<w>.
+# From VLEN 512 the SoC needs more LUTs than one SLR has.
+STATED = {(m, w): (20.0, w >= 512) for m in ("bl", "cf") for w in soc_filelist.VLENS}
 
 
 def work_dir(mode: str, vlen: int) -> Path:
@@ -515,7 +516,7 @@ def main() -> int:
     ap.add_argument("--soc", type=Path)
     ap.add_argument("--period", type=float, help="stated ap_clk period in ns (default: STATED)")
     ap.add_argument("--steps", default=",".join(STEPS))
-    ap.add_argument("--span", action="store_true", help="let the SoC use both SLRs")
+    ap.add_argument("--span", action="store_true", help="let the SoC use both SLRs, with logic-spreading directives")
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--timeout", type=int, default=7000, help="seconds per Vivado step")
     ap.add_argument("--platform", type=Path, help="link: the installed U50 .xpfm")

@@ -12,6 +12,8 @@
 # Floorplan: shell control, HBM guard and the HBM-side slice in SLR0 (next to HBM).  span=0 keeps the guest in
 # SLR1 like the shell-only build; span=1 leaves the guest unconstrained, for profiles that do not fit one SLR
 # (Vivado then crosses SLRs inside the SoC, which the stated clock must absorb).
+# span=1 also selects the directives of Vivado's Congestion_SSI_SpreadLogic_high strategy: with the default ones the
+# router did not converge on BL VLEN 512 (congestion level 6-7, 256K overlapping nodes after 50 minutes).
 set script_dir [file dirname [file normalize [info script]]]
 source "$script_dir/u50_common.tcl"
 cf_parse_args $argv {out "" step "" root "" span 0 threads 8}
@@ -46,14 +48,19 @@ switch -- $CF(step) {
     open_checkpoint "$out/synth.dcp"
     cf_soc_floorplan $CF(span)
     opt_design
-    place_design
-    phys_opt_design
+    if {$CF(span)} {
+      place_design -directive SSI_SpreadLogic_high
+      phys_opt_design -directive AggressiveExplore
+    } else {
+      place_design
+      phys_opt_design
+    }
     write_checkpoint -force "$out/placed.dcp"
     report_timing_summary -max_paths 10 -file "$out/timing_summary_placed.rpt"
   }
   route {
     open_checkpoint "$out/placed.dcp"
-    route_design
+    if {$CF(span)} { route_design -directive AlternateCLBRouting } else { route_design }
     set p [get_timing_paths -quiet -max_paths 1 -nworst 1 -setup]
     if {[llength $p] && [get_property SLACK $p] < 0} { phys_opt_design }
     write_checkpoint -force "$out/routed.dcp"
