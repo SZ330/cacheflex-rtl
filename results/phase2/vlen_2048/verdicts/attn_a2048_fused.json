@@ -1,0 +1,60 @@
+{
+ "cases": {
+  "SIM-T12/attention_A2048/FUSED_FLASH_ATTN/RVV_CF": {
+   "compared": 1024,
+   "correctness": {
+    "atol": 0.001,
+    "failing_elements": 0,
+    "frobenius_rel_err": 0.00025361692625585643,
+    "k": 2048,
+    "max_abs_err": 5.734762982777947e-06,
+    "max_rel_err": 0.02060087834479809,
+    "n": 1024,
+    "nan_inf_count": 0,
+    "output_sha256": "cb9920f4cb51ec928926843cf51b1774dea4c215f1fdf4e5478e5c64c62b80dd",
+    "policy": "fp32_widening_or_small_k",
+    "reference_sha256": "811b3f8dfd9a9727a947cbebb06eb837ef55ee57e732a292eb61849af243b5ef",
+    "rtol": 0.002
+   },
+   "cycles": 3947949,
+   "failures": [],
+   "instret": 517076,
+   "verdict": "PASS"
+  },
+  "cf_counter_rule": {
+   "counters_reported": true,
+   "nonzero": {
+    "l2_bank_stalls": 17,
+    "l2_bypass_gets": 3692,
+    "l2_conv_dirty_wb": 1571,
+    "l2_conversions": 3840,
+    "l2_hit_reads": 148,
+    "l2_sideband_ops": 23043,
+    "l2_spm_line_reads": 7828,
+    "l2_spm_line_writes": 3840,
+    "spm_alloc": 1,
+    "spm_bridge_ops": 3840,
+    "spm_config": 4,
+    "spm_dealloc": 1,
+    "spm_lsq_ops": 5760,
+    "spm_reads": 1920
+   },
+   "spm_bridge_ops": 3840,
+   "spm_reads": 1920,
+   "spm_writes": 0,
+   "verdict": "PASS"
+  }
+ },
+ "failures": [],
+ "header": {
+  "nrec": 4,
+  "test_id": 28,
+  "used": 2816,
+  "vlenb": 256
+ },
+ "kind": "numeric",
+ "oracle": "cforacle.numerics FP64 (gemm_ref / attention_ref, SW-009 policy)",
+ "self_checks": 6,
+ "verdict": "PASS",
+ "workload": "A2048"
+}

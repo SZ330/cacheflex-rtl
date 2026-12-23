@@ -1,0 +1,43 @@
+# functional coverage: VLEN=256 image=cf_vm; oracle-checked cases of verdicts/cf_vm.json and the RTL event counters of counters/cf_vm.json; no RTL code coverage (simulator built without --coverage)
+verdict   compared  ops  traps  case
+PASS             8    4      0  (prologue)
+PASS            16    4      0  V-002/spm_bypasses_regular_tlb
+PASS             2    1      0  V-010/no_state_change
+PASS            30    5      5  V-010/user_management_ops
+PASS            29    8      0  V-010/user_spm_ops
+PASS            34    7      3  V-011/faulting_va_zero_effect
+PASS            34    6      3  V-016/new_owner_isolated
+PASS            18    5      0  V-016/old_owner_data_preserved
+PASS           507  145      0  V-016/preempted_bridges
+PASS            34    7      5  V-019/permissions
+PASS            21    6      0  V-019/remap_sfence
+PASS            20    4      2  V-019/revoke_sfence
+PASS            11    3      0  V-019/satp_switch
+PASS            10    3      0  V-019/sum_user_page
+PASS            13    4      0  V-019/sv39_cp_wb
+PASS            27    4      4  V-023/medeleg24_to_s
+PASS             1    0      0  V-024/ptw_vector_lsu
+# RTL counters (schema roll-up)
+bridge_tlb_flushes     264
+bridge_tlb_misses      14
+l2_bank_stalls         8
+l2_bus_faults          0
+l2_bypass_gets         0
+l2_bypass_puts         27
+l2_conv_dirty_wb       0
+l2_conversions         61
+l2_hit_invals          3
+l2_hit_reads           31
+l2_sideband_ops        389
+l2_spill_lines         0
+l2_spm_line_reads      156
+l2_spm_line_writes     90
+rtl_counter_registers  26
+spm_alloc              2
+spm_bridge_ops         58
+spm_config             5
+spm_dealloc            1
+spm_faults             16
+spm_lsq_ops            186
+spm_reads              70
+spm_writes             58

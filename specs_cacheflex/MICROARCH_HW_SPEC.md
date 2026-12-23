@@ -33,7 +33,6 @@ Do not assume upstream Tenstorrent limitations remain unfixed, and do not assume
 ---
 
 ## 3. Core Hardware & Microarchitecture Requirements (`HW-001` – `HW-019`)
-
 - `HW-001..005` Canonical BOOM/Ocelot core from `3rdparty/chipyard/generators/boom`; single versioned parameter manifest propagated into Chisel, SV, guest `vlenb`, and host registers; full RVV 1.0 needed by kernels (`vsetvli`/`vsetvl`, FP16 FMA if advertised, tails, masks, `vstart`, `vl=0`, stripmining); preserve scalar and non-SPM vector behavior identically when CF disabled.
 - `HW-006..008` Repurpose actual on-chip private-L2 SRAM ways (`512 KiB`, `8 ways`, `64 B lines`, `1,024 sets`, `8,192 slots`, `64 KiB/way` reference geometry; measure actual BRAM/URAM mapping). Lazy conversion on first SPM touch: clean victims invalidate; dirty victims write back coherently; line enters `X` state with `owner_id`. Full-transaction bounds check across all 1/2/4 slots (or sub-slot at 128/256).
   - **True Non-Allocating Outer Bypass (`HW-BYPASS-01`):** `spm_cp` MUST NOT route through allocating normal-L2 TileLink `Get` fills; on an L2 miss, it MUST fetch coherently via a non-allocating outer bypass/sideband path so zero normal L2 ways are allocated or evicted. Likewise, `spm_wb` and `spm_deallocate(preserve)` spills MUST coherently update or invalidate any matching normal-L2 hit (never leaving stale data in normal L2 ways) while writing around normal L2 ways on miss.
@@ -43,6 +42,7 @@ Do not assume upstream Tenstorrent limitations remain unfixed, and do not assume
     2. Guard BOOM's PTW vs. vector-LSU interlock under Sv39 paging so page-table walks for vector or bridge operations cannot deadlock the LSU/PTW interface.
     3. Fix or cleanly mitigate the upstream Ocelot `tt_vpu_ovi` store hang when `vstart * SEW >= 32 B` for **both unmasked and masked** stores.
     4. Wire real core `sfence.vma` and `satp` flushes into every TLB used by CacheFlex bridges, validate every 4 KiB page of a `preserve` spill range (only across actually deallocated ways) with 64-bit wraparound protection, and trap precisely on any TileLink `denied`/`corrupt` beat.
+    5. Known upstream Ocelot simulation limitation (strided/indexed regular vector memory only, not `spm_ld`/`spm_st`): at `VLEN=2048`, long separate-line strided loads (~23 cycles per separate 64 B line) can exceed BoomCore's 8192-cycle no-commit watchdog assertion in simulation on both BL and CF-OFF (in `results/phase2/known_limitations/long_strided_load/repro.json`, historical reproduction reference `cd09d59`, `vlse16.v` `e16/m4` with 128 B stride passes at `vl=256` with assertions enabled, trips the watchdog at `vl=384/416/448` on both BL and CF-OFF with assertions enabled, and passes at `vl=384/416/448` on both with assertions disabled). Separate conservative SW rule (keeping BL unchanged per `CFG-05`/`HW-005`): shared BL/CF kernels MUST strip-mine `vlse/vsse/vlxe/vsxe` to `<= 256` distinct 64 B cache lines per instruction (`vl * nf <= 256` aligned; `<= 128` if unaligned line-crossing; optional CF-only RTL fix not required; retain BL+CF repro receipt).
 - `HW-009..010` Pure `spm_ld`/`spm_st` use the dedicated SPM LSQ and bypass TLB/tag/coherence. `spm_cp`/`spm_wb` allocate paired entries in **both** regular LSU/LSQ and SPM LSQ and enforce all RAW/WAW/WAR hazards:
 
 | Hazard / Scenario | Required Microarchitectural Behavior |
@@ -55,15 +55,13 @@ Do not assume upstream Tenstorrent limitations remain unfixed, and do not assume
 | `spm_wb`: pending regular dest → younger load/store | Block until coherent installation; no forwarding from placeholder |
 | `spm_wb`: source → younger conflicting `spm_st` (WAR) | Preserve read-before-overwrite ordering |
 | Branch squash / exception / reset | Zero architectural destination effect; no orphaned ordering metadata |
-| Barrier / context switch / deallocate | Drain retained post-retirement bridge records, not just ROB slot |
+| Barrier / context switch / deallocate | Fence: drain older in-flight bridges and any applicable retained post-retirement records; context switch (`OS_LINUX_SPEC.md:23–25`): mandatory block outgoing issue → squash younger speculative ops → drain older work and retained records; `spm_deallocate`: block new issue and drain SPM LSQ + retained records (by-retirement completion—visible before or atomically on commit—satisfies post-retirement drain via `O-10`/`ISA-10` RTL proofs) |
 
 - `HW-011..013` Precise trap rollback across ROB/PNR/OVI/regular-LSQ/SPM-LSQ (including mid-multibeat traps); privilege-check `spm_config`/`spm_allocate`/`spm_deallocate`; bounds+owner-check all user ops; drain/revoke/wipe-or-spill cleanly on deallocation, context switch, or reset with zero cross-owner leakage.
 - `HW-014..017` Strictly synthesizable hardware top (no DPI/behavioral models); legal AXI/TileLink backpressure, CDC, and 4 KiB burst splitting; keep architectural `VLEN` decoupled from external memory beat width (serialize legally over narrower buses); expose host control/reset/counters without overflow; include protocol/ordering assertions.
 - `HW-018..019` Mandatory Linux hardware readiness: S/U privilege modes, Sv39 MMU, `satp`/`sfence.vma`, TLBs, trap/interrupt delegation, timer/PLIC/CLINT, SBI path, console/mailbox, and full preemptive RVV+SPM state capture.
 
 **Arm Reference Microarchitecture (Comparison Only — Not FPGA Targets):** Single-core 2.5 GHz Armv8-A OoO, 5-wide fetch/commit, 8-wide issue/WB, 128 ROB, 80 IQ, 32 reg LQ / 48 reg SQ, 32 SPM LQ / 48 SPM SQ, 64 KiB 4-way L1I/L1D, 512 KiB 8-way private L2 (AMPM prefetcher), 4 MiB shared L3, dual-channel DDR4-2400; 12 nm ASIC overhead = `8,377 µm²` (`2.02%` of L2 area). If U50 reduces queue depths or SPM port counts (`spmLoadPorts`), record as a documented `PROJECT_EXTENSION`.
-
----
 
 ## 4. Memory System, HBM2, and Host DMA Contract (`MEM-001` – `MEM-021`, `MEM-LNX-01`)
 ```text
