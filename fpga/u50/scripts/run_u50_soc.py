@@ -48,7 +48,7 @@ NEEDS = {"floorplan": "synth.dcp", "place": "synth.dcp", "route": "placed.dcp", 
 # (ap_clk period in ns, span both SLRs) each profile is built with by make u50-synth-<w> / u50-route-<w>.
 # From VLEN 512 the SoC needs more LUTs than one SLR has.
 STATED = {(m, w): (20.0, w >= 512) for m in ("bl", "cf") for w in soc_filelist.VLENS}
-SYNTH_DIRECTIVE = {2048: "RuntimeOptimized"}   # twice the device: only its size matters, and the default takes over two hours
+SYNTH_DIRECTIVE = {2048: "RuntimeOptimized"}   # twice the device: only its size matters (109 minutes with this directive)
 
 
 def work_dir(mode: str, vlen: int) -> Path:
