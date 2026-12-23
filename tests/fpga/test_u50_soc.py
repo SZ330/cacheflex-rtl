@@ -219,3 +219,155 @@ def test_steps_file_is_json(tmp_path):
     assert run_u50_soc.load_steps(tmp_path) == []
     (tmp_path / "steps.json").write_text(json.dumps([{"step": "synth"}]))
     assert run_u50_soc.load_steps(tmp_path)[0]["step"] == "synth"
+
+
+# ---------------------------------------------------------------------------------------- SoC build receipts
+def _soc_work(tmp_path, monkeypatch, mode="cf", vlen=128, period=3.333):
+    """a finished SoC work directory made of the committed shell reports (same Vivado report formats)"""
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
+    wd = run_u50_soc.work_dir(mode, vlen)
+    wd.mkdir(parents=True)
+    run = sorted((h.U50 / "evidence").glob("*/*/u50-shell-stub-vlen%d/route" % vlen))[-1].parent
+    for stage in ("synth", "route"):
+        for f in (run / stage / "reports").iterdir():
+            (wd / f.name).write_bytes(f.read_bytes())
+    for s in ("synth", "routed"):
+        (wd / ("cf_u50_shell_top_%s_funcsim.v" % s)).write_text("// netlist stand-in\n")
+    for s in ("floorplan", "place", "report"):
+        (wd / ("vivado_%s.log" % s)).write_text("log\n")
+    export, soc = tmp_path / ("cache_" + mode), tmp_path / ("soc_" + mode)
+    _export(export, mode, vlen)
+    sf.stage(export, mode, vlen, soc)
+    man = sf.load_staged(soc)
+    run_u50_soc.write_inputs(man, wd, period)
+    (wd / "soc_manifest.json").write_text(json.dumps(man))
+    rec = []
+    for i, s in enumerate(run_u50_soc.STEPS):
+        rec.append({"step": s, "ok": True, "exit_code": 0, "argv": ["vivado", s],
+                    "start_utc": "2026-12-22T0%d:00:00Z" % i, "end_utc": "2026-12-22T0%d:30:00Z" % i,
+                    "period_ns": period, "span_slrs": False, "export_sha256": man["export_sha256"],
+                    "adapter": {pathlib.Path(e["path"]).name: e["sha256"] for e in man["adapter_files"]},
+                    "shell_rtl": run_u50_soc.shell_sources(), "tcl_sha256": "0" * 64,
+                    "output": {"path": str(wd / run_u50_soc.OUTPUT[s]), "sha256": "0" * 64}})
+    (wd / "steps.json").write_text(json.dumps(rec))
+    return wd, rec
+
+
+def _soc_receipts(tmp_path, monkeypatch, mode="cf", vlen=128):
+    monkeypatch.setattr(sys, "argv", ["run_u50_soc.py", "receipts", "--mode", mode, "--vlen", str(vlen),
+                                      "--run-id", "20261222T000000Z-u50soc-pytest", "--out-root", str(tmp_path / "out")])
+    rc = run_u50_soc.main()
+    out = {}
+    for p in (tmp_path / "out/2026-12-22").rglob("manifest.json"):
+        assert not h.flow.validate_file(h.flow.load_registry(), p), p
+        r = h.load(p)
+        out[r["test_id"]] = r
+    return rc, out
+
+
+@pytest.mark.parametrize("mode,profile,variant,ways", [("bl", "OcelotReference128", "BL", 0),
+                                                       ("cf", "U50CacheFlexVLEN128", "CF-ON", 7)])
+def test_soc_receipts_of_a_clean_build(tmp_path, monkeypatch, mode, profile, variant, ways):
+    _soc_work(tmp_path, monkeypatch, mode)
+    rc, got = _soc_receipts(tmp_path, monkeypatch, mode)
+    assert rc == 0
+    assert {t: r["status"] for t, r in got.items()} == {"BUILD-06": "PASS", "U50-P02": "PASS", "BUILD-07": "BLOCKED"}
+    for r in got.values():
+        assert (r["build_profile"], r["variant"], r["config"]["spm_ways"]) == (profile, variant, ways)
+        assert "out_of_context" in r["config"]["fpga"]["shell"] and "not_installed" in r["config"]["fpga"]["shell"]
+        assert r["measurements"]["fpga"]["bitstream"].startswith("BLOCKED")
+        text = json.dumps(r)
+        assert "_READY" not in text and "FPGA_FUNCTIONAL_PASS" not in text
+    assert "wns_ns" not in got["BUILD-06"]["measurements"]["fpga"]
+    assert "bitstream" in got["BUILD-07"]["blockers"][0]["reason"]
+    assert [f["file"] for f in got["BUILD-06"]["config"]["fpga"]["soc_export"]["source_edits"]] == \
+        ["tt_id.sv", "tt_mask_fsm.sv"] + (["tt_store_buffer.sv"] if mode == "bl" else [])
+
+
+@pytest.mark.parametrize("what", ["slack", "place_failed", "clock_mismatch", "latches", "rtl_changed", "missing_step"])
+def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
+    wd, rec = _soc_work(tmp_path, monkeypatch)
+    synth_status = "PASS"
+    if what == "slack":
+        p = wd / "timing_summary_routed.rpt"
+        t = p.read_text().splitlines()
+        i = next(k for k, ln in enumerate(t) if ln.strip().startswith("WNS(ns)")) + 2
+        vals = t[i].split()
+        vals[0], vals[1] = "-0.250", "-9.000"
+        t[i] = "  ".join(vals)
+        p.write_text("\n".join(t))
+        reason = "wns_ns = -0.25"
+    elif what == "place_failed":
+        rec = rec[:3]
+        rec[2].update(ok=False, exit_code=1)
+        (wd / "vivado_place.log").write_text("ERROR: [Place 30-487] The packing of instances into the device could not be obeyed\n")
+        reason = "Place 30-487"
+    elif what == "clock_mismatch":
+        rec[3]["period_ns"] = 9.0
+        reason = "different clocks"
+    elif what == "latches":
+        for s in ("synth", "routed"):
+            p = wd / ("check_timing_%s.rpt" % s)
+            p.write_text(p.read_text().replace("checking no_clock (0)", "checking no_clock (13)"))
+        reason, synth_status = "no_clock = 13", "FAIL"
+    elif what == "rtl_changed":
+        for x in rec:
+            x["shell_rtl"] = dict(x["shell_rtl"], **{next(iter(x["shell_rtl"])): "f" * 64})
+        reason, synth_status = "RTL changed", "FAIL"
+    else:
+        rec = [x for x in rec if x["step"] != "report"]
+        reason = "step report was not run"
+    (wd / "steps.json").write_text(json.dumps(rec))
+    rc, got = _soc_receipts(tmp_path, monkeypatch)
+    assert rc == 1
+    assert {t: r["status"] for t, r in got.items()} == {"BUILD-06": synth_status, "U50-P02": "FAIL", "BUILD-07": "FAIL"}
+    fp = got["U50-P02"]["measurements"]["fpga"]
+    assert fp["fpga_category"] is None and any(reason in x for x in fp["status_reasons"]), fp["status_reasons"]
+    if what in ("place_failed", "missing_step"):   # the old routed reports in the directory are not read
+        assert fp["wns_ns"] is None and fp["total"]["LUT"] == 0
+
+
+@pytest.mark.parametrize("step,gone,left", [
+    ("synth", ["facts_synth.json", "facts_routed.json", "cdc_routed.rpt"], []),
+    ("place", ["facts_routed.json", "timing_summary_routed.rpt", "routed.dcp"], ["facts_synth.json", "synth.dcp"]),
+    ("report", ["facts_routed.json"], ["routed.dcp", "facts_synth.json"])])
+def test_rerunning_a_step_drops_what_it_invalidates(tmp_path, monkeypatch, step, gone, left):
+    wd, _ = _soc_work(tmp_path, monkeypatch)
+    for f in ("synth.dcp", "placed.dcp", "routed.dcp"):
+        (wd / f).write_text("checkpoint\n")
+    run_u50_soc.drop_stale(wd, step)
+    assert [f for f in gone if (wd / f).exists()] == [] and [f for f in left if not (wd / f).exists()] == []
+    n = run_u50_soc.STEPS.index(step)
+    assert [x["step"] for x in run_u50_soc.load_steps(wd)] == list(run_u50_soc.STEPS[:n])
+
+
+@pytest.mark.parametrize("step,rc,want", [("synth", 0, {"BUILD-06": "PASS"}),
+                                          ("route", 2, {"U50-P02": "PASS", "BUILD-07": "BLOCKED"})])
+def test_build_gate_builds_the_soc_when_an_export_is_named(tmp_path, monkeypatch, step, rc, want):
+    """run_u50_flow.py --build-gate with CF_U50_SOC_ROOT: BL then CF, real receipts instead of BLOCKED stand-ins"""
+    flow = run_u50_soc.flow
+    root = tmp_path / "root"
+    for m in ("bl", "cf"):
+        _export(root, m, 128)
+    built = []
+
+    def fake_build(a):
+        built.append((a.mode, a.vlen, a.period, a.steps))
+        wd, rec = _soc_work(tmp_path / a.mode, monkeypatch, a.mode, a.vlen, 3.333)
+        for x in rec:
+            x["period_ns"] = 3.333
+        return 0
+    monkeypatch.setenv("CF_U50_SOC_ROOT", str(root))
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
+    monkeypatch.setattr(run_u50_soc, "build", fake_build)
+    monkeypatch.setattr(run_u50_soc, "work_dir", lambda m, v: tmp_path / m / "wd")
+    monkeypatch.setattr(flow, "cmd_synth", lambda a, r: 0)
+    monkeypatch.setattr(flow, "cmd_route", lambda a, r: 0)
+    monkeypatch.setattr(sys, "argv", ["run_u50_flow.py", step, "--vlen", "128", "--build-gate", "--run-id", "pytest",
+                                      "--out-root", str(tmp_path / "out")])
+    assert flow.main() == rc
+    assert [b[:2] for b in built] == [("bl", 128), ("cf", 128)]
+    got = [h.load(p) for p in sorted((tmp_path / "out").rglob("manifest.json"))]
+    assert len(got) == 2 * len(want)
+    assert all(r["status"] == want[r["test_id"]] and not h.flow.validate_file(h.flow.load_registry(), p)
+               for p, r in ((p, h.load(p)) for p in (tmp_path / "out").rglob("manifest.json")))

@@ -1,22 +1,34 @@
 #!/usr/bin/env python3
 """Vivado 2025.1 build of cf_u50_shell_top with the real Ocelot BL / CacheFlex SoC (GUEST_KIND=1).
 
-  run_u50_soc.py build --mode bl|cf --vlen W --soc DIR --period NS [--steps synth,place,route,report]
+  run_u50_soc.py build --mode bl|cf --vlen W --soc DIR --period NS [--steps synth,floorplan,place,route,report]
         run the listed steps in order; each is one resumable Vivado process that starts from the previous
         checkpoint in the work directory, so a long build can be split over several bounded jobs
   run_u50_soc.py status --mode bl|cf --vlen W         print the recorded steps and the last timing numbers
+  run_u50_soc.py receipts --mode bl|cf --vlen W [--run-id ID] [--out-root DIR]
+        write the BUILD-06, U50-P02 and BUILD-07 receipts of the recorded steps
 
 DIR is a staged SoC closure (soc_filelist.py stage).  The stated clock is --period: the ap_clk period written
 into <work>/soc_timing.xdc (u50_kernel_timing.xdc with only that number changed), never a frequency quoted
 from the shell-only build.  Work directory: $TMPDIR/cf_u50_soc/<mode><W>.  Every step appends its command,
 times, exit code and input hashes to <work>/steps.json, from which the receipts are written.
+
+What the receipts claim: the kernel is synthesized, placed and routed OUT OF CONTEXT on the bare XCU50 part
+because no U50 platform is installed here.  BUILD-06 (fpga_synthesis) and U50-P02 (fpga_placed_routed, WNS/TNS at
+the stated clock of this profile) can PASS on that basis and say so in config.fpga.shell; BUILD-07 also asks for
+the bitstream, needs the platform, and stays BLOCKED - or FAIL when the routed design misses the stated clock.
+No receipt claims a board readiness tag.
 """
 from __future__ import annotations
 
 import argparse
+import datetime
+import gzip
 import json
 import re
+import shutil
 import sys
+import uuid
 from collections import OrderedDict
 from pathlib import Path
 
@@ -24,9 +36,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_u50_flow as flow  # noqa: E402
 import soc_filelist  # noqa: E402
 
-STEPS = ("synth", "place", "route", "report")
-OUTPUT = {"synth": "synth.dcp", "place": "placed.dcp", "route": "routed.dcp", "report": "facts_routed.json"}
-NEEDS = {"place": "synth.dcp", "route": "placed.dcp", "report": "routed.dcp"}
+STEPS = ("synth", "floorplan", "place", "route", "report")
+OUTPUT = {"synth": "synth.dcp", "floorplan": "facts_floorplan.json", "place": "placed.dcp", "route": "routed.dcp", "report": "facts_routed.json"}
+NEEDS = {"floorplan": "synth.dcp", "place": "synth.dcp", "route": "placed.dcp", "report": "routed.dcp"}
+
+
+# (ap_clk period in ns, span both SLRs) each profile is built with by make u50-synth-<w> / u50-route-<w>
+STATED = {(m, w): (20.0, False) for m in ("bl", "cf") for w in soc_filelist.VLENS}
 
 
 def work_dir(mode: str, vlen: int) -> Path:
@@ -64,9 +80,30 @@ def write_inputs(man: dict, wd: Path, period: float) -> None:
     (wd / "soc_timing.xdc").write_text(xdc)
 
 
+def shell_sources() -> dict:
+    return {str((flow.U50 / "rtl" / f).relative_to(flow.ROOT)): flow.sha256_file(flow.U50 / "rtl" / f)
+            for f in (flow.U50 / "rtl/cf_u50_files.f").read_text().split()}
+
+
 def load_steps(wd: Path) -> list[dict]:
     p = wd / "steps.json"
     return json.loads(p.read_text()) if p.is_file() else []
+
+
+STALE = {"synth": ("*_synth.*", "*_floorplan.*", "*placed*", "*_routed*", "routed.dcp"),
+         "floorplan": ("*_floorplan.*", "utilization_pblock_*_synth.rpt*", "*_synth_funcsim.v"),
+         "place": ("*placed*", "*_routed*", "routed.dcp"), "route": ("*_routed*", "routed.dcp"), "report": ("*_routed*",)}
+
+
+def drop_stale(wd: Path, step: str) -> None:
+    """remove the outputs and records that re-running a step invalidates, so no receipt can read old numbers"""
+    for pat in STALE[step]:
+        for f in wd.glob(pat):
+            if f.is_file():
+                f.unlink()
+    later = {"floorplan"} if step == "floorplan" else set(STEPS[STEPS.index(step):])
+    rec = [x for x in load_steps(wd) if x["step"] not in later]
+    (wd / "steps.json").write_text(json.dumps(rec, indent=1) + "\n")
 
 
 def build(a) -> int:
@@ -79,14 +116,12 @@ def build(a) -> int:
     if "synth" in steps:
         write_inputs(man, wd, a.period)
         (wd / "soc_manifest.json").write_text(json.dumps(man, indent=1) + "\n")
-        (wd / "steps.json").write_text("[]\n")
     for s in steps:
         if s in NEEDS and not (wd / NEEDS[s]).is_file():
             print(f"[{s}] {wd / NEEDS[s]} is missing: run the previous step first")
             return 1
         out = wd / OUTPUT[s]
-        if out.exists():
-            out.unlink()
+        drop_stale(wd, s)
         if s == "synth":
             tcl, args = "synth_soc.tcl", OrderedDict([
                 ("root", flow.ROOT), ("out", wd), ("vlen", a.vlen), ("cf", int(a.mode == "cf")),
@@ -102,6 +137,7 @@ def build(a) -> int:
             ("step", s), ("ok", ok), ("exit_code", rc), ("argv", argv), ("start_utc", start), ("end_utc", end),
             ("period_ns", a.period), ("span_slrs", bool(a.span)), ("export_sha256", man["export_sha256"]),
             ("adapter", {Path(e["path"]).name: e["sha256"] for e in man["adapter_files"]}),
+            ("shell_rtl", shell_sources()),
             ("tcl_sha256", flow.sha256_file(flow.U50 / "tcl" / tcl)),
             ("output", OrderedDict([("path", str(out)), ("sha256", flow.sha256_file(out) if ok else None)]))]))
         (wd / "steps.json").write_text(json.dumps(rec, indent=1) + "\n")
@@ -111,7 +147,7 @@ def build(a) -> int:
             print("  " + ln[:300])
         if not ok:
             return 1
-        summary(wd, "synth" if s == "synth" else "placed" if s == "place" else "routed")
+        summary(wd, "synth" if s in ("synth", "floorplan") else "placed" if s == "place" else "routed")
     return 0
 
 
@@ -126,18 +162,234 @@ def summary(wd: Path, s: str) -> None:
         print(f"  {s}: used {json.dumps(flow.parse_used(u.read_text(errors='replace')))}", flush=True)
 
 
+# ---------------------------------------------------------------------------------------------- receipts
+SHELL = "flow_a_rtl_kernel_out_of_context(ap_ctrl_none, HOST_REG_BASE=0x0000, platform=not_installed, GUEST_KIND=1)"
+NO_BITSTREAM = ("the kernel is implemented out of context on the bare part; linking it into an .xclbin needs the "
+                "installed U50 platform (xpfm / xsa of xilinx_u50_gen3x16_xdma_5_202210_1), absent on this host")
+OVERFLOW = re.compile(r"^(ERROR: \[(?:Place|DRC|Opt|Route|Common|Synth)[^\]]*\].*)$", re.M)
+GZ_LIMIT = 64 << 10   # larger reports are committed gzip-compressed
+
+
+def add_report(r: dict, out_dir: Path, src: Path, kind: str, description: str) -> None:
+    if src.stat().st_size > GZ_LIMIT:
+        gz = src.with_name(src.name + ".gz")
+        with open(gz, "wb") as f, gzip.GzipFile(filename="", mode="wb", fileobj=f, mtime=0) as z:
+            z.write(src.read_bytes())
+        src, description = gz, description + " (gzip)"
+    flow.add_artifact(r, out_dir, src, kind, description)
+
+
+def vivado_errors(wd: Path, step: str) -> list[str]:
+    log = wd / f"vivado_{step}.log"
+    return OVERFLOW.findall(log.read_text(errors="replace"))[:6] if log.is_file() else []
+
+
+def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) -> tuple[dict, Path, list[str]]:
+    """stage synth: BUILD-06; stage route: U50-P02 or BUILD-07 (the same measurements, plus the missing bitstream)."""
+    s = "synth" if stage == "synth" else "routed"
+    want = ("synth", "floorplan") if stage == "synth" else ("place", "route", "report")
+    last = {x["step"]: x for x in load_steps(wd)}
+    steps = [last[x] for x in want if x in last]
+    if not steps:
+        raise SystemExit(f"run_u50_soc: no {'/'.join(want)} step recorded in {wd}")
+    period = steps[0]["period_ns"]
+    prof = next(p for p in flow.profile_by_id(reg).values()
+                if (p["mode"].lower(), p["vlen_bits"]) == (man["mode"], man["vlen_bits"]))
+    cf, vlen = man["mode"] == "cf", man["vlen_bits"]
+    reported = last.get("synth" if stage == "synth" else "report", {}).get("ok", False)
+    rd = wd if reported else wd / "no_reports"   # never read reports a failed or missing step left behind
+    facts_p = rd / f"facts_{s}.json"
+    facts = json.loads(facts_p.read_text()) if facts_p.is_file() else {}
+    clocks = {n: (period if n == "ap_clk" else p) for n, p in flow.xdc_clocks().items()}
+    net = wd / f"cf_u50_shell_top_{s}_funcsim.v"
+    rc = next((x["exit_code"] or 1 for x in steps if not x["ok"]), 0)
+    j = flow.judge(rd, stage, rc, facts, clocks, net.is_file())
+    reasons = j["reasons"]
+    for x in want:
+        if x not in last:
+            reasons.append(f"step {x} was not run")
+        elif not last[x]["ok"]:
+            reasons += [f"{x}: {e}" for e in vivado_errors(wd, x)] or [f"{x} failed without an ERROR line"]
+    if any(x["period_ns"] != period or x["export_sha256"] != man["export_sha256"] for x in steps):
+        reasons.append("steps were run with different clocks or SoC exports")
+    sources = shell_sources()
+    adapter = {Path(e["path"]).name: e["sha256"] for e in man["adapter_files"]}
+    if any(x.get("shell_rtl", sources) != sources or x["adapter"] != adapter for x in last.values()):
+        reasons.append("the RTL changed between the steps or since the build")
+    text = lambda name: (rd / name).read_text(errors="replace") if (rd / name).is_file() else ""  # noqa: E731
+    if stage == "synth":
+        per_slr = {f"SLR{i}": flow.parse_used(text(f"utilization_pblock_slr{i}_synth.rpt")) for i in (0, 1)}
+        source = "pblock assignment (impl_soc.tcl) of the synthesized netlist: guest SoC in SLR1, shell in SLR0"
+        if steps[0]["span_slrs"] or steps[-1]["span_slrs"]:
+            source = ("shell cells assigned to SLR0; the guest SoC is not assigned to one SLR before placement, so it is "
+                      "reported in unassigned and split per SLR by the routed receipt")
+    else:
+        per_slr = flow.parse_slr(text("utilization_slr_routed.rpt"))
+        source = "report_utilization -slr of the routed design"
+    total = flow.parse_used(text(f"utilization_{s}.rpt"))
+
+    status, blockers = ("FAIL" if reasons else "PASS"), []
+    if test_id == "BUILD-07" and not reasons:
+        status = "BLOCKED"
+        blockers = [flow.blocker(
+            f"no bitstream / .xclbin for {prof['id']}: " + NO_BITSTREAM,
+            "U50 Vitis platform xilinx_u50_gen3x16_xdma_5_202210_1 for v++ --link",
+            f"placed and routed out of context at the stated {1000 / period:.3f} MHz with WNS {j['ts'].get('wns_ns')} "
+            f"TNS {j['ts'].get('tns_ns')}: the U50-P02 receipt of this profile in the same run",
+            "install the platform on the build host, package the kernel, link with v++ at the stated clock and "
+            "re-run timing sign-off inside the shell")]
+    r = flow.base_receipt(
+        reg, run_id=args.run_id, test_id=test_id, cell_id=f"{prof['id']}/{'CF-ON' if cf else 'BL'}",
+        environment=flow.ENVIRONMENTS[stage], runtime_mode="none", status=status,
+        classification=prof["default_classification"], backend_id="riscv_rvv_cacheflex" if cf else "riscv_rvv_baseline",
+        build_profile=prof["id"], variant="CF-ON" if cf else "BL", vlen=vlen, argv=steps[-1]["argv"], cwd=str(wd),
+        exit_code=rc, start=steps[0]["start_utc"], end=steps[-1]["end_utc"])
+    r["blockers"] = blockers
+    if status == "BLOCKED":
+        r["correctness"]["verdict"] = "NOT_RUN"
+    r["vector"].update(isa_flags=reg["guest_abi"]["march"], bus_width_bits=64)
+    r["config"]["clock_hz"] = round(1e9 / period)
+    r["config"]["spm_ways"] = reg["spm"]["geometry"]["max_spm_ways"] if cf else 0
+    r["config"]["spm_ways_note"] = ("largest SPM allocation of the netlist; the number of ways is set at run time"
+                                    if cf else "no SPM hardware in the BL netlist")
+    timing_xdc, cdc_xdc = wd / "soc_timing.xdc", flow.U50 / "xdc/u50_cdc.xdc"
+    xdcs = [timing_xdc, cdc_xdc]
+    h = flow.hashlib.sha256()
+    for p in xdcs:
+        h.update(p.name.encode() + b"\0" + p.read_bytes())
+    r["config"]["fpga"] = OrderedDict([
+        ("part", flow.PARTS["u50"][0].upper()), ("sku", flow.PARTS["u50"][1]), ("shell", SHELL),
+        ("top", "cf_u50_shell_top"),
+        ("generics", OrderedDict([("VLEN_BITS", vlen), ("CF_ENABLE", int(cf)), ("GUEST_KIND", 1),
+                                  ("C_M_AXI_HBM_DATA_WIDTH", 64), ("C_M_AXI_HBM_ID_WIDTH", 4),
+                                  ("DRAM_SIZE", "0x10000000"), ("HOST_REG_BASE", 0)])),
+        ("guest_core", f"Chipyard ChipTop of {man['config']} (SmallBOOM + Ocelot VPU + inclusive L2"
+                       f"{' + CacheFlex SPM' if cf else ''}) with SerialRAM, single clock"),
+        ("soc_export", OrderedDict([
+            ("config", man["config"]), ("export_sha256", man["export_sha256"]),
+            ("export_dir", man["export_dir"]), ("files", len(man["export_files"])),
+            ("source_edits", [OrderedDict([("file", Path(e["path"]).name), ("fixups", e["fixups"]),
+                                           ("staged_sha256", e["staged_sha256"])])
+                              for e in man["export_files"] if e.get("fixups")]),
+            ("assertions_dropped_for_vivado", man.get("vivado_assertions_dropped", 0))])),
+        ("xdc_sha256", h.hexdigest()),
+        ("xdc_files", [OrderedDict([("path", p.name if p is timing_xdc else str(p.relative_to(flow.ROOT))),
+                                    ("sha256", flow.sha256_file(p))]) for p in xdcs]),
+        ("netlist_sha256", flow.netlist_sha256(net) if net.is_file() else None),
+        ("netlist_sha256_rule", flow.NETLIST_RULE),
+        ("rtl_files", [OrderedDict([("path", p), ("sha256", v)]) for p, v in sources.items()]
+         + [OrderedDict([("path", str(Path(e["path"]).relative_to(flow.ROOT))), ("sha256", e["sha256"])])
+            for e in man["adapter_files"]]),
+        ("vivado", facts.get("vivado_version")),
+        ("steps", [OrderedDict((k, x[k]) for k in ("step", "ok", "exit_code", "start_utc", "end_utc", "period_ns",
+                                                   "span_slrs", "tcl_sha256", "output")) for x in steps]),
+    ])
+    ts = j["ts"]
+    timing = OrderedDict((k, ts.get(k)) for k in ("wns_ns", "tns_ns", "whs_ns", "ths_ns", "wpws_ns", "tpws_ns"))
+    timing.update(failing_endpoints=ts.get("tns_failing"), total_endpoints=ts.get("tns_total"))
+    fp = OrderedDict([
+        ("stage", stage),
+        ("fpga_category", None if reasons else "FPGA_SYNTHESIS_PASS" if stage == "synth" else "FPGA_TIMING_PASS"),
+        ("scope", "out of context on the bare part; not an in-shell timing sign-off"),
+        ("per_slr", per_slr), ("per_slr_source", source), ("total", total),
+        ("cdc_clean", j["cdc_clean"]), ("cdc", j["cdc"]), ("check_timing", j["ct"]), ("drc", j["drc"]),
+        ("black_boxes", facts.get("black_boxes")), ("clocks", facts.get("clocks")),
+        ("leaf_cells", facts.get("leaf_cells")), ("clock_period_ns", period), ("stated_clock_mhz", round(1000 / period, 3)),
+    ])
+    if stage == "synth":
+        assigned = {k: sum(per_slr[x][k] for x in flow.SLRS) for k in flow.RESOURCES}
+        fp["unassigned"] = {k: round(total[k] - assigned[k], 1) for k in flow.RESOURCES}
+        fp["timing_estimate"] = timing
+        fp["timing_signoff"] = {"applicable": False, "basis": "post-synthesis estimate; see the routed U50-P02 receipt"}
+    else:
+        fp.update(timing)
+        wns = ts.get("wns_ns")
+        ok = isinstance(wns, (int, float))
+        fp["timing_signoff"] = OrderedDict([
+            ("applicable", True), ("basis", "post-route report_timing_summary, out of context"), ("clock", "ap_clk"),
+            ("period_ns", period), ("target_mhz", round(1000 / period, 3)),
+            ("met", ok and not any(x.split(" ")[0] in timing for x in reasons))])
+        fp["achieved_fmax_mhz"] = round(1000 / (period - wns), 2) if ok else None
+        fp["unrouted_nets"] = facts.get("unrouted_nets")
+    fp["bitstream"] = "BLOCKED: " + NO_BITSTREAM
+    fp["status_reasons"] = reasons
+    r["measurements"]["fpga"] = fp
+    r["measurements"]["clock_hz"] = r["config"]["clock_hz"]
+    out_dir = flow.run_dir(args, prof["id"], test_id)
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    if test_id != "BUILD-07":   # BUILD-07 has the measurements of U50-P02 in the same run, which holds the reports
+        for pat, kind, desc in flow.REPORT_KINDS + [("logic_levels_{s}.rpt", "timing_report", "logic level distribution"),
+                                                    ("power_{s}.rpt", "power_report", "report_power estimate (vectorless)")]:
+            p = rd / pat.format(s=s)
+            if p.is_file():
+                add_report(r, out_dir, p, kind, desc)
+        for x in steps:
+            log = wd / f"vivado_{x['step']}.log"
+            if log.is_file():
+                add_report(r, out_dir, log, "tool_log", f"Vivado log of the {x['step']} step")
+        add_report(r, out_dir, timing_xdc, "constraints", "u50_kernel_timing.xdc with the stated ap_clk period")
+    return r, out_dir, flow.write_receipt(reg, r, out_dir)
+
+
+def synth_current(wd: Path, man: dict, period: float) -> bool:
+    x = {s["step"]: s for s in load_steps(wd)}.get("synth")
+    return bool(x and x["ok"] and (wd / "synth.dcp").is_file() and x["export_sha256"] == man["export_sha256"]
+                and x["period_ns"] == period and x.get("shell_rtl") == shell_sources()
+                and x["adapter"] == {Path(e["path"]).name: e["sha256"] for e in man["adapter_files"]})
+
+
+def gate(args, reg: dict, step: str, mode: str, vlen: int, soc: Path) -> str:
+    """run_u50_flow.py --build-gate: build this profile at its stated clock and return the gate receipt's status."""
+    period, span = STATED[(mode, vlen)]
+    man, wd = soc_filelist.load_staged(soc), work_dir(mode, vlen)
+    steps = ["synth", "floorplan"] if step == "synth" else list(STEPS)
+    if step == "route" and synth_current(wd, man, period):
+        steps.remove("synth")
+    build(argparse.Namespace(mode=mode, vlen=vlen, soc=soc, period=period, steps=",".join(steps), span=span,
+                             threads=args.threads, timeout=args.timeout))
+    man = json.loads((wd / "soc_manifest.json").read_text())
+    status = "FAIL"
+    for test_id in ("BUILD-06",) if step == "synth" else ("U50-P02", "BUILD-07"):
+        if step == "route" and not any(s["step"] == "place" for s in load_steps(wd)):
+            return "FAIL"   # synthesis did not finish: nothing was placed
+        r, out_dir, errs = soc_receipt(args, reg, man, wd, step, test_id)
+        flow.report(r, out_dir, errs)
+        status = r["status"] if not errs else "FAIL"
+    return status
+
+
+def receipts(a) -> int:
+    wd = work_dir(a.mode, a.vlen)
+    man = json.loads((wd / "soc_manifest.json").read_text())
+    stamp = datetime.datetime.now(datetime.timezone.utc)
+    a.run_id = a.run_id or f"{stamp.strftime('%Y%m%dT%H%M%SZ')}-u50soc-{uuid.uuid4().hex[:6]}"
+    a.date = f"{a.run_id[:4]}-{a.run_id[4:6]}-{a.run_id[6:8]}" if re.match(r"\d{8}T", a.run_id) else stamp.strftime("%Y-%m-%d")
+    reg = flow.load_registry()
+    done = {x["step"] for x in load_steps(wd)}
+    rc = 0
+    todo = [("synth", "BUILD-06")] + ([("route", "U50-P02"), ("route", "BUILD-07")] if "place" in done else [])
+    for stage, test_id in todo:
+        rc |= flow.report(*soc_receipt(a, reg, man, wd, stage, test_id))
+    return rc
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=("build", "status"))
+    ap.add_argument("cmd", choices=("build", "status", "receipts"))
     ap.add_argument("--mode", choices=("bl", "cf"), required=True)
     ap.add_argument("--vlen", type=int, choices=soc_filelist.VLENS, required=True)
     ap.add_argument("--soc", type=Path)
-    ap.add_argument("--period", type=float, default=20.0, help="stated ap_clk period in ns")
+    ap.add_argument("--period", type=float, help="stated ap_clk period in ns (default: STATED)")
     ap.add_argument("--steps", default=",".join(STEPS))
     ap.add_argument("--span", action="store_true", help="let the SoC use both SLRs")
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--timeout", type=int, default=7000, help="seconds per Vivado step")
+    ap.add_argument("--run-id")
+    ap.add_argument("--out-root", default=str(flow.ROOT / "out"))
     a = ap.parse_args()
+    if a.cmd == "receipts":
+        return receipts(a)
     if a.cmd == "status":
         wd = work_dir(a.mode, a.vlen)
         for s in load_steps(wd):
@@ -147,6 +399,7 @@ def main() -> int:
         return 0
     if a.soc is None or set(a.steps.split(",")) - set(STEPS):
         ap.error("build needs --soc and steps out of " + ",".join(STEPS))
+    a.period = a.period or STATED[(a.mode, a.vlen)][0]
     return build(a)
 
 

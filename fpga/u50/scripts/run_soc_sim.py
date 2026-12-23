@@ -35,6 +35,7 @@ def soc_sources(soc: Path) -> tuple[list[str], dict]:
 def work_dir(mode: str, vlen: int, soc: Path, threads: int, extra: list[Path]) -> Path:
     src, man = soc_sources(soc)
     h = hashlib.sha256(f"{mode}{vlen}{threads}{man['export_sha256']}".encode())
+    h.update("".join(e.get("staged_sha256", "") for e in man["export_files"]).encode())  # the recorded fix-ups
     for f in [Path(e["path"]) for e in man["adapter_files"]] + run_tb.rtl_files() + \
             [run_tb.TB / "tb_soc.cpp", run_tb.TB / "tb_common.h", Path(__file__)] + extra:
         h.update(f.read_bytes())

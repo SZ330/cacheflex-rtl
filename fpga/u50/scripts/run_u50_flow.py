@@ -6,13 +6,15 @@ u50-route-{128..2048}; U50_FPGA_HOST_SPEC.md sections 1-2; VERIFICATION_SPEC.md 
   run_u50_flow.py route   [--vlen W ... | --all]   opt / place / phys_opt / route of the synth checkpoint
   run_u50_flow.py board-xdc                        place the Flow B CATTRIP-safe top with both board XDCs
   run_u50_flow.py preflight                        U50-B01..B08 board preflight (read-only local probes)
-  run_u50_flow.py soc-blocked                      BUILD-06 / BUILD-07 receipts for the full BL/CF SoC
+  run_u50_flow.py soc-blocked [--mode bl|cf]       BLOCKED BUILD-06 / BUILD-07 receipts for BL/CF SoC profiles
+                                                   that were not built (run_u50_soc.py writes the built ones)
   run_u50_flow.py all     [--vlen ... | --all]     board-xdc, synth, route, preflight, soc-blocked
   run_u50_flow.py validate MANIFEST...             RESULT_SCHEMA validation of written receipts
   common: --run-id ID  --out-root DIR (default out/)  --part u50|u50lv  --threads N (<= 8)
   synth / route --build-gate --vlen W: the per-width BUILD-06 / BUILD-07 gate behind make u50-synth-<w> /
-          u50-route-<w> (scripts/flows/u50_<step>.sh): shell flow + the gate's BLOCKED SoC receipts, exit 2
-          (or 1 when the shell flow FAILED)
+          u50-route-<w> (scripts/flows/u50_<step>.sh): shell flow, then the width's BL and CF SoC through
+          run_u50_soc.py when CF_U50_SOC_ROOT names the Chipyard export tree (phase1_bl_qual/, phase2_cf_rtl/);
+          without it the SoC receipts are BLOCKED.  Exit 0 gate PASS, 2 gate BLOCKED, 1 anything FAILED
 
 What the receipts claim (and do not), U50_FPGA_HOST_SPEC.md sections 1-2 shell-only (pre-SoC) receipts:
   * synth / route receipts describe the U50 platform shell (HREG-MAP-1 control block, HBM guard, CATTRIP,
@@ -25,8 +27,9 @@ What the receipts claim (and do not), U50_FPGA_HOST_SPEC.md sections 1-2 shell-o
     boxes, every clock constrained, no unconstrained internal endpoint, report_cdc clean, no DRC error, and
     after routing WNS / TNS / WHS / THS / WPWS / TPWS >= 0 with every net routed.  Anything else is FAIL
     with the reasons recorded.  They never claim U50_SCALAR_READY, U50_RVV_*_READY or BUILD-06 / BUILD-07.
-  * BUILD-06 / BUILD-07 receipts for the real BL / CF profiles stay BLOCKED: the Ocelot SoC export does
-    not exist in this checkout and an .xclbin / bitstream needs the installed U50 platform + XRT.
+  * BUILD-06 / BUILD-07 receipts for the real BL / CF profiles come from run_u50_soc.py (GUEST_KIND=1).  For a
+    profile that was not built they are BLOCKED: the SoC export is a multi-hour Chipyard build kept outside git,
+    and an .xclbin / bitstream needs the installed U50 platform + XRT.
   * U50-B01..B08 stay BLOCKED on any host where they were not verified on the card; the probes are local and
     read-only (lspci, xbutil if installed); nothing is run on other hosts.
 Receipts go to <out-root>/<date>/<run_id>/<cell>/<stage>/manifest.json with their reports next to them
@@ -379,32 +382,14 @@ REPORT_KINDS = [
 ]
 
 
-def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd: Path, run: tuple,
-                  audit: Path | None) -> tuple[dict, Path, list[str]]:
+def judge(wd: Path, stage: str, rc: int, facts: dict, want_clocks: dict, have_netlist: bool) -> dict:
+    """parse the Vivado reports of one stage and list every reason why it is not a PASS (fails closed)."""
     s = "synth" if stage == "synth" else "routed"
-    rc, argv, start, end = run
-    out_dir = run_dir(args, f"u50-shell-stub-vlen{vlen}", stage)
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    facts_p = wd / f"facts_{s}.json"
-    facts = json.loads(facts_p.read_text()) if facts_p.is_file() else {}
     text = lambda name: (wd / name).read_text(errors="replace") if (wd / name).is_file() else ""  # noqa: E731
     ts = parse_timing_summary(text(f"timing_summary_{s}.rpt"))
     ct = parse_check_timing(text(f"check_timing_{s}.rpt"))
     cdc = parse_cdc(text(f"cdc_{s}.rpt"))
     drc = parse_drc(text(f"drc_{s}.rpt"))
-    if stage == "synth":
-        per_slr = {"SLR0": parse_used(text("utilization_pblock_slr0_synth.rpt")),
-                   "SLR1": parse_used(text("utilization_pblock_slr1_synth.rpt"))}
-        per_slr_source = "pblock assignment (u50_slr_pblocks.xdc) of the synthesized netlist"
-    else:
-        per_slr = parse_slr(text("utilization_slr_routed.rpt"))
-        per_slr_source = "report_utilization -slr of the routed design"
-    total = parse_used(text(f"utilization_{s}.rpt"))
-    period = clock_period_ns()
-    net_p = wd / f"cf_u50_shell_top_{s}_funcsim.v"
-    xsha, xfiles = xdc_sha256()
-
     reasons = []
     if rc != 0:
         reasons.append(f"vivado exit code {rc}")
@@ -412,13 +397,12 @@ def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd
         reasons.append(f"facts_{s}.json missing (Vivado did not finish)")
     if facts.get("black_boxes", 1) != 0:
         reasons.append(f"{facts.get('black_boxes')} black boxes {facts.get('black_box_cells')}")
-    want = {n: p for n, p in xdc_clocks().items()}
     got = {}
     for c in facts.get("clocks") or []:
         n, _, p = c.partition("=")
         got[n] = float(p) if p else None
-    if got != want:
-        reasons.append(f"clocks {facts.get('clocks')} differ from the XDC-declared clocks {want}")
+    if got != want_clocks:
+        reasons.append(f"clocks {facts.get('clocks')} differ from the XDC-declared clocks {want_clocks}")
     for k in ("no_clock", "unconstrained_internal_endpoints", "multiple_clock", "loops", "latch_loops",
               "no_input_delay", "no_output_delay", "partial_input_delay", "partial_output_delay"):
         if ct.get(k, 0) != 0:
@@ -430,7 +414,7 @@ def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd
         reasons.append(f"report_cdc not clean {cdc}")
     if drc["errors"] or drc["critical_warnings"]:
         reasons.append(f"DRC {drc}")
-    if not net_p.is_file():
+    if not have_netlist:
         reasons.append("netlist missing")
     if stage == "route":
         for k in ("wns_ns", "tns_ns", "whs_ns", "ths_ns", "wpws_ns", "tpws_ns"):
@@ -439,6 +423,32 @@ def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd
                 reasons.append(f"{k} = {v}")
         if facts.get("unrouted_nets", 1) != 0:
             reasons.append(f"unrouted / conflicting nets: {facts.get('unrouted_nets')}")
+    return {"ts": ts, "ct": ct, "cdc": cdc, "drc": drc, "cdc_clean": cdc_clean, "reasons": reasons}
+
+
+def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd: Path, run: tuple,
+                  audit: Path | None) -> tuple[dict, Path, list[str]]:
+    s = "synth" if stage == "synth" else "routed"
+    rc, argv, start, end = run
+    out_dir = run_dir(args, f"u50-shell-stub-vlen{vlen}", stage)
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    facts_p = wd / f"facts_{s}.json"
+    facts = json.loads(facts_p.read_text()) if facts_p.is_file() else {}
+    text = lambda name: (wd / name).read_text(errors="replace") if (wd / name).is_file() else ""  # noqa: E731
+    if stage == "synth":
+        per_slr = {"SLR0": parse_used(text("utilization_pblock_slr0_synth.rpt")),
+                   "SLR1": parse_used(text("utilization_pblock_slr1_synth.rpt"))}
+        per_slr_source = "pblock assignment (u50_slr_pblocks.xdc) of the synthesized netlist"
+    else:
+        per_slr = parse_slr(text("utilization_slr_routed.rpt"))
+        per_slr_source = "report_utilization -slr of the routed design"
+    total = parse_used(text(f"utilization_{s}.rpt"))
+    period = clock_period_ns()
+    net_p = wd / f"cf_u50_shell_top_{s}_funcsim.v"
+    xsha, xfiles = xdc_sha256()
+    j = judge(wd, stage, rc, facts, xdc_clocks(), net_p.is_file())
+    ts, ct, cdc, drc, cdc_clean, reasons = (j[k] for k in ("ts", "ct", "cdc", "drc", "cdc_clean", "reasons"))
     status = "PASS" if not reasons else "FAIL"
 
     r = base_receipt(reg, run_id=args.run_id, test_id=TEST_IDS[stage], cell_id=f"u50-shell-stub/vlen{vlen}",
@@ -454,7 +464,7 @@ def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd
         ("generics", OrderedDict([("VLEN_BITS", vlen), ("CF_ENABLE", cf), ("GUEST_KIND", 0), ("HAS_HBM_IP", 0),
                                   ("C_M_AXI_HBM_DATA_WIDTH", 256), ("HOST_REG_BASE", 0)])),
         ("guest_core", "cf_u50_guest_stub (CFMG scripted guest; no RISC-V core, no RVV / CacheFlex SPM): "
-                       "the Ocelot BL/CF SoC export is not available (see BUILD-06/07 receipts)"),
+                       "the Ocelot BL/CF SoC is built by run_u50_soc.py (BUILD-06/07 receipts)"),
         ("capabilities", "0x0000001C (HBM, COUNTERS, GUEST_RESET)"),
         ("xdc_sha256", xsha), ("xdc_files", xfiles),
         ("netlist_sha256", netlist_sha256(net_p) if net_p.is_file() else None),
@@ -677,7 +687,8 @@ def cmd_preflight(args, reg: dict) -> int:
 
 def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
     rc = 0
-    profiles = [p for p in profile_by_id(reg).values() if p["vlen_bits"] in args.vlens]
+    profiles = [p for p in profile_by_id(reg).values() if p["vlen_bits"] in args.vlens
+                and p["mode"].lower() in (getattr(args, "mode", None) or ("bl", "cf"))]
     profiles.sort(key=lambda p: (p["vlen_bits"], p["mode"]))
     for step, test_id in (("synth", "BUILD-06"), ("route", "BUILD-07")):
         if step not in steps:
@@ -696,24 +707,38 @@ def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
             r["vector"]["isa_flags"] = reg["guest_abi"]["march"]
             shell_ev = Path(args.out_root) / args.date / args.run_id / f"u50-shell-stub-vlen{vlen}" / step / "manifest.json"
             r["blockers"] = [blocker(
-                f"u50-{step}-{vlen} for {prof['id']} needs the Ocelot {prof['mode']} SoC (Chipyard "
-                f"{prof.get('supplied_reference_config')} + CacheFlex) as synthesizable Verilog at the cf_u50_shell_top "
-                "guest port (GUEST_KIND=1); 3rdparty/chipyard is not checked out and no SoC export exists, so the "
-                "flow refuses to elaborate instead of synthesizing a black box"
+                f"u50-{step}-{vlen} for {prof['id']} was not built in this run: it needs the {prof['mode']} SoC export "
+                f"(Chipyard {prof.get('supplied_reference_config')}), a multi-hour build kept outside git, at the "
+                "cf_u50_shell_top guest port (GUEST_KIND=1), and the shell-only result is never substituted for it"
                 + ("; a bitstream additionally needs the installed U50 Vitis platform (xpfm/xsa) + XRT, absent here"
                    if step == "route" else ""),
-                "Phase 1-2 Ocelot BL/CF SoC Verilog export (Chipyard, pinned in contracts/source_lock.json) wired to the "
-                "guest port" + ("; U50 platform xilinx_u50_gen3x16_xdma_* for v++ --link" if step == "route" else ""),
+                "the Phase 1-2 SoC export tree named by CF_U50_SOC_ROOT"
+                + ("; U50 platform xilinx_u50_gen3x16_xdma_* for v++ --link" if step == "route" else ""),
                 f"shell-only Vivado {step} of the same platform at VLEN {vlen} with the CFMG guest stub: "
                 f"{shell_ev} (DIAGNOSTIC_BRINGUP, not this profile)",
-                f"attach the exported SoC at GUEST_KIND=1 and rerun `python3 fpga/u50/scripts/run_u50_flow.py "
-                f"{step} --vlen {vlen}` (ascending 128 -> 2048)")]
+                f"`CF_U50_SOC_ROOT=<export tree> make u50-{step}-{vlen}`, or stage the export with soc_filelist.py and "
+                f"run `python3 fpga/u50/scripts/run_u50_soc.py build --mode {prof['mode'].lower()} --vlen {vlen}`")]
             out_dir = run_dir(args, prof["id"], test_id)
             if out_dir.exists():
                 shutil.rmtree(out_dir)
             errs = write_receipt(reg, r, out_dir)
             rc |= report(r, out_dir, errs)
     return rc
+
+
+def cmd_soc_gate(args, reg: dict, step: str, root: Path) -> int:
+    """BUILD-06 (synth) or BUILD-07 (route) of this width's BL and CF SoC from the export tree; BL first."""
+    import run_u50_soc
+    import soc_filelist
+    worst = 0
+    for vlen in args.vlens:
+        for mode in ("bl", "cf"):
+            soc = tmpdir() / "cf_u50_soc_stage" / f"{mode}{vlen}"
+            soc_filelist.stage(root, mode, vlen, soc)
+            status = run_u50_soc.gate(args, reg, step, mode, vlen, soc)
+            print(f"[{'BUILD-06' if step == 'synth' else 'BUILD-07'}] {mode.upper()} VLEN {vlen}: {status}", flush=True)
+            worst = max(worst, {"PASS": 0, "BLOCKED": 1}.get(status, 2))
+    return (0, 2, 1)[worst]
 
 
 def cmd_validate(args, reg: dict) -> int:
@@ -733,6 +758,7 @@ def main() -> int:
     ap.add_argument("manifests", nargs="*", help="receipts for 'validate'")
     ap.add_argument("--vlen", type=int, action="append", choices=VLENS)
     ap.add_argument("--all", action="store_true", help="every VLEN, ascending 128 -> 2048")
+    ap.add_argument("--mode", action="append", choices=("bl", "cf"), help="soc-blocked: only these profiles")
     ap.add_argument("--part", choices=sorted(PARTS), default="u50")
     ap.add_argument("--run-id")
     ap.add_argument("--out-root", default=str(ROOT / "out"))
@@ -741,8 +767,8 @@ def main() -> int:
     ap.add_argument("--keep", action="store_true", help="reuse an existing work directory")
     ap.add_argument("--build-gate", action="store_true",
                     help="synth / route as the per-width BUILD-06 / BUILD-07 gate (make u50-synth-<w> / u50-route-<w> "
-                         "via scripts/flows/u50_<step>.sh): run the shell flow, then write the gate's BLOCKED "
-                         "receipts for the width's BL / CF SoC profiles; exit 2 (gate BLOCKED) or 1 (shell FAIL)")
+                         "via scripts/flows/u50_<step>.sh): run the shell flow, then build the width's BL / CF SoC "
+                         "from CF_U50_SOC_ROOT or write its BLOCKED receipts; exit 0 PASS, 2 BLOCKED, 1 FAIL")
     args = ap.parse_args()
     if args.build_gate and args.cmd not in ("synth", "route"):
         ap.error("--build-gate applies to synth and route only")
@@ -758,8 +784,9 @@ def main() -> int:
         rc = cmd_synth(args, reg) if args.cmd == "synth" else cmd_route(args, reg)
         if not args.build_gate:
             return rc
-        # the full-SoC gate stays BLOCKED whatever the shell did: the shell receipts are cited as evidence,
-        # never substituted for BUILD-06 / BUILD-07
+        # the shell receipts are cited as evidence, never substituted for BUILD-06 / BUILD-07
+        if os.environ.get("CF_U50_SOC_ROOT"):
+            return cmd_soc_gate(args, reg, args.cmd, Path(os.environ["CF_U50_SOC_ROOT"])) if rc == 0 else 1
         rc |= cmd_soc_blocked(args, reg, steps=(args.cmd,))
         print(f"[{'BUILD-06' if args.cmd == 'synth' else 'BUILD-07'}] BLOCKED for the BL / CF SoC profiles at VLEN "
               f"{', '.join(map(str, args.vlens))}" + ("; the shell flow or a receipt FAILED" if rc else ""))

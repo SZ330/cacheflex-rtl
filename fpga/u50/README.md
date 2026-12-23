@@ -10,11 +10,11 @@ synthesizable SystemVerilog plus the scripts that verify it; nothing on this hos
 |---|---|
 | `rtl/` shell (HREG-MAP-1 registers, HBM range / 4 KiB guard + AXI isolation, CATTRIP, SLR slices) | Verilator suites pass; Vivado 2025.1 OOC synth + route PASS at VLEN 128..2048 |
 | Guest | **CFMG scripted guest stub** (`cf_u50_guest_stub`, mirrors `host/include/u50_mock_guest.h`), *not* a RISC-V core.  CAPABILITIES = `0x1C` (HBM, COUNTERS, GUEST_RESET): no RVV / CF / PRECISE whatever `VLEN_BITS` / `CF_ENABLE` say |
-| Ocelot BL/CF SoC at the guest port (`GUEST_KIND=1`) | **BLOCKED** - no Chipyard SoC export exists; elaboration fails rather than synthesizing a black box (BUILD-06/07 receipts) |
+| Ocelot BL/CF SoC at the guest port (`GUEST_KIND=1`) | Integrated (`rtl/soc/`): the Phase 1/2 Chipyard exports, co-simulated through the shell and built out of context by `run_u50_soc.py`; see "Ocelot SoC build" below and the BUILD-06 / U50-P02 / BUILD-07 receipts for the state of each profile |
 | `.xclbin` / bitstream | **BLOCKED** - needs the installed `xilinx_u50_gen3x16_xdma_*` platform and XRT (absent) |
 | Board tests U50-B01..B08 | **BLOCKED** - no U50 attached; read-only probes only, never a `u50_board` PASS |
 
-The Vivado receipts are therefore shell-only (pre-SoC) receipts (U50_FPGA_HOST_SPEC.md sections 1-2):
+The receipts of `run_u50_flow.py synth | route` are shell-only (pre-SoC) receipts (U50_FPGA_HOST_SPEC.md sections 1-2):
 `runtime_mode: none`, `build_profile: none`, `variant: U50-SHELL-GUEST-STUB`, `classification:
 DIAGNOSTIC_BRINGUP`, `architecture: riscv64`.
 
@@ -42,9 +42,13 @@ rtl/cf_u50_axi_{pipe,slice}.sv, cf_u50_xreg.sv, cf_u50_sync.sv
                             SLR1 -> SLR0 AXI register slices, run-control crossing registers, 2-flop synchronizers
 rtl/cf_u50_guest_stub.sv    CFMG scripted guest (XOR copy, CRC-32, TRAP, HANG, AXI error, SPM fault, SELFCHECK)
 rtl/cf_u50_shell_top.sv     Flow A RTL kernel top (ap_clk, ap_rst_n, s_axi_control, m_axi_hbm, interrupt)
+rtl/soc/cf_u50_ocelot_guest.sv
+                            GUEST_KIND=1: exported ChipTop + SerialRAM, telemetry taps, power-on reset
+rtl/soc/cf_u50_tsi_host.sv  hardware TSI host: mailbox clear, boot at ENTRY_PC, poll, L2 line flush, DONE / FAULT
+rtl/soc/cf_u50_soc_cells.sv clock-gate pass-through and divide-by-1 cells replacing two harness models
 rtl/board/cf_u50_flowb_safe_top.sv
                             Flow B board top used only to place the board XDCs (J18 driven Low)
-tb/                         Verilator 5.026 C++ suites: tb_hreg, tb_guard, tb_cattrip, tb_shell
+tb/                         Verilator 5.026 C++ suites: tb_hreg, tb_guard, tb_cattrip, tb_shell, tb_tsi; tb_soc (manual co-sim)
 xdc/u50_kernel_timing.xdc   ap_clk 300 MHz, I/O delays, asynchronous HBM-status virtual clock, CATTRIP false path
 xdc/u50_cdc.xdc             ASYNC_REG on every synchronizer
 xdc/u50_slr_pblocks.xdc     pblock_slr0 (HREG, guard, HBM slice) / pblock_slr1 (guest, guest slice)
@@ -54,7 +58,10 @@ tcl/                        Vivado batch scripts: synth_u50.tcl, route_u50.tcl, 
 scripts/run_tb.py           build / run / lint the Verilator suites
 scripts/audit_xdc_cattrip.py
                             static CATTRIP / XDC audit (+ Vivado-placed board facts with --facts)
-scripts/run_u50_flow.py     Vivado flow + RESULT_SCHEMA receipts
+scripts/run_u50_flow.py     shell-only Vivado flow + RESULT_SCHEMA receipts, per-width build gates
+scripts/soc_filelist.py     module closure of a Chipyard export, recorded source fix-ups, staging with SHA-256s
+scripts/run_soc_sim.py      Verilator co-simulation of the shell with the staged SoC
+scripts/run_u50_soc.py      resumable Vivado build of the shell with the staged SoC + BUILD-06/07, U50-P02 receipts
 evidence/<date>/<run_id>/   committed receipts (manifest.json) and Vivado reports of the evidence run
 ```
 
@@ -79,7 +86,7 @@ python3 fpga/u50/scripts/run_u50_flow.py route --vlen 128          # shell-only 
 python3 fpga/u50/scripts/run_u50_flow.py synth --all               # ascending 128 -> 2048
 python3 fpga/u50/scripts/run_u50_flow.py board-xdc                 # place both board XDCs, J18 facts + audit
 python3 fpga/u50/scripts/run_u50_flow.py preflight                 # U50-B01..B08 (BLOCKED without a card)
-python3 fpga/u50/scripts/run_u50_flow.py soc-blocked --all         # BUILD-06/07 for the 10 BL/CF profiles
+python3 fpga/u50/scripts/run_u50_flow.py soc-blocked --vlen 2048   # BLOCKED BUILD-06/07 of SoC profiles not built
 python3 fpga/u50/scripts/run_u50_flow.py all --out-root fpga/u50/evidence   # the committed evidence run
 python3 fpga/u50/scripts/run_u50_flow.py validate <manifest.json>...
 
@@ -89,19 +96,40 @@ make u50-route-128    # scripts/run_u50.sh -> scripts/flows/u50_route.sh -> run_
 ```
 
 `--build-gate` (used only by the `scripts/flows/u50_{synth,route}.sh` wrappers) runs the shell flow for the
-width (U50-P01, or U50-P01 + U50-P02) and then writes the BUILD-06 / BUILD-07 receipts for that width's BL
-and CF SoC profiles, which stay **BLOCKED** (citing the shell receipt as evidence, never substituting it)
-until the Ocelot SoC export is integrated.  Exit code 2 = gate BLOCKED with the shell flow PASS, 1 = shell
-flow FAIL or an invalid receipt.  `make` receipts go to `${CF_OUT_ROOT:-out}/`.
+width (U50-P01, or U50-P01 + U50-P02) and then the width's BL and CF SoC: with `CF_U50_SOC_ROOT=<export tree>`
+(the directory holding `phase1_bl_qual/` and `phase2_cf_rtl/`) it builds them with `run_u50_soc.py`; without it
+the BUILD-06 / BUILD-07 receipts are **BLOCKED** and cite the shell receipt, never substituting it.  Exit code
+0 = gate PASS, 2 = gate BLOCKED (BUILD-07 always is while no platform is installed), 1 = something FAILED.
+`make` receipts go to `${CF_OUT_ROOT:-out}/`.
 
 Receipts go to `<out-root>/<UTC date>/<run_id>/<cell>/<stage>/manifest.json` (default out-root `out/`,
 git-ignored) with the Vivado reports copied next to them under `reports/` (artifact SHA-256s are checked by
 the receipt validator).  Checkpoints and netlists stay in `$TMPDIR/cf_u50_vivado/<run_id>/vlen<W>/`; the
 receipt records the netlist SHA-256 (funcsim netlist without its volatile Date / Host / Command lines).
 
+## Ocelot SoC build (`GUEST_KIND=1`)
+
+```sh
+S=fpga/u50/scripts
+python3 $S/soc_filelist.py stage --export-root <export tree> --mode bl --vlen 128 -d out/soc/bl_128
+python3 $S/run_soc_sim.py run --mode bl --vlen 128 --soc out/soc/bl_128 -- --elf <u50_board cf_selftest.elf>
+python3 $S/run_u50_soc.py build --mode bl --vlen 128 --soc out/soc/bl_128      # synth,floorplan,place,route,report
+python3 $S/run_u50_soc.py receipts --mode bl --vlen 128 --out-root fpga/u50/evidence
+```
+
+* The SoC, the L2 and the shell run on the single `ap_clk`; the stated clock of each profile is in `STATED`
+  (`run_u50_soc.py`).  Each step is one Vivado process and can be rerun alone with `--steps`.
+* The build is **out of context on the bare XCU50**, because no U50 platform is installed here: routed WNS / TNS
+  are not an in-shell sign-off, and there is no `.xclbin`.  BUILD-07 therefore stays BLOCKED on the bitstream.
+* `soc_filelist.py` edits two exported files (three for BL) so that Vivado accepts them and infers no latches;
+  each edit is recorded with its reason in `soc.json` and in the receipts.
+* The host is not coherent with the SoC's L2, so `cf_u50_tsi_host` flushes the mailbox, the used part of the log
+  ring and the result window with the L2 `Flush64` register before it raises DONE or FAULT.
+* The exported SoC decodes 256 MiB of DRAM at `0x8000_0000`, not the registry's 2 GiB `u50_board` window.
+
 ## Receipt gates (fail closed)
 
-A shell receipt is PASS only if Vivado exited 0 and: zero black boxes; the clocks Vivado sees equal the
+A shell or SoC build receipt is PASS only if Vivado exited 0 and: zero black boxes; the clocks Vivado sees equal the
 XDC-declared clocks; `check_timing` reports no unclocked / unconstrained endpoints, missing I/O delays,
 multiple clocks or loops; `report_cdc` has no Critical / Warning rule; DRC has no Error / Critical Warning;
 and, after routing, WNS / TNS / WHS / THS / WPWS / TPWS >= 0 and no unrouted nets.  Otherwise the receipt is

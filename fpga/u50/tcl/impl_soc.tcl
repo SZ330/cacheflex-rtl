@@ -1,8 +1,9 @@
 # impl_soc.tcl - one resumable implementation step of the SoC build (BUILD_REPRO_SPEC.md u50-route-{128..2048}).
 #
-#   vivado -mode batch -source fpga/u50/tcl/impl_soc.tcl -tclargs out=<dir> step=<place|route|report> \
+#   vivado -mode batch -source fpga/u50/tcl/impl_soc.tcl -tclargs out=<dir> step=<floorplan|place|route|report> \
 #          root=<repo> [span=<0|1>] [threads=8]
 #
+#   floorplan synth.dcp -> per-pblock (SLR) utilization of the synthesized netlist, facts, netlist (BUILD-06)
 #   place   synth.dcp  -> opt_design, place_design, phys_opt_design          -> placed.dcp
 #   route   placed.dcp -> route_design (+ phys_opt_design when WNS < 0)      -> routed.dcp
 #   report  routed.dcp -> reports, facts_routed.json, netlist
@@ -17,18 +18,33 @@ cf_parse_args $argv {out "" step "" root "" span 0 threads 8}
 set_param general.maxThreads $CF(threads)
 set out $CF(out)
 
+proc cf_soc_floorplan {span} {
+  create_pblock pblock_slr0
+  resize_pblock [get_pblocks pblock_slr0] -add SLR0
+  add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells {u_hreg u_guard u_slr_hbm u_xreg_from_guest u_sync_cal u_sync_cattrip}]
+  add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells -quiet {rst_n_q_reg hbm_ready_q_reg}]
+  if {!$span} {
+    create_pblock pblock_slr1
+    resize_pblock [get_pblocks pblock_slr1] -add SLR1
+    add_cells_to_pblock [get_pblocks pblock_slr1] [get_cells {u_slr_guest u_xreg_to_guest g_guest_soc.u_guest}]
+  }
+}
+
 switch -- $CF(step) {
+  floorplan {
+    open_checkpoint "$out/synth.dcp"
+    cf_soc_floorplan $CF(span)
+    foreach pb [get_pblocks] {
+      report_utilization -pblocks $pb -file "$out/utilization_[get_property NAME $pb]_synth.rpt"
+    }
+    write_verilog -mode funcsim -force "$out/cf_u50_shell_top_synth_funcsim.v"
+    set facts [cf_facts]
+    lappend facts [list span_slrs $CF(span) num] [list vivado_version [version -short] str]
+    cf_write_json "$out/facts_floorplan.json" $facts
+  }
   place {
     open_checkpoint "$out/synth.dcp"
-    create_pblock pblock_slr0
-    resize_pblock [get_pblocks pblock_slr0] -add SLR0
-    add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells {u_hreg u_guard u_slr_hbm u_xreg_from_guest u_sync_cal u_sync_cattrip}]
-    add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells -quiet {rst_n_q_reg hbm_ready_q_reg}]
-    if {!$CF(span)} {
-      create_pblock pblock_slr1
-      resize_pblock [get_pblocks pblock_slr1] -add SLR1
-      add_cells_to_pblock [get_pblocks pblock_slr1] [get_cells {u_slr_guest u_xreg_to_guest g_guest_soc.u_guest}]
-    }
+    cf_soc_floorplan $CF(span)
     opt_design
     place_design
     phys_opt_design
@@ -54,6 +70,7 @@ switch -- $CF(step) {
     set unrouted [llength [get_nets -quiet -hierarchical -filter {ROUTE_STATUS == UNROUTED || ROUTE_STATUS == CONFLICTS}]]
     lappend facts [list stage routed str] [list part [get_property PART [current_design]] str] \
       [list unrouted_nets $unrouted num] [list span_slrs $CF(span) num] [list vivado_version [version -short] str]
+    write_verilog -mode funcsim -force "$out/cf_u50_shell_top_routed_funcsim.v"
     cf_write_json "$out/facts_routed.json" $facts
   }
   default { error "unknown step $CF(step)" }
