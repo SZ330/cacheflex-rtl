@@ -302,7 +302,8 @@ def test_soc_receipt_of_a_profile_that_spans_both_slrs(tmp_path, monkeypatch, ro
         assert fp["per_slr"]["SLR1"]["LUT"] == 0 and fp["unassigned"]["LUT"] > 0 and "unassigned" in fp["per_slr_source"]
 
 
-@pytest.mark.parametrize("what", ["slack", "place_failed", "clock_mismatch", "latches", "rtl_changed", "missing_step"])
+@pytest.mark.parametrize("what", ["slack", "place_failed", "clock_mismatch", "latches", "rtl_changed", "missing_step",
+                                  "too_big"])
 def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
     wd, rec = _soc_work(tmp_path, monkeypatch)
     synth_status = "PASS"
@@ -332,6 +333,12 @@ def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
         for x in rec:
             x["shell_rtl"] = dict(x["shell_rtl"], **{next(iter(x["shell_rtl"])): "f" * 64})
         reason, synth_status = "RTL changed", "FAIL"
+    elif what == "too_big":
+        for s in ("synth", "routed"):
+            p = wd / ("utilization_%s.rpt" % s)
+            row = next(x for x in p.read_text().splitlines() if x.startswith("| CLB LUTs"))
+            p.write_text(p.read_text().replace(row, "| CLB LUTs* | 876245 | 0 | 0 | 871680 | 100.52 |"))
+        reason, synth_status = "does not fit the device: 876245 of 871680 CLB LUTs", "FAIL"
     else:
         rec = [x for x in rec if x["step"] != "report"]
         reason = "step report was not run"

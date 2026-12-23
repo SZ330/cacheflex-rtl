@@ -135,6 +135,7 @@ def build(a) -> int:
             tcl, args = "impl_soc.tcl", OrderedDict([("out", wd), ("step", s), ("root", flow.ROOT), ("span", int(a.span))])
         args["threads"] = flow.threads(a.threads)
         log = f"vivado_{s}.log"
+        rtl, tcl_sha = shell_sources(), flow.sha256_file(flow.U50 / "tcl" / tcl)   # as Vivado reads them, before it runs
         rc, argv, start, end = flow.run_vivado(tcl, args, wd, log, a.timeout)
         ok = rc == 0 and out.is_file()
         rec = load_steps(wd)
@@ -142,8 +143,7 @@ def build(a) -> int:
             ("step", s), ("ok", ok), ("exit_code", rc), ("argv", argv), ("start_utc", start), ("end_utc", end),
             ("period_ns", a.period), ("span_slrs", bool(a.span)), ("export_sha256", man["export_sha256"]),
             ("adapter", {Path(e["path"]).name: e["sha256"] for e in man["adapter_files"]}),
-            ("shell_rtl", shell_sources()),
-            ("tcl_sha256", flow.sha256_file(flow.U50 / "tcl" / tcl)),
+            ("shell_rtl", rtl), ("tcl_sha256", tcl_sha),
             ("output", OrderedDict([("path", str(out)), ("sha256", flow.sha256_file(out) if ok else None)]))]))
         (wd / "steps.json").write_text(json.dumps(rec, indent=1) + "\n")
         print(f"[{s}] {'ok' if ok else 'FAILED'} exit {rc}  {start} -> {end}  log {wd / log}", flush=True)

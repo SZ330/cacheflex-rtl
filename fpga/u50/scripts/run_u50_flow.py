@@ -203,6 +203,17 @@ def parse_used(text: str) -> dict:
     return out
 
 
+def over_capacity(text: str) -> list[str]:
+    """resources of which report_utilization says the design needs more than the device has"""
+    out = []
+    for head, row in _table_rows(text, "Site Type"):
+        if "Used" in head and "Available" in head and row[0].rstrip("*").strip() in RESOURCES.values():
+            used, have = (_num(row[head.index(c)]) for c in ("Used", "Available"))
+            if used > have:
+                out.append(f"does not fit the device: {used} of {have} {row[0].rstrip('*').strip()}")
+    return list(dict.fromkeys(out))
+
+
 def parse_slr(text: str) -> dict:
     """{SLR: {resource: used}} from report_utilization -slr."""
     per = {s: {} for s in SLRS}
@@ -414,6 +425,7 @@ def judge(wd: Path, stage: str, rc: int, facts: dict, want_clocks: dict, have_ne
         reasons.append(f"report_cdc not clean {cdc}")
     if drc["errors"] or drc["critical_warnings"]:
         reasons.append(f"DRC {drc}")
+    reasons += over_capacity(text(f"utilization_{s}.rpt"))
     if not have_netlist:
         reasons.append("netlist missing")
     if stage == "route":
