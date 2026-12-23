@@ -1,0 +1,1573 @@
+{
+  "version": 2,
+  "details": "Align verification ordering test/oracle definitions (tests/, sw/oracles/) and shared benchmark/kernel validation (sw/kernels/, tests/) with the updated VERIFICATION_SPEC.md §3 (O-09, O-10 — preserving SIM-006 ISA-model labeling, RTL-only O-01..O-12 receipts, O-06, and concurrent multi-bridge O-12 unchanged), BENCHMARK_PERF_SPEC.md §2 (CD-012), ISA_ABI_SPEC.md §7 (ISA-10), and MICROARCH_HW_SPEC.md §3 (HW-SAFE-01 <=256 distinct 64B cache-line cap on strided/indexed vector memory ops): (1) update O-09 and O-10 ordering metadata/checks in tests/ and sw/oracles/ (enforcing O-09 >=8 interleaved rounds + >=50% shorter-phase hidden time + nonzero overlap counter; requiring O-10/ISA-10 older-in-flight fence drain + RTL commit-order visibility by retirement including same-event commit + directed fence-with-younger-bridge-outstanding test + RTL evidence of preemption overlapping an in-flight pending bridge install per V-016 + live multi-entry PENDING_BRIDGES > 1 verification and quiesced zero CSR reads; keeping SIM-006 labeling for ISA-model checks); (2) update CD-012 benchmark/receipt validation in tests/ and audit sw/kernels/ (including attention_fp16.c capacity-bounded SPM pinning + remainder streaming, scoped rtl_sim A2048 >=2 query-block sampling and distinct scaled W1-W7 ROIs classified as PROJECT_EXTENSION with subset scope in ROI metadata and unexecuted required canonical G3 RTL rows kept explicitly NOT_RUN, and ensuring all strided/indexed vector memory ops in sw/kernels/ respect <=256 distinct 64B line touches per instruction). Do NOT modify contracts/interface_registry.json, RTL, or 3rdparty/chipyard; keep edits focused to tests/, sw/oracles/, and sw/kernels/ and verify contracts, verif-oracle, and sw-compiler checks pass cleanly.",
+  "depends_on": [
+    "Phase0-Spec-Oracle-V2",
+    "Phase2-Compiler-Kernels 3"
+  ],
+  "replaces": null,
+  "implements": [
+    "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+    "spec:benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012"
+  ],
+  "spec_edits": [
+    {
+      "id": "SPE-228",
+      "spec": "verification",
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+      "reason": "Address review point (2) on SPE-224: cover coherent visibility by ROB retirement (before or atomically on the retirement/commit event, consistent with ISA_ABI_SPEC.md:40-44 and contracts/interface_registry.json:548) and require RTL evidence that live spm_status.PENDING_BRIDGES counts multiple outstanding records (> 1, not a 1-bit busy flag, per contracts/interface_registry.json:1013-1017) alongside quiesced zero reads. CD-012 (BENCHMARK_PERF_SPEC.md:63) is unchanged from verified SPE-225; carrier branch corrections (points 1 and 3) will be performed by Phase2-CacheFlex-RTL once this spec batch is approved and it resumes.",
+      "approved_by": "agent:ses_mxxex2y9z6f9bef5fe47",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/VERIFICATION_SPEC.md\n+++ b/specs_cacheflex/VERIFICATION_SPEC.md\n@@ -64,8 +64,8 @@ Mandatory for `CACHEFLEX_MECHANISM_EQUIVALENT` (mark `BLOCKED` if OoO dual-LSQ i\n | `O-06` | Pending `spm_wb(a → A)` → load `A` (RAW) | Blocks until coherent install; no placeholder forwarding |\n | `O-07` | Pending `spm_wb(a → A)` → store `A` (WAW) | Newer coherent store ordered behind install |\n | `O-08` | `spm_wb(a → A)` → younger `spm_st(a)` (WAR) | Source `a` captured before overwrite |\n-| `O-09` | Bridge on `(a, A)` + unrelated `(b, B)` | Unrelated accesses progress without false global stall |\n-| `O-10` | Retired-but-pending bridge → fence / context switch | Retained destination record blocks completion until visible |\n+| `O-09` | Bridge on `(a, A)` + unrelated `(b, B)` | Unrelated accesses progress without false global stall: over >= 8 interleaved rounds, mean total completion time of (bridge then unrelated loads) <= mean(bridge) + mean(loads) - 0.5 * min(mean(bridge), mean(loads)) (mean hidden time >= 50% of shorter phase), AND a live hardware overlap counter confirms > 0 younger unrelated loads completed while a bridge was in flight |\n+| `O-10` | Retired-but-pending bridge → fence / context switch | If bridges may retire before data installation completes, retained destination records block fence, context-switch/preemption, and `spm_deallocate` completion until visible; implementations completing bridges by ROB retirement (reaching coherent destination visibility before or atomically on the retirement/commit event, consistent with `ISA_ABI_SPEC.md` §3 and `contracts/interface_registry.json:548`, reconciled with `ISA-10` scoping fence drains to older in-flight bridges and applicable retained records and mandatory block→squash→drain on context switch per `OS_LINUX_SPEC.md:23–25`) satisfy `O-10` only with RTL evidence proving: (1) an RTL commit-order assertion/monitor verifies every successful bridge reaches coherent visibility by ROB retirement (before or atomically on commit, with zero retired-but-pending records), (2) directed RTL tests exercise fence and `spm_deallocate` boundaries after bridges, provide RTL monitor/counter evidence that a preemption/interrupt request actively overlapped an in-flight pending bridge installation (`V-016`) with coherent visibility and zero torn state across the boundary, AND include a directed fence case proving fence retirement proceeds without deadlock while a younger bridge is outstanding, and (3) live-wired `spm_status.PENDING_BRIDGES` (counting multiple outstanding in-flight—including younger—and any retained records per `contracts/interface_registry.json:1013–1017`, verified in RTL to count > 1 when multiple bridges are outstanding rather than a 1-bit busy flag) reads `0` at every quiesced retired boundary CSR read (with `O-09` proving non-serializing in-flight overlap) |\n | `O-11` | Faulting/squashed bridge mid-multibeat transfer | Architectural destination unchanged |\n | `O-12` | Multiple in-flight bridges with out-of-order source latency | Legal final state; no double completion or stale data |"
+    },
+    {
+      "id": "SPE-229",
+      "spec": "benchmark_perf",
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+      "reason": "Address review point (2) on SPE-224: cover coherent visibility by ROB retirement (before or atomically on the retirement/commit event, consistent with ISA_ABI_SPEC.md:40-44 and contracts/interface_registry.json:548) and require RTL evidence that live spm_status.PENDING_BRIDGES counts multiple outstanding records (> 1, not a 1-bit busy flag, per contracts/interface_registry.json:1013-1017) alongside quiesced zero reads. CD-012 (BENCHMARK_PERF_SPEC.md:63) is unchanged from verified SPE-225; carrier branch corrections (points 1 and 3) will be performed by Phase2-CacheFlex-RTL once this spec batch is approved and it resumes.",
+      "approved_by": "agent:ses_mxxex2y9z6f9bef5fe47",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/BENCHMARK_PERF_SPEC.md\n+++ b/specs_cacheflex/BENCHMARK_PERF_SPEC.md\n@@ -58,7 +58,7 @@ BLIS convention `C[M,N] = A[M,K] × B[K,N]` in FP16 storage (`FLOPs = 2*M*N*K`),\n - `CD-012` **Workload Fidelity & Fairness Guardrails:**\n   - Every canonical workload `W1`–`W7` MUST preserve distinct, non-degenerate working-set / panel shapes (never clamp `M` or panels so that distinct workloads such as `W3` and `W5` collapse to identical traces).\n   - `C08` (non-ML cache-only regression under 2-way SPM partition) MUST size its working set strictly between partitioned normal L2 capacity (`(N_ways - 2) * way_bytes`) and full L2 capacity (`N_ways * way_bytes`) so capacity-overflow regression is genuinely exercised and measured.\n-  - Attention benchmarks (`T=2048` / `T=4096`) MUST exercise K/V reuse exceeding remaining normal L2 capacity so SPM pinning genuinely prevents K/V thrashing.\n+  - Attention benchmarks (`T=2048` / `T=4096`) MUST exercise K/V reuse exceeding remaining normal L2 capacity so SPM pinning genuinely prevents K/V thrashing. Because at least one of the 8 L2 ways must remain conventional cache (`<= 7` SPM ways, `< 512 KiB`), CF pins a capacity-bounded subset of K/V in its allocated SPM ways and streams any remaining K/V blocks through normal cache while BL streams all K/V through normal L2. At `rtl_sim`, sampled canonical `T >= 2048` attention (`A2048`, `>= 2` query blocks of `br >= CF_UKR_MR` processing every K/V block across full `T` per sampled query block with BL streaming all K/V and CF pinning a capacity-bounded K/V subset and streaming the remainder) and distinct non-degenerate scaled `W1`–`W7` GEMM ROIs earn **only scoped `rtl_sim` credit** (published under `classification = PROJECT_EXTENSION` for RVV with exact subset/sampling scope recorded in ROI metadata, per `SPEC.md` §§4,6 and `BENCHMARK_PERF_SPEC.md` §4); any unexecuted required canonical `G3` RTL rows (full-`T` `A2048`, `A4096`, `A256H2`, unscaled `W1`–`W7`) MUST remain `NOT_RUN` (leaving canonical `G3` RTL coverage open) until actually executed in `rtl_sim`.\n   - GEMM kernels MUST use output-stationary register-blocked vector microkernels (avoiding degenerate unblocked scalar-row reloads) and MUST measure **pure kernel compute cycles** separately from any scalar golden-oracle verification loop. Support identical-binary/shared-kernel execution when attributing hardware-only differences.\n - **Co-Design Tests (`CD-T01..T10`):** `T01` valid partition; `T02` independent tiling logs; `T03` W1–W7 BL/CF numeric equality; `T04` SPM/bridge counters; `T05` actual-clock speedup; `T06` non-ML regression; `T07` HBM/bank bottleneck diagnosis; `T08` attention K/V fusion legality; `T09` hash-identical replay; `T10` reference vs project provenance."
+    },
+    {
+      "id": "SPE-275",
+      "spec": "verification",
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+      "reason": "Address the single remaining finding from independent review of SPE-273/SPE-274: require 1 <= pinned_blocks <= kv_blocks for EVERY CF FUSED_FLASH_ATTN row (including A256H2, rejecting oversized tiles where zero packed K/V blocks fit per BENCHMARK_PERF_SPEC.md:57 and sw/kernels/attention_fp16.c:363-366) while keeping the proper-subset requirement (pinned_blocks < kv_blocks) at T >= 2048. All other SPE-273/SPE-274 rules remain unchanged.",
+      "approved_by": "agent:ses_mxzczs3iz3c5ed1656b4",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/VERIFICATION_SPEC.md\n+++ b/specs_cacheflex/VERIFICATION_SPEC.md\n@@ -51,7 +51,6 @@ Run both directed and seeded randomized variants; exercise at least `V-002/003/0\n ---\n \n ## 3. Cross-Domain Dual-LSQ Memory Ordering Suite (`O-01` – `O-12`)\n-\n Mandatory for `CACHEFLEX_MECHANISM_EQUIVALENT` (mark `BLOCKED` if OoO dual-LSQ is unimplemented rather than substituting software-serial tests). Transaction-level/scoreboard self-qualification of `O-01..O-12` (`environment = isa_model`) MUST use `test_id = \"SIM-006\"` with `cell_id = \"O-xx/...\"` (e.g., `\"O-01/tlm/vlen512\"`) and never claims `CACHEFLEX_MECHANISM_EQUIVALENT`; `test_id = \"O-01\"..\"O-12\"` receipts are reserved strictly for the hardware RTL dual-LSQ:\n \n | ID | Older Event → Newer Event | Required Ordering Invariant |\n@@ -65,11 +64,15 @@ Mandatory for `CACHEFLEX_MECHANISM_EQUIVALENT` (mark `BLOCKED` if OoO dual-LSQ i\n | `O-07` | Pending `spm_wb(a → A)` → store `A` (WAW) | Newer coherent store ordered behind install |\n | `O-08` | `spm_wb(a → A)` → younger `spm_st(a)` (WAR) | Source `a` captured before overwrite |\n | `O-09` | Bridge on `(a, A)` + unrelated `(b, B)` | Unrelated accesses progress without false global stall: over >= 8 interleaved rounds, mean total completion time of (bridge then unrelated loads) <= mean(bridge) + mean(loads) - 0.5 * min(mean(bridge), mean(loads)) (mean hidden time >= 50% of shorter phase), AND a live hardware overlap counter confirms > 0 younger unrelated loads completed while a bridge was in flight |\n-| `O-10` | Retired-but-pending bridge → fence / context switch | If bridges may retire before data installation completes, retained destination records block fence, context-switch/preemption, and `spm_deallocate` completion until visible; implementations completing bridges by ROB retirement (reaching coherent destination visibility before or atomically on the retirement/commit event, consistent with `ISA_ABI_SPEC.md` §3 and `contracts/interface_registry.json:548`, reconciled with `ISA-10` scoping fence drains to older in-flight bridges and applicable retained records and mandatory block→squash→drain on context switch per `OS_LINUX_SPEC.md:23–25`) satisfy `O-10` only with RTL evidence proving: (1) an RTL commit-order assertion/monitor verifies every successful bridge reaches coherent visibility by ROB retirement (before or atomically on commit, with zero retired-but-pending records), (2) directed RTL tests exercise fence and `spm_deallocate` boundaries after bridges, provide RTL monitor/counter evidence that a preemption/interrupt request actively overlapped an in-flight pending bridge installation (`V-016`) with coherent visibility and zero torn state across the boundary, AND include a directed fence case proving fence retirement proceeds without deadlock while a younger bridge is outstanding, and (3) live-wired `spm_status.PENDING_BRIDGES` (counting multiple outstanding in-flight—including younger—and any retained records per `contracts/interface_registry.json:1013–1017`, verified in RTL to count > 1 when multiple bridges are outstanding rather than a 1-bit busy flag) reads `0` at every quiesced retired boundary CSR read (with `O-09` proving non-serializing in-flight overlap) |\n+| `O-10` | Retired-but-pending bridge → fence / context switch | If bridges may retire before data installation completes, retained destination records block fence, context-switch/preemption, and `spm_deallocate` completion until visible; implementations completing bridges by ROB retirement (reaching coherent destination visibility before or atomically on the retirement/commit event, consistent with `ISA_ABI_SPEC.md` §3 and `contracts/interface_registry.json:548`, reconciled with `ISA-10` scoping fence drains to older in-flight bridges and applicable retained records and mandatory block→squash→drain on context switch per `OS_LINUX_SPEC.md:23–25`) satisfy `O-10` (and identically `ISA-10` per `ISA_ABI_SPEC.md` §7) only with RTL evidence proving: (1) an RTL commit-order assertion/monitor verifies every successful bridge reaches coherent visibility by ROB retirement (before or atomically on commit, with zero retired-but-pending records), (2) directed RTL tests exercise fence and `spm_deallocate` boundaries after bridges, provide RTL monitor/counter evidence that a preemption/interrupt request actively overlapped an in-flight pending bridge installation (`V-016`) with coherent visibility and zero torn state across the boundary, AND include a directed fence case proving fence retirement proceeds without deadlock while a younger bridge is outstanding, and (3) live-wired `spm_status.PENDING_BRIDGES` (counting multiple outstanding in-flight—including younger—and any retained records per `contracts/interface_registry.json:1013–1017`, verified in RTL to count > 1 when multiple bridges are outstanding rather than a 1-bit busy flag) reads `0` at every quiesced retired boundary CSR read (with `O-09` proving non-serializing in-flight overlap) |\n | `O-11` | Faulting/squashed bridge mid-multibeat transfer | Architectural destination unchanged |\n | `O-12` | Multiple in-flight bridges with out-of-order source latency | Legal final state; no double completion or stale data |\n \n----\n+- **Receipt Evidence Contract for `O-09`, `O-10`, and `ISA-10`:** Raw integer-counted evidence MUST be verified whenever (a) a hardware receipt has `status == \"PASS\"` with `test_id ∈ {\"O-09\", \"O-10\", \"ISA-10\"}`, OR (b) a composite hardware receipt of **any** overall `status` (including `BLOCKED` or `FAIL`, e.g., `TT-08`) credits `O-09`, `O-10`, or `ISA-10` as `PASS` (via `gates` or a subgate `status == \"PASS\"` under `correctness.orderings` / `correctness.gates`). `ISA-10` uses the identical `O-10` rule. Validators MUST recompute every bound from raw samples/counts (never trusting summary flags).\n+  - *Immutable pre-freeze receipts (§6):* Historical immutable receipts emitted before this schema freeze MUST NOT be mutated in place (`VERIFICATION_SPEC.md` §6, `BUILD_REPRO_SPEC.md` §4); validators MAY accept an equivalent raw-sample pre-freeze subgate object (e.g., `correctness.gates[\"O-09\"]` with `rtl_evidence` integer `value > 0` and `>= 8` raw `progress.rounds`) by recomputing the exact same integer bounds, while all newly emitted receipts and in-place reruns (§6 rerun invalidation) MUST emit the normative `correctness.orderings[\"O-09\"|\"O-10\"]` layout below.\n+  - *Normative layout (`correctness.orderings`, additional property on `correctness` under `RESULT_SCHEMA` §6):*\n+    - `O-09`: `{\"progress\": {\"rounds\": [{\"bridge\": int>0, \"loads\": int>0, \"bridge_then_loads\": int>0}, ...]} (>= 8 rounds, 2*(sum(bridge)+sum(loads)-sum(bridge_then_loads)) >= min(sum(bridge), sum(loads))), \"hardware_evidence\": {\"counter\": str, \"value\": int>0}}`.\n+    - `O-10`: `{\"completion\": \"by_retirement\" | \"retained\", \"boundaries\": {\"fence\"|\"spm_deallocate\"|\"context_switch\": {\"count\": int>0, \"pending_at_request\": int>=0 (<= count; >0 for \"retained\"), \"undrained\": 0}}, \"pending_bridges\": {\"monitor\": str, \"max_observed\": int>1, \"quiesced_reads\": int>0, \"quiesced_nonzero\": 0}}`; for `\"by_retirement\"`, MUST also include valid `O-09` evidence plus `\"commit_order\": {\"monitor\": str, \"bridges\": int>0, \"visible_before_commit\": int>=0, \"visible_on_commit\": int>=0 (sum == bridges), \"retired_pending\": 0, \"violations\": 0}`, `\"fence_younger_bridge\": {\"case\": str, \"fences_retired\": int>0, \"younger_outstanding\": int>0 (<= fences_retired), \"deadlocks\": 0}`, and `\"preemption_overlap\": {\"case\": str, \"monitor\": str, \"requests\": int>0, \"overlapped_in_flight\": int>0 (<= requests), \"torn_state\": 0}`.\n \n ## 4. Simulation, Linux & Cross-Stack Integration Gates (`SIM-*`, `V-LNX-*`, `IT-*`)"
+    },
+    {
+      "id": "SPE-276",
+      "spec": "benchmark_perf",
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+      "reason": "Address the single remaining finding from independent review of SPE-273/SPE-274: require 1 <= pinned_blocks <= kv_blocks for EVERY CF FUSED_FLASH_ATTN row (including A256H2, rejecting oversized tiles where zero packed K/V blocks fit per BENCHMARK_PERF_SPEC.md:57 and sw/kernels/attention_fp16.c:363-366) while keeping the proper-subset requirement (pinned_blocks < kv_blocks) at T >= 2048. All other SPE-273/SPE-274 rules remain unchanged.",
+      "approved_by": "agent:ses_mxzczs3iz3c5ed1656b4",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/BENCHMARK_PERF_SPEC.md\n+++ b/specs_cacheflex/BENCHMARK_PERF_SPEC.md\n@@ -41,7 +41,6 @@ Cartesian product over `VLEN ∈ {512, 1024, 2048}` × `environment ∈ {rtl_sim\n ---\n \n ## 2. Canonical FP16 GEMM Workloads (`W1` – `W7`) & Co-Design Rules (`CD-001` – `CD-012`)\n-\n BLIS convention `C[M,N] = A[M,K] × B[K,N]` in FP16 storage (`FLOPs = 2*M*N*K`), deterministic finite seeded inputs, independent optimal `Mc/Nc/Kc` tiling per mode (with full tuning sweep logs):\n \n | ID | Model / Operator | M | K | N | Character |\n@@ -58,12 +57,24 @@ BLIS convention `C[M,N] = A[M,K] × B[K,N]` in FP16 storage (`FLOPs = 2*M*N*K`),\n - `CD-012` **Workload Fidelity & Fairness Guardrails:**\n   - Every canonical workload `W1`–`W7` MUST preserve distinct, non-degenerate working-set / panel shapes (never clamp `M` or panels so that distinct workloads such as `W3` and `W5` collapse to identical traces).\n   - `C08` (non-ML cache-only regression under 2-way SPM partition) MUST size its working set strictly between partitioned normal L2 capacity (`(N_ways - 2) * way_bytes`) and full L2 capacity (`N_ways * way_bytes`) so capacity-overflow regression is genuinely exercised and measured.\n-  - Attention benchmarks (`T=2048` / `T=4096`) MUST exercise K/V reuse exceeding remaining normal L2 capacity so SPM pinning genuinely prevents K/V thrashing. Because at least one of the 8 L2 ways must remain conventional cache (`<= 7` SPM ways, `< 512 KiB`), CF pins a capacity-bounded subset of K/V in its allocated SPM ways and streams any remaining K/V blocks through normal cache while BL streams all K/V through normal L2. At `rtl_sim`, sampled canonical `T >= 2048` attention (`A2048`, `>= 2` query blocks of `br >= CF_UKR_MR` processing every K/V block across full `T` per sampled query block with BL streaming all K/V and CF pinning a capacity-bounded K/V subset and streaming the remainder) and distinct non-degenerate scaled `W1`–`W7` GEMM ROIs earn **only scoped `rtl_sim` credit** (published under `classification = PROJECT_EXTENSION` for RVV with exact subset/sampling scope recorded in ROI metadata, per `SPEC.md` §§4,6 and `BENCHMARK_PERF_SPEC.md` §4); any unexecuted required canonical `G3` RTL rows (full-`T` `A2048`, `A4096`, `A256H2`, unscaled `W1`–`W7`) MUST remain `NOT_RUN` (leaving canonical `G3` RTL coverage open) until actually executed in `rtl_sim`.\n+  - Attention benchmarks (`T=2048` / `T=4096`) MUST exercise K/V reuse exceeding remaining normal L2 capacity so SPM pinning genuinely prevents K/V thrashing. Because at least one of the 8 L2 ways must remain conventional cache (`<= 7` SPM ways, `< 512 KiB`), CF pins a capacity-bounded subset of K/V in its allocated SPM ways and streams any remaining K/V blocks through normal cache while BL streams all K/V through normal L2.\n+  - **Canonical `G3` Bare-Metal `rtl_sim` Workload Identity, Structured `measurements.roi` Coverage Equations, Packed Footprint & Classification:**\n+    1. *Canonical `G3` `rtl_sim` aggregate scope (130 rows total across `VLEN ∈ {128, 256, 512, 1024, 2048}` × `{BL, CF}`, strictly **`environment = \"rtl_sim\"` and `runtime_mode = \"bare_metal\"`** per `SPEC.md` §7 — Linux guest runs with `runtime_mode = \"linux_guest\"` belong to `G5L`/`G5C` and never satisfy canonical `G3` rows):*\n+       - **70 GEMM rows (`test_id = \"IT-113\"`):** unscaled `W1`–`W7`, `cell_id = \"<W1..W7>/<BL|CF>/vlen<N>\"`.\n+       - **30 fused attention rows (`test_id = \"IT-114\"`, `algorithm = \"FUSED_FLASH_ATTN\"`):** full-`T` `A2048` (`T=2048, H=1, d=64`), `A4096` (`T=4096, H=1, d=64`), `A256H2` (`T=256, H=2, d=128`), `cell_id = \"<A2048|A4096|A256H2>/<BL|CF>/vlen<N>\"`.\n+       - **30 unfused attention rows (`test_id = \"IT-114\"`, `algorithm = \"UNFUSED_ATTN\"`):** full-`T` `A2048`, `A4096`, `A256H2`, `cell_id = \"<A2048|A4096|A256H2>-unfused/<BL|CF>/vlen<N>\"`. `UNFUSED_ATTN` runs MUST remain explicitly accounted for in `G3` aggregates (never silently dropped per `CD-001..011`, `COMPILER_SW_SPEC.md` §3, and `VERIFICATION_SPEC.md` §6) and strictly CANNOT fill a fused `A2048`/`A4096`/`A256H2` K/V-pinning row or earn `CD-012` K/V-pinning credit.\n+       - Non-`IT-113`/`IT-114` catalog or diagnostic receipts (e.g., `P2-CF-*`) never satisfy canonical `IT-113`/`IT-114` rows.\n+    2. *Structured `measurements.roi` object & exact coverage / packed-footprint equations (under `RESULT_SCHEMA` §6's existing `measurements.roi` key):* Every `rtl_sim`, `bare_metal` `PASS` receipt for `test_id ∈ {\"IT-113\", \"IT-114\"}` MUST carry an object in `measurements.roi`:\n+       - **GEMM (`IT-113`):** `{\"workload\": \"W1\"..\"W7\", \"scope\": \"full\" | \"scaled\", \"M\": int>0, \"N\": int>0, \"K\": int>0, \"divisor\": int}` with `divisor == 1` for `\"full\"`, `divisor >= 2` for `\"scaled\"`, `(M*divisor, K*divisor, N*divisor)` matching the canonical `W1`–`W7` table exactly in every dimension (no clamping/collapsed panels), and `workload.shape.dims` equal to `{M, K, N}`.\n+       - **Attention (`IT-114`):** `{\"workload\": \"A2048\" | \"A4096\" | \"A256H2\", \"scope\": \"full\" | \"sampled\", \"algorithm\": \"FUSED_FLASH_ATTN\" | \"UNFUSED_ATTN\", \"br\": int>0, \"bc\": int>0, \"qblocks\": int>0, \"rows_computed\": int>0, \"kv_blocks\": int>0, \"pinned_blocks\": int>=0, \"pinned_block_uses\": int>=0, \"streamed_block_uses\": int>=0, \"spm_ways\": int>=0}` subject to all of:\n+         - `workload.shape.dims` matches `(tokens=T, heads=H, head_dim=d)` of the named workload; `vlenb = VLEN_bits / 8`, `nr = vlenb / 2` (FP16 elements per vector register); `br >= CF_UKR_MR` (`8`), `br % CF_UKR_MR == 0`, `bc % nr == 0`; `spm_ways == config.spm_ways`; `all_blocks = ceil(T / br)`.\n+         - Per-head query coverage: `\"full\"` MUST satisfy `qblocks == all_blocks` and `rows_computed == T`; `\"sampled\"` is permitted ONLY for `T >= 2048` and MUST satisfy `2 <= qblocks < all_blocks` and `rows_computed == qblocks * br`. For `algorithm == \"FUSED_FLASH_ATTN\"` at `T >= 2048`, **both** `\"full\"` and `\"sampled\"` runs MUST satisfy **`qblocks >= 2`** (so `br < T` and every pinned K/V block is genuinely reused across at least two query blocks per head).\n+         - Per-head K/V coverage: `kv_blocks == ceil(T / bc)` (covering all `T` tokens).\n+         - Whole-run K/V reuse & packed-layout SPM capacity (`algorithm == \"FUSED_FLASH_ATTN\"`, L2 geometry `N_ways = 8`, `way_bytes = 65536`, packed block footprint per `sw/kernels/attention_fp16.c`: `kt_blk = (bc / nr) * d * vlenb`, `v_blk = ceil(d / nr) * bc * vlenb`): for `BL`, `pinned_blocks == 0` and `spm_ways == 0`; for `CF`, `1 <= spm_ways <= N_ways - 1`, **`1 <= pinned_blocks <= kv_blocks`** (every fused CF row MUST pin at least one packed K/V block, rejecting oversized tiles where zero blocks fit per `CD-001..011` and `sw/kernels/attention_fp16.c:363-366`), and **`pinned_blocks * (kt_blk + v_blk) <= spm_ways * way_bytes`**; for both modes, `pinned_block_uses == qblocks * pinned_blocks * H` and `streamed_block_uses == qblocks * (kv_blocks - pinned_blocks) * H`; and for `T >= 2048` under `CF`, `4 * T * d > (N_ways - spm_ways) * way_bytes` (K/V per head exceeds remaining normal L2) and `pinned_blocks < kv_blocks` (proper capacity-bounded subset pinned, remainder streamed).\n+    3. *Scoped credit, `NOT_RUN` canonical rows & classification:* Scaled `W1`–`W7` GEMM and sampled `T >= 2048` attention ROIs earn **only scoped `rtl_sim` credit**, MUST use a non-canonical `cell_id` (leaving unexecuted canonical `G3` rows explicitly `NOT_RUN` in aggregates until executed in full per `SPEC.md` §7), and MUST be classified `PROJECT_EXTENSION` at `VLEN >= 512` (`512`, `1024`, `2048`) and either `DIAGNOSTIC_BRINGUP` or `PROJECT_EXTENSION` at diagnostic widths `VLEN ∈ {128, 256}` (consistent with `contracts/interface_registry.json` `consistency_rules` and `SPEC.md` `SYS-06`/`SYS-23`).\n   - GEMM kernels MUST use output-stationary register-blocked vector microkernels (avoiding degenerate unblocked scalar-row reloads) and MUST measure **pure kernel compute cycles** separately from any scalar golden-oracle verification loop. Support identical-binary/shared-kernel execution when attributing hardware-only differences.\n - **Co-Design Tests (`CD-T01..T10`):** `T01` valid partition; `T02` independent tiling logs; `T03` W1–W7 BL/CF numeric equality; `T04` SPM/bridge counters; `T05` actual-clock speedup; `T06` non-ML regression; `T07` HBM/bank bottleneck diagnosis; `T08` attention K/V fusion legality; `T09` hash-identical replay; `T10` reference vs project provenance.\n \n----\n-\n ## 3. FPGA & Linux Measurement Protocol (`MET-01` – `MET-08`, `MEAS-LNX-01..02`, `L2-REQ-021..024`)\n \n - **Controlled Pairing:** Hold board SKU, shell, HBM policy, clock constraints, compiler, inputs, precision, and warmup policy identical across BL/CF pairs. Interleave BL/CF runs to control thermal drift."
+    },
+    {
+      "id": "SPE-280",
+      "spec": "verification",
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+      "reason": "Address both refinements from independent review of SPE-278/SPE-279: (1) scope the post-cutoff normative correctness.orderings requirement in VERIFICATION_SPEC.md §3 strictly to hardware receipts carrying an O-09/O-10/ISA-10 PASS claim under (a) or (b) (leaving fully BLOCKED TT-08 receipts with no credited PASS subgates unaffected per BUILD_REPRO_SPEC.md:56); and (2) specify comparison against 2026-12-23T00:00:00Z by parsed UTC instant (never lexical string comparison, because fractional seconds like 2026-12-23T00:00:00.1Z are allowed by contracts/gen_contracts.py:652). SPE-279 remains unchanged.",
+      "approved_by": "agent:ses_mxzdgoc3sm41720c747d",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/VERIFICATION_SPEC.md\n+++ b/specs_cacheflex/VERIFICATION_SPEC.md\n@@ -48,7 +48,6 @@ Run both directed and seeded randomized variants; exercise at least `V-002/003/0\n ---\n \n ## 3. Cross-Domain Dual-LSQ Memory Ordering Suite (`O-01` – `O-12`)\n-\n Mandatory for `CACHEFLEX_MECHANISM_EQUIVALENT` (mark `BLOCKED` if OoO dual-LSQ is unimplemented rather than substituting software-serial tests). Transaction-level/scoreboard self-qualification of `O-01..O-12` (`environment = isa_model`) MUST use `test_id = \"SIM-006\"` with `cell_id = \"O-xx/...\"` (e.g., `\"O-01/tlm/vlen512\"`) and never claims `CACHEFLEX_MECHANISM_EQUIVALENT`; `test_id = \"O-01\"..\"O-12\"` receipts are reserved strictly for the hardware RTL dual-LSQ:\n \n | ID | Older Event → Newer Event | Required Ordering Invariant |\n@@ -61,12 +60,16 @@ Mandatory for `CACHEFLEX_MECHANISM_EQUIVALENT` (mark `BLOCKED` if OoO dual-LSQ i\n | `O-06` | Pending `spm_wb(a → A)` → load `A` (RAW) | Blocks until coherent install; no placeholder forwarding |\n | `O-07` | Pending `spm_wb(a → A)` → store `A` (WAW) | Newer coherent store ordered behind install |\n | `O-08` | `spm_wb(a → A)` → younger `spm_st(a)` (WAR) | Source `a` captured before overwrite |\n-| `O-09` | Bridge on `(a, A)` + unrelated `(b, B)` | Unrelated accesses progress without false global stall |\n-| `O-10` | Retired-but-pending bridge → fence / context switch | Retained destination record blocks completion until visible |\n+| `O-09` | Bridge on `(a, A)` + unrelated `(b, B)` | Unrelated accesses progress without false global stall: over >= 8 interleaved rounds, mean total completion time of (bridge then unrelated loads) <= mean(bridge) + mean(loads) - 0.5 * min(mean(bridge), mean(loads)) (mean hidden time >= 50% of shorter phase), AND a live hardware overlap counter confirms > 0 younger unrelated loads completed while a bridge was in flight |\n+| `O-10` | Retired-but-pending bridge → fence / context switch | If bridges may retire before data installation completes, retained destination records block fence, context-switch/preemption, and `spm_deallocate` completion until visible; implementations completing bridges by ROB retirement (reaching coherent destination visibility before or atomically on the retirement/commit event, consistent with `ISA_ABI_SPEC.md` §3 and `contracts/interface_registry.json:548`, reconciled with `ISA-10` scoping fence drains to older in-flight bridges and applicable retained records and mandatory block→squash→drain on context switch per `OS_LINUX_SPEC.md:23–25`) satisfy `O-10` (and identically `ISA-10` per `ISA_ABI_SPEC.md` §7) only with RTL evidence proving: (1) an RTL commit-order assertion/monitor verifies every successful bridge reaches coherent visibility by ROB retirement (before or atomically on commit, with zero retired-but-pending records), (2) directed RTL tests exercise fence and `spm_deallocate` boundaries after bridges, provide RTL monitor/counter evidence that a preemption/interrupt request actively overlapped an in-flight pending bridge installation (`V-016`) with coherent visibility and zero torn state across the boundary, AND include a directed fence case proving fence retirement proceeds without deadlock while a younger bridge is outstanding, and (3) live-wired `spm_status.PENDING_BRIDGES` (counting multiple outstanding in-flight—including younger—and any retained records per `contracts/interface_registry.json:1013–1017`, verified in RTL to count > 1 when multiple bridges are outstanding rather than a 1-bit busy flag) reads `0` at every quiesced retired boundary CSR read (with `O-09` proving non-serializing in-flight overlap) |\n | `O-11` | Faulting/squashed bridge mid-multibeat transfer | Architectural destination unchanged |\n | `O-12` | Multiple in-flight bridges with out-of-order source latency | Legal final state; no double completion or stale data |\n \n----\n+- **Receipt Evidence Contract for `O-09`, `O-10`, and `ISA-10`:** Raw integer-counted evidence MUST be verified whenever (a) a hardware receipt has `status == \"PASS\"` with `test_id ∈ {\"O-09\", \"O-10\", \"ISA-10\"}`, OR (b) a composite hardware receipt of **any** overall `status` (including `BLOCKED` or `FAIL`, e.g., `TT-08`) credits `O-09`, `O-10`, or `ISA-10` as `PASS` (via `gates` or a subgate `status == \"PASS\"` under `correctness.orderings` / `correctness.gates`). `ISA-10` uses the identical `O-10` rule. Validators MUST recompute every bound from raw samples/counts (never trusting summary flags).\n+  - *Immutable pre-freeze receipts & concrete UTC cutoff (§6):* Historical immutable receipts emitted before the schema freeze cutoff **`timestamp_utc < 2026-12-23T00:00:00Z` (compared as parsed UTC instants, never lexical strings, because fractional seconds such as `2026-12-23T00:00:00.1Z` are permitted)** MUST NOT be mutated in place (`VERIFICATION_SPEC.md` §6, `BUILD_REPRO_SPEC.md` §4); for those pre-cutoff receipts only, validators MAY accept an equivalent raw-sample legacy subgate object (e.g., `correctness.gates[\"O-09\"]` with `rtl_evidence` integer `value > 0` and `>= 8` raw `progress.rounds`) by recomputing the exact same integer bounds. For any hardware receipt carrying a `PASS` claim under (a) or (b) above with parsed UTC instant **`timestamp_utc >= 2026-12-23T00:00:00Z`** (and all newly emitted receipts / in-place reruns carrying such a `PASS` claim per §6 rerun invalidation), producers MUST emit and validators MUST strictly require the normative `correctness.orderings[\"O-09\"|\"O-10\"]` layout below (receipts with no `O-09`/`O-10`/`ISA-10` `PASS` claim, such as a fully `BLOCKED` `TT-08` receipt, are unaffected).\n+  - *Normative layout (`correctness.orderings`, additional property on `correctness` under `RESULT_SCHEMA` §6):*\n+    - `O-09`: `{\"progress\": {\"rounds\": [{\"bridge\": int>0, \"loads\": int>0, \"bridge_then_loads\": int>0}, ...]} (>= 8 rounds, 2*(sum(bridge)+sum(loads)-sum(bridge_then_loads)) >= min(sum(bridge), sum(loads))), \"hardware_evidence\": {\"counter\": str, \"value\": int>0}}`.\n+    - `O-10`: `{\"completion\": \"by_retirement\" | \"retained\", \"boundaries\": {\"fence\"|\"spm_deallocate\"|\"context_switch\": {\"count\": int>0, \"pending_at_request\": int>=0 (<= count; >0 for \"retained\"), \"undrained\": 0}}, \"pending_bridges\": {\"monitor\": str, \"max_observed\": int>1, \"quiesced_reads\": int>0, \"quiesced_nonzero\": 0}}`; for `\"by_retirement\"`, MUST also include valid `O-09` evidence plus `\"commit_order\": {\"monitor\": str, \"bridges\": int>0, \"visible_before_commit\": int>=0, \"visible_on_commit\": int>=0 (sum == bridges), \"retired_pending\": 0, \"violations\": 0}`, `\"fence_younger_bridge\": {\"case\": str, \"fences_retired\": int>0, \"younger_outstanding\": int>0 (<= fences_retired), \"deadlocks\": 0}`, and `\"preemption_overlap\": {\"case\": str, \"monitor\": str, \"requests\": int>0, \"overlapped_in_flight\": int>0 (<= requests), \"torn_state\": 0}`.\n \n ## 4. Simulation, Linux & Cross-Stack Integration Gates (`SIM-*`, `V-LNX-*`, `IT-*`)\n - **Simulation (`SIM-001` – `SIM-011`, `SIM-T01` – `SIM-T13`):**"
+    },
+    {
+      "id": "SPE-281",
+      "spec": "benchmark_perf",
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+      "reason": "Address both refinements from independent review of SPE-278/SPE-279: (1) scope the post-cutoff normative correctness.orderings requirement in VERIFICATION_SPEC.md §3 strictly to hardware receipts carrying an O-09/O-10/ISA-10 PASS claim under (a) or (b) (leaving fully BLOCKED TT-08 receipts with no credited PASS subgates unaffected per BUILD_REPRO_SPEC.md:56); and (2) specify comparison against 2026-12-23T00:00:00Z by parsed UTC instant (never lexical string comparison, because fractional seconds like 2026-12-23T00:00:00.1Z are allowed by contracts/gen_contracts.py:652). SPE-279 remains unchanged.",
+      "approved_by": "agent:ses_mxzdgoc3sm41720c747d",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/BENCHMARK_PERF_SPEC.md\n+++ b/specs_cacheflex/BENCHMARK_PERF_SPEC.md\n@@ -38,7 +38,6 @@ Cartesian product over `VLEN ∈ {512, 1024, 2048}` × `environment ∈ {rtl_sim\n **L2 Acceptance Tests (`L2-T01..T24`):** `T01` SRAM/way identity; `T02..T04` 512/1024/2048 configs; `T05` L2 hit latency; `T06` miss/HBM latency; `T07` sequential R/W BW; `T08` random/conflict eviction; `T09` dirty victim WB; `T10` BL zero-SPM & CF-off cost; `T11` cache capacity regression; `T12` SPM read latency; `T13` SPM store BW; `T14` `spm_cp` cost/coherence; `T15` `spm_wb` cost/coherence; `T16` lazy conversion overhead; `T17` dealloc restoration; `T18` 0/1/2/4-way sweep; `T19` contention stress; `T20` BL/CF fairness & oracle; `T21` W1–W7 end-to-end; `T22` amortization break-even; `T23` U50 clock/SLR/sensor telemetry; `T24` raw provenance.\n \n ## 2. Canonical FP16 GEMM Workloads (`W1` – `W7`) & Co-Design Rules (`CD-001` – `CD-012`)\n-\n BLIS convention `C[M,N] = A[M,K] × B[K,N]` in FP16 storage (`FLOPs = 2*M*N*K`), deterministic finite seeded inputs, independent optimal `Mc/Nc/Kc` tiling per mode (with full tuning sweep logs):\n \n | ID | Model / Operator | M | K | N | Character |\n@@ -55,12 +54,24 @@ BLIS convention `C[M,N] = A[M,K] × B[K,N]` in FP16 storage (`FLOPs = 2*M*N*K`),\n - `CD-012` **Workload Fidelity & Fairness Guardrails:**\n   - Every canonical workload `W1`–`W7` MUST preserve distinct, non-degenerate working-set / panel shapes (never clamp `M` or panels so that distinct workloads such as `W3` and `W5` collapse to identical traces).\n   - `C08` (non-ML cache-only regression under 2-way SPM partition) MUST size its working set strictly between partitioned normal L2 capacity (`(N_ways - 2) * way_bytes`) and full L2 capacity (`N_ways * way_bytes`) so capacity-overflow regression is genuinely exercised and measured.\n-  - Attention benchmarks (`T=2048` / `T=4096`) MUST exercise K/V reuse exceeding remaining normal L2 capacity so SPM pinning genuinely prevents K/V thrashing.\n+  - Attention benchmarks (`T=2048` / `T=4096`) MUST exercise K/V reuse exceeding remaining normal L2 capacity so SPM pinning genuinely prevents K/V thrashing. Because at least one of the 8 L2 ways must remain conventional cache (`<= 7` SPM ways, `< 512 KiB`), CF pins a capacity-bounded subset of K/V in its allocated SPM ways and streams any remaining K/V blocks through normal cache while BL streams all K/V through normal L2.\n+  - **Canonical `G3` Bare-Metal `rtl_sim` Workload Identity, Structured `measurements.roi` Coverage Equations, Packed Footprint & Classification:**\n+    1. *Canonical `G3` `rtl_sim` aggregate scope (130 rows total across `VLEN ∈ {128, 256, 512, 1024, 2048}` × `{BL, CF}`, strictly **`environment = \"rtl_sim\"` and `runtime_mode = \"bare_metal\"`** per `SPEC.md` §7 — Linux guest runs with `runtime_mode = \"linux_guest\"` belong to `G5L`/`G5C` and never satisfy canonical `G3` rows):*\n+       - **70 GEMM rows (`test_id = \"IT-113\"`):** unscaled `W1`–`W7`, `cell_id = \"<W1..W7>/<BL|CF>/vlen<N>\"`.\n+       - **30 fused attention rows (`test_id = \"IT-114\"`, `algorithm = \"FUSED_FLASH_ATTN\"`):** full-`T` `A2048` (`T=2048, H=1, d=64`), `A4096` (`T=4096, H=1, d=64`), `A256H2` (`T=256, H=2, d=128`), `cell_id = \"<A2048|A4096|A256H2>/<BL|CF>/vlen<N>\"`.\n+       - **30 unfused attention rows (`test_id = \"IT-114\"`, `algorithm = \"UNFUSED_ATTN\"`):** full-`T` `A2048`, `A4096`, `A256H2`, `cell_id = \"<A2048|A4096|A256H2>-unfused/<BL|CF>/vlen<N>\"`. `UNFUSED_ATTN` runs MUST remain explicitly accounted for in `G3` aggregates (never silently dropped per `CD-001..011`, `COMPILER_SW_SPEC.md` §3, and `VERIFICATION_SPEC.md` §6) and strictly CANNOT fill a fused `A2048`/`A4096`/`A256H2` K/V-pinning row or earn `CD-012` K/V-pinning credit.\n+       - Non-`IT-113`/`IT-114` catalog or diagnostic receipts (e.g., `P2-CF-*`) never satisfy canonical `IT-113`/`IT-114` rows.\n+    2. *Structured `measurements.roi` object & exact coverage / packed-footprint equations (under `RESULT_SCHEMA` §6's existing `measurements.roi` key):* Every `rtl_sim`, `bare_metal` `PASS` receipt for `test_id ∈ {\"IT-113\", \"IT-114\"}` MUST carry an object in `measurements.roi`:\n+       - **GEMM (`IT-113`):** `{\"workload\": \"W1\"..\"W7\", \"scope\": \"full\" | \"scaled\", \"M\": int>0, \"N\": int>0, \"K\": int>0, \"divisor\": int}` with `divisor == 1` for `\"full\"`, `divisor >= 2` for `\"scaled\"`, `(M*divisor, K*divisor, N*divisor)` matching the canonical `W1`–`W7` table exactly in every dimension (no clamping/collapsed panels), and `workload.shape.dims` equal to `{M, K, N}`.\n+       - **Attention (`IT-114`):** `{\"workload\": \"A2048\" | \"A4096\" | \"A256H2\", \"scope\": \"full\" | \"sampled\", \"algorithm\": \"FUSED_FLASH_ATTN\" | \"UNFUSED_ATTN\", \"br\": int>0, \"bc\": int>0, \"qblocks\": int>0, \"rows_computed\": int>0, \"kv_blocks\": int>0, \"pinned_blocks\": int>=0, \"pinned_block_uses\": int>=0, \"streamed_block_uses\": int>=0, \"spm_ways\": int>=0}` subject to all of:\n+         - `workload.shape.dims` matches `(tokens=T, heads=H, head_dim=d)` of the named workload; `vlenb = VLEN_bits / 8`, `nr = vlenb / 2` (FP16 elements per vector register); `br >= CF_UKR_MR` (`8`), `br % CF_UKR_MR == 0`, `bc % nr == 0`; `spm_ways == config.spm_ways`; `all_blocks = ceil(T / br)`.\n+         - Per-head query coverage: `\"full\"` MUST satisfy `qblocks == all_blocks` and `rows_computed == T`; `\"sampled\"` is permitted ONLY for `T >= 2048` and MUST satisfy `2 <= qblocks < all_blocks` and `rows_computed == qblocks * br`. For `algorithm == \"FUSED_FLASH_ATTN\"` at `T >= 2048`, **both** `\"full\"` and `\"sampled\"` runs MUST satisfy **`qblocks >= 2`** (so `br < T` and every pinned K/V block is genuinely reused across at least two query blocks per head).\n+         - Per-head K/V coverage: `kv_blocks == ceil(T / bc)` (covering all `T` tokens). For `algorithm == \"UNFUSED_ATTN\"`, `pinned_blocks == 0` and `pinned_block_uses == 0` (unfused attention never pins K/V blocks per `sw/kernels/attention_fp16.c`).\n+         - Whole-run K/V reuse & packed-layout SPM capacity (`algorithm == \"FUSED_FLASH_ATTN\"`, L2 geometry `N_ways = 8`, `way_bytes = 65536`, packed block footprint per `sw/kernels/attention_fp16.c`: `kt_blk = (bc / nr) * d * vlenb`, `v_blk = ceil(d / nr) * bc * vlenb`): for `BL`, `pinned_blocks == 0` and `spm_ways == 0`; for `CF`, `1 <= spm_ways <= N_ways - 1`, **`1 <= pinned_blocks <= kv_blocks`** (every fused CF row MUST pin at least one packed K/V block, rejecting oversized tiles where zero blocks fit per `CD-001..011` and `sw/kernels/attention_fp16.c:363-366`), and **`pinned_blocks * (kt_blk + v_blk) <= spm_ways * way_bytes`**; for both modes, `pinned_block_uses == qblocks * pinned_blocks * H` and `streamed_block_uses == qblocks * (kv_blocks - pinned_blocks) * H`; and for `T >= 2048` under `CF`, `4 * T * d > (N_ways - spm_ways) * way_bytes` (K/V per head exceeds remaining normal L2) and `pinned_blocks < kv_blocks` (proper capacity-bounded subset pinned, remainder streamed).\n+    3. *Scoped credit, `NOT_RUN` canonical rows & classification:* Scaled `W1`–`W7` GEMM and sampled `T >= 2048` attention ROIs earn **only scoped `rtl_sim` credit**, MUST use a non-canonical `cell_id` (leaving unexecuted canonical `G3` rows explicitly `NOT_RUN` in aggregates until executed in full per `SPEC.md` §7), and MUST be classified `PROJECT_EXTENSION` at `VLEN >= 512` (`512`, `1024`, `2048`) and either `DIAGNOSTIC_BRINGUP` or `PROJECT_EXTENSION` at diagnostic widths `VLEN ∈ {128, 256}` (consistent with `contracts/interface_registry.json` `consistency_rules` and `SPEC.md` `SYS-06`/`SYS-23`).\n   - GEMM kernels MUST use output-stationary register-blocked vector microkernels (avoiding degenerate unblocked scalar-row reloads) and MUST measure **pure kernel compute cycles** separately from any scalar golden-oracle verification loop. Support identical-binary/shared-kernel execution when attributing hardware-only differences.\n - **Co-Design Tests (`CD-T01..T10`):** `T01` valid partition; `T02` independent tiling logs; `T03` W1–W7 BL/CF numeric equality; `T04` SPM/bridge counters; `T05` actual-clock speedup; `T06` non-ML regression; `T07` HBM/bank bottleneck diagnosis; `T08` attention K/V fusion legality; `T09` hash-identical replay; `T10` reference vs project provenance.\n \n----\n-\n ## 3. FPGA & Linux Measurement Protocol (`MET-01` – `MET-08`, `MEAS-LNX-01..02`, `L2-REQ-021..024`)\n \n - **Controlled Pairing:** Hold board SKU, shell, HBM policy, clock constraints, compiler, inputs, precision, and warmup policy identical across BL/CF pairs. Interleave BL/CF runs to control thermal drift."
+    }
+  ],
+  "spec_reads": [
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "ab021c67bfa5ff02b88040828b9ff90b63af4242",
+      "lines": null,
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "6bb13e6c85df71afa55c6977ee8db294e5399b76",
+      "lines": null,
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae/rounded-arm-reference-headline-values-comparator-sanity-only-not-fpga-thresholds"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "blob": "850eee12d2bf97551f5982656cb60e50d8ad623e",
+      "lines": null,
+      "sections": [
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/1-seven-required-cacheflex-instructions",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "microarch_hw",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "blob": "2e2c6968fc24e3dda199a0a0d1e8f1b4cabd9290",
+      "lines": [
+        [
+          30,
+          74
+        ]
+      ],
+      "sections": [
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01"
+      ],
+      "source": "observed",
+      "version": "3"
+    },
+    {
+      "spec": "os_linux",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "blob": "6c5cf58629b5b6ddbbd49700190db01dfab48de4",
+      "lines": [
+        [
+          14,
+          39
+        ]
+      ],
+      "sections": [
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/1-boot-rom-firmware-image-loader-fw-001-fw-014",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "system",
+      "path": "specs_cacheflex/SPEC.md",
+      "blob": "9de61441be354f8fb580372e76aac5aee3e6b306",
+      "lines": null,
+      "sections": [
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "ab021c67bfa5ff02b88040828b9ff90b63af4242",
+      "lines": [
+        [
+          53,
+          116
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "6bb13e6c85df71afa55c6977ee8db294e5399b76",
+      "lines": [
+        [
+          43,
+          67
+        ]
+      ],
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "microarch_hw",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "blob": "88655a5938472d59a7b78989b12354cadc6dbdb9",
+      "lines": null,
+      "sections": [
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/1-current-user-ocelot-chipyard-baseline-architectural-reality",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/5-cpu-u50-readiness-checklist-cpu-01-cpu-18-u50-cpu-01-u50-cpu-07"
+      ],
+      "source": "observed",
+      "version": "3"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "ab021c67bfa5ff02b88040828b9ff90b63af4242",
+      "lines": [
+        [
+          53,
+          73
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12"
+      ],
+      "source": "pointed",
+      "version": "5"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "6bb13e6c85df71afa55c6977ee8db294e5399b76",
+      "lines": [
+        [
+          43,
+          66
+        ]
+      ],
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012"
+      ],
+      "source": "pointed",
+      "version": "2"
+    },
+    {
+      "spec": "compiler_sw",
+      "path": "specs_cacheflex/COMPILER_SW_SPEC.md",
+      "blob": "a1bcd366fdf23acb20cce03a06156e81bff346e4",
+      "lines": null,
+      "sections": [
+        "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software",
+        "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/1-backend-separation-capability-probing-be-01-be-07",
+        "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/2-compiler-toolchain-requirements-cc-001-cc-021",
+        "compiler_sw#compilerswspec-md-risc-v-rvv-toolchain-cacheflex-backend-guest-benchmark-software/3-guest-software-runtime-fp16-kernels-sw-001-sw-016"
+      ],
+      "source": "observed",
+      "version": "3"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "e8dc705c8f93e0214b1c7fdcafdb796d91047367",
+      "lines": [
+        [
+          53,
+          76
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12"
+      ],
+      "source": "delivery",
+      "version": "5"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "3882d3fc3daefcd27e2a96c41996dd00a4bbd5b2",
+      "lines": [
+        [
+          43,
+          77
+        ]
+      ],
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012"
+      ],
+      "source": "delivery",
+      "version": "2"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "e8dc705c8f93e0214b1c7fdcafdb796d91047367",
+      "lines": [
+        [
+          53,
+          76
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "3882d3fc3daefcd27e2a96c41996dd00a4bbd5b2",
+      "lines": [
+        [
+          43,
+          77
+        ]
+      ],
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "e0477e00b7799dcab28ca30b9295e6a9bc95a7af",
+      "lines": [
+        [
+          53,
+          76
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12"
+      ],
+      "source": "delivery",
+      "version": "5"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "f0cc0f66b7fda7c2dc2c256d024715c595050676",
+      "lines": [
+        [
+          43,
+          77
+        ]
+      ],
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012"
+      ],
+      "source": "delivery",
+      "version": "2"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "e0477e00b7799dcab28ca30b9295e6a9bc95a7af",
+      "lines": [
+        [
+          53,
+          76
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "f0cc0f66b7fda7c2dc2c256d024715c595050676",
+      "lines": [
+        [
+          43,
+          77
+        ]
+      ],
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "microarch_hw",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "blob": "b69d0ceae62b64b4eac94e00f29b19ad59eddd4d",
+      "lines": [
+        [
+          33,
+          66
+        ]
+      ],
+      "sections": [
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/2-configuration-profile-matrix-cfg-01-cfg-09-cfg-lnx-01",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "blob": "6b34b556a20f6627860c8f6debeec590522f795c",
+      "lines": [
+        [
+          98,
+          104
+        ]
+      ],
+      "sections": [
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests"
+      ],
+      "source": "observed",
+      "version": "6"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "e0477e00b7799dcab28ca30b9295e6a9bc95a7af",
+      "lines": [
+        [
+          50,
+          119
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "f0cc0f66b7fda7c2dc2c256d024715c595050676",
+      "lines": [
+        [
+          40,
+          79
+        ]
+      ],
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "blob": "6b34b556a20f6627860c8f6debeec590522f795c",
+      "lines": [
+        [
+          40,
+          104
+        ]
+      ],
+      "sections": [
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/2-spm-address-space-way-conversion-and-narrow-sub-slot-semantics",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests"
+      ],
+      "source": "observed",
+      "version": "6"
+    },
+    {
+      "spec": "microarch_hw",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "blob": "b69d0ceae62b64b4eac94e00f29b19ad59eddd4d",
+      "lines": [
+        [
+          35,
+          65
+        ]
+      ],
+      "sections": [
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "os_linux",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "blob": "6c5cf58629b5b6ddbbd49700190db01dfab48de4",
+      "lines": null,
+      "sections": [
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/1-boot-rom-firmware-image-loader-fw-001-fw-014",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026/mandatory-linux-test-matrix-lnx-t01-lnx-t16"
+      ],
+      "source": "observed",
+      "version": "2"
+    },
+    {
+      "spec": "system",
+      "path": "specs_cacheflex/SPEC.md",
+      "blob": "1252a7cfeee55a9707dc8ac92031848363ce2213",
+      "lines": null,
+      "sections": [
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/1-objective-scope-boundaries",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/2-approval-autonomy-and-decision-governance",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/3-authoritative-specification-map-9-non-overlapping-specs",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/7-stage-gates-g0-g6"
+      ],
+      "source": "observed",
+      "version": "4"
+    },
+    {
+      "spec": "os_linux",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "blob": "d83aaadac5e6768ae9cfa50eb76c27469c872c1b",
+      "lines": null,
+      "sections": [
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/1-boot-rom-firmware-image-loader-fw-001-fw-014",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026/mandatory-linux-test-matrix-lnx-t01-lnx-t16"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "fb8a3d9097a773a74e65b719652c5f99c82218f1",
+      "lines": null,
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "7"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "25d8bb7cc6cf72354894d5ecf2e9c4cd0e97e78e",
+      "lines": null,
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/1-standalone-conventional-l2-vs-cacheflex-l2-spm-experiment-l2-req-001-l2-req-024-l2-lnx-01/normative-156-cell-standalone-l2-target-grid-l2-req-018-l2-req-020",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/3-fpga-linux-measurement-protocol-met-01-met-08-meas-lnx-01-02-l2-req-021-024",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae",
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/4-immutable-191-cell-arm-sve-gem5-reference-suite-3rdparty-cacheflex-ae/rounded-arm-reference-headline-values-comparator-sanity-only-not-fpga-thresholds"
+      ],
+      "source": "observed",
+      "version": "4"
+    },
+    {
+      "spec": "system",
+      "path": "specs_cacheflex/SPEC.md",
+      "blob": "1252a7cfeee55a9707dc8ac92031848363ce2213",
+      "lines": [
+        [
+          58,
+          113
+        ]
+      ],
+      "sections": [
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23"
+      ],
+      "source": "observed",
+      "version": "4"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "fb8a3d9097a773a74e65b719652c5f99c82218f1",
+      "lines": [
+        [
+          50,
+          113
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "7"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "25d8bb7cc6cf72354894d5ecf2e9c4cd0e97e78e",
+      "lines": [
+        [
+          40,
+          73
+        ]
+      ],
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012"
+      ],
+      "source": "observed",
+      "version": "4"
+    },
+    {
+      "spec": "isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "blob": "6b34b556a20f6627860c8f6debeec590522f795c",
+      "lines": [
+        [
+          42,
+          104
+        ]
+      ],
+      "sections": [
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/4-privileged-spm-state-proposed-csr-map",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/6-cross-stack-interface-registry-requirements-ic-001-ic-007",
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests"
+      ],
+      "source": "observed",
+      "version": "6"
+    },
+    {
+      "spec": "os_linux",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "blob": "d83aaadac5e6768ae9cfa50eb76c27469c872c1b",
+      "lines": [
+        [
+          18,
+          36
+        ]
+      ],
+      "sections": [
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "fb8a3d9097a773a74e65b719652c5f99c82218f1",
+      "lines": [
+        [
+          50,
+          73
+        ]
+      ],
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12"
+      ],
+      "source": "delivery",
+      "version": "7"
+    },
+    {
+      "spec": "benchmark_perf",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "blob": "25d8bb7cc6cf72354894d5ecf2e9c4cd0e97e78e",
+      "lines": [
+        [
+          40,
+          74
+        ]
+      ],
+      "sections": [
+        "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012"
+      ],
+      "source": "delivery",
+      "version": "4"
+    }
+  ],
+  "summary_for_later": "Run tests with: source scripts/lib/common.sh && cf_pytest tests/oracle tests/test_oracle.py tests/sw -q (system python3 has no pytest). Full gates: bash scripts/check_oracle.sh and bash scripts/check_sw.sh. Key files: tests/oracle/cforacle/ordering.py (O-09/O-10 evidence, legacy cutoff), tests/oracle/cforacle/cd012.py (130 canonical G3 rows, classification, credit, open_rows), cd012_receipt in tests/sw/test_sw_compiler.py. run_check can reuse a PASS from an older tree; a changed '# fresh-check:' comment in scripts/check_*.sh forces a real run. Follow-ups: (1) the 130 IT-113/IT-114 rows in results/phase2 summaries lack runtime_mode and need bare_metal before a PASS can close a G3 row; (2) the sw-compiler check cache should cover tests/oracle/cforacle/**. Scratch files remain in /workspace/tmp/task20_* and in /tmp/o.py and /tmp/task20_mt.txt.",
+  "provisional_goals": [],
+  "sign_off": {
+    "kind": "change-approval",
+    "by": "coordinator",
+    "option": "approve",
+    "note": null,
+    "review": null
+  },
+  "flags": [
+    "scripts/check_contracts.sh",
+    "sw/apps/attn_bench.c",
+    "sw/apps/cf_app.c",
+    "sw/apps/cf_app.h",
+    "sw/apps/gemm_bench.c",
+    "sw/compiler/cacheflex_asm.py"
+  ],
+  "assigned_spec_snapshot": {
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+      "ref": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        53,
+        76
+      ],
+      "blob": "e0477e00b7799dcab28ca30b9295e6a9bc95a7af",
+      "version": 5,
+      "implements": true,
+      "repinned": 1797984401683
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+      "ref": "spec:benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        43,
+        77
+      ],
+      "blob": "f0cc0f66b7fda7c2dc2c256d024715c595050676",
+      "version": 2,
+      "implements": true,
+      "repinned": 1797984402867
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+      "ref": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        42,
+        52
+      ],
+      "blob": "6b34b556a20f6627860c8f6debeec590522f795c",
+      "version": 6,
+      "implements": false,
+      "repinned": 1797985737018
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests",
+      "ref": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        100,
+        104
+      ],
+      "blob": "6b34b556a20f6627860c8f6debeec590522f795c",
+      "version": 6,
+      "implements": false,
+      "repinned": 1797985737018
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+      "ref": "spec:microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        35,
+        65
+      ],
+      "blob": "b69d0ceae62b64b4eac94e00f29b19ad59eddd4d",
+      "version": 5,
+      "implements": false,
+      "repinned": 1797985737630
+    },
+    "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020": {
+      "section": "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020",
+      "ref": "spec:os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "lines": [
+        18,
+        36
+      ],
+      "blob": "d83aaadac5e6768ae9cfa50eb76c27469c872c1b",
+      "version": 5,
+      "implements": false,
+      "repinned": 1797986417524
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "ref": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        102,
+        119
+      ],
+      "blob": "e0477e00b7799dcab28ca30b9295e6a9bc95a7af",
+      "version": 5,
+      "implements": false,
+      "repinned": 1797984401683
+    }
+  },
+  "spec_fetch_status": {
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        53,
+        76
+      ],
+      "fetched": true,
+      "blob": "e0477e00b7799dcab28ca30b9295e6a9bc95a7af",
+      "rebased": false
+    },
+    "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012": {
+      "section": "benchmark_perf#benchmarkperfspec-md-156-cell-l2-grid-w1-w7-workloads-measurement-protocol-191-cell-arm-reference/2-canonical-fp16-gemm-workloads-w1-w7-co-design-rules-cd-001-cd-012",
+      "path": "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+      "lines": [
+        43,
+        77
+      ],
+      "fetched": true,
+      "blob": "f0cc0f66b7fda7c2dc2c256d024715c595050676",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        42,
+        52
+      ],
+      "fetched": true,
+      "blob": "6b34b556a20f6627860c8f6debeec590522f795c",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        100,
+        104
+      ],
+      "fetched": true,
+      "blob": "6b34b556a20f6627860c8f6debeec590522f795c",
+      "rebased": false
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        35,
+        65
+      ],
+      "fetched": true,
+      "blob": "b69d0ceae62b64b4eac94e00f29b19ad59eddd4d",
+      "rebased": false
+    },
+    "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020": {
+      "section": "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "lines": [
+        18,
+        36
+      ],
+      "fetched": true,
+      "blob": "d83aaadac5e6768ae9cfa50eb76c27469c872c1b",
+      "rebased": false
+    },
+    "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema": {
+      "section": "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "lines": [
+        102,
+        119
+      ],
+      "fetched": true,
+      "blob": "e0477e00b7799dcab28ca30b9295e6a9bc95a7af",
+      "rebased": false
+    }
+  },
+  "integration": {
+    "selected": [],
+    "candidate": "f4404a7d8c3a3fc243554a3ac769742e38a32642",
+    "failures": [],
+    "reruns": 0
+  },
+  "worker": "Phase2-Ordering-CD012-Align",
+  "task": {
+    "id": "TASK-20",
+    "summary": "Align verification ordering test/oracle definitions (tests/, sw/oracles/) and shared benchmark/kernel validation (sw/ke…"
+  },
+  "engine": "claude-code/claude-opus-5-6",
+  "plan": {
+    "changes": [
+      "tests/**",
+      "sw/oracles/**",
+      "sw/kernels/**",
+      "scripts/check_fpga.sh",
+      "scripts/check_host_sw.sh",
+      "scripts/check_linux.sh",
+      "scripts/check_oracle.sh",
+      "scripts/check_rtl.sh",
+      "scripts/check_sw.sh",
+      "tests/oracle/cforacle/__init__.py",
+      "tests/oracle/cforacle/archmodel.py",
+      "tests/oracle/cforacle/flatmodel.py",
+      "tests/oracle/cforacle/fuzz.py",
+      "tests/oracle/cforacle/isa.py",
+      "tests/oracle/cforacle/lsqtlm.py",
+      "tests/oracle/cforacle/numerics.py",
+      "tests/oracle/cforacle/osuite.py",
+      "tests/oracle/cforacle/receipts.py",
+      "tests/oracle/cforacle/registry.py",
+      "tests/oracle/cforacle/runner.py",
+      "tests/oracle/cforacle/scoreboard.py",
+      "tests/oracle/cforacle/vsuite.py",
+      "tests/oracle/test_oracle_archmodel.py",
+      "tests/oracle/test_oracle_fuzz.py",
+      "tests/oracle/test_oracle_isa.py",
+      "tests/oracle/test_oracle_numerics.py",
+      "tests/oracle/test_oracle_receipts.py",
+      "tests/oracle/test_oracle_scoreboard.py",
+      "tests/oracle/test_oracle_vsuite.py",
+      "tests/test_oracle.py"
+    ],
+    "reads": [
+      "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+      "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests",
+      "spec:microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+      "spec:os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020",
+      "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+    ],
+    "approved_by": "rules",
+    "widened": []
+  },
+  "read": [
+    {
+      "artifact": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/3-ordering-speculation-and-precise-exception-rules",
+      "version": "6",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/7-required-isa-abi-interface-conformance-tests",
+      "version": "6",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019",
+      "version": "5",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020",
+      "version": "5",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema",
+      "version": "7",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:verification",
+      "version": "5",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:benchmark_perf",
+      "version": "2",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:isa_abi",
+      "version": "5",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:microarch_hw",
+      "version": "3",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:os_linux",
+      "version": "2",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:system",
+      "version": "1",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:compiler_sw",
+      "version": "3",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/ISA_ABI_SPEC.md",
+      "version": "6b34b556a20f6627860c8f6debeec590522f795c",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "version": "b69d0ceae62b64b4eac94e00f29b19ad59eddd4d",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/OS_LINUX_SPEC.md",
+      "version": "d83aaadac5e6768ae9cfa50eb76c27469c872c1b",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/*/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/*/*/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/kernels/*",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/oracles/*",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.solace/coordination.json",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:Makefile",
+      "version": "2684e132493b9540704e40b8b37513823130b38c",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/interface_registry.json",
+      "version": "e0926255e83f9b245f43f13f25b0418749aa4d38",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:host",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:fpga",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/kernels/attention_fp16.c",
+      "version": "6b416002c9b2f83409b841352815f32e05f7771e",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/kernels/cf_workloads.h",
+      "version": "4a8fe9ca676458bcff78373f4d6ba3efd7c9ca78",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/kernels/cf_kernels.h",
+      "version": "5a91c124fee026f760493132f84e955d4d3698ce",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:solace/integration",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/oracle/cforacle/runner.py",
+      "version": "a672828ee96f6e9f5fb26fafe9fecf5682714fbf",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/kernels/cf_vec.c",
+      "version": "a0a5e49d61da8356eafcb86ac680796298773730",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/kernels",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/apps",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/firmware",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/phase2",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/rtl",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:hw",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/test_receipt_schema.py",
+      "version": "d33e6f3610b2e412ac49a3413c7e34c6b5140610",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/test_oracle.py",
+      "version": "2b04f62a726f08e17275ee2acf707c5019a0c4ff",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/sw",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/SPEC.md",
+      "version": "1252a7cfeee55a9707dc8ac92031848363ce2213",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/kernels/gemm_fp16.c",
+      "version": "d331da24b8b793795c6c7ff164e67bcf7d2cf677",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/kernels/l2_microbench.c",
+      "version": "c2d5644de1428854381e9cd5d213db2e9531dc0c",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/readiness_matrix.json",
+      "version": "f6ff727036f07793e42a673204dfc63b017ffbed",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/oracle/cforacle/registry.py",
+      "version": "c6d2e3e8ef1d1539f4082b3ad940188792f9a707",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/common.sh",
+      "version": "76bd7c1b95486943fd1393f92ce9feaa3d91c342",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/domain_check.sh",
+      "version": "dd7adf64663a196891b2fcfb174a8f43ac8be20c",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/conftest.py",
+      "version": "7f02fb855663620f0a032a17b7efe311bd0f6a92",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:linux",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/receipt.py",
+      "version": "741660066415d0b7e217e1d1f9076a08e3bb5b26",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/generated/result_receipt.schema.json",
+      "version": "e6c77ef4523ff83833dc39aa1719c8e4f6e98840",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/compiler",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/oracle",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/phase1_bl_qual/make_receipts.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:results",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/phase1_bl_qual",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/phase1_bl_qual/scripts",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/phase1_bl_qual/env.sh",
+      "version": "3d621dfcf2d7989f1fe680e8e53a7a64ac986e5b",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/phase1_bl_qual/scripts/make_receipts.py",
+      "version": "b04802bfc20ec4a7c16b34419d9e973a2b3d227c",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/phase1_bl_qual/selftest/test_chg42.py",
+      "version": "948e963f55c90a78cace009f916d055b841a1f4b",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/{VERIFICATION_SPEC,BENCHMARK_PERF_SPEC,ISA_ABI_SPEC,MICROARCH_HW_SPEC}.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:*.scala",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/oracle/cforacle",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/COMPILER_SW_SPEC.md",
+      "version": "a1bcd366fdf23acb20cce03a06156e81bff346e4",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/apps/*.c",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw/kernels/*.h",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/oracle/cforacle/{cd012,ordering,receipts}.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.solace",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:3rdparty",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/gen_contracts.py",
+      "version": "18f37b2d4e7134865212ee2e6316dece32ef9143",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/oracle/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/check_*.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/oracle/cforacle/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/sw/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/oracle/cforacle/{runner,osuite,scoreboard,vsuite,lsqtlm}.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/test_contracts.py",
+      "version": "04cfcf26ac4b805ba2382be082344e8d161d6a89",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:rtl",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:results/phase2",
+      "version": null,
+      "seen": "observed"
+    }
+  ],
+  "wrote": [
+    "scripts/check_contracts.sh",
+    "scripts/check_fpga.sh",
+    "scripts/check_host_sw.sh",
+    "scripts/check_linux.sh",
+    "scripts/check_oracle.sh",
+    "scripts/check_rtl.sh",
+    "scripts/check_sw.sh",
+    "specs_cacheflex/BENCHMARK_PERF_SPEC.md",
+    "specs_cacheflex/VERIFICATION_SPEC.md",
+    "sw/apps/attn_bench.c",
+    "sw/apps/cf_app.c",
+    "sw/apps/cf_app.h",
+    "sw/apps/gemm_bench.c",
+    "sw/compiler/cacheflex_asm.py",
+    "tests/oracle/cforacle/__init__.py",
+    "tests/oracle/cforacle/cd012.py",
+    "tests/oracle/cforacle/lsqtlm.py",
+    "tests/oracle/cforacle/ordering.py",
+    "tests/oracle/cforacle/osuite.py",
+    "tests/oracle/cforacle/receipts.py",
+    "tests/oracle/cforacle/scoreboard.py",
+    "tests/oracle/cforacle/vsuite.py",
+    "tests/oracle/test_oracle_ordering_cd012.py",
+    "tests/oracle/test_oracle_receipts.py",
+    "tests/oracle/test_oracle_scoreboard.py",
+    "tests/sw/test_sw_compiler.py"
+  ],
+  "checks": [
+    {
+      "id": "contracts",
+      "status": "pass",
+      "log_sha256": "fd8a3e3b6bc6f1114fdc8b317f2571ec8e387f0d26297f66d0e742d8757e3dfc"
+    },
+    {
+      "id": "verif-oracle",
+      "status": "pass",
+      "log_sha256": "a4e1c4abcc2727559aee52a26ff27cffe0aed82e674c12173d34bcca0d5d93ce"
+    },
+    {
+      "id": "sw-compiler",
+      "status": "pass",
+      "log_sha256": "db0f71cf1b450c6939a020bc1b21f0981e243b840e8f07e84c54692c7ca4c13d"
+    },
+    {
+      "id": "host-sw",
+      "status": "pass",
+      "log_sha256": "5c3eab9a50e7e52480b9979dd6abdc1b5526bb3aa246ad08d57d21cff8190bd7"
+    },
+    {
+      "id": "linux-os",
+      "status": "pass",
+      "log_sha256": "441a1980c023591e66c21fee9453e1c1747130e171ab76bf5e9e8ca1fff3729d"
+    },
+    {
+      "id": "rtl-sim",
+      "status": "pass",
+      "log_sha256": "d9f9abf9c2c8666aca4567d7e6d4d5c956ddbd6896ec43125d4532df325c25c8"
+    },
+    {
+      "id": "fpga-u50",
+      "status": "pass",
+      "log_sha256": "16ae5e9b533a1d1fb64778aaefd61c6d1aff0929f04a03c60cb1cf5f90fffcf9"
+    }
+  ],
+  "guard": [
+    "contracts",
+    "verif-oracle",
+    "sw-compiler"
+  ],
+  "decisions": [
+    {
+      "kind": "spec-question",
+      "question": "Phase2-Ordering-CD012-Align asks about the spec: The task cites the HW-SAFE-01 limit of 256 distinct 64-byte lines per strided/indexed op, but that text (item 5) is only in commits d59c0e0 / 5a3eee9 on solace/task/TASK-18, not in this base. Is it approved, and will it land before or with this work? (3) The updated ISA-10 text is also only on solace/task/TASK-18. I applied the O-10 evidence rule to ISA-10. Is that the intended equivalence? (7) Section 6 does not define where O-09/O-10 evidence or the CD-012 ROI scope lives in a receipt. I chose correctness.orderings[\"O-09\"|\"O-10\"] and an object at measurements.roi. Are these the approved paths? (6) The spec does not name the receipt identity of a canonical G3 workload row. I used IT-113 (GEMM) and IT-114 (attention) with cell_id <workload>/<BL|CF>/vlen<N>, giving 100 rows. TASK-18 emits P2-CF-* IDs with ROI under workload.roi, so the CD-012 rules do not apply to its receipts. Which identity is canonical? (2) CD-012 says subsets are PROJECT_EXTENSION, while the registry profiles allow DIAGNOSTIC_BRINGUP at VLEN 128 and 256. Which applies to a sampled run at those widths? I accept both. (2) Can a full UNFUSED_ATTN run fill a canonical A2048/A4096/A256H2 row? It does not pin K/V blocks across query blocks, so I gave it no credit, but the spec does not say this. (2)",
+      "option": "answered",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "All 6 points are resolved (with SPE-267/SPE-268 queued for your own VERIFICATION_SPEC.md §3 and BENCHMARK_PERF_SPEC.md §2 sections):\n1. microarch_hw#3 (HW-SAFE-01 item 5, <=256 distinct 64 B lines / <=128 unaligned): already approved and committed as SPE-226 on Phase2-CacheFlex-RTL (TASK-18), landing in parallel onto solace/integration; do not duplicate it here, keep sw/kernels strip-mining compliant.\n2. isa_abi#7 (ISA-10): already approved and committed as SPE-227 on TASK-18; YES, ISA-10 PASS requires the exact same evidence rule as VERIFICATION_SPEC.md §3 O-10 (confirmed in SPE-267).\n3. Receipt paths (VERIFICATION_SPEC.md §6 + contracts/generated/result_receipt.schema.json): correctness allows additional properties and measurements.roi is unconstrained in RESULT_SCHEMA v1.0.0, so correctness.orderings[\"O-09\"|\"O-10\"] and the structured object at measurements.roi are approved and schema-valid (frozen in VERIFICATION_SPEC.md §3 SPE-267 and BENCHMARK_PERF_SPEC.md §2 SPE-268 matching cforacle/ordering.py and cforacle/cd012.py).\n4. Canonical G3 rtl_sim workload rows: YES, test_id IT-113 (unscaled W1-W7) and IT-114 (full-T fused A2048/A4096/A256H2) with cell_id <workload>/<BL|CF>/vlen<N> (100 rows total) are canonical; scoped subsets must use non-canonical cell_ids and carry measurements.roi; non-IT-113/IT-114 catalog receipts (e.g. P2-CF-*) never fill canonical rows.\n5. VLEN 128/256 scoped subset classification: YES, accept both DIAGNOSTIC_BRINGUP and PROJECT_EXTENSION at VLEN 128/256 (per contracts/interface_registry.json:3133 consistency_rules and SPEC.md SYS-06/SYS-23), and require PROJECT_EXTENSION at VLEN >= 512.\n6. UNFUSED_ATTN vs FUSED_FLASH_ATTN: YES, canonical IT-114 A2048/A4096/A256H2 rows require FUSED_FLASH_ATTN (K/V block pinning across query blocks); UNFUSED_ATTN runs are validated for scope under non-canonical cell_ids for standalone correctness evidence without filling canonical IT-114 rows or earning CD-012 K/V-pinning credit.\nPlease proceed to finish verification and submit cleanly on solace/integration.",
+      "reason": "Points 1-2 are already approved and committed on TASK-18 (SPE-226/SPE-227); points 3-6 are consistent with RESULT_SCHEMA v1.0.0 / interface_registry.json:3133 and captured in SPE-267/SPE-268 carried by Phase2-Ordering-CD012-Align. Resuming TASK-20 with explicit answers unblocks it immediately."
+    },
+    {
+      "kind": "policy",
+      "question": "How should the coordination system resolve this? Phase2-Ordering-CD012-Align relies on spec:microarch_hw (microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/3-core-hardware-microarchitecture-requirements-hw-001-hw-019), which an approved edit carried by Phase2-CacheFlex-RTL changes. It has been told and carries on.",
+      "option": "update_continue",
+      "by": "agent:ses_mxzcvaslr446dd291f50",
+      "note": "The approved edit carried by Phase2-CacheFlex-RTL (TASK-18, READY with all checks completed) to specs_cacheflex/MICROARCH_HW_SPEC.md only cleans up minor markdown spacing and clarifies the simulation watchdog root cause and repro receipt (results/phase2/known_limitations/long_strided_load/repro.json, historical ref cd09d59) for the known upstream Ocelot strided-load limitation; the normative <=256 cache-line strip-mining rule and all HW-001..HW-019 requirements are unchanged. Delivering the update to Phase2-Ordering-CD012-Align (TASK-20) keeps its work correct and preserves $13.34 of sunk work (1587 LOC) at the lowest overall cost ($2.90, 40.25 validation minutes, 0 human questions), avoiding stall's extra ~30 minutes of delay, rollback/restart's discarded spend, and an unnecessary human question."
+    },
+    {
+      "kind": "policy",
+      "question": "How should the coordination system resolve this? Phase2-Ordering-CD012-Align relies on spec:os_linux (os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026, os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026/mandatory-linux-test-matrix-lnx-t01-lnx-t16), which an approved edit carried by Spec-SYS22-G5L-Parallel changes. It has been told and carries on.",
+      "option": "update_continue",
+      "by": "agent:ses_mxzd5wjlhs0239f19c9b",
+      "note": "The approved edit from TASK-21 (Spec-SYS22-G5L-Parallel) to specs_cacheflex/OS_LINUX_SPEC.md adds a single non-breaking row (LNX-T07b) to Mandatory Linux Test Matrix without invalidating existing requirements. Delivering the update to TASK-20 (Phase2-Ordering-CD012-Align) preserves $13.49 of sunk work (1971 LOC) for $2.90, 40.25 validation minutes, and 0 human questions—avoiding stall's 70.00-minute delay, rollback's $6.72 rework, restart's $14.74 full discard, and an unnecessary human question."
+    },
+    {
+      "kind": "spec-question",
+      "question": "Phase2-Ordering-CD012-Align asks about the spec: New receipts MUST use correctness.orderings while pre-freeze receipts MAY use the older layout, but no freeze point is defined, so validate_receipt cannot tell them apart and accepts both. Only producers that call composite_claim_errors(receipt, newly_emitted=True) enforce the new layout. TASK-18's republished receipts no longer need the old layout. Should it be dropped? (3) The ROI equations do not constrain pinned_blocks for UNFUSED_ATTN, so a receipt claiming pinned K/V blocks on an unfused run is accepted, although sw/kernels/attention_fp16.c never pins any there. Low priority: such a run earns no K/V-pinning credit. (2)",
+      "option": "answered",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "Both gaps are resolved via SPE-278 (VERIFICATION_SPEC.md §3) and SPE-279 (BENCHMARK_PERF_SPEC.md §2), queued on your branch:\n1. Pre-freeze cutoff (SPE-278): Use the concrete timestamp_utc cutoff 2026-12-23T00:00:00Z. Legacy raw-sample subgate mapping (e.g., correctness.gates[\"O-09\"] with rtl_evidence + >=8 raw progress.rounds, as in TASK-18's 2026-12-21 TT-08 ordering.json) is accepted ONLY for receipts with timestamp_utc < \"2026-12-23T00:00:00Z\"; every receipt with timestamp_utc >= \"2026-12-23T00:00:00Z\" (and any newly_emitted=True validation) MUST use the normative correctness.orderings[\"O-09\"|\"O-10\"] layout.\n2. UNFUSED_ATTN pinning (SPE-279): Enforce pinned_blocks == 0 and pinned_block_uses == 0 for algorithm == \"UNFUSED_ATTN\" in cforacle/cd012.py (matching sw/kernels/attention_fp16.c).\nUpdate ordering.py, cd012.py, and unit tests to enforce both rules, run bash scripts/check_oracle.sh and required checks, and submit!",
+      "reason": "Defined the concrete timestamp_utc < 2026-12-23T00:00:00Z schema-freeze cutoff (SPE-278) and UNFUSED_ATTN pinned_blocks == 0 / pinned_block_uses == 0 rule (SPE-279) so validate_receipt is completely deterministic; resuming Phase2-Ordering-CD012-Align immediately."
+    },
+    {
+      "kind": "policy",
+      "question": "How should the coordination system resolve this? Phase2-Ordering-CD012-Align changed files outside its usual files (tests/**, sw/oracles/**, sw/kernels/**, scripts/check_fpga.sh, scripts/check_host_sw.sh, scripts/check_linux.sh, scripts/check_oracle.sh, scripts/check_rtl.sh, scripts/check_sw.sh, tests/oracle/cforacle/__init__.py, tests/oracle/cforacle/archmodel.py, tests/oracle/cforacle/flatmodel.py, tests/oracle/cforacle/fuzz.py, tests/oracle/cforacle/isa.py, tests/oracle/cforacle/lsqtlm.py, tests/oracle/cforacle/numerics.py, tests/oracle/cforacle/osuite.py, tests/oracle/cforacle/receipts.py, tests/oracle/cforacle/registry.py, tests/oracle/cforacle/runner.py, tests/oracle/cforacle/scoreboard.py, tests/oracle/cforacle/vsuite.py, tests/oracle/test_oracle_archmodel.py, tests/oracle/test_oracle_fuzz.py, tests/oracle/test_oracle_isa.py, tests/oracle/test_oracle_numerics.py, tests/oracle/test_oracle_receipts.py, tests/oracle/test_oracle_scoreboard.py, tests/oracle/test_oracle_vsuite.py, tests/test_oracle.py): sw/apps/attn_bench.c, sw/apps/cf_app.c, sw/apps/cf_app.h, sw/apps/gemm_bench.c, sw/compiler/cacheflex_asm.py.",
+      "option": "accept",
+      "by": "agent:ses_mxzdlpijbk54eae701bd",
+      "note": "Accept TASK-20 (Phase2-Ordering-CD012-Align): the 5 flagged files in commit 6c1af02 (sw/apps/cf_app.c, sw/compiler/cacheflex_asm.py, sw/apps/cf_app.h, sw/apps/attn_bench.c, sw/apps/gemm_bench.c) contain only two 1-line code changes and three comment updates that change sampled GEMM/attention run classification from FUNCTIONAL_SUBSET to PROJECT_EXTENSION to match the landed CD-012 rule in specs_cacheflex/BENCHMARK_PERF_SPEC.md section 2 and the assertions in tests/sw/test_sw_compiler.py (within TASK-20's usual files). No other active task (TASK-18, TASK-19, TASK-21) touches these files, and PROJECT_EXTENSION is a valid classification in contracts/interface_registry.json. Accepting is strictly cheapest ($0.00 agent_usd, 35 validation_minutes, 0 human_questions) and keeps the work correct, whereas send_back ($2.50, 42 min) would break tests/sw/test_sw_compiler.py and violate CD-012, and ask ($1.25, 35 min, 1 human question) unnecessarily spends human attention."
+    },
+    {
+      "kind": "change-approval",
+      "question": "Land Phase2-Ordering-CD012-Align's work: Align verification ordering test/oracle definitions (tests/, sw/oracles/) and shared benchmark/kernel validation (sw/ke…?",
+      "option": "approve",
+      "by": "coordinator",
+      "note": null,
+      "reason": "Autonomous fallback (manager-unanswered): auto-applied \"approve\"."
+    },
+    {
+      "kind": "policy",
+      "question": "How should the coordination system resolve this? Phase2-Ordering-CD012-Align changed files outside its usual files (tests/**, sw/oracles/**, sw/kernels/**, scripts/check_fpga.sh, scripts/check_host_sw.sh, scripts/check_linux.sh, scripts/check_oracle.sh, scripts/check_rtl.sh, scripts/check_sw.sh, tests/oracle/cforacle/__init__.py, tests/oracle/cforacle/archmodel.py, tests/oracle/cforacle/flatmodel.py, tests/oracle/cforacle/fuzz.py, tests/oracle/cforacle/isa.py, tests/oracle/cforacle/lsqtlm.py, tests/oracle/cforacle/numerics.py, tests/oracle/cforacle/osuite.py, tests/oracle/cforacle/receipts.py, tests/oracle/cforacle/registry.py, tests/oracle/cforacle/runner.py, tests/oracle/cforacle/scoreboard.py, tests/oracle/cforacle/vsuite.py, tests/oracle/test_oracle_archmodel.py, tests/oracle/test_oracle_fuzz.py, tests/oracle/test_oracle_isa.py, tests/oracle/test_oracle_numerics.py, tests/oracle/test_oracle_receipts.py, tests/oracle/test_oracle_scoreboard.py, tests/oracle/test_oracle_vsuite.py, tests/test_oracle.py): scripts/check_contracts.sh.",
+      "option": "accept",
+      "by": "agent:ses_mxzekapv0kf83a691910",
+      "note": "The only diff in scripts/check_contracts.sh between solace/integration and solace/task/TASK-20 (commit 38fa463) is a 1-line trailing comment update ('# fresh-check: Phase2-Ordering-CD012-Align (TASK-20) r3') matching the comment-only updates across its usual scripts/check_*.sh files to trigger fresh checks after merging TASK-18. It has zero functional impact and does not conflict with TASK-19 or TASK-21, so accept keeps the work correct at the lowest cost ($0.00 agent_usd, 35.00 validation_minutes, 0 human_questions) versus send_back ($3.13, 42.00 min) or ask ($1.25, 35.00 min, 1 question)."
+    },
+    {
+      "kind": "change-approval",
+      "question": "Land Phase2-Ordering-CD012-Align's work: Align verification ordering test/oracle definitions (tests/, sw/oracles/) and shared benchmark/kernel validation (sw/ke…?",
+      "option": "approve",
+      "by": "coordinator",
+      "note": null,
+      "reason": "Autonomous fallback (manager-unanswered): auto-applied \"approve\"."
+    },
+    {
+      "kind": "spec-question",
+      "question": "Phase2-Ordering-CD012-Align asks about the spec: SYS-23 classifies 512/1024/2048 RVV/U50 runs as PROJECT_EXTENSION without exception, but SPEC.md section 4 cites the Phase-1 core_subset receipts at those widths as FUNCTIONAL_SUBSET. Does SYS-23 cover only complete qualification and workload runs? I enforced it only for IT-113/IT-114, full and subset. (6. Top-Level System Requirements (`SYS-01` – `SYS-23`))",
+      "option": "answered",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "Answered by SPEC.md §4 (Progressive VLEN Qualification Sequence), SPEC.md §6 (SYS-06 and SYS-23), and VERIFICATION_SPEC.md §6 (RESULT_SCHEMA classification enum: REFERENCE_REPRODUCTION | PROJECT_EXTENSION | DIAGNOSTIC_BRINGUP | FUNCTIONAL_SUBSET). Together they establish that SYS-23's PROJECT_EXTENSION rule applies to full qualification and workload runs at 512/1024/2048 (including full and scoped IT-113/IT-114 runs), whereas partial instruction-suite receipts such as Phase-1 core_subset.json legitimately retain FUNCTIONAL_SUBSET per SPEC.md §4 and close no gate. Your enforcement (enforcing PROJECT_EXTENSION on IT-113/IT-114 full and subset runs while keeping Phase-1 core_subset.json as FUNCTIONAL_SUBSET) is correct; please proceed and submit without changing that rule.",
+      "reason": "SPEC.md §4, §6 (SYS-06/SYS-23), and VERIFICATION_SPEC.md §6 already distinguish PROJECT_EXTENSION (full qualification and IT-113/IT-114 workload runs, full or scoped) from FUNCTIONAL_SUBSET (partial instruction-suite receipts like Phase-1 core_subset.json, which close no gate); resuming Phase2-Ordering-CD012-Align with this clarification."
+    },
+    {
+      "kind": "policy",
+      "question": "How should the coordination system resolve this? Phase2-Ordering-CD012-Align changed files outside its usual files (tests/**, sw/oracles/**, sw/kernels/**, scripts/check_fpga.sh, scripts/check_host_sw.sh, scripts/check_linux.sh, scripts/check_oracle.sh, scripts/check_rtl.sh, scripts/check_sw.sh, tests/oracle/cforacle/__init__.py, tests/oracle/cforacle/archmodel.py, tests/oracle/cforacle/flatmodel.py, tests/oracle/cforacle/fuzz.py, tests/oracle/cforacle/isa.py, tests/oracle/cforacle/lsqtlm.py, tests/oracle/cforacle/numerics.py, tests/oracle/cforacle/osuite.py, tests/oracle/cforacle/receipts.py, tests/oracle/cforacle/registry.py, tests/oracle/cforacle/runner.py, tests/oracle/cforacle/scoreboard.py, tests/oracle/cforacle/vsuite.py, tests/oracle/test_oracle_archmodel.py, tests/oracle/test_oracle_fuzz.py, tests/oracle/test_oracle_isa.py, tests/oracle/test_oracle_numerics.py, tests/oracle/test_oracle_receipts.py, tests/oracle/test_oracle_scoreboard.py, tests/oracle/test_oracle_vsuite.py, tests/test_oracle.py): scripts/check_contracts.sh.",
+      "option": "accept",
+      "by": "agent:ses_mxzf28am2z1ccf1fb243",
+      "note": "Inspected git diff solace/integration solace/task/TASK-20 -- scripts/check_contracts.sh: the only edit is a 1-line trailing comment refresh ('# fresh-check: Phase2-Ordering-CD012-Align (TASK-20) r4' replacing '# fresh-check: Phase1-Ocelot-BL-Qual-3 (orphan-details sweep)'), matching the identical fresh-check comment updates across scripts/check_fpga.sh, scripts/check_host_sw.sh, scripts/check_linux.sh, scripts/check_oracle.sh, scripts/check_rtl.sh, and scripts/check_sw.sh. It has zero functional effect and does not conflict with solace/task/TASK-19, so accept keeps the work correct at strictly lowest cost ($0.00 agent_usd, 35.00 validation_minutes, 0 human_questions) compared to send_back ($3.75, 42.00 min, 0) and ask ($1.25, 35.00 min, 1)."
+    },
+    {
+      "kind": "change-approval",
+      "question": "Land Phase2-Ordering-CD012-Align's work: Align verification ordering test/oracle definitions (tests/, sw/oracles/) and shared benchmark/kernel validation (sw/ke…?",
+      "option": "approve",
+      "by": "coordinator",
+      "note": null,
+      "reason": "Autonomous fallback (manager-unanswered): auto-applied \"approve\"."
+    }
+  ],
+  "spend": {
+    "usd": 26.474824499999997,
+    "tokens": {
+      "input": 254,
+      "output": 231902,
+      "reasoning": 0,
+      "cache": {
+        "read": 20760963,
+        "write": 983818
+      }
+    },
+    "by_model": {
+      "claude-haiku-5-5": 0.00044090000000000004,
+      "claude-opus-5-6": 17.286703600000003,
+      "claude-fable-5-2": 9.187679999999999
+    },
+    "by_source": {
+      "compact": 9.285656708154995,
+      "task": 8.697228721717437,
+      "manager": 5.050297742060588,
+      "update": 0.5868466384828054,
+      "rework": 2.8547946895841765
+    },
+    "inferred_usd": 0
+  },
+  "landed": {
+    "change": "CHG-58",
+    "candidate": "f4404a7d8c3a3fc243554a3ac769742e38a32642",
+    "onto": "be64f388b546b8d6a9b51ba4a86ebdc33eefb821",
+    "at": "2026-12-23T00:52:46.345Z"
+  }
+}

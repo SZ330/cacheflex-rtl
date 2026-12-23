@@ -20,6 +20,11 @@ and ``timestamp_utc`` must be a real calendar instant written as ``YYYY-MM-DDTHH
 (``run`` | ``per_launch``) and ``execution.launches`` (``[{start_utc, end_utc, timeout_s?, exit_code?}]``)
 choose whether ``execution.timeout_s`` bounds the whole run or each launch; see :func:`timeout_errors`.
 
+Two domain rules bind the test_ids that the specification reserves (evidence layouts in the named modules):
+PASS receipts of the hardware ordering tests O-09 / O-10 (and ISA-10) must carry the section 3 evidence in
+``correctness.orderings`` (:mod:`cforacle.ordering`), and rtl_sim PASS receipts of IT-113 / IT-114 must state their
+exact GEMM / attention scope in ``measurements.roi`` (CD-012, :mod:`cforacle.cd012`).
+
 Aggregates (format ``cforacle-aggregate/1``)
 --------------------------------------------
 An aggregate qualification summary, readiness matrix or multi-test report is a JSON object::
@@ -63,6 +68,7 @@ import os
 import re
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from . import cd012, ordering
 from .registry import load_registry, source_lock
 
 _MISSING = object()
@@ -74,7 +80,7 @@ _ISO_UTC = re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?Z
 AGGREGATE_SCHEMA = "cforacle-aggregate/1"
 AGGREGATE_KINDS = ("qualification_summary", "readiness_matrix", "multi_test_report")
 SCOPE_ID_KEYS = ("test_id", "cell_id")
-SCOPE_OPTIONAL_KEYS = ("environment", "vlen_bits", "variant")
+SCOPE_OPTIONAL_KEYS = ("environment", "runtime_mode", "vlen_bits", "variant")
 _AGG_TOP_KEYS = ("aggregate_schema", "kind", "scope", "entries", "source_receipts", "totals", "generated_utc")
 _RECEIPT_MARKER_KEYS = ("schema_version", "run_id", "test_id", "status")
 _AGGREGATE_MARKER_KEYS = ("aggregate_schema", "source_receipts")
@@ -826,6 +832,21 @@ def _pass(r: Dict[str, Any], t: _Tables, base_dir: Optional[str], lock_pins: Opt
             errors.append("zero-SPM variant %s PASS requires %s all 0 (got %r)" % (variant, t.counter_names, vals))
 
 
+def _domain_rules(r: Dict[str, Any], reg: Dict[str, Any], errors: List[str]) -> None:
+    """Section 3 evidence contract and CD-012.  O-09 / O-10 / ISA-10 evidence is judged on (a) PASS receipts of these
+    test_ids and (b) composite receipts of any status that credit one of them as PASS.  Model receipts are SIM-006
+    self-qualification: an isa_model O-xx receipt was already rejected by _consistency."""
+    if r.get("environment") != "isa_model":
+        own = []  # type: List[str]
+        rule = ordering.EVIDENCE_TEST_IDS.get(r["test_id"]) if isinstance(r.get("test_id"), str) else None
+        if rule is not None and r.get("status") == "PASS":
+            orderings = get_path(r, "correctness.orderings")
+            own = ordering.evidence_errors(rule, None if orderings is _MISSING else orderings)
+        errors += ["%s PASS: %s" % (r["test_id"], e) for e in own]
+        errors += ["credited subgate: %s" % e for e in ordering.composite_claim_errors(r) if e not in own]
+    errors += cd012.receipt_errors(r, reg)
+
+
 def validate_receipt(receipt: Any, reg: Optional[Dict[str, Any]] = None, base_dir: Optional[str] = None,
                      expected_environment: Optional[str] = None,
                      lock_pins: Optional[Dict[str, str]] = None) -> List[str]:
@@ -849,6 +870,7 @@ def validate_receipt(receipt: Any, reg: Optional[Dict[str, Any]] = None, base_di
     _status(receipt, t, errors)
     if receipt.get("status") == t.st_pass:
         _pass(receipt, t, base_dir, lock_pins, errors)
+    _domain_rules(receipt, reg, errors)
     return errors
 
 
@@ -872,7 +894,7 @@ def validate_receipt_file(path: str, base_dir: Optional[str] = None, expected_en
 # --------------------------------------------------------------------------------------------------
 
 def scope_key(item: Dict[str, Any]) -> Tuple[Any, ...]:
-    """Identity of a scope item / entry: (test_id, cell_id, environment, vlen_bits, variant), None = any."""
+    """Identity of a scope item / entry: its SCOPE_ID_KEYS + SCOPE_OPTIONAL_KEYS values, None = any."""
     return tuple(item.get(k) for k in SCOPE_ID_KEYS + SCOPE_OPTIONAL_KEYS)
 
 
@@ -885,6 +907,8 @@ def _scope_item_errors(item: Any, where: str, t: _Tables, extra_keys: Sequence[s
             errs.append("%s.%s must be a non-empty string" % (where, k))
     if "environment" in item and not _in_enum(item["environment"], t.enums["environment"]):
         errs.append("%s.environment %r is not an environment" % (where, item["environment"]))
+    if "runtime_mode" in item and not _in_enum(item["runtime_mode"], t.enums["runtime_mode"]):
+        errs.append("%s.runtime_mode %r is not a runtime mode" % (where, item["runtime_mode"]))
     if "vlen_bits" in item and not _in_enum(item["vlen_bits"], t.enums["vlen_bits"]):
         errs.append("%s.vlen_bits %r is not a VLEN" % (where, item["vlen_bits"]))
     if "variant" in item and not _nonempty_str(item["variant"]):
@@ -897,8 +921,8 @@ def _scope_item_errors(item: Any, where: str, t: _Tables, extra_keys: Sequence[s
 
 def _receipt_matches(receipt: Dict[str, Any], item: Dict[str, Any]) -> bool:
     actual = {"test_id": receipt.get("test_id"), "cell_id": receipt.get("cell_id"),
-              "environment": receipt.get("environment"), "vlen_bits": get_path(receipt, "vector.VLEN_bits"),
-              "variant": receipt.get("variant")}
+              "environment": receipt.get("environment"), "runtime_mode": receipt.get("runtime_mode"),
+              "vlen_bits": get_path(receipt, "vector.VLEN_bits"), "variant": receipt.get("variant")}
     return all(item[k] == actual[k] for k in SCOPE_ID_KEYS + SCOPE_OPTIONAL_KEYS if k in item)
 
 

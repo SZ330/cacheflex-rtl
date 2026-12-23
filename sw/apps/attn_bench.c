@@ -9,7 +9,7 @@
  * Parameters: CF_ATTN_CONFIGS_MASK, CF_ATTN_QBLOCKS (query blocks computed per head, spread over
  * T, every K/V block still streamed/pinned for each; 0 = all - the u50_board and host-model default),
  * CF_ATTN_CHECK_ROWS (oracle-checked rows per run), CF_ATTN_SPM_WAYS, CF_INJECT_ERROR.  Result lines
- * carry "full" and "classification" (a query-block subset is a FUNCTIONAL_SUBSET, cf_app.h).
+ * carry "full" and "classification" (a query-block subset is scoped PROJECT_EXTENSION credit, cf_app.h).
  */
 #include "cf_app.h"
 #include "cf_fp16.h"

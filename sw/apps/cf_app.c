@@ -50,7 +50,7 @@ const char *cf_app_classification(int complete) {
   }
   CF_PROFILE_CLASSIFICATIONS(CF_APP_CLASS_ROW)
 #undef CF_APP_CLASS_ROW
-  return complete || diag ? dflt : "FUNCTIONAL_SUBSET";
+  return complete || diag ? dflt : "PROJECT_EXTENSION"; /* CD-012: a sampled ROI is scoped extension credit */
 }
 
 void *cf_app_alloc(size_t bytes) {
