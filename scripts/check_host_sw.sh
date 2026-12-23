@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fresh verification run for Phase2-Compiler-Kernels 3 (TASK-16): comment only, no behavior change.
+# cache-refresh: Spec-SYS22-G5L-Parallel (TASK-21): comment only, no behavior change.
 # V1 host-sw check: host register header with gcc-toolset-14 C++, register map parity and
 # fail-closed u50-run targets without a card; then the tests/host domain suite, which must pass once
 # it exists.  host/ without tests/host exits 3 (NOT_RUN); before the host domain starts (neither
