@@ -543,6 +543,24 @@ def test_diagnostic_widths_may_keep_the_bringup_label():
     assert receipts.validate_receipt(dict(attention_receipt(), classification="DIAGNOSTIC_BRINGUP"), REG)
 
 
+@pytest.mark.parametrize("vlen", (128, 256, 512, 1024, 2048))
+def test_full_runs_follow_the_sys23_classification(vlen):
+    """SPEC.md SYS-23: RVV runs at 512 / 1024 / 2048 are PROJECT_EXTENSION; 128 / 256 may also be DIAGNOSTIC_BRINGUP.
+    A canonical row takes no other label, whatever the workload."""
+    sys23 = next(x for x in (SPECS / "SPEC.md").read_text().splitlines() if x.startswith("- `SYS-23`"))
+    assert "`512/1024/2048` RVV/U50 runs as `PROJECT_EXTENSION`" in sys23
+    allowed = {"PROJECT_EXTENSION"} | ({"DIAGNOSTIC_BRINGUP"} if vlen in (128, 256) else set())
+    full = [gemm_receipt("W4", divisor=1, scope="full", vlen=vlen),
+            attention_receipt("A256H2", br=64, qblocks=4, pinned=1, bc=128, vlen=vlen),
+            unfused_receipt(wid="A256H2", br=64, qblocks=4, bc=128, vlen=vlen)]
+    for r in full:
+        for cls in ("PROJECT_EXTENSION", "DIAGNOSTIC_BRINGUP", "FUNCTIONAL_SUBSET"):
+            c = dict(r, classification=cls)
+            errs = receipts.validate_receipt(c, REG)
+            assert (errs == []) is (cls in allowed), (r["cell_id"], cls, errs)
+            assert (cd012.credit(c, REG) or "").startswith("canonical") is (cls in allowed), (r["cell_id"], cls)
+
+
 def unfused_receipt(**kw):
     """As the kernel reports it: UNFUSED_ATTN pins no K/V block; its SPM ways stage GEMM operand panels."""
     r = attention_receipt(algorithm="UNFUSED_ATTN", pinned=0, **kw)

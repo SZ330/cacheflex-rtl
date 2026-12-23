@@ -2,9 +2,9 @@
 
 A bare-metal rtl_sim PASS receipt of test_id IT-113 (GEMM W1-W7 BL/CF) or IT-114 (attention BL/CF) either executed
 a whole canonical workload or a declared subset of it.  A subset earns scoped credit only, with its exact scope in
-``measurements.roi``, and never fills a canonical G3 row; it is classified PROJECT_EXTENSION (at VLEN 128 / 256 also
-DIAGNOSTIC_BRINGUP).  canonical_scope() lists the canonical rows, and receipts.build_aggregate reports every row without
-a full-workload receipt as NOT_RUN.
+``measurements.roi``, and never fills a canonical G3 row.  Subset and full runs alike are classified PROJECT_EXTENSION
+(at VLEN 128 / 256 also DIAGNOSTIC_BRINGUP; SPEC.md SYS-23).  canonical_scope() lists the canonical rows, and
+receipts.build_aggregate reports every row without a full-workload receipt as NOT_RUN.
 
 ``measurements.roi`` of these receipts is an object::
 
@@ -107,11 +107,10 @@ def receipt_errors(receipt: Dict[str, Any], reg: Optional[Dict[str, Any]] = None
     if scope != FULL and receipt.get("cell_id") in {item["cell_id"] for item in canonical_scope()}:
         errors.append("CD-012: a %s subset cannot fill the canonical row %r, which stays NOT_RUN until the whole "
                       "workload is executed" % (scope, receipt.get("cell_id")))
-    if scope != FULL:
-        allowed = ["PROJECT_EXTENSION"] + (["DIAGNOSTIC_BRINGUP"] if vlen in (128, 256) else [])
-        if receipt.get("classification") not in allowed:
-            errors.append("CD-012: a %s subset at VLEN %s must be classified %s (got %r)"
-                          % (scope, vlen, " or ".join(allowed), receipt.get("classification")))
+    allowed = ["PROJECT_EXTENSION"] + (["DIAGNOSTIC_BRINGUP"] if vlen in (128, 256) else [])
+    if receipt.get("classification") not in allowed:       # any scope: CD-012 for subsets, SYS-23 for full runs
+        errors.append("CD-012: a %s run at VLEN %s must be classified %s (got %r)"
+                      % (scope, vlen, " or ".join(allowed), receipt.get("classification")))
     if gemm:
         return errors + _gemm(wid, scope, roi, dims)
     return errors + _attention(wid, scope, roi, dims, mode, vlen, _get(receipt, "config", "spm_ways"), reg)
