@@ -393,12 +393,22 @@ void cf_vec_f32_to_f16_scaled(const float *x, size_t n, float a, uint16_t *out) 
 #endif
 }
 
+/* Elements per strided vector load. The Ocelot / BOOM vector LSU serves one 64 B line at a time (~23 cycles per element
+ * at VLEN = 2048, BL and CacheFlex alike), so ~350+ elements of one load outlast BoomCore's 8192-cycle no-commit
+ * watchdog assertion in RTL simulation (the load itself completes). 256 = vlmax(e16, m4) at VLEN = 1024, so every
+ * VLEN <= 1024 strip-mines exactly as without the cap. */
+#define CF_VEC_STRIDED_MAX_VL 256u
+
 void cf_vec_gather_u16(const uint16_t *src, size_t stride, size_t n, uint16_t *dst) {
 #if CF_TARGET_RVV
-  size_t sb = stride * 2u;
+  size_t sb = stride * 2u, cap = CF_VEC_STRIDED_MAX_VL;
   __asm__ volatile("beqz %[n], 2f\n"
                    "1:\n\t"
-                   "vsetvli t0, %[n], e16, m4, ta, ma\n\t"
+                   "mv t2, %[n]\n\t"
+                   "bleu t2, %[cap], 3f\n\t"
+                   "mv t2, %[cap]\n"
+                   "3:\n\t"
+                   "vsetvli t0, t2, e16, m4, ta, ma\n\t"
                    "vlse16.v v8, (%[s]), %[sb]\n\t"
                    "vse16.v v8, (%[d])\n\t"
                    "sub %[n], %[n], t0\n\t"
@@ -409,8 +419,8 @@ void cf_vec_gather_u16(const uint16_t *src, size_t stride, size_t n, uint16_t *d
                    "bnez %[n], 1b\n"
                    "2:"
                    : [s] "+r"(src), [n] "+r"(n), [d] "+r"(dst)
-                   : [sb] "r"(sb)
-                   : "t0", "t1", "v8", "v9", "v10", "v11", "vl", "vtype", "memory");
+                   : [sb] "r"(sb), [cap] "r"(cap)
+                   : "t0", "t1", "t2", "v8", "v9", "v10", "v11", "vl", "vtype", "memory");
 #else
   size_t i;
   for (i = 0; i < n; i++) dst[i] = src[i * stride];

@@ -1,0 +1,196 @@
+{
+ "schema_version": "1.0.0",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "architecture": "riscv64",
+ "backend_id": "riscv_rvv_baseline",
+ "build_profile": "U50CacheBaselineVLEN2048",
+ "variant": "BL",
+ "source_revisions": {
+  "parent": "3176fbedb9d5c34a828d425a2a82c3207b92b7a3",
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "patch_hash": null,
+  "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "rocket_chip": "25230cf0477ed7ad8e91642fc109dc4f87dc1c79",
+  "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
+  "rtl_built_at_parent": null,
+  "phase2_inputs_dirty_at_run": false,
+  "receipts_generated_at_parent": "3176fbedb9d5c34a828d425a2a82c3207b92b7a3",
+  "patch_note": "supplied BL RTL (Phase-1 simulator built from the untouched pinned tree)"
+ },
+ "spec_revisions": {
+  "interface_registry_version": "1.0.0",
+  "interface_registry_sha256": "d906de8de6c694a38d611fead3d5df34459c2e1d45718de62811c180fb25f0d4",
+  "specs_sha256": "f3d5e842b7c2855e06692813e96285714d68555ae630ac5b3651e3eabec6a76f"
+ },
+ "tools": {
+  "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "firtool": "CIRCT firtool-1.99.1",
+  "chisel": "3.5.6 (3rdparty/chipyard/build.sbt)",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)"
+ },
+ "vector": {
+  "VLEN_bits": 2048,
+  "vlenb": 256,
+  "SEW": [
+   16
+  ],
+  "LMUL": [
+   "m4"
+  ],
+  "vl": 416,
+  "fp16": {
+   "vector_fp16": "SEW=16 V encodings (vfwmacc/vfwcvt/vfncvt and the FP16 kernels' ops), probed at start-up by every workload image",
+   "zvfh_advertised": false,
+   "scalar_zfhmin": false
+  },
+  "isa_flags": "-march=rv64imafdv -mabi=lp64d",
+  "physical_lanes": null,
+  "bus_width_bits": null,
+  "dts_isa": "rv64imafdcvZicsr_Zifencei_Zihpm"
+ },
+ "config": {
+  "l2_ways": 8,
+  "spm_ways": 0,
+  "clock_hz": null,
+  "memory_map": "MEM-MAP-1",
+  "tiling": null,
+  "chipyard_config": "SmallBobcatV2048Config",
+  "supplied_reference_config": "SmallBobcatV2048Config",
+  "l2": {
+   "kind": "InclusiveCache (sifive-cache, Chipyard default)",
+   "ways": 8,
+   "sets": 1024,
+   "line_bytes": 64,
+   "bytes": 524288
+  },
+  "dram": "0x80000000 + 256 MiB (testchipip SimDRAM)"
+ },
+ "run_id": "p2-repro-bl-vlse16_vl416-assert-off-20261222232122",
+ "test_id": "HW-SAFE-01-REPRO",
+ "cell_id": "U50CacheBaselineVLEN2048/BL/vlse16-e16m4-stride128/vl416/assert-off",
+ "timestamp_utc": "2026-12-22T23:22:41Z",
+ "environment": "rtl_sim",
+ "runtime_mode": "bare_metal",
+ "status": "PASS",
+ "gates": [],
+ "limitation": "MICROARCH_HW_SPEC.md section 3 HW-SAFE-01 item 5; commit cd09d59 reported the watchdog as a hang",
+ "rtl_assertions_enabled": false,
+ "workload": {
+  "shape": {
+   "op": "data_movement",
+   "dims": {
+    "elements": 416
+   }
+  },
+  "layout": "one strided load, 128 B stride, every element on its own 64 B line",
+  "precision": "uint16 (bit-exact)",
+  "seed": null,
+  "input_sha256": "25cc555d152edf13b681cd6c182fc379c4007f0dd7fb476ba47a28b6b6195f96",
+  "output_sha256": "debebe3b111e402702f7de2339545d23842fbaca144ea9d1f223c881199ff044",
+  "binary_sha256": "edc241f8e8d70728c4f28749977e48f3cef4495b37d00a6524057d41c85b4941",
+  "simulator_sha256": "de92247788d8e2b92d311175495eb2ad42b35856632c53b42e0308a82aeceac3",
+  "sources": [
+   "experiments/phase2_cf_rtl/repro/vlse16_long_load.c"
+  ]
+ },
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_2048/simulator-SmallBobcatV2048Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/repro/long_strided_load/vlse16_vl416.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=800001c0",
+   "+fromhost=80000240",
+   "+progress=80000200",
+   "+stall=400000",
+   "+max-cycles=2000000",
+   "+dump=80002000:0:/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/repro/long_strided_load/runs/BL_assert_off/vlse16_vl416.out.bin",
+   "+cf_counters=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/repro/long_strided_load/runs/BL_assert_off/vlse16_vl416.counters.json",
+   "+verilator+noassert"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/repro/long_strided_load/runs/BL_assert_off",
+  "timeout_s": 7200,
+  "exit_code": 0,
+  "start_utc": "2026-12-22T23:21:22Z",
+  "end_utc": "2026-12-22T23:22:41Z",
+  "timeout_cycles": 2000000,
+  "stall_cycles": 400000,
+  "sim_verdict": "PASS",
+  "git": {
+   "inputs_dirty": false,
+   "parent": "3176fbedb9d5c34a828d425a2a82c3207b92b7a3"
+  }
+ },
+ "correctness": {
+  "oracle": "host recomputation of src[i * stride] for every element (pattern())",
+  "tolerances": "exact_bitwise",
+  "atol": 0.0,
+  "rtol": 0.0,
+  "norm_error": 0.0,
+  "nan_inf_count": 0,
+  "failing_elements": 0,
+  "verdict": "PASS",
+  "checksums": {
+   "dump_sha256": "debebe3b111e402702f7de2339545d23842fbaca144ea9d1f223c881199ff044",
+   "log_sha256": "ff940ccbb7b1a610bcbb29e185b3a29ef72392d80e8d92b41977c509e3cf311b"
+  },
+  "vlenb_check": {
+   "expected": 256,
+   "observed": 256
+  },
+  "watchdog_fired": false,
+  "rtl_assertions": []
+ },
+ "measurements": {
+  "cycles": 44031,
+  "duration_s": 78.6,
+  "clock_hz": null,
+  "gflops": null,
+  "bandwidth_gbps": null,
+  "counters": {
+   "spm_reads": 0,
+   "spm_writes": 0,
+   "spm_bridge_ops": 0,
+   "spm_lsq_ops": 0
+  },
+  "repetition_index": 0,
+  "load_cycles": 9333,
+  "roi": "whole program; load_cycles = the strided load + fence"
+ },
+ "artifacts": [
+  {
+   "path": "bl_vlse16_vl416_assert_off.assertions.log",
+   "sha256": "a25e277fab60012f6a7eed24a9958fe033937963366a8c7147ae5c2dcc5b56d5",
+   "kind": "assertion_log",
+   "description": "RTL assertion summary of the run"
+  },
+  {
+   "path": "bl_vlse16_vl416_assert_off.coverage.txt",
+   "sha256": "dd63cde2fa2ba4f52b6af5bdfe9a7e9a3d6717d46ff3a053cd1fd7c3a8febe51",
+   "kind": "coverage_log",
+   "description": "the directed case and its outcome"
+  },
+  {
+   "path": "bl_vlse16_vl416_assert_off.log",
+   "sha256": "ff940ccbb7b1a610bcbb29e185b3a29ef72392d80e8d92b41977c509e3cf311b",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr"
+  },
+  {
+   "path": "bl_vlse16_vl416_assert_off.verdict.json",
+   "sha256": "e23dbb4a485402485ba875d5ec3431a821523411687917d4ea51b3aa17ea2d74",
+   "kind": "oracle_verdict",
+   "description": "host check of the gathered elements"
+  },
+  {
+   "path": "bl_vlse16_vl416_assert_off.out.bin",
+   "sha256": "debebe3b111e402702f7de2339545d23842fbaca144ea9d1f223c881199ff044",
+   "kind": "result_dump",
+   "description": "gathered elements"
+  }
+ ],
+ "blockers": []
+}

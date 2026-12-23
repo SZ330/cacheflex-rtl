@@ -1,0 +1,54 @@
+#!/bin/bash
+# Phase-2 firtool front shim (runs before the Phase-1 shim, which it then execs).
+#
+# The CacheFlex core<->L2 sideband (boom.cacheflex.CfUnit <-> sifive InclusiveCache SpmEngine) is
+# connected with chisel3.util.experimental.BoringUtils. On the ENABLE_CUSTOM_FIRRTL_PASS flow the Scala
+# FIRRTL compiler runs firrtl.passes.wiring.WiringTransform (the sink/source become ports named by the
+# pin, e.g. `input cacheflex_spm_req_valid`) but still re-emits the consumed SourceAnnotation /
+# SinkAnnotation entries in its output annotation file; firtool would then try to wire them a second
+# time against the lowered nodes ("Annotation targets non-wireable operation"). This shim removes
+# exactly those entries (and the WiringTransform RunFirrtlTransformAnnotation) after checking that
+# every pin was materialised as a port in the input FIRRTL (fail-closed otherwise), then hands the
+# rewritten argv to the Phase-1 shim. Every rewrite is logged to $P1_FIRTOOL_LOG.
+P1_SHIM="$(cd "$(dirname "$0")/../../../phase1_bl_qual/scripts/bin" && pwd)/firtool"
+args=("$@")
+fir_in=""
+for a in "${args[@]}"; do
+  case "$a" in *.fir) [ -f "$a" ] && fir_in="$a" ;; esac
+done
+if [ -n "$fir_in" ]; then
+  for i in "${!args[@]}"; do
+    case "${args[$i]}" in
+      --annotation-file=*)
+        ain="${args[$i]#--annotation-file=}"
+        aout="${ain%.json}.p2wired.json"
+        msg="$(python3 - "$fir_in" "$ain" "$aout" <<'EOF'
+import json, re, sys
+fir, ain, aout = sys.argv[1:4]
+annos = json.load(open(ain))
+wiring = [a for a in annos if a.get("class", "").startswith("firrtl.passes.wiring.")]
+xform = [a for a in annos if a.get("class") == "firrtl.stage.RunFirrtlTransformAnnotation"
+         and a.get("transform") == "firrtl.passes.wiring.WiringTransform"]
+if not wiring:
+    json.dump(annos, open(aout, "w"), indent=1)
+    print("no wiring annotations")
+    sys.exit(0)
+text = open(fir).read()
+missing = sorted({a["pin"] for a in wiring
+                  if not re.search(r"^\s*(input|output) %s\s*:" % re.escape(a["pin"]), text, re.M)})
+if missing:
+    sys.stderr.write("p2 firtool shim: wiring pins not materialised by SFC: %s\n" % missing)
+    sys.exit(1)
+drop = {id(a) for a in wiring + xform}
+json.dump([a for a in annos if id(a) not in drop], open(aout, "w"), indent=1)
+print("dropped %d SFC-applied wiring annotations (pins: %s)"
+      % (len(drop), ",".join(sorted({a["pin"] for a in wiring}))))
+EOF
+)" || exit 1
+        args[$i]="--annotation-file=$aout"
+        [ -n "${P1_FIRTOOL_LOG:-}" ] && echo "p2 wiring: $ain -> $aout ($msg)" >> "$P1_FIRTOOL_LOG"
+        ;;
+    esac
+  done
+fi
+exec "$P1_SHIM" "${args[@]}"
