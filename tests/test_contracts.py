@@ -877,6 +877,11 @@ def test_spec_sys22_parallel_exception(reg):
     cells = [c for c in _ticks(scope) if not c.endswith("/*")]
     assert len(cells) == len(set(cells)) == 16
     assert not [c for c in cells if "`%s`" % c not in r11]
+    # the Linux test matrix is those 16 cells, the 10 BLOCKED ones, and LNX-T07b, which linux_bl never reports
+    matrix = {_ticks(r[0])[0]: r[1] for r in _rows(_spec_section("OS_LINUX_SPEC.md", 3), r"`LNX-T")}
+    assert "`G5C` only; not a `G5L` cell" in matrix.pop("LNX-T07b")
+    assert set(matrix) - {c.split("/")[0] for c in cells} == {"LNX-T%02d" % n for n in range(5, 15)}
+    assert "26 cells" in r11 and "`linux_bl` emits no receipt for it" in r11
     # the evidence R11 quotes is the evidence section 4 quotes, and full-RVV G1 stays open
     for needle in ("aeb5e8080d3d9aae1d51a9824a2de63f13864caa05142a561acc437131b1a776", "139,659,099", "rtl_errors=0"):
         assert needle in sec4 and needle in r11, needle

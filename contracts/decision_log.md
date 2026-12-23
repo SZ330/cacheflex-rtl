@@ -45,6 +45,9 @@ diagnosed, fixed and requalified under the standard rule. The exception does not
 `LNX-T04/l2bench`; `LNX-T15`; `LNX-T16`.
 
 **Status mapping.** Cells that a gate can't run are reported as explicit `BLOCKED` receipts, never dropped (`SYS-08`).
+Each `linux_bl` width therefore reports exactly 26 cells: the 16 above, which must PASS, and 10 `BLOCKED`. `LNX-T07b` is
+scoped to `G5C` only (OS_LINUX §3, `LNX-OVL-01` and its matrix row; confirmed by the owner), so
+`linux_bl` emits no receipt for it.
 
 | Cells | `G5L-RTL` (`rtl_sim`) | `G5C-RTL` (`rtl_sim`) | `G5L-U50` / `G5C-U50` (`u50_board`) |
 |---|---|---|---|
