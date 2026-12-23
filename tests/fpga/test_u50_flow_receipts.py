@@ -10,13 +10,15 @@ U50_FPGA_HOST_SPEC.md sections 1-2 shell-only (pre-SoC) receipts):
 * those receipts are honestly labelled (build_profile none, variant U50-SHELL-GUEST-STUB, DIAGNOSTIC_BRINGUP,
   no bitstream claim); U50-P01 carries a post-synthesis timing estimate only (shell FPGA_SYNTHESIS_PASS) and
   U50-P02 is the routed 300 MHz ap_clk sign-off (shell FPGA_TIMING_PASS);
-* BUILD-06 / BUILD-07 for the real BL / CF profiles are BLOCKED - also through make u50-synth-<w> /
-  u50-route-<w> (scripts/flows/u50_<step>.sh -> run_u50_flow.py --build-gate), which never substitutes the
-  shell result - and the U50-B01..B08 board preflight is BLOCKED: nothing claims a u50_board PASS;
+* BUILD-06 / U50-P02 / BUILD-07 of the ten real BL / CF SoC profiles (run_u50_soc.py): a PASS is out of context,
+  says so, and was built from this tree; BUILD-07 needs the bitstream and never passes without a platform;
+* the U50-B01..B08 board preflight is BLOCKED: nothing claims a u50_board PASS, and the committed readiness matrix
+  accounts for every build and on-card test;
 * the receipt gates fail closed (negative slack, black boxes, CDC findings -> FAIL).
 """
 
 import argparse
+import json
 import shutil
 from collections import defaultdict
 
@@ -126,14 +128,82 @@ def test_receipts_built_from_this_tree():
                 assert cur == f["sha256"], "%s: %s changed since the Vivado run - rerun the flow" % (p, f["path"])
 
 
-def test_full_soc_builds_blocked():
-    _, items = _latest_shell_run()
-    blocked = {(r["build_profile"], r["test_id"]): r for _, r in items if r["test_id"] in ("BUILD-06", "BUILD-07")}
+SOC_TESTS = ("BUILD-06", "U50-P02", "BUILD-07")
+
+
+def _soc():
+    """{(profile, test id): (path, receipt)}: the latest build receipt of every BL / CF SoC profile"""
+    out = {}
+    for p in MANIFESTS:
+        r = h.load(p)
+        k = (r["build_profile"], r["test_id"])
+        if r["build_profile"] in profile_by_id(REG) and r["test_id"] in SOC_TESTS and \
+                (k not in out or r["timestamp_utc"] > out[k][1]["timestamp_utc"]):
+            out[k] = (p, r)
+    return out
+
+
+def test_soc_builds_are_complete_and_honest():
+    """every profile has a BUILD-06 and a BUILD-07 receipt; without a bitstream BUILD-07 never passes"""
+    got = _soc()
     for prof in profile_by_id(REG):
         for tid in ("BUILD-06", "BUILD-07"):
-            r = blocked.get((prof, tid))
-            assert r is not None, (prof, tid)
-            assert r["status"] == "BLOCKED" and r["blockers"], r
+            p, r = got[(prof, tid)]
+            assert r["status"] != "PASS" or tid == "BUILD-06", p
+            if r["status"] == "BLOCKED":
+                assert r["blockers"], p
+            elif r["status"] != "PASS":
+                assert r["measurements"]["fpga"]["status_reasons"], p
+        assert "xclbin" in json.dumps(got[(prof, "BUILD-07")][1])
+
+
+def test_soc_builds_that_pass():
+    """a PASS is the real SoC, out of context and labelled so, on the RTL in this tree, closed at its stated clock"""
+    cur = {}
+    for (prof, tid), (p, r) in _soc().items():
+        if r["status"] != "PASS":
+            continue
+        cfg, fp = r["config"]["fpga"], r["measurements"]["fpga"]
+        want = profile_by_id(REG)[prof]
+        assert cfg["generics"]["GUEST_KIND"] == 1 and cfg["generics"]["VLEN_BITS"] == want["vlen_bits"], p
+        assert cfg["generics"]["CF_ENABLE"] == int(want["mode"] == "CF"), p
+        assert "out_of_context" in cfg["shell"] and "not_installed" in cfg["shell"] and "BLOCKED" in fp["bitstream"], p
+        assert fp["black_boxes"] == 0 and fp["cdc_clean"] is True and fp["total"]["LUT"] > 100000, p
+        assert fp["check_timing"]["no_clock"] == fp["check_timing"]["unconstrained_internal_endpoints"] == 0, p
+        for f in cfg["rtl_files"]:
+            cur.setdefault(f["path"], h.flow.sha256_file(h.REPO_ROOT / f["path"]))
+            assert cur[f["path"]] == f["sha256"], "%s: %s changed since the build" % (p, f["path"])
+        if tid == "U50-P02":
+            assert min(fp["wns_ns"], fp["tns_ns"], fp["whs_ns"], fp["ths_ns"]) >= 0 and fp["unrouted_nets"] == 0, p
+            assert fp["timing_signoff"]["met"] is True and fp["timing_signoff"]["period_ns"] == fp["clock_period_ns"], p
+        assert "_READY" not in json.dumps(r) and "FPGA_FUNCTIONAL_PASS" not in json.dumps(r), p
+
+
+def test_soc_builds_ran_in_ascending_order():
+    """each stage was run 128 -> 2048, BL before CF at each width"""
+    for tid in ("BUILD-06", "U50-P02"):
+        rows = [(profile_by_id(REG)[prof]["vlen_bits"], profile_by_id(REG)[prof]["mode"], r["execution"]["start_utc"])
+                for (prof, t), (_, r) in _soc().items() if t == tid and r["status"] in ("PASS", "FAIL")]
+        starts = [x[2] for x in sorted(rows)]
+        assert starts == sorted(starts), (tid, rows)
+
+
+def test_readiness_matrix_matches_the_receipts():
+    m = h.load(h.EVIDENCE / "readiness_matrix.json")
+    assert m["complete"] is True and m["missing"] == []
+    soc = _soc()
+    assert list(m["builds"]) and set(m["builds"]) == set(profile_by_id(REG))
+    entries = [(t, prof, e) for prof, row in m["builds"].items() for t, e in row.items()] + \
+              [(t, "none", e) for t, e in m["board"].items()]
+    for tid, prof, e in entries:
+        if "receipt" not in e:
+            assert tid == "U50-P02" and e["status"] == "NOT_RUN" and (prof, tid) not in soc
+            continue
+        p = h.EVIDENCE / e["receipt"]
+        r = h.load(p)
+        assert h.flow.sha256_file(p) == e["sha256"] and (r["test_id"], r["status"]) == (tid, e["status"]), p
+        assert prof == "none" or soc[(prof, tid)][0].resolve() == p.resolve(), "the matrix cites an older receipt"
+    assert all(e["status"] != "PASS" for e in m["board"].values())
 
 
 def test_board_preflight_blocked():
