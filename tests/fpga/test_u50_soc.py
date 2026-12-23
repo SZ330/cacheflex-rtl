@@ -683,7 +683,8 @@ def _cosim(tmp_path, monkeypatch, script: str, reports: list[dict], case="accept
     return rc, cases[0]
 
 
-_ROW = {"run": 0, "ok": True, "halted": False, "mailbox_state": 2, "mcause": 99, "mepc": "0x1", "exit_code": 0}
+_ROW = {"run": 0, "ok": True, "halted": False, "mailbox_state": 2, "mcause": 99, "mepc": "0x1", "exit_code": 0,
+        "telemetry": True, "spm_reads": 0, "spm_writes": 0, "spm_bridge_ops": 0, "spm_lsq_ops": 0}
 _GOOD = {"error": None, "correctness": {"verdict": "PASS", "norm_error": 0.0},
          "sections": [{"name": "scalar", "verdict": "PASS", "failing_elements": 0}]}
 _BAD = dict(_GOOD, correctness={"verdict": "FAIL"}, sections=[{"name": "scalar", "verdict": "FAIL", "failing_elements": 1}])
@@ -718,6 +719,23 @@ def test_cosim_verdict(tmp_path, monkeypatch, case, row, rc, reports, ok):
     assert (got == 0) == ok
     assert e["runs"][0]["mcause"] == (row["mcause"] if row["mailbox_state"] == 3 else None)
     assert [o["run"] for o in e["oracle"]] == list(range(len(reports)))
+
+
+@pytest.mark.parametrize("mode,case,counts,ok", [
+    ("bl", "selftest", (0, 0, 0, 0), True),
+    ("bl", "selftest", (1, 0, 0, 0), False),
+    ("cf", "selftest", (9, 8, 7, 6), True),
+    ("cf", "selftest", (9, 8, 0, 6), False),       # a CacheFlex workload that never bridged
+    ("cf", "accept_injected", (0, 0, 0, 0), True),  # no SPM use: this is the run the host reports as CF-OFF
+    ("cf", "accept_injected", (0, 0, 0, 1), False),
+    ("cf", "directed_cf_vec", (9, 9, 0, 9), True),  # this program has no bridge
+    ("cf", "directed_cf_vec", (9, 9, 1, 9), False),
+    ("cf", "directed_cf_bridge", (9, 9, 0, 9), False),
+])
+def test_cosim_spm_counters(mode, case, counts, ok):
+    import soc_cosim
+    row = dict(_ROW, **dict(zip(("spm_reads", "spm_writes", "spm_bridge_ops", "spm_lsq_ops"), counts)))
+    assert soc_cosim.spm_as_expected(mode, soc_cosim.CASES[case], [row]) is ok
 
 
 def test_cosim_without_a_result_line_fails(tmp_path, monkeypatch):

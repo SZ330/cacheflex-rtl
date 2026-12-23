@@ -19,8 +19,10 @@ before and after and never written.
 
 Results are `results/session.json` and one directory per step with the command, its output and the receipt of the tool
 (RESULT_SCHEMA, environment `u50_board`).  Tests that need numbers pass only when the host oracle recomputed the raw
-result buffer the guest wrote to HBM.  A `trap`, `timeout`, `exit`, `reject` or `interrupt` step passes when the receipt
-shows exactly that failure, so the receipt of such a step says `FAIL` and the session says `PASS`.
+result buffer the guest wrote to HBM.  The directed CacheFlex programs (U50-S02, S03, S06, S08, S09, S10) log every
+instruction instead, and the next step, `replay`, repeats the log on the ISA model.  A `trap`, `timeout`, `exit`,
+`reject` or `interrupt` step passes when the receipt shows exactly that failure, so the receipt of such a step says
+`FAIL` and the session says `PASS`.
 
 Without an `.xclbin` for a profile its tests are recorded as `BLOCKED`.  To add one: link it on the build host
 (`run_u50_soc.py link --platform ...`), make a new bundle with `--xclbin`, and copy that.

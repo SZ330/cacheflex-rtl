@@ -23,6 +23,7 @@
 // Build defines: TB_VLEN, TB_CF.
 #include "Vcf_u50_shell_top.h"
 #include "tb_common.h"
+#include "u50_mailbox_ext.h"
 #include "u50_result_fmt.h"
 
 using namespace tb;
@@ -39,6 +40,7 @@ enum : uint32_t { C_START = 1, C_HALT = 2, C_CLEAR = 8 };
 enum : uint32_t { S_BUSY = 1, S_HALTED = 2, S_DONE = 4, S_FAULT = 8, S_HBM = 16, S_SPM = 32 };
 constexpr uint64_t DRAM = 0x80000000ull, DRAM_SIZE = 0x10000000ull;
 constexpr uint64_t MAILBOX = 0x8FF00000ull, LOG = MAILBOX + 0x1000, LOG_BYTES = 0xFF000;
+constexpr uint64_t TELEM = MAILBOX + U50_MB_TELEM_OFFSET;
 
 struct Hbm {
     std::vector<uint8_t> m;
@@ -274,6 +276,7 @@ int main(int argc, char **argv) {
             for (auto &x : par) add_param(p, x);
             if (r) for (auto &x : par2) add_param(p, x);
             write_params(*s.h, p);
+            memset(&s.h->m[TELEM - DRAM], 0, U50_MB_EXT_BLOCK_BYTES);   // as the host does before every START
             memset(&s.h->m[res - DRAM], 0, std::min<uint64_t>(res_size, U50_RB_PAGE_BYTES));
             s.w64(ENTRY_PC_LO, e.entry); s.w64(IMAGE_ADDR_LO, e.lo); s.w64(IMAGE_SIZE_LO, e.hi - e.lo);
             s.w64(RESULT_ADDR_LO, shell_res ? shell_res : res); s.wr(RESULT_SIZE, res_size); s.wr(TIMEOUT_CYCLES, timeout); s.wr(RUN_ID, 100 + r);
@@ -296,6 +299,8 @@ int main(int argc, char **argv) {
             }
             uint32_t err = s.rd(ERROR_CODE), state = s.h->get<uint32_t>(MAILBOX + 8), code = s.h->get<uint32_t>(MAILBOX + 12);
             uint64_t tail = s.h->get<uint64_t>(MAILBOX + 0x70);
+            bool telem = s.h->get<uint32_t>(TELEM + U50_MB_TELEM_MAGIC_OFF) == U50_MB_TELEM_MAGIC &&
+                         s.h->get<uint32_t>(TELEM + U50_MB_TELEM_VERSION_OFF) == U50_MB_TELEM_VERSION;
             bool ok;
             if (halted) ok = !(st & S_BUSY) && (st & S_HALTED);
             else if (expect == "done") ok = (st & S_DONE) && !(st & S_FAULT) && !err && state == 2 && code == 0;
@@ -303,14 +308,21 @@ int main(int argc, char **argv) {
             else if (expect == "exit") ok = (st & S_DONE) && !(st & S_FAULT) && !err && state == 2 && code != 0;
             else if (expect == "mismatch") ok = (st & S_FAULT) && err == 8 && state == 4;
             else ok = (st & S_FAULT) && err == 5;
+            // the block the host needs from every finished or trapped guest, read from HBM like everything else
+            if (!halted && (expect == "done" || expect == "trap" || expect == "exit") && !telem) {
+                printf("FAIL no guest telemetry block in HBM\n");
+                ok = false;
+            }
             printf("RESULT {\"run\":%u,\"ok\":%s,\"halted\":%s,\"status\":%u,\"error_code\":%u,\"mailbox_state\":%u,\"exit_code\":%u,"
                    "\"cycles\":%" PRIu64 ",\"heartbeat\":%u,\"spm_reads\":%" PRIu64 ",\"spm_writes\":%" PRIu64
                    ",\"hbm_bytes\":%" PRIu64 ",\"fault_pc\":\"0x%" PRIx64 "\",\"mcause\":%" PRIu64 ",\"mepc\":\"0x%" PRIx64
-                   "\",\"vlen_bits\":%u,\"profile_code\":\"0x%x\",\"log_bytes\":%" PRIu64 "}\n",
+                   "\",\"vlen_bits\":%u,\"profile_code\":\"0x%x\",\"log_bytes\":%" PRIu64
+                   ",\"telemetry\":%s,\"spm_bridge_ops\":%" PRIu64 ",\"spm_lsq_ops\":%" PRIu64 "}\n",
                    r, ok ? "true" : "false", halted ? "true" : "false", st, err, state, code, s.rd64(CYCLE_LO), s.rd(HEARTBEAT),
                    s.rd64(SPM_READS_LO), s.rd64(SPM_WRITES_LO), s.rd64(HBM_BYTES_LO), s.rd64(FAULT_PC_LO),
                    s.h->get<uint64_t>(MAILBOX + 0x28), s.h->get<uint64_t>(MAILBOX + 0x30), s.h->get<uint32_t>(MAILBOX + 0x10),
-                   s.h->get<uint32_t>(MAILBOX + 0x18), tail);
+                   s.h->get<uint32_t>(MAILBOX + 0x18), tail, telem ? "true" : "false",
+                   s.h->get<uint64_t>(TELEM + U50_MB_TELEM_SPM_BRIDGE_OPS), s.h->get<uint64_t>(TELEM + U50_MB_TELEM_SPM_LSQ_OPS));
             fflush(stdout);
             bad += !ok;
             if (!halted && tail && tail < LOG_BYTES) {

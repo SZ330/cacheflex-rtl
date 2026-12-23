@@ -16,6 +16,7 @@
 #include "cacheflex_rt.h"
 #include "cf_util.h"
 #include "mailbox.h"
+#include "mb_telemetry.h"
 #include "monitor.h"
 #include "perf_counters.h"
 
@@ -114,6 +115,12 @@ void cf_platform_write(const char *s, size_t n) {
   uart_write(s, n);
 }
 
+/* SPM operations this program issued: published before the state word that ends the run */
+static void publish_telemetry(void) {
+  const cf_spm_sw_counters_t *k = &cf_spm_sw_counters;
+  cf_mb_publish_telemetry(k->spm_cp + k->spm_wb, k->spm_ld + k->spm_st);
+}
+
 /* ---- exit ---------------------------------------------------------------------------------------- */
 /* Every halt (CF_MCALL_EXIT, fatal trap, monitor or boot failure) ends here.  SW-010..013 / HREG-01..07:
  * the SPM is drained and released (cf_mon_spm_teardown; a no-op when fatal_trap already did it) before
@@ -124,7 +131,10 @@ void cf_platform_exit(long code) {
   int bad = cf_mon_spm_teardown(&released);
   if (bad && c == 0) c = CF_EXIT_SPM_TEARDOWN;
   cf_mb_write32(CF_MB_EXIT_CODE_OFFSET, c);
-  if (cf_mb_read32(CF_MB_STATE_OFFSET) == CF_MB_STATE_RUNNING) cf_mb_set_state(CF_MB_STATE_DONE);
+  if (cf_mb_read32(CF_MB_STATE_OFFSET) == CF_MB_STATE_RUNNING) {
+    publish_telemetry();
+    cf_mb_set_state(CF_MB_STATE_DONE);
+  }
   cf_mon_printf("[cf-monitor] exit code %u (%s), SPM ways released 0x%02x%s\n", (unsigned)c, c == 0 ? "PASS" : "FAIL",
                 (unsigned)released, bad ? " (SPM teardown FAILED)" : "");
   __asm__ volatile("fence rw, rw" ::: "memory");
@@ -214,6 +224,7 @@ static void fatal_trap(cf_trap_frame_t *f) {
   /* SW-010..013: with the trap-time spm_ctl / pending-bridge snapshot recorded, release the SPM
    * before TRAPPED is published */
   (void)cf_mon_spm_teardown(&released);
+  publish_telemetry();
   cf_mb_set_state(CF_MB_STATE_TRAPPED);
   cf_mon_printf("[cf-monitor] TRAP mcause=0x%lx mepc=0x%lx mtval=0x%lx priv=%lu vl=%lu vtype=0x%lx vstart=%lu "
                 "spm_ctl=0x%lx pending_bridges=%lu\n",

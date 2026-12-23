@@ -13,8 +13,8 @@
 //      cf_u50_hreg_ctrl: a watchdog, HBM error or HALT during the flush below reports this fault, not its own;
 //   5. wait until log_tail is stable over SETTLE_CYCLES (the monitor prints its last line after the state word);
 //   6. clean the lines the non-coherent host DMA reads next out of L1 / L2 with the InclusiveCache Flush64
-//      register (the L2 is inclusive: a flush probes the L1 D-cache first): mailbox, the written part of the log
-//      ring and, after DONE only, [RESULT_ADDR, RESULT_ADDR + RESULT_SIZE).  Each register write is acknowledged
+//      register (the L2 is inclusive: a flush probes the L1 D-cache first): the mailbox header page, the written part
+//      of the log ring and, after DONE only, [RESULT_ADDR, RESULT_ADDR + RESULT_SIZE).  Each register write is acknowledged
 //      only after its line was written back, and the SerialAdapter serves commands in order, so the final
 //      read-back proves all of them reached the memory port (HREG-03 "guest cleans before DONE");
 //   7. pulse done_o (state DONE; the exit code is in the mailbox, as with the host mock) or fault_o.
@@ -210,7 +210,7 @@ module cf_u50_tsi_host
           tail_seen_q <= 1'b1;
           cnt_q       <= '0;
           line_q      <= MM_MAILBOX_BASE;
-          line_end_q  <= MM_MAILBOX_BASE + 64'd128;    // header fields end at 0x78
+          line_end_q  <= LOG_BASE;   // the whole header page: guest telemetry is at 0xF80 (u50_mailbox_ext.h)
           seq_q       <= (tail_seen_q && x_rdata_q == tail_q) ? Q_FL_MB : Q_SETTLE;
         end
         Q_FL_MB: if (eval_q) begin

@@ -247,6 +247,17 @@ def test_t06_guest_telemetry_block_in_mailbox(tmp_path):
     assert d["guest_telemetry"] is None
 
 
+def test_t06_a_run_without_spm_use_is_declared_cf_off(tmp_path):
+    # registry cf_counter_rule: CF-ON needs SPM activity, CF-OFF and BL none; only the caller knows which was meant
+    def variant(cf, flags, *extra):
+        r = run_xor(tmp_path, sel="mock:vlen=128,mode=%s" % ("cf" if cf else "bl"), vlen=128, cf=cf, flags=flags, extra=extra)[0].r
+        assert r["cell_id"].split("/") == [h.profile(128, cf)["id"], r["variant"]]
+        return r["variant"]
+    assert variant(True, h.MG_USE_SPM) == variant(True, 0) == "CF-ON"
+    assert variant(True, 0, "--no-spm") == "CF-OFF"
+    assert variant(False, 0, "--no-spm") == variant(False, 0) != "CF-OFF"
+
+
 # ---------------------------------------------------------------- HOST-T07
 def test_t07_repeated_launch_with_reset(tmp_path):
     res, _ = run_xor(tmp_path, extra=["--repeat", "4"])

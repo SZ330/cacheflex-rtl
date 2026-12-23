@@ -4,7 +4,8 @@
   make_bundle.py make  --images DIR --out DIR --bundle-id ID [--soc-work DIR] [--xclbin DIR] [--index FILE]
   make_bundle.py check BUNDLE [--all]
 
-  --images    build directory of `make -C sw ENV=u50_board` (elf/<mode>-<vlen>/O3)
+  --images    build directory of `make -C sw ENV=u50_board` (elf/<mode>-<vlen>/O3) and then of
+              `make -C experiments/u50_rvv` (elf/cf-<vlen>/directed)
   --soc-work  work directory of run_u50_soc.py (<mode><vlen>/routed.dcp and xo/): kernels to link once the U50 platform
               is installed here
   --xclbin    directory with <profile id>.xclbin files
@@ -36,10 +37,16 @@ import run_u50_flow as flow  # noqa: E402
 
 BOARD = flow.U50 / "board"
 PROGRAMS = ("u50_accept", "gemm_bench", "attn_bench", "cf_selftest")
+DIRECTED = ("cf_vec", "cf_bridge")     # CacheFlex profiles only; built by experiments/u50_rvv/Makefile
 HOST = ("Makefile", "README.md", "cli/*", "include/*", "src/*", "tools/*")
 CONTRACTS = ("interface_registry.json", "generated/*.h")
 REPORTS = ("facts_routed.json", "timing_summary_routed.rpt", "utilization_slr_routed.rpt", "cdc_routed.rpt")
-GUEST_INPUTS = ("sw", "contracts", "host/include")   # everything a guest image is compiled from
+REPLAY = ("experiments/u50_rvv/replay.py", "experiments/phase2_cf_rtl/scripts/cfcheck.py",
+          "experiments/phase2_cf_rtl/scripts/p2lib.py",
+          *(f"tests/oracle/cforacle/{m}.py" for m in ("__init__", "archmodel", "isa", "registry")))
+# everything a guest image is compiled from
+GUEST_INPUTS = ("sw", "contracts", "host/include", "experiments/u50_rvv", "experiments/phase2_cf_rtl/tests",
+                "experiments/phase1_bl_qual/tests/common")
 BIG = 1 << 20     # larger files are hard-linked where possible
 
 
@@ -75,7 +82,7 @@ def revisions() -> OrderedDict:
         raise SystemExit("make_bundle: the Chipyard / Ocelot revisions are unknown")
     return OrderedDict([("parent", git("rev-parse", "HEAD")), ("chipyard", src["chipyard"]), ("ocelot", src["ocelot"]),
                         ("specs_sha256", specs_sha256(flow.ROOT)),
-                        ("worktree_clean", not git("status", "--porcelain", "--", "host", "sw", "contracts", "fpga/u50"))])
+                        ("worktree_clean", not git("status", "--porcelain", "--", "host", "fpga/u50", *GUEST_INPUTS))])
 
 
 def on_card_tests() -> OrderedDict:
@@ -109,15 +116,17 @@ def make(a) -> int:
             for p in sorted((flow.ROOT / base).glob(g)):
                 if p.is_file():
                     put(p, out / "src" / base / p.relative_to(flow.ROOT / base))
+    for f in REPLAY:
+        put(flow.ROOT / f, out / "src" / f)
     (out / "src" / "SOURCE_REVISIONS.json").write_text(json.dumps(rev, indent=1) + "\n")
     (out / "xclbin").mkdir()
     profiles, sources = [], set()
     for vlen, mode, pid in plan.order():
-        elf = a.images / "elf" / f"{mode}-{vlen}" / "O3"
-        for prog in PROGRAMS:
-            put(elf / f"{prog}.elf", out / "guest" / pid / f"{prog}.elf")
-            put(elf / f"{prog}.manifest.json", out / "guest" / pid / f"{prog}.manifest.json")
-            m = json.loads((elf / f"{prog}.manifest.json").read_text())
+        elf = a.images / "elf" / f"{mode}-{vlen}"
+        for sub, prog in [("O3", p) for p in PROGRAMS] + [("directed", p) for p in DIRECTED if mode == "cf"]:
+            put(elf / sub / f"{prog}.elf", out / "guest" / pid / f"{prog}.elf")
+            put(elf / sub / f"{prog}.manifest.json", out / "guest" / pid / f"{prog}.manifest.json")
+            m = json.loads((elf / sub / f"{prog}.manifest.json").read_text())
             if (m["hardware_profile_id"], m["vlen_bits"]) != (pid, vlen):
                 raise SystemExit(f"make_bundle: {elf / prog} is for {m['hardware_profile_id']}, not {pid}")
             sources.add(m["source_sha"])

@@ -6,6 +6,7 @@ receipts.  Every command is a list of words; `{...}` words are filled in per pro
   {dev}      --device argument (xrt:<BDF>)             {xclbin}  the profile's .xclbin
   {guest}    guest/<profile id>                        {other}   guest/<id of another width of the same variant>
   {otherx}   the .xclbin of that other width           {out}     output directory of the step
+  {vlen}     VLEN of the profile                       {prev}    output directory of the step before
 
 What a step must show is `expect`:
   pass       receipt status PASS: the host oracle recomputed the raw result buffer
@@ -16,6 +17,7 @@ What a step must show is `expect`:
   reject     the host refused before START
   interrupt  SIGINT after `after_s` seconds: exit code 130 and never PASS
   tool       the command exits 0, or 2 with a receipt that has no error (information tools report NOT_RUN)
+  replay     every logged instruction of the run before agrees with the ISA model (replay.py exits 0 and says PASS)
 """
 from collections import OrderedDict
 
@@ -31,6 +33,9 @@ SHELL = "xilinx_u50_gen3x16_xdma_5_202210_1"
 ACCEPT = {"scalar": 0x01, "fp16_fma": 0x02, "vector_registers": 0x04, "vector_ops": 0x08, "load_store_stream": 0x10,
           "vstart_store": 0x20, "layer": 0x40}
 GEMM = ("W1", "W2", "W3", "W4", "W5", "W6", "W7")
+
+
+NO_SPM = ["--no-spm"]     # only `layer` uses the SPM: the other sections run as CF-OFF on a CacheFlex card
 
 
 def order(vlens=VLENS, modes=("bl", "cf")):
@@ -51,11 +56,12 @@ def run(prog, expect, oracle=(), params=(), timeout_s=600, only=None, xclbin="{x
 
 def accept(*sections, **kw):
     params = [("CF_ACCEPT_TESTS", hex(sum(ACCEPT[s] for s in sections)))] + list(kw.pop("params", ()))
-    return run("u50_accept", "pass", sections, params, **kw)
+    extra = list(kw.pop("extra", ())) + ([] if "layer" in sections else NO_SPM)
+    return run("u50_accept", "pass", sections, params, extra=extra, **kw)
 
 
 def fault(kind, expect, **kw):
-    return run("u50_accept", expect, (), [("CF_ACCEPT_TESTS", "0x1"), ("CF_ACCEPT_FAULT", kind)], **kw)
+    return run("u50_accept", expect, (), [("CF_ACCEPT_TESTS", "0x1"), ("CF_ACCEPT_FAULT", kind)], extra=NO_SPM, **kw)
 
 
 def tool(*cmd, **kw):
@@ -152,19 +158,30 @@ for _i, (_w, _s) in enumerate(HW, 1):
     test("FPGA-HW-%02d" % _i, "directed on-board check: " + _w, _s)
 
 # ---- CacheFlex ------------------------------------------------------------------------------------------------------
-PORT = ("the directed Phase 2 program (experiments/phase2_cf_rtl/tests/%s) reports through the simulator's HTIF and has "
-        "no board image yet")
+REPLAY = ("python3", "src/experiments/u50_rvv/replay.py")
+OPS_GPA, OPS_BYTES = "0x8f000000", "0x80000"     # p1_outbuf of experiments/u50_rvv/board.ld
+
+
+def directed(prog, *cases):
+    """A directed Phase 2 program (experiments/u50_rvv), then the replay of its instruction log on the ISA model."""
+    return [run(prog, "control", timeout_s=900, extra=["--result-gpa", OPS_GPA, "--result-size", OPS_BYTES, "--output", "{out}/ops.bin",
+                                                       "--output-size", OPS_BYTES]),
+            tool(*REPLAY + ("--program", prog, "--vlen", "{vlen}", "--ops", "{prev}/ops.bin", "--console", "{prev}/console.txt",
+                            "--cases", ",".join(cases), "--json", "{out}/replay.json"), expect="replay")]
+
+
 CF_GEMM = gemm(GEMM[3:4])
 test("U50-S01", "way allocation and release", SELFTEST, variant=CF)
-test("U50-S02", "clean 64 B conversion", variant=CF, missing=PORT % "cf_vec.c")
-test("U50-S03", "dirty 64 B conversion", variant=CF, missing=PORT % "cf_vec.c")
+test("U50-S02", "clean 64 B conversion", *directed("cf_vec", "V-005/"), variant=CF)
+test("U50-S03", "dirty 64 B conversion", *directed("cf_vec", "V-006/"), variant=CF)
 test("U50-S04", "spm_st / spm_ld", SELFTEST, CF_GEMM, variant=CF)
 test("U50-S05", "coherent spm_cp", CF_GEMM, variant=CF)
-test("U50-S06", "coherent spm_wb", variant=CF, missing=PORT % "cf_bridge.c")
+test("U50-S06", "coherent spm_wb", *directed("cf_bridge", "V-009/"), variant=CF)
 test("U50-S07", "concurrent normal and SPM accesses", CF_GEMM, variant=CF)
-test("U50-S08", "branch squash", variant=CF, missing=PORT % "cf_isa.c")
-test("U50-S09", "faulting bridge", variant=CF, missing=PORT % "cf_vm.c")
-test("U50-S10", "O-01..12 ordering hazards", variant=CF, missing=PORT % "cf_bridge.c")
+test("U50-S08", "branch squash", *directed("cf_bridge", "V-012/"), variant=CF)
+test("U50-S09", "faulting bridge", *directed("cf_bridge", "V-011/", "O-11/"), variant=CF,
+     note="physical addresses outside the DRAM; translation faults are in cf_vm.c, which is not packaged")
+test("U50-S10", "O-01..12 ordering hazards", *directed("cf_bridge", *["O-%02d/" % i for i in range(1, 13)]), variant=CF)
 test("U50-S11", "HBM backpressure", gemm(GEMM[4:5]), variant=CF)
 test("U50-S12", "owner reuse", SELFTEST, variant=CF)
 test("U50-S13", "context switch with live SPM state", SELFTEST, variant=CF,
@@ -237,5 +254,5 @@ def example(tid):
     other = 256 if v == 128 else 128
     oid = dict(PROFILES[other])[m]
     kw = dict(dev="xrt:$U50_BDF", bdf="$U50_BDF", mgmt="$U50_MGMT_BDF", xclbin="xclbin/%s.xclbin" % p, guest="guest/" + p,
-              other="guest/" + oid, otherx="xclbin/%s.xclbin" % oid, out="$OUT")
+              other="guest/" + oid, otherx="xclbin/%s.xclbin" % oid, out="$OUT", prev="$OUT", vlen=v)
     return [" ".join(fill(s["cmd"], **kw)) for s in T[tid]["steps"]]

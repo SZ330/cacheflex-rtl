@@ -116,17 +116,19 @@ class Session:
         os.replace(str(tmp), str(self.out / "session.json"))
 
     # ---- one step -----------------------------------------------------------------------------------------------------
-    def words(self, vlen, mode, prof, out):
+    def words(self, vlen, mode, prof, out, prev=""):
         other = dict(plan.PROFILES[256 if vlen == 128 else 128])[mode]
         r = self.root
         return dict(dev="xrt:" + self.a.device, bdf=self.a.device, mgmt=self.a.mgmt or "", out=out,
                     xclbin=r / "xclbin" / (prof + ".xclbin"), guest=r / "guest" / prof, other=r / "guest" / other,
-                    otherx=r / "xclbin" / (other + ".xclbin"))
+                    otherx=r / "xclbin" / (other + ".xclbin"), vlen=vlen, prev=prev)
 
     def execute(self, tid, step, words, out):
         cmd = plan.fill(step["cmd"], **words)
-        ours = cmd[0].startswith("u50-")
-        if not ours and (cmd[0] not in READ_ONLY or cmd[1] not in READ_ONLY[cmd[0]]):
+        ours, replay = cmd[0].startswith("u50-"), tuple(cmd[:2]) == plan.REPLAY
+        if replay:
+            cmd = [sys.executable, "-I", str(self.root / cmd[1])] + cmd[2:]
+        elif not ours and (cmd[0] not in READ_ONLY or cmd[1] not in READ_ONLY[cmd[0]]):
             raise RuntimeError("refused: %s is not a read-only board tool command" % " ".join(cmd[:2]))
         if ours:
             cmd = [str(self.bin / cmd[0])] + cmd[1:] + ["--test-id", tid, "--receipt", str(out / "receipt.json"), "--quiet"]
@@ -191,9 +193,12 @@ class Session:
                 self.kept[step["keep"]] = text
             if step.get("same_as") and self.kept.get(step["same_as"]) != text:
                 bad.append("the flash / platform report changed")
+        elif want == "replay":
+            if code != 0 or not text.startswith("PASS "):
+                bad.append("replay exit code %d: %s" % (code, text.strip()[:300]))
         elif not rec:
             return ["no receipt (exit code %d)" % code]
-        for r in rec if want != "tool" else []:
+        for r in rec if want not in ("tool", "replay") else []:
             h, run = r.get("host") or {}, (r.get("host") or {}).get("run") or {}
             mb, st = run.get("mailbox") or {}, r.get("status")
             if want == "pass":
@@ -241,9 +246,10 @@ class Session:
         elif t["missing"]:
             e["status"], e["reasons"] = "BLOCKED", [t["missing"]]
         else:
+            out = ""
             for i, step in enumerate(t["steps"], 1):
-                out = self.out / prof / tid / ("%02d" % i)
-                words = self.words(vlen, mode, prof, out)
+                prev, out = out, self.out / prof / tid / ("%02d" % i)
+                words = self.words(vlen, mode, prof, out, prev)
                 need = [str(words[k]) for k in ("xclbin", "otherx") if "{%s}" % k in " ".join(step["cmd"])]
                 gone = [n for n in need if not Path(n).is_file()]
                 if gone:

@@ -154,7 +154,7 @@ TB_TEST(done_flushes_results) {
     s.run_guest(ST_DONE, 3);
     s.put64(MB + 0x70, 200);
     s.finish();
-    expect_flush(s, {{MB, MB + 128}, {LOG, LOG + 200}, {0x8F000040, 0x8F000140}});
+    expect_flush(s, {{MB, MB + 0x1000}, {LOG, LOG + 200}, {0x8F000040, 0x8F000140}});
     TB_EQ(s.done, 1, "done");
 }
 
@@ -163,12 +163,12 @@ TB_TEST(unaligned_and_empty_result) {
     s.d->result_addr_i = 0x8F00003Cull; s.d->result_size_i = 8;    // straddles two lines
     s.run_guest(ST_DONE, 1);
     s.finish();
-    expect_flush(s, {{MB, MB + 128}, {0x8F000000, 0x8F000044}});
+    expect_flush(s, {{MB, MB + 0x1000}, {0x8F000000, 0x8F000044}});
     S e(4);
     e.d->result_size_i = 0;
     e.run_guest(ST_DONE, 1);
     e.finish();
-    expect_flush(e, {{MB, MB + 128}});
+    expect_flush(e, {{MB, MB + 0x1000}});
 }
 
 TB_TEST(log_is_clipped_to_the_ring) {
@@ -177,7 +177,7 @@ TB_TEST(log_is_clipped_to_the_ring) {
     s.run_guest(ST_DONE, 1);
     s.put64(MB + 0x70, 0x123456789ull);     // byte counter far past the ring size: the whole ring is flushed
     s.finish(3000000);
-    expect_flush(s, {{MB, MB + 128}, {LOG, LOG + LOG_BYTES}});
+    expect_flush(s, {{MB, MB + 0x1000}, {LOG, LOG + LOG_BYTES}});
 }
 
 TB_TEST(log_tail_settles) {
@@ -189,7 +189,7 @@ TB_TEST(log_tail_settles) {
     };
     s.finish();
     TB_EQ(tails, 5, "tail read until two equal values");
-    expect_flush(s, {{MB, MB + 128}, {LOG, LOG + 256}, {0x8F000040, 0x8F000140}});
+    expect_flush(s, {{MB, MB + 0x1000}, {LOG, LOG + 256}, {0x8F000040, 0x8F000140}});
 }
 
 TB_TEST(trap_codes) {
@@ -203,7 +203,7 @@ TB_TEST(trap_codes) {
         TB_EQ(s.code, cause == 24 ? 6 : 4, "fault code");
         TB_EQ(s.fault_pc, 0x80004E30ull, "fault PC");
         TB_CHECK(s.pend_at && s.pend_at < s.end_at, "the fault is known before its log is flushed");
-        expect_flush(s, {{MB, MB + 128}});      // mailbox and log only: a faulted run has no results
+        expect_flush(s, {{MB, MB + 0x1000}});      // mailbox and log only: a faulted run has no results
     }
 }
 

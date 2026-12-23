@@ -921,6 +921,24 @@ static void t_receipt_policy(void) {
     CHECK(u50_receipt_missing_evidence(r, missing, sizeof(missing)) == 0);
     if (missing[0]) fprintf(stderr, "  missing: %s\n", missing);
     CHECK(u50_receipt_finalize(r, &ok) == 0 && !strcmp(u50_jgetstr(r, "status"), "PASS"));
+    /* cf_counter_rule: a CF-ON run must have used the SPM, a BL or CF-OFF run must not have */
+    static const char *const ctr[] = {"measurements.counters.spm_reads", "measurements.counters.spm_writes",
+                                      "measurements.counters.spm_bridge_ops"};
+    u50_receipt_set_spm_unused(r);
+    CHECK(!strcmp(u50_jgetstr(r, "variant"), "BL")); /* nothing to declare on a BL card */
+    u50_jset(r, "variant", u50_jstr("CF-ON"));
+    CHECK(u50_receipt_missing_evidence(r, missing, sizeof(missing)) == 1 && strstr(missing, "SPM activity"));
+    u50_receipt_set_spm_unused(r);
+    CHECK(!strcmp(u50_jgetstr(r, "variant"), "CF-OFF"));
+    CHECK(u50_receipt_missing_evidence(r, missing, sizeof(missing)) == 0);
+    for (size_t i = 0; i < 3; i++) {
+        u50_jsetpath(r, ctr[i], u50_jint(1));
+        CHECK(u50_receipt_missing_evidence(r, missing, sizeof(missing)) == 1 && strstr(missing, "no SPM activity"));
+        u50_jset(r, "variant", u50_jstr("CF-ON"));
+        CHECK(u50_receipt_missing_evidence(r, missing, sizeof(missing)) == 0);
+        u50_jset(r, "variant", u50_jstr("CF-OFF"));
+        u50_jsetpath(r, ctr[i], u50_jint(0));
+    }
     u50_json_free(r);
     /* the same evidence on a CF cell without bridge counters cannot PASS */
     r = receipt_for("xrt:0");

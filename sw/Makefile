@@ -121,7 +121,7 @@ PROG_SRC_attn_bench    := apps/attn_bench.c
 PROG_SRC_l2_microbench := kernels/l2_microbench.c
 PROG_SRC_u50_accept    := apps/u50_accept.c
 HDRS := $(wildcard $(SW)/*/*.h) $(wildcard $(ROOT)/contracts/generated/*.h) $(GEN)/cf_registry_gen.h \
-        $(ROOT)/host/include/u50_result_fmt.h
+        $(ROOT)/host/include/u50_result_fmt.h $(ROOT)/host/include/u50_mailbox_ext.h
 
 VARIANTS := bl cf
 vdef = -DCF_VARIANT_CF=$(if $(filter cf,$(1)),1,0)

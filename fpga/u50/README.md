@@ -10,9 +10,9 @@ synthesizable SystemVerilog plus the scripts that verify it; nothing on this hos
 |---|---|
 | `rtl/` shell (HREG-MAP-1 registers, HBM range / 4 KiB guard + AXI isolation, CATTRIP, SLR slices) | Verilator suites pass; Vivado 2025.1 OOC synth + route PASS at VLEN 128..2048 |
 | Guest | **CFMG scripted guest stub** (`cf_u50_guest_stub`, mirrors `host/include/u50_mock_guest.h`), *not* a RISC-V core.  CAPABILITIES = `0x1C` (HBM, COUNTERS, GUEST_RESET): no RVV / CF / PRECISE whatever `VLEN_BITS` / `CF_ENABLE` say |
-| Ocelot BL/CF SoC at the guest port (`GUEST_KIND=1`) | Integrated (`rtl/soc/`): the Phase 1/2 Chipyard exports, co-simulated through the shell and built out of context by `run_u50_soc.py`; see "Ocelot SoC build" below and the BUILD-06 / U50-P02 / BUILD-07 receipts for the state of each profile |
+| Ocelot BL/CF SoC at the guest port (`GUEST_KIND=1`) | Integrated (`rtl/soc/`): the Phase 1/2 Chipyard exports, co-simulated through the shell and built out of context by `run_u50_soc.py`; see "Ocelot SoC build" below and the BUILD-06 / BUILD-07a / BUILD-07b receipts for the state of each profile |
 | `.xclbin` / bitstream | **BLOCKED** - needs the installed `xilinx_u50_gen3x16_xdma_*` platform and XRT (absent) |
-| Board tests U50-B01..B08 | **BLOCKED** - no U50 attached; read-only probes only, never a `u50_board` PASS |
+| Board tests | **BLOCKED** - no U50 attached; read-only probes only, never a `u50_board` PASS.  Everything they need is packaged by `scripts/make_bundle.py`; see "On-card tests" |
 
 The receipts of `run_u50_flow.py synth | route` are shell-only (pre-SoC) receipts (U50_FPGA_HOST_SPEC.md sections 1-2):
 `runtime_mode: none`, `build_profile: none`, `variant: U50-SHELL-GUEST-STUB`, `classification:
@@ -26,7 +26,7 @@ DIAGNOSTIC_BRINGUP`, `architecture: riscv64`.
 
 They prove the *platform* (shell + crossing + constraints) builds and closes timing at the stated shell clock
 (spec section 1: not an Ocelot timing guarantee), not that an Ocelot SoC does, and never claim
-`U50_SCALAR_READY`, `U50_RVV_*_READY` or BUILD-06 / BUILD-07.
+`U50_SCALAR_READY`, `U50_RVV_*_READY` or BUILD-06 / BUILD-07a / BUILD-07b.
 
 ## Layout
 
@@ -62,9 +62,13 @@ scripts/audit_xdc_cattrip.py
 scripts/run_u50_flow.py     shell-only Vivado flow + RESULT_SCHEMA receipts, per-width build gates
 scripts/soc_filelist.py     module closure of a Chipyard export, recorded source fix-ups, staging with SHA-256s
 scripts/run_soc_sim.py      Verilator co-simulation of the shell with the staged SoC
-scripts/record_soc_sim.py   summary of finished co-simulations, bound to the present sources (diagnostic, no receipt)
+scripts/soc_cosim.py        directed co-simulation cases judged by the host oracle, with a summary (diagnostic, no receipt)
 scripts/board_receipts.py   BLOCKED receipts of the on-card tests; evidence/readiness_matrix.json (every gate, every profile)
-scripts/run_u50_soc.py      resumable Vivado build of the shell with the staged SoC + BUILD-06/07, U50-P02 receipts
+scripts/run_u50_soc.py      resumable Vivado build of the shell with the staged SoC + BUILD-06 / 07a / 07b receipts
+scripts/hw015_eval.py       lane decoupling estimate of the widths that do not fit (HW015_LANE_DECOUPLING.md)
+scripts/make_bundle.py      SHA-256-indexed deployment bundle for the board host
+board/                      top of that bundle: test plan (every on-card command), session runner, instructions
+bundle/INDEX.json           index of the bundle the BLOCKED board receipts name; the bundle itself is not in git
 evidence/<date>/<run_id>/   committed receipts (manifest.json) and Vivado reports of the evidence run
 ```
 
@@ -89,11 +93,11 @@ python3 fpga/u50/scripts/run_u50_flow.py route --vlen 128          # shell-only 
 python3 fpga/u50/scripts/run_u50_flow.py synth --all               # ascending 128 -> 2048
 python3 fpga/u50/scripts/run_u50_flow.py board-xdc                 # place both board XDCs, J18 facts + audit
 python3 fpga/u50/scripts/run_u50_flow.py preflight                 # U50-B01..B08 (BLOCKED without a card)
-python3 fpga/u50/scripts/run_u50_flow.py soc-blocked --vlen 2048   # BLOCKED BUILD-06/07 of SoC profiles not built
+python3 fpga/u50/scripts/run_u50_flow.py soc-blocked --vlen 2048   # BLOCKED BUILD-06/07a/07b of SoC profiles not built
 python3 fpga/u50/scripts/run_u50_flow.py all --out-root fpga/u50/evidence   # the committed evidence run
 python3 fpga/u50/scripts/run_u50_flow.py validate <manifest.json>...
 
-# BUILD_REPRO_SPEC section 4 entry points = the per-width full-SoC BUILD-06 / BUILD-07 gates
+# BUILD_REPRO_SPEC section 4 entry points = the per-width full-SoC BUILD-06 / BUILD-07a / BUILD-07b gates
 make u50-synth-128    # scripts/run_u50.sh -> scripts/flows/u50_synth.sh -> run_u50_flow.py synth --vlen 128 --build-gate
 make u50-route-128    # scripts/run_u50.sh -> scripts/flows/u50_route.sh -> run_u50_flow.py route --vlen 128 --build-gate
 ```
@@ -101,8 +105,8 @@ make u50-route-128    # scripts/run_u50.sh -> scripts/flows/u50_route.sh -> run_
 `--build-gate` (used only by the `scripts/flows/u50_{synth,route}.sh` wrappers) runs the shell flow for the
 width (U50-P01, or U50-P01 + U50-P02) and then the width's BL and CF SoC: with `CF_U50_SOC_ROOT=<export tree>`
 (the directory holding `phase1_bl_qual/` and `phase2_cf_rtl/`) it builds them with `run_u50_soc.py`; without it
-the BUILD-06 / BUILD-07 receipts are **BLOCKED** and cite the shell receipt, never substituting it.  Exit code
-0 = gate PASS, 2 = gate BLOCKED (BUILD-07 always is while no platform is installed), 1 = something FAILED.
+the BUILD receipts are **BLOCKED** and cite the shell receipt, never substituting it.  Exit code 0 = gate PASS,
+2 = gate BLOCKED or UNSUPPORTED (BUILD-07b always is BLOCKED while no platform is installed), 1 = something FAILED.
 `make` receipts go to `${CF_OUT_ROOT:-out}/`.  A Vivado step takes over an hour from VLEN 1024 on.
 
 Receipts go to `<out-root>/<UTC date>/<run_id>/<cell>/<stage>/manifest.json` (default out-root `out/`,
@@ -115,7 +119,10 @@ receipt records the netlist SHA-256 (funcsim netlist without its volatile Date /
 ```sh
 S=fpga/u50/scripts
 python3 $S/soc_filelist.py stage --export-root <export tree> --mode bl --vlen 128 -d out/soc/bl_128
-python3 $S/run_soc_sim.py run --mode bl --vlen 128 --soc out/soc/bl_128 -- --elf <u50_board cf_selftest.elf>
+make -C sw ENV=u50_board B=$PWD/out/sw_u50 all && make -C experiments/u50_rvv B=$PWD/out/sw_u50
+make -C host BUILD_DIR=$PWD/out/host
+python3 $S/soc_cosim.py --soc-root out/soc --images out/sw_u50/elf --oracle-bin out/host/bin/u50-oracle --out out/cosim \
+    --profiles bl_128 --cases accept,accept_no_flush,vstart,fault_illegal,selftest
 python3 $S/run_u50_soc.py build --mode bl --vlen 128 --soc out/soc/bl_128      # synth,floorplan,place,route,report
 python3 $S/run_u50_soc.py receipts --mode bl --vlen 128 --out-root fpga/u50/evidence
 ```
@@ -129,18 +136,52 @@ python3 $S/run_u50_soc.py link --mode bl --vlen 128 --platform <U50 .xpfm>     #
 #   u50-run --device xrt:0 --program cacheflex_top.xclbin --elf <u50_board image>
 ```
 
-* `package` elaborates the packaged IP and fails on a black box.  `link.cfg` maps `m_axi_hbm` to HBM PC0..PC7 and
-  asks for the stated clock.  Sign off timing again inside the shell after linking.
+* `package` elaborates the packaged IP and fails on a black box.  `link.cfg` maps `m_axi_hbm` to HBM PC0 (the 256 MiB
+  the SoC decodes) and asks for the stated clock.  Sign off timing again inside the shell after linking.
 * The SoC, the L2 and the shell run on the single `ap_clk`; the stated clock of each profile is in `STATED`
   (`run_u50_soc.py`).  Each step is one Vivado process and can be rerun alone with `--steps`.
 * The build is **out of context on the bare XCU50**, because no U50 platform is installed here: routed WNS / TNS
-  are not an in-shell sign-off, and there is no `.xclbin`.  BUILD-07 of a profile that meets timing therefore stays
-  BLOCKED on the bitstream; of one that does not route it is FAIL.
-* `soc_filelist.py` edits two exported files (three for BL) so that Vivado accepts them and infers no latches;
-  each edit is recorded with its reason in `soc.json` and in the receipts.
+  are not an in-shell sign-off, and there is no `.xclbin`.  BUILD-07a (place, route, timing out of context) and
+  BUILD-07b (platform link and bitstream) are separate receipts, and BUILD-07b is BLOCKED for every profile.
+* Capacity is judged after `opt_design`, and the receipt holds the utilization before and after it.  A width that does not
+  fit the chip (BUILD-06, BUILD-07a) or the base_5 dynamic region (BUILD-07a) is UNSUPPORTED for exactly that part,
+  variant, VLEN and DLEN.  [HW015_LANE_DECOUPLING.md](HW015_LANE_DECOUPLING.md) estimates what narrower lanes would save.
+* `soc_filelist.py` edits a few exported files; each edit is recorded with its reason in `soc.json` and in the receipts.
+  Most make Vivado accept the file without latches.  One changes behaviour: the BL export gets the VLEN-parameterized
+  `vstart` register-group decode in `tt_store_buffer.sv` that the CF export already has.  So a U50 BL build is not the
+  Phase 1 BL netlist: without that edit the BL core restarts a multi-register store at the wrong register when VLEN is
+  not 256.  The Phase 1 results are unchanged and say nothing about the edited file.
 * The host is not coherent with the SoC's L2, so `cf_u50_tsi_host` flushes the mailbox, the used part of the log
-  ring and the result window with the L2 `Flush64` register before it raises DONE or FAULT.
-* The exported SoC decodes 256 MiB of DRAM at `0x8000_0000`, not the registry's 2 GiB `u50_board` window.
+  ring and the result window with the L2 `Flush64` register before it raises DONE.  On a fault, a timeout or an HBM error
+  the flush is bounded, and skipped when HBM is not usable, so it never holds back FAULT, ERROR_CODE or FAULT_PC.
+* The exported SoC decodes 256 MiB of DRAM at `0x8000_0000` (HBM PC0), not the registry's 2 GiB `u50_board` window.  The
+  guest images are linked for it, and the monitor rejects pointers above it.
+
+### Limits of the vector unit that these builds inherit
+
+* **A vector store restarted with `vstart != 0` can hang**, on BL and on CF.  The store buffer sends 64-byte beats and
+  drops the registers below `vstart` instead of padding the beat.  At VLEN 128 and 256 a store that restarts at a register
+  which does not begin a 64-byte beat waits forever; the host sees a timeout.  `u50_accept` tests restarts only at
+  registers that do begin a beat.  The `vstart` decode edit above does not remove this limit.
+* The other known gaps of the Ocelot vector unit are listed in `results/phase1/bl_qualification_report.md`.
+
+### On-card tests
+
+`board/board_plan.py` holds the exact commands, the expected outcome and the scope of every on-card test, and
+`board/board_session.py` runs them on the board host: [board/README.md](board/README.md).  Nothing here opens a remote
+session.  On this host the tests are BLOCKED receipts that name the bundle:
+
+```sh
+make -C sw -j4 ENV=u50_board B=$PWD/out/sw_u50 all && make -C experiments/u50_rvv -j4 B=$PWD/out/sw_u50
+python3 $S/make_bundle.py make --images out/sw_u50 --soc-work <work> --out <dir> --bundle-id <id> --index fpga/u50/bundle/INDEX.json
+python3 $S/board_receipts.py blocked --bundle fpga/u50/bundle/INDEX.json --out-root fpga/u50/evidence
+python3 $S/board_receipts.py matrix <evidence run directories>... --out fpga/u50/evidence/readiness_matrix.json
+```
+
+U50-S02, S03, S06, S08, S09 and S10 run directed Phase 2 programs and replay their instruction logs on the ISA model:
+[experiments/u50_rvv/README.md](../../experiments/u50_rvv/README.md).
+
+`u50-bench` runs scripted guests that only the mock executes, so on the card HOST-T12 is `u50-run` once per profile.
 
 ### Results (Vivado 2025.1, `xcu50-fsvh2104-2-e`, stated clock 50 MHz, out of context)
 
@@ -182,8 +223,8 @@ The device has 871,680 LUTs.  Fmax is `1 / (period - WNS)` of the routed design,
 A shell or SoC build receipt is PASS only if Vivado exited 0 and: zero black boxes; the clocks Vivado sees equal the
 XDC-declared clocks; `check_timing` reports no unclocked / unconstrained endpoints, missing I/O delays,
 multiple clocks or loops; `report_cdc` has no Critical / Warning rule; DRC has no Error / Critical Warning; the
-netlist needs no more LUT / FF / DSP / BRAM / URAM than the device has (after synthesis: before `opt_design`);
-and, after routing, WNS / TNS / WHS / THS / WPWS / TPWS >= 0 and no unrouted nets.  Otherwise the receipt is
+netlist needs no more LUT / FF / DSP / BRAM / URAM than the device has (SoC builds: after `opt_design`; the shell alone:
+after synthesis); and, after routing, WNS / TNS / WHS / THS / WPWS / TPWS >= 0 and no unrouted nets.  Otherwise the receipt is
 FAIL with `measurements.fpga.status_reasons`.  Per-SLR LUT / FF / DSP / BRAM / URAM come from the pblock
 utilization after synthesis and from `report_utilization -slr` after routing.
 

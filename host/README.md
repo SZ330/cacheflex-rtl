@@ -7,7 +7,7 @@ This directory implements U50_FPGA_HOST_SPEC.md §§3-4:
 - the mock-device side of the HOST-T01..T12 integration tests.
 
 ```
-make -C host [BUILD_DIR=DIR]        # libu50host.a, bin/u50-{info,load,run,dump,reset,bench}, unit tests
+make -C host [BUILD_DIR=DIR]        # libu50host.a, bin/u50-{info,load,run,dump,reset,bench,oracle}, unit tests
 make -C host test                   # C unit tests (mock device) + C++ API check
 make -C host U50_WITH_XRT=1         # also link the XRT native backend (needs $XILINX_XRT)
 bash scripts/check_host_sw.sh       # preflight + tests/host (builds host/ into a scratch dir)
@@ -24,6 +24,8 @@ bash scripts/check_host_sw.sh       # preflight + tests/host (builds host/ into 
 | `src/u50_mock.c` | Register-accurate HREG-MAP-1 model with guest DRAM. It executes CFMG scripted guests (`include/u50_mock_guest.h`). |
 | `src/u50_xrt.c`, `src/u50_xrt_impl.cpp` | XRT backend. Without `U50_WITH_XRT` it fails closed with `BLOCKED`. |
 | `src/u50_receipt.c` | RESULT_SCHEMA receipts and the status policy. |
+| `include/u50_result_fmt.h` | Raw result image (`CFRB`) and run parameters (`CFPB`) shared with the guest programs. |
+| `src/u50_oracle.c` | Independent reference of every result section, computed on the host from the seed alone: bit-exact, or FP64 accumulation for the FP16 GEMM and attention outputs. |
 | `cli/u50_cli.c` | Multi-call CLI selected by `argv[0]`. |
 | `tools/gen_u50_registry.py` | Generates the registry-derived strings and key lists. |
 | `tests/` | C unit tests and the C++ header check. |
@@ -67,6 +69,18 @@ Select a device with `--device`. If you don't, the CLI uses `$U50_DEVICE`, and t
 - `artifacts[]` records a SHA-256 for each of: `opensbi`, `linux_image`, `dtb`, `initramfs`, `boot_manifest`, and any staged `guest_elf`.
 - The PID-1 readiness marker defaults to `CACHEFLEX_PID1_READY`. A manifest can override it with `pid1_ready_marker`.
 
+## Raw results and the numerical oracle
+
+The console is telemetry. A guest's own `PASS` line or `CFRES` checksum never decides a numerical result.
+
+- `u50_accept`, `gemm_bench` and `attn_bench` write the raw bytes they computed into the result buffer (`RESULT_ADDR`, `RESULT_SIZE`; `--result-gpa`, `--result-size`) as one `CFRB` image.
+- `--oracle SECTION[,...]` downloads that image after `DONE`, recomputes every section and requires the named ones. A section that is missing, incomplete or outside its tolerance fails the run.
+- `u50-oracle --image FILE --oracle SECTION[,...] [--vlen BITS] [--variants bl|cf]` checks a saved image without a device.
+- The host clears the first page of the buffer before `START`, so results of an earlier run are never read as new ones.
+- `--param NAME=VALUE` sets a run parameter. Parameters go to the guest in the last 4 KiB page of `HOST_SHARED`, because the guest cannot read `RESULT_ADDR` from the host registers. That page is therefore not usable as result space.
+- `--no-spm` declares that the program does not use the SPM. On a CacheFlex card the receipt variant is then `CF-OFF`. A `CF-ON` run without SPM activity cannot `PASS`, and neither can a `BL` or `CF-OFF` run with it.
+- `u50-bench` runs CFMG scripted guests, which only the mock executes. On a card, run `u50-run` once per profile.
+
 ## Mailbox extension
 
 The frozen mailbox fields (`0x00..0x77`) never move. The host-owned blocks live in the reserved tail of the 4 KiB header page (`include/u50_mailbox_ext.h`). Both are cleared before every `START`.
@@ -98,8 +112,10 @@ Each tool prints one receipt to stdout as a JSON object (`u50-bench` and `--repe
 
 On `xrt`, `PASS` requires all of the following:
 
-- the independent host oracle (`--expect-sha256` / `--expect-file` / `--oracle-json`) returns `PASS`;
+- the independent host oracle (`--oracle` / `--expect-sha256` / `--expect-file` / `--oracle-json`) returns `PASS`;
 - a manifest-validated guest;
 - every RESULT_SCHEMA PASS evidence path for the environment.
 
 Anything missing becomes a `BLOCKED` receipt that lists what is missing.
+
+`source_revisions` comes from `SOURCE_REVISIONS.json` in the source root when that file exists, and from git otherwise. The deployment bundle has that file, because the board host has no checkout.

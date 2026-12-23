@@ -69,7 +69,7 @@ def test_plan_never_touches_the_flash():
     for tid, t in plan.T.items():
         for s in t["steps"]:
             tool, sub = s["cmd"][:2]
-            assert tool.startswith("u50-") or sub in session.READ_ONLY[tool], tid
+            assert tool.startswith("u50-") or (tool, sub) == plan.REPLAY or sub in session.READ_ONLY[tool], tid
             assert not re.search(r"flash|golden|qspi|\.mcs|--base|--shell", " ".join(s["cmd"])), tid
 
 
@@ -94,8 +94,10 @@ r = {"status": "PASS", "blockers": [], "measurements": {"counters": {"spm_reads"
 code, run = 0, r["host"]["run"]
 if tool in ("u50-info", "u50-load", "u50-reset"):
     r["status"], code = "NOT_RUN", 2
-elif "cf_selftest" in params:
+elif "cf_selftest" in params or "--output" in a:
     r["status"], code = "BLOCKED", 2
+    if "--output" in a:
+        open(opt("--output"), "w").write("log of " + tid)
     open(opt("--console-out"), "w").write('CFRES {"kind":"summary","failed":0,"pass":1}\n')
 elif "CF_ACCEPT_FAULT=5" in params:
     r["status"], code, run["mailbox"]["exit_code"] = "FAIL", 1, 7
@@ -130,6 +132,18 @@ sys.exit(code)
 """ % (sys.executable, GOOD_TELEMETRY)
 
 
+# replay.py has its own tests (test_u50_directed.py); this one checks what the session hands it
+REPLAY_STUB = """
+import json, sys
+opt = lambda k: sys.argv[sys.argv.index(k) + 1]
+bad = json.load(open(%r)).get("replay")
+assert open(opt("--ops")).read().startswith("log of U50-S") and "CFRES" in open(opt("--console")).read() and opt("--vlen") == "128"
+json.dump({}, open(opt("--json"), "w"))
+print(bad or "PASS stand-in")
+sys.exit(1 if bad else 0)
+"""
+
+
 @pytest.fixture
 def card(tmp_path, monkeypatch):
     """An unpacked bundle with stand-in tools, all .xclbin files, and short waits."""
@@ -141,6 +155,10 @@ def card(tmp_path, monkeypatch):
         (tools / n).chmod(0o755)
     (tools / "rules.json").write_text("{}")
     files = []
+    x = root / plan.REPLAY[1]
+    x.parent.mkdir(parents=True)
+    x.write_text(REPLAY_STUB % str(tools / "rules.json"))
+    files.append({"path": plan.REPLAY[1], "sha256": session.sha256(x), "transfer": True})
     for _, _, p in plan.order():
         x = root / "xclbin" / f"{p}.xclbin"
         x.write_text(p)
@@ -231,6 +249,15 @@ def test_a_result_that_is_not_the_expected_one_fails(card, tid, change):
     assert card.run("--modes", mode, tests=tid) == 1 and card.status()[tid] == "FAIL"
 
 
+def test_directed_program_needs_its_replay(card):
+    assert card.run("--modes", "cf", tests="U50-S06") == 0 and card.status()["U50-S06"] == "PASS"
+    steps = card.data["tests"][-1]["steps"]
+    assert [s["expect"] for s in steps] == ["control", "replay"] and steps[0]["receipt"]["status"] == ["BLOCKED"]
+    card.rules(replay="FAIL cf_bridge")
+    assert card.run("--modes", "cf", tests="U50-S06") == 1
+    assert card.status()["U50-S06"] == "FAIL" and "FAIL cf_bridge" in card.data["tests"][-1]["reasons"][0]
+
+
 def test_interrupt_must_not_pass(card):
     card.rules(change={})
     assert card.run("--modes", "bl", tests="HOST-T09") == 0
@@ -273,13 +300,17 @@ def test_board_tools_are_read_only(card, monkeypatch):
 
 
 # ------------------------------------------------------------------------------------------------ the bundle
+def _programs(mode):
+    return [("O3", p) for p in make_bundle.PROGRAMS] + [("directed", p) for p in make_bundle.DIRECTED if mode == "cf"]
+
+
 def _images(root, sha):
     (root).mkdir()
     (root / "build_manifest.json").write_text(json.dumps({"environment": "u50_board"}))
     for vlen, mode, pid in plan.order():
-        d = root / "elf" / f"{mode}-{vlen}" / "O3"
-        d.mkdir(parents=True)
-        for prog in make_bundle.PROGRAMS:
+        for sub, prog in _programs(mode):
+            d = root / "elf" / f"{mode}-{vlen}" / sub
+            d.mkdir(parents=True, exist_ok=True)
             (d / f"{prog}.elf").write_text(pid + prog)
             (d / f"{prog}.manifest.json").write_text(json.dumps({"hardware_profile_id": pid, "vlen_bits": vlen, "source_sha": sha}))
 
@@ -300,6 +331,12 @@ def test_bundle_is_complete_and_indexed(tmp_path, monkeypatch):
     assert [bool(p["kernel"]) for p in j["profiles"]] == [True] + [False] * 9 and j["blocked"]
     assert {f["path"] for f in j["files"] if not f["transfer"]} == {f"kernels/OcelotReference128/{n}" for n in
                                                                    ("cacheflex_top.xo", "link.cfg", "routed.dcp", *make_bundle.REPORTS)}
+    have = {f["path"] for f in j["files"]}
+    for tid, t in plan.T.items():                 # every image and script a planned command names is in the bundle
+        for vlen, mode, pid in plan.order():
+            for s in t["steps"] if plan.applies(tid, vlen, mode) else []:
+                need = [w for w in plan.fill(s["cmd"], guest="guest/" + pid) if w.startswith(("guest/", "src/"))]
+                assert set(need) <= have, (tid, pid)
     assert make_bundle.main(["check", str(out), "--all"]) == 0 and session.main(["check"], out) == 0
     with pytest.raises(SystemExit, match="never changed in place"):
         make_bundle.main(argv)
@@ -347,17 +384,20 @@ def real(tmp_path_factory):
     rev = dict(parent="1" * 40, chipyard="2" * 40, ocelot="3" * 40, specs_sha256="4" * 64)
     (d / "src" / "SOURCE_REVISIONS.json").write_text(json.dumps(rev))
     elfs = [f"{d}/sw/elf/{m}/O3/{p}.manifest.json" for m in ("bl-128", "cf-128", "bl-256", "cf-256") for p in make_bundle.PROGRAMS]
+    directed = ["make", "-s", "-C", str(h.REPO_ROOT / "experiments/u50_rvv"), "-j4", f"B={d}/sw", "VLENS=128 256"]
     jobs = [subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for cmd in (
         ["make", "-C", str(d / "src" / "host"), "-j3", f"BUILD_DIR={d}/build", "tools"],
         ["make", "-C", str(h.REPO_ROOT / "sw"), "-j4", "ENV=u50_board", f"B={d}/sw", *elfs])]
     for j in jobs:
         out, _ = j.communicate(timeout=600)
         assert j.returncode == 0, out[-3000:]
+    p = subprocess.run(directed, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600)
+    assert p.returncode == 0, p.stdout[-3000:]
     for m, v, pid in (("bl", 128, "OcelotReference128"), ("cf", 128, "U50CacheFlexVLEN128"), ("bl", 256, "OcelotReference256"),
                       ("cf", 256, "U50CacheFlexVLEN256")):
-        for p in make_bundle.PROGRAMS:
+        for sub, p in _programs(m):
             for ext in ("elf", "manifest.json"):
-                make_bundle.put(d / "sw" / "elf" / f"{m}-{v}" / "O3" / f"{p}.{ext}", d / "guest" / pid / f"{p}.{ext}")
+                make_bundle.put(d / "sw" / "elf" / f"{m}-{v}" / sub / f"{p}.{ext}", d / "guest" / pid / f"{p}.{ext}")
     return d, rev
 
 

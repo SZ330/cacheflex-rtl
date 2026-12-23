@@ -416,6 +416,18 @@ static u50_json_t *finer_counter(const u50_device_t *d, const u50_run_info_t *ri
     return u50_jint(ri->guest_telemetry ? (int64_t)v : 0);
 }
 
+/* The caller says this run uses no SPM: on a CacheFlex card its variant is then CF-OFF (CacheFlex RTL present, 0 SPM;
+ * BENCHMARK_PERF_SPEC.md section 1).  It is a declaration, not a guess from the counters, so a CacheFlex workload that
+ * wrongly used no SPM still fails the counter rule, and so does a declared run that did use it. */
+void u50_receipt_set_spm_unused(u50_json_t *r) {
+    const char *v = u50_jgetstr(r, "variant"), *id = u50_jgetstr(r, "build_profile");
+    char cell[96];
+    if (!v || strcmp(v, "CF-ON") != 0) return;
+    snprintf(cell, sizeof(cell), "%s/CF-OFF", id ? id : "none");
+    u50_jset(r, "variant", u50_jstr("CF-OFF"));
+    u50_jset(r, "cell_id", u50_jstr(cell));
+}
+
 void u50_receipt_set_run(u50_json_t *r, u50_device_t *d, const u50_run_info_t *ri) {
     char ts[32];
     if (!ri) return;
@@ -580,20 +592,21 @@ static int has_artifact(const u50_json_t *r, const char *kind) {
     return 0;
 }
 
-static void need(const u50_json_t *r, const char *path, char *missing, size_t len, size_t *n) {
-    if (present(u50_jpath(r, path))) return;
+static void add_missing(const char *what, char *missing, size_t len, size_t *n) {
     if (*n) strncat(missing, ", ", len - strlen(missing) - 1);
-    strncat(missing, path, len - strlen(missing) - 1);
+    strncat(missing, what, len - strlen(missing) - 1);
     (*n)++;
+}
+
+static void need(const u50_json_t *r, const char *path, char *missing, size_t len, size_t *n) {
+    if (!present(u50_jpath(r, path))) add_missing(path, missing, len, n);
 }
 
 static void need_art(const u50_json_t *r, const char *kind, char *missing, size_t len, size_t *n) {
     char tmp[96];
     if (has_artifact(r, kind)) return;
     snprintf(tmp, sizeof(tmp), "artifact:%s", kind);
-    if (*n) strncat(missing, ", ", len - strlen(missing) - 1);
-    strncat(missing, tmp, len - strlen(missing) - 1);
-    (*n)++;
+    add_missing(tmp, missing, len, n);
 }
 
 size_t u50_receipt_missing_evidence(const u50_json_t *r, char *missing, size_t len) {
@@ -633,7 +646,15 @@ size_t u50_receipt_missing_evidence(const u50_json_t *r, char *missing, size_t l
     if (variant && (cf || strncmp(variant, "BL", 2) == 0 || strcmp(variant, "CF-OFF") == 0)) {
         static const char *const ctr[] = {"measurements.counters.spm_reads", "measurements.counters.spm_writes",
                                           "measurements.counters.spm_bridge_ops", NULL};
-        for (const char *const *q = ctr; *q; q++) need(r, *q, missing, len, &n);
+        size_t before = n;
+        int used = 0;
+        for (const char *const *q = ctr; *q; q++) {
+            need(r, *q, missing, len, &n);
+            const u50_json_t *v = u50_jpath(r, *q);
+            if (v && v->type == U50_J_NUM && v->num > 0) used = 1;
+        }
+        if (n == before && used != cf) /* result_schema.pass_rules.cf_counter_rule */
+            add_missing(cf ? "SPM activity of a CF-ON run" : "no SPM activity of a BL / CF-OFF run", missing, len, &n);
     }
     return n;
 }

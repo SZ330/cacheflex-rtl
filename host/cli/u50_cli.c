@@ -25,7 +25,7 @@ typedef struct cli {
     const char *dump_out, *reset_mode, *widths, *variants, *oracle;
     uint64_t image_gpa, entry, input_gpa, result_gpa, result_size, output_size, timeout_ms, stall_ms;
     uint64_t dump_gpa, dump_size, bench_size;
-    int has_image_gpa, has_input_gpa, has_result, quiet, require_telemetry, halt_after_pid1, debug_no_watchdog;
+    int has_image_gpa, has_input_gpa, has_result, quiet, require_telemetry, halt_after_pid1, debug_no_watchdog, no_spm;
     int repeat, reps, dump_mailbox, dump_registers, dump_console, linux_hint;
     uint32_t oracle_vlen;
     u50_pb_param_t param[U50_PB_MAX_PARAMS];
@@ -52,6 +52,7 @@ static void usage(const char *tool) {
             "           --console-out FILE --halt-after-pid1 --repeat N --debug-no-watchdog\n"
             "           --oracle SECTION[,...]       recompute the raw CFRB result image and require these sections\n"
             "           --param NAME=VALUE           run parameter of the guest program (repeatable)\n"
+            "           --no-spm                     the program uses no SPM: receipt variant CF-OFF on a CacheFlex card\n"
             "           --oracle-json FILE\n"
             "  u50-dump: --gpa HEX --size N [--out FILE] | --mailbox | --registers | --console\n"
             "  u50-reset: --mode halt|soft|clear|full\n"
@@ -357,6 +358,7 @@ static int run_once(cli_t *c, u50_device_t *d, int rep, u50_json_t *collect, con
     int rc = open_rc, launched = 0;
     if (open_err) u50_strlcpy(err, open_err, sizeof(err));
     if (d) u50_receipt_set_device(r, d, c->device);
+    if (c->no_spm) u50_receipt_set_spm_unused(r);
     if (!rc) {
         artifact_dir(c, r, dir, sizeof(dir));
         if (c->console_out) u50_strlcpy(console, c->console_out, sizeof(console));
@@ -434,6 +436,7 @@ static int run_once(cli_t *c, u50_device_t *d, int rep, u50_json_t *collect, con
             u50_strlcpy(err, "cannot parse --oracle-json", sizeof(err));
         }
         u50_receipt_set_device(r, d, c->device); /* refresh DMA log / transfer time, oracle download included */
+        if (c->no_spm) u50_receipt_set_spm_unused(r);
     }
     u50_outcome_t o = {rc, launched, 1, verdict, rc ? err : NULL};
     return emit(c, r, &o, collect);
@@ -822,7 +825,7 @@ int main(int argc, char **argv) {
         O_DEVICE = 256, O_RECEIPT, O_OUTROOT, O_TESTID, O_LOG, O_QUIET, O_PROGRAM, O_TEL, O_ELF, O_MANIFEST, O_LMANIFEST,
         O_IMAGE, O_IMAGE_GPA, O_ENTRY, O_INPUT, O_INPUT_GPA, O_RESULT_GPA, O_RESULT_SIZE, O_EXPECT_SHA, O_EXPECT_FILE,
         O_OUTPUT, O_OUTPUT_SIZE, O_TIMEOUT, O_STALL, O_CONSOLE, O_HALT_PID1, O_REPEAT, O_NOWD, O_ORACLE_JSON, O_ORACLE,
-        O_PARAM, O_VLEN,
+        O_PARAM, O_VLEN, O_NO_SPM,
         O_GPA, O_SIZE, O_OUT, O_MAILBOX, O_REGS, O_CONSOLE_DUMP, O_MODE, O_WIDTHS, O_VARIANTS, O_REPS, O_HELP
     };
     static const struct option opts[] = {
@@ -839,7 +842,8 @@ int main(int argc, char **argv) {
         {"size", 1, 0, O_SIZE}, {"out", 1, 0, O_OUT}, {"mailbox", 0, 0, O_MAILBOX}, {"registers", 0, 0, O_REGS},
         {"console", 0, 0, O_CONSOLE_DUMP}, {"mode", 1, 0, O_MODE}, {"widths", 1, 0, O_WIDTHS},
         {"variants", 1, 0, O_VARIANTS}, {"reps", 1, 0, O_REPS},
-        {"oracle", 1, 0, O_ORACLE}, {"param", 1, 0, O_PARAM}, {"vlen", 1, 0, O_VLEN}, {"help", 0, 0, O_HELP}, {0, 0, 0, 0}};
+        {"oracle", 1, 0, O_ORACLE}, {"param", 1, 0, O_PARAM}, {"vlen", 1, 0, O_VLEN},
+        {"no-spm", 0, 0, O_NO_SPM}, {"help", 0, 0, O_HELP}, {0, 0, 0, 0}};
     int ch;
     uint64_t v;
     optind = first;
@@ -875,6 +879,7 @@ int main(int argc, char **argv) {
         case O_NOWD: c.debug_no_watchdog = 1; break;
         case O_ORACLE_JSON: c.oracle_json = optarg; break;
         case O_ORACLE: c.oracle = optarg; break;
+        case O_NO_SPM: c.no_spm = 1; break;
         case O_PARAM: if (add_param(&c, optarg)) return EXIT_USAGE; break;
         case O_VLEN: if (parse_num(optarg, &v, "--vlen") || !u50_profile_for((uint32_t)v, 0)) return EXIT_USAGE; c.oracle_vlen = (uint32_t)v; break;
         case O_GPA: if (parse_num(optarg, &c.dump_gpa, "--gpa")) return EXIT_USAGE; break;

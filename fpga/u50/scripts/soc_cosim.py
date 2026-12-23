@@ -5,7 +5,8 @@
                [--profiles bl_128,cf_128,...] [--cases accept,...] [--parallel N] [--threads N]
 
   --soc-root    <mode>_<vlen> directories of soc_filelist.py stage: the sources the Vivado flow builds
-  --images      elf/ directory of `make -C sw ENV=u50_board` (<mode>-<vlen>/O3/*.elf): the images of the bundle
+  --images      elf/ directory of `make -C sw ENV=u50_board` (<mode>-<vlen>/O3/*.elf) and of `make -C experiments/u50_rvv`
+                (cf-<vlen>/directed/*.elf, for the directed cases): the images of the bundle
   --oracle-bin  u50-oracle of host/ (`make -C host`)
 
 The guest writes raw results into the host-configured result buffer.  The testbench reads them the way the host does,
@@ -28,6 +29,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "board"))
+import board_plan  # noqa: E402
 import run_soc_sim  # noqa: E402
 import run_tb  # noqa: E402
 import soc_filelist  # noqa: E402
@@ -48,7 +51,7 @@ def fault(kind: int, expect: str, **kw) -> dict:
 
 
 CASES = OrderedDict([
-    ("accept", accept(0x7F, ALL)),
+    ("accept", accept(0x7F, ALL, spm=True)),
     ("accept_no_flush", accept(3, ALL[:2], "NO_IMAGE", ["--shell-result-gpa", "8fd00000"])),
     ("accept_injected", accept(3, ALL[:2], "FAIL", ["--param", "CF_INJECT_ERROR=2"])),
     ("accept_new_params", accept(3, extra=["--runs", "2", "--param2", "CF_ACCEPT_TESTS=1", "--param2", "CF_ACCEPT_N=333"],
@@ -59,15 +62,29 @@ CASES = OrderedDict([
     ("fault_privilege", fault(3, "trap", mcause=2)),
     ("fault_hang", fault(4, "timeout")),
     ("fault_exit", fault(5, "exit", exit_code=7)),
-    ("selftest", dict(elf="cf_selftest.elf", args=[], oracle=[], verdict=None)),
-    ("selftest_twice", dict(elf="cf_selftest.elf", args=["--runs", "2"], oracle=[], verdict=None)),
-    ("halt_then_selftest", dict(elf="cf_selftest.elf", args=["--halt-at", "700000"], oracle=[], verdict=None)),
-    ("gemm_edges", dict(elf="gemm_bench.elf", verdict="PASS",
+    ("selftest", dict(elf="cf_selftest.elf", spm=True, args=[], oracle=[], verdict=None)),
+    ("selftest_twice", dict(elf="cf_selftest.elf", spm=True, args=["--runs", "2"], oracle=[], verdict=None)),
+    ("halt_then_selftest", dict(elf="cf_selftest.elf", spm=True, args=["--halt-at", "700000"], oracle=[], verdict=None)),
+    ("gemm_edges", dict(elf="gemm_bench.elf", spm=True, verdict="PASS",
                         args=["--param", "CF_GEMM_CASES=0x8780", "--result-size", "0x40000", "--max-cycles", "90000000"],
                         oracle=[("gemm_E-M1", "gemm_E-N1", "gemm_E-K1", "gemm_E-1x1x1", "gemm_E-misalign")])),
 ])
+for _prog in ("cf_vec", "cf_bridge"):     # the cases every on-card test needs from this program
+    CASES["directed_" + _prog] = dict(
+        elf=f"{_prog}.elf", build="directed", spm=True, bridges=_prog == "cf_bridge", oracle=[], verdict=None, only="cf",
+        args=["--result-gpa", board_plan.OPS_GPA, "--result-size", board_plan.OPS_BYTES, "--max-cycles", "8000000"],
+        replay=[t["steps"][1]["cmd"] for t in board_plan.T.values() if len(t["steps"]) == 2 and _prog in t["steps"][1]["cmd"]])
 CASES["fault_hang"]["args"] += ["--timeout", "1500000"]
 DEFAULT = ("accept", "accept_no_flush", "fault_illegal", "selftest")
+
+
+def spm_as_expected(mode: str, case: dict, rows: list[dict]) -> bool:
+    """The counters of the shell and the operations the guest reports agree with the workload: a BL core and a program
+    that does not use the SPM count nothing (such a run is CF-OFF), a program that does use it counts all of it."""
+    keys = ("spm_reads", "spm_writes", "spm_bridge_ops", "spm_lsq_ops")
+    if mode == "cf" and case.get("spm"):
+        return all((r[k] > 0) == (k != "spm_bridge_ops" or case.get("bridges", True)) for r in rows if not r["halted"] for k in keys)
+    return all(not r[k] for r in rows if r["telemetry"] for k in keys)
 
 
 def judge(a, mode: str, vlen: int, case: dict, out: Path, name: str) -> list[dict]:
@@ -92,15 +109,33 @@ def judge(a, mode: str, vlen: int, case: dict, out: Path, name: str) -> list[dic
     return got
 
 
+def replay(case: dict, vlen: int, out: Path, name: str) -> list[dict]:
+    """The replay step of every on-card test that runs this program, with the exact arguments of the board plan."""
+    got, run = [], out / name           # laid out like the step directories of board_session.py
+    run.mkdir(exist_ok=True)
+    os.replace(out / f"{name}.bin", run / "ops.bin")
+    (run / "console.txt").write_bytes((out / f"{name}.log").read_bytes())
+    for i, cmd in enumerate(case["replay"]):
+        rep = run / f"replay.{i}"
+        rep.mkdir(exist_ok=True)
+        words = board_plan.fill(cmd, vlen=vlen, prev=run, out=rep)
+        r = subprocess.run([sys.executable, "-I", str(run_tb.REPO / words[1][len("src/"):]), *words[2:]], capture_output=True, text=True)
+        j = json.loads((rep / "replay.json").read_text()) if (rep / "replay.json").is_file() else {}
+        got.append(OrderedDict([("requested", j.get("requested")), ("exit", r.returncode), ("verdict", j.get("verdict", "FAIL")),
+                                ("instructions", j.get("instructions")), ("cases", len(j.get("cases", ()))),
+                                ("not_observable", j.get("not_observable")), ("failures", j.get("failures", [r.stderr[-300:]]))]))
+    return got
+
+
 def run_case(a, prof: str, name: str, exe: Path) -> dict:
     mode, vlen = prof.split("_")[0], int(prof.split("_")[1])
     case, soc = CASES[name], (a.soc_root / prof).resolve()
-    elf = a.images / f"{mode}-{vlen}" / "O3" / case["elf"]
+    elf = a.images / f"{mode}-{vlen}" / case.get("build", "O3") / case["elf"]
     out = a.out / prof
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob(name + ".bin*"):
         old.unlink()
-    args = [*case["args"], *(["--result-file", str(out / f"{name}.bin")] if case["oracle"] else [])]
+    args = [*case["args"], *(["--result-file", str(out / f"{name}.bin")] if case["oracle"] or "replay" in case else [])]
     t0 = time.time()
     with open(out / f"{name}.out", "w") as fo, open(out / f"{name}.err", "w") as fe:
         rc = subprocess.run([str(exe), "--threads", str(a.threads), "--elf", str(elf), "--log", str(out / f"{name}.log"), *args],
@@ -110,6 +145,8 @@ def run_case(a, prof: str, name: str, exe: Path) -> dict:
     for r in rows:
         if r["mailbox_state"] != 3:   # only the trap monitor writes these; otherwise it is uninitialised memory
             r["mcause"] = r["mepc"] = None
+        if not r["telemetry"]:
+            r["spm_bridge_ops"] = r["spm_lsq_ops"] = None
         if r["halted"]:
             r["vlen_bits"] = r["profile_code"] = r["log_bytes"] = None
     log = out / f"{name}.log"
@@ -118,6 +155,9 @@ def run_case(a, prof: str, name: str, exe: Path) -> dict:
     oracle = judge(a, mode, vlen, case, out, name)
     ok = rc == 0 and bool(rows) and all(r["ok"] for r in rows) and all(c.get("failed", 0) == 0 for c in checks)
     ok = ok and all(o["verdict"] == o["expected_verdict"] for o in oracle)
+    ok = ok and spm_as_expected(mode, case, rows)
+    replays = replay(case, vlen, out, name) if "replay" in case and (out / f"{name}.bin").is_file() else []
+    ok = ok and [x["verdict"] for x in replays] == ["PASS"] * len(case.get("replay", ()))
     ok = ok and all(rows[-1][k] == case[k] for k in ("mcause", "exit_code") if k in case)
     man = soc_filelist.load_staged(soc)
     why = [ln for ln in (text + (out / f"{name}.err").read_text(errors="replace")).splitlines()
@@ -129,7 +169,7 @@ def run_case(a, prof: str, name: str, exe: Path) -> dict:
         ("fixups", {Path(x["path"]).name: x["staged_sha256"] for x in man["export_files"] if x.get("fixups")}),
         ("simulator", exe.parent.name),
         ("adapter", {Path(x["path"]).name: x["sha256"] for x in man["adapter_files"]}),
-        ("runs", rows), ("guest_summaries", checks), ("oracle", oracle), ("messages", why),
+        ("runs", rows), ("guest_summaries", checks), ("oracle", oracle), *([("replay", replays)] if "replay" in case else []), ("messages", why),
         ("wall_seconds", round(time.time() - t0))])
 
 
@@ -179,7 +219,7 @@ def main(argv=None) -> int:
         return e["pass"]
 
     with ThreadPoolExecutor(a.parallel) as pool:
-        return 0 if all(list(pool.map(one, [(p, c) for p in profs for c in names]))) else 1
+        return 0 if all(list(pool.map(one, [(p, c) for p in profs for c in names if CASES[c].get("only", p[:2]) == p[:2]]))) else 1
 
 
 if __name__ == "__main__":
