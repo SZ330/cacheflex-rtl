@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Directed co-simulation cases of the U50 shell with the real Ocelot BL / CacheFlex SoC, judged by the host oracle.
+
+  soc_cosim.py --soc-root DIR --images DIR --oracle-bin FILE --out DIR [--record JSON]
+               [--profiles bl_128,cf_128,...] [--cases accept,...] [--parallel N] [--threads N]
+
+  --soc-root    <mode>_<vlen> directories of soc_filelist.py stage: the sources the Vivado flow builds
+  --images      elf/ directory of `make -C sw ENV=u50_board` (<mode>-<vlen>/O3/*.elf): the images of the bundle
+  --oracle-bin  u50-oracle of host/ (`make -C host`)
+
+The guest writes raw results into the host-configured result buffer.  The testbench reads them the way the host does,
+from HBM only, after STATUS.DONE, and u50-oracle recomputes them.  So `accept` passing shows that the shell's
+completion flush makes warm-cache results visible (U50-C03, HOST-T06), and `accept_no_flush`, where the shell is told
+to flush another buffer, must find no result image.  --record merges the outcome into a summary: a diagnostic record
+of the pre-synthesis check, not a RESULT_SCHEMA receipt.  Exit 1 when a case did not end the way it must.
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import time
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import run_soc_sim  # noqa: E402
+import run_tb  # noqa: E402
+import soc_filelist  # noqa: E402
+
+ALL = ("scalar", "fp16_fma", "vector_registers", "vector_ops", "load_store_stream", "vstart_store", "layer")
+SMALL = ["--param", "CF_ACCEPT_N=200", "--param", "CF_ACCEPT_COPY_N=1536", "--result-size", "0x40000",
+         "--max-cycles", "60000000"]
+
+
+def accept(tests: int, sections=(), verdict="PASS", extra=(), runs=None, **kw) -> dict:
+    """One u50_accept case; `runs` lists the required sections of every run when there is more than one."""
+    return dict(elf="u50_accept.elf", args=[*SMALL, "--param", f"CF_ACCEPT_TESTS={tests:#x}", *extra],
+                oracle=runs or ([sections] if sections else []), verdict=verdict, **kw)
+
+
+def fault(kind: int, expect: str, **kw) -> dict:
+    return accept(1, extra=["--param", f"CF_ACCEPT_FAULT={kind}", "--expect", expect], **kw)
+
+
+CASES = OrderedDict([
+    ("accept", accept(0x7F, ALL)),
+    ("accept_no_flush", accept(3, ALL[:2], "NO_IMAGE", ["--shell-result-gpa", "8fd00000"])),
+    ("accept_injected", accept(3, ALL[:2], "FAIL", ["--param", "CF_INJECT_ERROR=2"])),
+    ("accept_new_params", accept(3, extra=["--runs", "2", "--param2", "CF_ACCEPT_TESTS=1", "--param2", "CF_ACCEPT_N=333"],
+                                 runs=[ALL[:2], ALL[:1]])),
+    ("vstart", accept(0x20, ALL[5:6])),
+    ("fault_illegal", fault(1, "trap", mcause=2)),
+    ("fault_access", fault(2, "trap", mcause=5)),
+    ("fault_privilege", fault(3, "trap", mcause=2)),
+    ("fault_hang", fault(4, "timeout")),
+    ("fault_exit", fault(5, "exit", exit_code=7)),
+    ("selftest", dict(elf="cf_selftest.elf", args=[], oracle=[], verdict=None)),
+    ("selftest_twice", dict(elf="cf_selftest.elf", args=["--runs", "2"], oracle=[], verdict=None)),
+    ("halt_then_selftest", dict(elf="cf_selftest.elf", args=["--halt-at", "700000"], oracle=[], verdict=None)),
+    ("gemm_edges", dict(elf="gemm_bench.elf", verdict="PASS",
+                        args=["--param", "CF_GEMM_CASES=0x8780", "--result-size", "0x40000", "--max-cycles", "90000000"],
+                        oracle=[("gemm_E-M1", "gemm_E-N1", "gemm_E-K1", "gemm_E-1x1x1", "gemm_E-misalign")])),
+])
+CASES["fault_hang"]["args"] += ["--timeout", "1500000"]
+DEFAULT = ("accept", "accept_no_flush", "fault_illegal", "selftest")
+
+
+def judge(a, mode: str, vlen: int, case: dict, out: Path, name: str) -> list[dict]:
+    """What the independent oracle says about the result image of every run."""
+    got = []
+    for i, sections in enumerate(case["oracle"]):
+        img = out / (name + ".bin" + (f".{i}" if i else ""))
+        r = subprocess.run([str(a.oracle_bin), "--image", str(img), "--oracle", ",".join(sections), "--vlen", str(vlen),
+                            "--variants", mode], capture_output=True, text=True)
+        try:
+            rep = json.loads(r.stdout)
+        except json.JSONDecodeError:
+            rep = {"error": r.stderr.strip() or "no report", "sections": [], "correctness": {"verdict": "FAIL"}}
+        verdict = rep["correctness"]["verdict"]
+        if verdict == "FAIL" and not rep["sections"] and "guest wrote nothing" in (rep.get("error") or ""):
+            verdict = "NO_IMAGE"
+        got.append(OrderedDict([
+            ("run", i), ("required", list(sections)), ("verdict", verdict), ("expected_verdict", case["verdict"]),
+            ("error", rep.get("error")), ("norm_error", rep["correctness"].get("norm_error")),
+            ("sections", [{k: s.get(k) for k in ("name", "verdict", "failing_elements", "sha256") if k in s}
+                          for s in rep["sections"]])]))
+    return got
+
+
+def run_case(a, prof: str, name: str, exe: Path) -> dict:
+    mode, vlen = prof.split("_")[0], int(prof.split("_")[1])
+    case, soc = CASES[name], (a.soc_root / prof).resolve()
+    elf = a.images / f"{mode}-{vlen}" / "O3" / case["elf"]
+    out = a.out / prof
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob(name + ".bin*"):
+        old.unlink()
+    args = [*case["args"], *(["--result-file", str(out / f"{name}.bin")] if case["oracle"] else [])]
+    t0 = time.time()
+    with open(out / f"{name}.out", "w") as fo, open(out / f"{name}.err", "w") as fe:
+        rc = subprocess.run([str(exe), "--threads", str(a.threads), "--elf", str(elf), "--log", str(out / f"{name}.log"), *args],
+                            env=run_tb.env(), stdout=fo, stderr=fe).returncode
+    text = (out / f"{name}.out").read_text(errors="replace")
+    rows = [json.loads(ln[len("RESULT "):]) for ln in text.splitlines() if ln.startswith("RESULT ")]
+    for r in rows:
+        if r["mailbox_state"] != 3:   # only the trap monitor writes these; otherwise it is uninitialised memory
+            r["mcause"] = r["mepc"] = None
+        if r["halted"]:
+            r["vlen_bits"] = r["profile_code"] = r["log_bytes"] = None
+    log = out / f"{name}.log"
+    guest = log.read_text(errors="replace").splitlines() if log.is_file() else []
+    checks = [json.loads(ln[len("CFRES "):]) for ln in guest if ln.startswith("CFRES ") and '"kind":"summary"' in ln]
+    oracle = judge(a, mode, vlen, case, out, name)
+    ok = rc == 0 and bool(rows) and all(r["ok"] for r in rows) and all(c.get("failed", 0) == 0 for c in checks)
+    ok = ok and all(o["verdict"] == o["expected_verdict"] for o in oracle)
+    ok = ok and all(rows[-1][k] == case[k] for k in ("mcause", "exit_code") if k in case)
+    man = soc_filelist.load_staged(soc)
+    why = [ln for ln in (text + (out / f"{name}.err").read_text(errors="replace")).splitlines()
+           if "Assertion failed" in ln or ln.startswith("FAIL ")][:3]
+    return OrderedDict([
+        ("case", name), ("mode", mode), ("vlen_bits", vlen), ("pass", ok), ("simulator_exit", rc),
+        ("elf", elf.name), ("elf_sha256", soc_filelist.sha256(elf)), ("arguments", case["args"]),
+        ("export_sha256", man["export_sha256"]),
+        ("fixups", {Path(x["path"]).name: x["staged_sha256"] for x in man["export_files"] if x.get("fixups")}),
+        ("simulator", exe.parent.name),
+        ("adapter", {Path(x["path"]).name: x["sha256"] for x in man["adapter_files"]}),
+        ("runs", rows), ("guest_summaries", checks), ("oracle", oracle), ("messages", why),
+        ("wall_seconds", round(time.time() - t0))])
+
+
+def record(path: Path, e: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a+") as f:          # several invocations may add to the same summary
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        text = f.read()
+        old = json.loads(text)["cases"] if text else []
+        cases = [x for x in old if (x["case"], x["mode"], x["vlen_bits"]) != (e["case"], e["mode"], e["vlen_bits"])] + [e]
+        cases.sort(key=lambda x: (x["vlen_bits"], x["mode"], list(CASES).index(x["case"]) if x["case"] in CASES else 99))
+        f.seek(0)
+        f.truncate()
+        f.write(json.dumps({
+            "what": "Verilator co-simulation of cf_u50_shell_top with the Ocelot SoC (GUEST_KIND=1); results read from "
+                    "HBM after STATUS.DONE and judged by host/bin/u50-oracle; diagnostic record, not a RESULT_SCHEMA "
+                    "receipt", "cases": cases}, indent=1) + "\n")
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--soc-root", type=Path, required=True)
+    ap.add_argument("--images", type=Path, required=True)
+    ap.add_argument("--oracle-bin", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--record", type=Path)
+    ap.add_argument("--profiles", default=",".join(f"{m}_{v}" for v in run_tb.VLENS for m in ("bl", "cf")))
+    ap.add_argument("--cases", default=",".join(DEFAULT), help="of: " + ", ".join(CASES))
+    ap.add_argument("--threads", type=int, default=2, choices=range(1, 9))
+    ap.add_argument("--parallel", type=int, default=1, help="simulations at a time; each takes --threads threads")
+    a = ap.parse_args(argv)
+    names, profs = a.cases.split(","), a.profiles.split(",")
+    if [c for c in names if c not in CASES] or [p for p in profs if p.split("_")[0] not in ("bl", "cf")]:
+        ap.error("unknown case or profile")
+    if a.parallel * a.threads > 8:
+        ap.error("more than 8 simulation threads")
+    a.out, a.images, a.oracle_bin = a.out.resolve(), a.images.resolve(), a.oracle_bin.resolve()
+    exes = {p: run_soc_sim.build(p.split("_")[0], int(p.split("_")[1]), (a.soc_root / p).resolve(), a.threads) for p in profs}
+
+    def one(job):
+        e = run_case(a, *job, exes[job[0]])
+        if a.record:
+            record(a.record, e)
+        print(f"{'PASS' if e['pass'] else 'FAIL'} {job[0]} {job[1]} sim={e['simulator_exit']} "
+              f"oracle={[o['verdict'] for o in e['oracle']]} {e['wall_seconds']}s {'; '.join(e['messages'])}", flush=True)
+        return e["pass"]
+
+    with ThreadPoolExecutor(a.parallel) as pool:
+        return 0 if all(list(pool.map(one, [(p, c) for p in profs for c in names]))) else 1
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("OCELOT_JOBS", "4")
+    sys.exit(main())

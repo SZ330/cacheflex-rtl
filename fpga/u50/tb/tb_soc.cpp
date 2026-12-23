@@ -6,7 +6,15 @@
 // 64-bit beats, inside the window, no 4 KiB crossing, WLAST).
 //
 //   Vtb_soc --elf FILE [--max-cycles N] [--timeout N] [--runs N] [--halt-at CYCLE] [--log FILE]
-//           [--expect done|trap|timeout|mismatch] [--result-gpa HEX --result-size N] [--latency N]
+//           [--expect done|trap|timeout|mismatch|exit] [--result-gpa HEX --result-size N] [--latency N]
+//           [--param NAME=VALUE]... [--param2 NAME=VALUE]... [--result-file FILE] [--shell-result-gpa HEX]
+//
+// Like the host tool, the testbench writes the run-parameter block (u50_result_fmt.h) and zeroes the header page
+// of the result buffer before START; --param2 replaces parameters from the second run on.  --result-file dumps
+// the result buffer from HBM after every finished run (FILE, FILE.1, ...) for host/u50-oracle: the guest leaves
+// its results in the write-back caches, so only the shell's flush can make them readable there.
+// --shell-result-gpa programs RESULT_ADDR with an address other than the one the guest was told: the negative
+// control of that flush (the image at --result-gpa must then stay stale in HBM).
 //
 // Before the first run HBM is filled with a pattern and the mailbox state word is preset to DONE, so an
 // unwritten line, a stale DONE or a missing cache flush is visible.  --halt-at stops the first run with
@@ -15,6 +23,7 @@
 // Build defines: TB_VLEN, TB_CF.
 #include "Vcf_u50_shell_top.h"
 #include "tb_common.h"
+#include "u50_result_fmt.h"
 
 using namespace tb;
 
@@ -191,11 +200,37 @@ Elf load_elf(Hbm &h, const std::string &path) {
     return e;
 }
 
+using Params = std::vector<std::pair<std::string, uint64_t>>;
+
+void add_param(Params &p, const std::string &s) {
+    size_t eq = s.find('=');
+    TB_CHECK(eq != std::string::npos && eq > 0 && eq < U50_PB_NAME_BYTES, "parameter %s is not NAME=VALUE", s.c_str());
+    std::string name = s.substr(0, eq);
+    uint64_t v = strtoull(s.c_str() + eq + 1, nullptr, 0);
+    for (auto &x : p) if (x.first == name) { x.second = v; return; }
+    p.emplace_back(name, v);
+}
+
+void write_params(Hbm &h, const Params &p) {
+    u50_pb_block_t b;
+    memset(&b, 0, sizeof b);
+    TB_CHECK(p.size() <= U50_PB_MAX_PARAMS, "too many parameters");
+    b.magic = U50_PB_MAGIC;
+    b.version = U50_PB_VERSION;
+    b.count = (uint32_t)p.size();
+    for (size_t i = 0; i < p.size(); i++) {
+        memcpy(b.param[i].name, p[i].first.c_str(), p[i].first.size());
+        b.param[i].value = p[i].second;
+    }
+    memcpy(&h.m[U50_PB_GPA - DRAM], &b, sizeof b);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
-    std::string elf, log, expect = "done";
-    uint64_t max_cycles = 50000000, halt_at = 0, res = 0x8FE00000ull;
+    std::string elf, log, result_file, expect = "done";
+    std::vector<std::string> par, par2;
+    uint64_t max_cycles = 50000000, halt_at = 0, res = 0x8FE00000ull, shell_res = 0;
     uint32_t timeout = 0, res_size = 0x1000;
     unsigned runs = 1, lat = 60, threads = 4;
     for (int i = 1; i < argc; i++) {
@@ -212,6 +247,10 @@ int main(int argc, char **argv) {
         else if (a == "--latency") lat = strtoul(v, nullptr, 0);
         else if (a == "--threads") threads = strtoul(v, nullptr, 0);
         else if (a == "--result-gpa") res = strtoull(v, nullptr, 16);
+        else if (a == "--shell-result-gpa") shell_res = strtoull(v, nullptr, 16);
+        else if (a == "--result-file") result_file = v;
+        else if (a == "--param") par.push_back(v);
+        else if (a == "--param2") par2.push_back(v);
         else if (a == "--result-size") res_size = strtoul(v, nullptr, 0);
         else { fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
     }
@@ -231,8 +270,13 @@ int main(int argc, char **argv) {
         for (unsigned r = 0; r < total; r++) {
             bool halted = halt_at && r == 0;
             Elf e = load_elf(*s.h, elf);
+            Params p{{U50_PB_RESULT_ADDR, res}, {U50_PB_RESULT_SIZE, res_size}};
+            for (auto &x : par) add_param(p, x);
+            if (r) for (auto &x : par2) add_param(p, x);
+            write_params(*s.h, p);
+            memset(&s.h->m[res - DRAM], 0, std::min<uint64_t>(res_size, U50_RB_PAGE_BYTES));
             s.w64(ENTRY_PC_LO, e.entry); s.w64(IMAGE_ADDR_LO, e.lo); s.w64(IMAGE_SIZE_LO, e.hi - e.lo);
-            s.w64(RESULT_ADDR_LO, res); s.wr(RESULT_SIZE, res_size); s.wr(TIMEOUT_CYCLES, timeout); s.wr(RUN_ID, 100 + r);
+            s.w64(RESULT_ADDR_LO, shell_res ? shell_res : res); s.wr(RESULT_SIZE, res_size); s.wr(TIMEOUT_CYCLES, timeout); s.wr(RUN_ID, 100 + r);
             s.wr(CONTROL, C_CLEAR);
             s.wr(CONTROL, C_START);
             TB_EQ(s.rd(ERROR_CODE), 0, "START accepted");
@@ -256,6 +300,7 @@ int main(int argc, char **argv) {
             if (halted) ok = !(st & S_BUSY) && (st & S_HALTED);
             else if (expect == "done") ok = (st & S_DONE) && !(st & S_FAULT) && !err && state == 2 && code == 0;
             else if (expect == "trap") ok = (st & S_FAULT) && err == 4 && state == 3;
+            else if (expect == "exit") ok = (st & S_DONE) && !(st & S_FAULT) && !err && state == 2 && code != 0;
             else if (expect == "mismatch") ok = (st & S_FAULT) && err == 8 && state == 4;
             else ok = (st & S_FAULT) && err == 5;
             printf("RESULT {\"run\":%u,\"ok\":%s,\"halted\":%s,\"status\":%u,\"error_code\":%u,\"mailbox_state\":%u,\"exit_code\":%u,"
@@ -271,6 +316,10 @@ int main(int argc, char **argv) {
             if (!halted && tail && tail < LOG_BYTES) {
                 FILE *f = log.empty() ? stdout : fopen(log.c_str(), r ? "ab" : "wb");
                 if (f) { fwrite(&s.h->m[LOG - DRAM], 1, tail, f); if (f != stdout) fclose(f); }
+            }
+            if (!halted && !result_file.empty()) {
+                FILE *f = fopen((r ? result_file + "." + std::to_string(r) : result_file).c_str(), "wb");
+                TB_CHECK(f && fwrite(&s.h->m[res - DRAM], 1, res_size, f) == res_size && !fclose(f), "cannot write %s", result_file.c_str());
             }
         }
         s.d->final();

@@ -23,6 +23,7 @@
 #include "cf_registry_gen.h"
 #include "cf_workloads.h"
 #include "perf_counters.h"
+#include "u50_result_fmt.h"
 
 #ifndef CF_GEMM_FULL
 #define CF_GEMM_FULL 0
@@ -251,6 +252,11 @@ static int run_case(size_t ci, unsigned modes_mask) {
       char nm_buf[64];
       cf_snprintf(nm_buf, sizeof(nm_buf), "gemm_%s_%s_C", c->id, cf_mode_name(mode_list[m]));
       cf_app_dump(nm_buf, Cm[m], crows * ldc * 2u);
+      /* the variant's own mode; the RVV_BL rerun of a CF image is compared bit-exactly below */
+      if (mode_list[m] == (CF_VARIANT_CF ? CF_ALGO_RVV_CF : CF_ALGO_RVV_BL)) {
+        const uint64_t dims[6] = {roi.M, roi.N, roi.K, c->M, c->N, c->K};
+        cf_app_export(nm_buf, U50_RB_GEMM_FP16, 2u, Cm[m], roi.M, roi.N * 2u, ldc * 2u, dims);
+      }
     }
     ok &= pass;
   }
@@ -303,11 +309,13 @@ int main(void) {
   size_t i;
   int ok = 1, n = 0;
   cf_app_banner("gemm_bench");
+  cf_app_export_begin();
   for (i = 0; i < NCASES; i++) {
     if (!(mask & (1ull << i))) continue;
     ok &= run_case(i, modes);
     n++;
   }
+  cf_app_export_end();
   cf_printf("CFRES {\"kind\":\"summary\",\"prog\":\"gemm_bench\",\"cases\":%d,\"pass\":%d}\n", n, ok);
   cf_printf("%s\n", ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;

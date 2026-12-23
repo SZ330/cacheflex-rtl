@@ -10,7 +10,7 @@
 # profile.  Writes the checkpoint synth.dcp, the pre-route reports and facts_synth.json.
 set script_dir [file dirname [file normalize [info script]]]
 source "$script_dir/u50_common.tcl"
-cf_parse_args $argv {root "" out "" vlen "" cf "" part "" files "" xdc "" threads 8 directive ""}
+cf_parse_args $argv {root "" out "" vlen "" cf "" part "" files "" xdc "" threads 8 directive Default}
 
 set_param general.maxThreads $CF(threads)
 # the scoreboard read mux of the VPU (tt_ffs data_mux) exceeds the default 1,000,000 bits per variable from VLEN 1024
@@ -40,7 +40,7 @@ read_verilog -sv [concat [cf_rtl_files $root] $sources]
 read_xdc $CF(xdc)
 read_xdc "$root/fpga/u50/xdc/u50_cdc.xdc"
 
-synth_design {*}[expr {$CF(directive) eq "" ? {} : [list -directive $CF(directive)]}] -top cf_u50_shell_top -part $CF(part) -mode out_of_context -flatten_hierarchy rebuilt \
+synth_design -directive $CF(directive) -top cf_u50_shell_top -part $CF(part) -mode out_of_context -flatten_hierarchy rebuilt \
   -include_dirs $includes -verilog_define $defines \
   -generic VLEN_BITS=$CF(vlen) -generic CF_ENABLE=1'b$CF(cf) -generic GUEST_KIND=1 \
   -generic C_M_AXI_HBM_DATA_WIDTH=64 -generic C_M_AXI_HBM_ID_WIDTH=4 -generic DRAM_SIZE=64'h10000000

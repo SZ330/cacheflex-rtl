@@ -13,6 +13,9 @@ from cfcontracts.registry import load_registry, profile_by_id
 
 sys.path.insert(0, str(h.SCRIPTS))
 import board_receipts as br  # noqa: E402
+import make_bundle  # noqa: E402
+
+plan = br.plan
 
 REG = load_registry()
 
@@ -23,12 +26,20 @@ def _run(monkeypatch, *argv):
 
 
 @pytest.fixture()
-def blocked(tmp_path, monkeypatch):
-    assert _run(monkeypatch, "blocked", "--run-id", "t", "--out-root", tmp_path / "out") == 0
+def bundle(tmp_path):
+    p = tmp_path / "INDEX.json"
+    p.write_text(json.dumps({"bundle_id": "b", "profiles": [{"id": i, "xclbin": None} for _, _, i in plan.order()],
+                             "on_card_tests": make_bundle.on_card_tests()}))
+    return p
+
+
+@pytest.fixture()
+def blocked(tmp_path, monkeypatch, bundle):
+    assert _run(monkeypatch, "blocked", "--run-id", "t", "--out-root", tmp_path / "out", "--bundle", bundle) == 0
     return sorted((tmp_path / "out").rglob("manifest.json"))
 
 
-def test_every_on_card_test_has_a_blocked_receipt(blocked):
+def test_every_on_card_test_has_a_blocked_receipt(blocked, bundle):
     got = {r["test_id"]: r for r in map(h.load, blocked)}
     want = {"U50-C%02d" % i for i in range(5)} | {"U50-V%02d" % i for i in (2, 3, 4, 5, 6, 9)} \
         | {"FPGA-HW-%02d" % i for i in range(1, 13)} | {"U50-S%02d" % i for i in range(1, 16)} \
@@ -39,8 +50,23 @@ def test_every_on_card_test_has_a_blocked_receipt(blocked):
         assert (r["status"], r["environment"], r["correctness"]["verdict"]) == ("BLOCKED", "u50_board", "NOT_RUN")
         assert r["runtime_mode"] == "linux_guest" if "LNX" in tid else r["runtime_mode"] in ("bare_metal", "none")
         assert all(v is None for v in r["measurements"].values()), tid
-        assert set(r["config"]["board"]) == {"probe", "profiles_not_run"}
-        assert r["config"]["board"]["profiles_not_run"] and len(r["config"]["board"]["profiles_not_run"]) == 10
+        b = r["config"]["board"]
+        assert b["profiles_not_run"] == [p for v, m, p in plan.order() if plan.applies(tid, v, m)]
+        assert b["bundle"] == {"bundle_id": "b", "index_sha256": h.flow.sha256_file(bundle)}
+        (art,) = r["artifacts"]
+        assert art["sha256"] == b["bundle"]["index_sha256"] and art["kind"] == "deployment_bundle_index"
+        assert len(b["commands"]) == len(plan.T[tid]["steps"]) and tid in b["runner"]
+        why = [x["reason"] for x in r["blockers"]]
+        assert "no Alveo U50" in why[0] and ".xclbin" in why[1] and all(x["next_action"] for x in r["blockers"])
+        assert len(why) == 2 + bool(plan.T[tid]["missing"]), (tid, why)      # a test without commands says so
+
+
+def test_blocked_receipts_need_the_current_plan(tmp_path, monkeypatch, bundle):
+    j = json.loads(bundle.read_text())
+    del j["on_card_tests"]["HOST-T04"]
+    bundle.write_text(json.dumps(j))
+    with pytest.raises(SystemExit, match="another test plan"):
+        _run(monkeypatch, "blocked", "--run-id", "t", "--out-root", tmp_path / "out", "--bundle", bundle)
 
 
 def test_matrix_is_complete_only_with_every_receipt(tmp_path, monkeypatch, blocked):
@@ -61,7 +87,7 @@ def test_matrix_is_complete_only_with_every_receipt(tmp_path, monkeypatch, block
         assert {t: e["status"] for t, e in row.items()} == dict.fromkeys(row, "BLOCKED") | {"U50-P04": "PASS"}, prof
     assert m["complete"] and list(m["builds"]) == sorted(m["builds"], key=lambda p: (
         profile_by_id(REG)[p]["vlen_bits"], profile_by_id(REG)[p]["mode"]))
-    for e in list(m["board"].values()) + [x for row in m["builds"].values() for t, x in row.items() if t != "U50-P02"]:
+    for e in list(m["board"].values()) + [x for row in m["builds"].values() for x in row.values()]:
         assert e["status"] == "BLOCKED" and re.fullmatch("[0-9a-f]{64}", e["sha256"])
         assert h.flow.sha256_file(tmp_path / e["receipt"]) == e["sha256"]
     r = h.load(blocked[0])

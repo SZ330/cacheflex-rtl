@@ -4,7 +4,8 @@
 #                             verified (BL zero-SPM / CF SPM ops, privilege placement, zero scalar FP16),
 #                             with readable disassembly, instruction histograms and a CFIM manifest;
 #                             plus build_manifest.json and capability_report.json
-#   make -C sw ENV=u50_board  board images (no HTIF console, full GEMM/attention matrices); the default
+#   make -C sw ENV=u50_board  board images (no HTIF console, full GEMM/attention matrices, run parameters from
+#                             the host, raw results in the host's result buffer) plus u50_accept; the default
 #                             ENV=rtl_sim builds simulation images.  Every product depends on the
 #                             configuration stamps in $(B)/config, so changing ENV, toolchain, flags
 #                             or source SHA rebuilds it in place (or pass B=<dir> to keep both)
@@ -53,13 +54,15 @@ SOURCE_SHA := $(shell git -C $(ROOT) rev-parse HEAD 2>/dev/null || echo 00000000
 BUILD_ID   := cfsw-$(shell git -C $(ROOT) rev-parse --short=12 HEAD 2>/dev/null || echo unknown)-$(ENV)
 
 ifeq ($(ENV),u50_board)
-ENV_DEFS := -DCF_CONSOLE_HTIF=0 -DCF_CONSOLE_UART=0 -DCF_GEMM_FULL=1 -DCF_ATTN_QBLOCKS=0
+ENV_DEFS := -DCF_CONSOLE_HTIF=0 -DCF_CONSOLE_UART=0 -DCF_GEMM_FULL=1 -DCF_ATTN_QBLOCKS=0 \
+            -DCF_RUN_PARAMS=1 -DCF_RESULT_EXPORT=1 -DCF_PLATFORM_DRAM_SIZE=0x10000000ull
+PROGS    += u50_accept
 else
 ENV_DEFS := -DCF_CONSOLE_HTIF=1
 endif
 
 INCS := -I$(ROOT)/contracts/generated -I$(SW)/compiler -I$(SW)/firmware -I$(SW)/runtime -I$(SW)/kernels \
-        -I$(SW)/apps -I$(GEN)
+        -I$(SW)/apps -I$(GEN) -I$(ROOT)/host/include
 WARN := -Wall -Wextra -Werror -Wno-unused-parameter
 GUEST_CFLAGS = -march=$(MARCH) -mabi=$(MABI) -mcmodel=medany -std=gnu11 -ffreestanding -fno-common \
                -fno-math-errno -ffp-contract=off -fno-pic -g $(WARN) $(INCS) -DCF_ENV_NAME='"$(ENV)"' $(ENV_DEFS)
@@ -116,7 +119,9 @@ PROG_SRC_cf_selftest   := apps/cf_selftest.c
 PROG_SRC_gemm_bench    := apps/gemm_bench.c
 PROG_SRC_attn_bench    := apps/attn_bench.c
 PROG_SRC_l2_microbench := kernels/l2_microbench.c
-HDRS := $(wildcard $(SW)/*/*.h) $(wildcard $(ROOT)/contracts/generated/*.h) $(GEN)/cf_registry_gen.h
+PROG_SRC_u50_accept    := apps/u50_accept.c
+HDRS := $(wildcard $(SW)/*/*.h) $(wildcard $(ROOT)/contracts/generated/*.h) $(GEN)/cf_registry_gen.h \
+        $(ROOT)/host/include/u50_result_fmt.h
 
 VARIANTS := bl cf
 vdef = -DCF_VARIANT_CF=$(if $(filter cf,$(1)),1,0)

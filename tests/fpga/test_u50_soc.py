@@ -95,6 +95,28 @@ def test_fixup_that_no_longer_applies_is_an_error(tmp_path):
         sf.stage(tmp_path, "bl", 128, tmp_path / "soc")
 
 
+def test_vstart_register_group_is_the_same_in_both_variants():
+    """FPGA-BLCF-01: the BL fix-up is the expression of the CacheFlex overlay, and it is right at every VLEN; the upstream
+    text it replaces is right at VLEN 256 only"""
+    overlay = (h.REPO_ROOT / "hw/cacheflex/overlay/generators/boom/src/main/resources/vsrc/vpu/tt_store_buffer.sv").read_text()
+    cf = re.search(r"o_start_vgroup_id = (3'\(i_vstart >> .*\));", overlay).group(1)
+    assert re.search(r"LG_VLENB\s*=\s*\$clog2\(VLEN\s*/\s*8\)", overlay)
+    (old, new, _), = sf.FIXUPS["tt_store_buffer.sv"][:1]
+    assert new.strip() == "o_start_vgroup_id = %s;" % cf.replace("LG_VLENB", "$clog2(VLEN/8)")
+    upstream = {int(e): (int(hi), int(lo)) for e, hi, lo in re.findall(r"3'd(\d): o_start_vgroup_id = \{'0, i_vstart\[(\d):(\d)\]\}", old)}
+    wrong = set()
+    for vlen in run_u50_soc.soc_filelist.VLENS:
+        for eew in range(4):
+            shift = (vlen // 8).bit_length() - 1 - eew
+            for vstart in range(vlen >> 3 << 3 >> eew):      # LMUL 8
+                group = vstart * (1 << eew) // (vlen // 8)
+                assert (vstart >> shift) & 7 == group
+                hi, lo = upstream[eew]
+                if (vstart >> lo) & ((1 << hi - lo + 1) - 1) != group:
+                    wrong.add(vlen)
+    assert wrong == {128, 512, 1024, 2048}
+
+
 def test_cf_skips_the_baseline_store_buffer_fixup(tmp_path):
     _export(tmp_path, "cf", 512, extra={"tt_store_buffer.sv": "module tt_store_buffer;\nendmodule\n"})
     man = sf.stage(tmp_path, "cf", 512, tmp_path / "soc")
@@ -236,6 +258,7 @@ def _soc_work(tmp_path, monkeypatch, mode="cf", vlen=128, period=3.333):
         (wd / ("cf_u50_shell_top_%s_funcsim.v" % s)).write_text("// netlist stand-in\n")
     for s in ("floorplan", "place", "report"):
         (wd / ("vivado_%s.log" % s)).write_text("log\n")
+    (wd / "utilization_opt.rpt").write_bytes((wd / "utilization_synth.rpt").read_bytes())
     export, soc = tmp_path / ("cache_" + mode), tmp_path / ("soc_" + mode)
     _export(export, mode, vlen)
     sf.stage(export, mode, vlen, soc)
@@ -272,15 +295,26 @@ def test_soc_receipts_of_a_clean_build(tmp_path, monkeypatch, mode, profile, var
     _soc_work(tmp_path, monkeypatch, mode)
     rc, got = _soc_receipts(tmp_path, monkeypatch, mode)
     assert rc == 0
-    assert {t: r["status"] for t, r in got.items()} == {"BUILD-06": "PASS", "U50-P02": "PASS", "BUILD-07": "BLOCKED"}
-    for r in got.values():
+    assert {t: r["status"] for t, r in got.items()} == {"BUILD-06": "PASS", "BUILD-07a": "PASS", "BUILD-07b": "BLOCKED"}
+    for t, r in got.items():
         assert (r["build_profile"], r["variant"], r["config"]["spm_ways"]) == (profile, variant, ways)
-        assert "out_of_context" in r["config"]["fpga"]["shell"] and "not_installed" in r["config"]["fpga"]["shell"]
+        c = r["config"]
+        assert "platform" in c["platform_blocker"] and "supersedes_run_id" not in c
+        if t == "BUILD-07b":
+            assert (c["build_scope"], c["ooc_clock_xdc"]) == ("platform_linked", None) and "xdma" in c["shell"]
+        else:
+            assert (c["build_scope"], c["shell"]) == ("out_of_context_no_shell", "none_ooc")
+            xdc = [a for a in r["artifacts"] if a["path"].endswith(c["ooc_clock_xdc"]["path"])]
+            assert [a["sha256"] for a in xdc] == [c["ooc_clock_xdc"]["sha256"]] and c["ooc_clock_xdc"]["period_ns"] == 3.333
+            names = [a["path"].split("/")[-1] for a in r["artifacts"]]
+            assert "utilization_synth.rpt" in names and "utilization_opt.rpt" in names
         assert r["measurements"]["fpga"]["bitstream"].startswith("BLOCKED")
         text = json.dumps(r)
         assert "_READY" not in text and "FPGA_FUNCTIONAL_PASS" not in text
     assert "wns_ns" not in got["BUILD-06"]["measurements"]["fpga"]
-    assert "bitstream" in got["BUILD-07"]["blockers"][0]["reason"]
+    fp = got["BUILD-07a"]["measurements"]["fpga"]
+    assert fp["budgets"] == {"whole_chip": True, "base_5_per_slr": True} and fp["unconstrained_endpoints"] == 0
+    assert len(got["BUILD-07b"]["blockers"]) == 1 and "bitstream" in got["BUILD-07b"]["blockers"][0]["reason"]
     assert [f["file"] for f in got["BUILD-06"]["config"]["fpga"]["soc_export"]["source_edits"]] == \
         ["tt_id.sv", "tt_mask_fsm.sv"] + (["tt_store_buffer.sv"] if mode == "bl" else [])
 
@@ -292,13 +326,13 @@ def test_soc_receipt_of_a_profile_that_spans_both_slrs(tmp_path, monkeypatch, ro
     for x in rec:
         x["span_slrs"] = True
     (wd / "utilization_pblock_slr1_synth.rpt").unlink()   # no SLR1 pblock in this floorplan
-    (wd / "steps.json").write_text(json.dumps(rec if routed else rec[:2]))
+    (wd / "steps.json").write_text(json.dumps(rec if routed else rec[:2] + [dict(rec[2], step="opt")]))
     rc, got = _soc_receipts(tmp_path, monkeypatch)
     fp = got["BUILD-06"]["measurements"]["fpga"]
     assert rc == 0 and got["BUILD-06"]["status"] == "PASS" and set(got) == (
-        {"BUILD-06", "U50-P02", "BUILD-07"} if routed else {"BUILD-06"})
+        {"BUILD-06", "BUILD-07a", "BUILD-07b"} if routed else {"BUILD-06"})
     if routed:
-        assert fp["per_slr"] == got["U50-P02"]["measurements"]["fpga"]["per_slr"] and fp["per_slr"]["SLR1"]["LUT"] > 0
+        assert fp["per_slr"] == got["BUILD-07a"]["measurements"]["fpga"]["per_slr"] and fp["per_slr"]["SLR1"]["LUT"] > 0
     else:
         assert fp["per_slr"]["SLR1"]["LUT"] == 0 and fp["unassigned"]["LUT"] > 0 and "unassigned" in fp["per_slr_source"]
 
@@ -310,8 +344,41 @@ FULL = """
 """
 
 
+def test_every_tcl_argument_without_a_default_is_passed(tmp_path, monkeypatch):
+    """a required -tclargs name the driver forgets stops a build only after Vivado has started"""
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
+    _export(tmp_path / "x", "cf", 128)
+    sf.stage(tmp_path / "x", "cf", 128, tmp_path / "soc")
+    calls = []
+
+    def fake(tcl, args, wd, log, timeout):
+        calls.append((tcl, dict(args)))
+        (wd / run_u50_soc.OUTPUT[args.get("step", "synth")]).write_text("{}")
+        return 0, [], "s", "e"
+    monkeypatch.setattr(run_u50_soc.flow, "run_vivado", fake)
+    for s in run_u50_soc.ALL_STEPS:
+        monkeypatch.setattr(sys, "argv", ["run_u50_soc.py", "build", "--mode", "cf", "--vlen", "128", "--soc",
+                                          str(tmp_path / "soc"), "--steps", s])
+        assert run_u50_soc.main() == 0
+    assert [a.get("step", "synth") for _, a in calls] == list(run_u50_soc.ALL_STEPS)
+    for tcl, args in calls:
+        spec = re.search(r"cf_parse_args \$argv \{([^}]*)\}", (h.U50 / "tcl" / tcl).read_text()).group(1)
+        words = re.findall(r'""|\S+', spec)
+        required = {k for k, v in zip(words[::2], words[1::2]) if v == '""'}
+        assert required <= set(args) <= set(words[::2]), tcl
+
+
+def _evaluated(tmp_path, monkeypatch, profile="U50CacheFlexVLEN128"):
+    f = run_u50_soc.flow.ROOT / "out" / ("pytest_hw015_%s.json" % tmp_path.name)
+    f.parent.mkdir(exist_ok=True)
+    f.write_text(json.dumps({"document": "HW015_LANE_DECOUPLING.md", "profiles": {profile: {
+        "conclusion": "lanes fit from DLEN 64", "options": {}}}}))
+    monkeypatch.setattr(run_u50_soc, "HW015", f)
+    return f
+
+
 @pytest.mark.parametrize("what", ["slack", "place_failed", "clock_mismatch", "latches", "rtl_changed", "missing_step",
-                                  "too_big"])
+                                  "slr_budget", "opt_missing", "unconstrained"])
 def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
     wd, rec = _soc_work(tmp_path, monkeypatch)
     synth_status = "PASS"
@@ -328,7 +395,6 @@ def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
         rec = rec[:3]
         rec[2].update(ok=False, exit_code=1)
         (wd / "vivado_place.log").write_text("ERROR: [Place 30-487] The packing of instances into the device could not be obeyed\n")
-        (wd / "utilization_placed.rpt").write_text(FULL)
         reason = "Place 30-487"
     elif what == "clock_mismatch":
         rec[3]["period_ns"] = 9.0
@@ -342,39 +408,48 @@ def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
         for x in rec:
             x["shell_rtl"] = dict(x["shell_rtl"], **{next(iter(x["shell_rtl"])): "f" * 64})
         reason, synth_status = "RTL changed", "FAIL"
-    elif what == "too_big":
-        for s in ("synth", "routed"):
-            p = wd / ("utilization_%s.rpt" % s)
-            row = next(x for x in p.read_text().splitlines() if x.startswith("| CLB LUTs"))
-            p.write_text(p.read_text().replace(row, "| CLB LUTs* | 876245 | 0 | 0 | 871680 | 100.52 |"))
-        reason, synth_status = "does not fit the device: 876245 of 871680 CLB LUTs", "FAIL"
+    elif what == "slr_budget":     # legal on the bare part, but more than the shell leaves in that SLR
+        monkeypatch.setitem(run_u50_soc.BASE_5["SLR1"], "LUT", 10)
+        reason = "SLR1 exceeds its base_5 dynamic budget"
+    elif what == "opt_missing":
+        rec = [dict(x) for x in rec]
+        (wd / "utilization_opt.rpt").unlink()
+        reason, synth_status = "", "FAIL"
+    elif what == "unconstrained":
+        p = wd / "check_timing_routed.rpt"
+        p.write_text(re.sub(r"checking unconstrained_internal_endpoints \(0\)", "checking unconstrained_internal_endpoints (4)",
+                            p.read_text()) + "There are 4 pins that are not constrained for maximum delay due to constant clock\n")
+        reason = "unconstrained_internal_endpoints = 4"
     else:
         rec = [x for x in rec if x["step"] != "report"]
         reason = "step report was not run"
     (wd / "steps.json").write_text(json.dumps(rec))
     rc, got = _soc_receipts(tmp_path, monkeypatch)
     assert rc == 1
-    assert {t: r["status"] for t, r in got.items()} == {"BUILD-06": synth_status, "U50-P02": "FAIL", "BUILD-07": "FAIL"}
-    fp = got["U50-P02"]["measurements"]["fpga"]
+    if what == "opt_missing":
+        assert got["BUILD-06"]["status"] == "FAIL"
+        assert "opt_design was not run, so the capacity was not judged" in got["BUILD-06"]["measurements"]["fpga"]["status_reasons"]
+        return
+    assert {t: r["status"] for t, r in got.items()} == {"BUILD-06": synth_status, "BUILD-07a": "FAIL", "BUILD-07b": "BLOCKED"}
+    assert "BUILD-07a" in got["BUILD-07b"]["blockers"][1]["evidence"]
+    fp = got["BUILD-07a"]["measurements"]["fpga"]
     assert fp["fpga_category"] is None and any(reason in x for x in fp["status_reasons"]), fp["status_reasons"]
-    if what == "place_failed":
-        assert "after opt_design: does not fit the device: 876245 of 871680 CLB LUTs" in fp["status_reasons"]
-        assert any("utilization_placed" in a["path"] for a in got["U50-P02"]["artifacts"])
     if what in ("place_failed", "missing_step"):   # the old routed reports in the directory are not read
         assert fp["wns_ns"] is fp["total"] is fp["per_slr"] is None and not any("= None" in x for x in fp["status_reasons"])
 
 
 def test_soc_receipts_of_a_failed_synthesis(tmp_path, monkeypatch):
-    """BUILD-06 FAILs with Vivado's reason; BUILD-07 is BLOCKED on it and reads none of the older routed reports"""
+    """BUILD-06 FAILs with Vivado's reason; BUILD-07a is BLOCKED on it and reads none of the older routed reports"""
     wd, rec = _soc_work(tmp_path, monkeypatch)
     rec[0].update(ok=False, exit_code=1)
     (wd / "steps.json").write_text(json.dumps(rec[:1]))
     (wd / "vivado_synth.log").write_text("ERROR: [Synth 8-4556] size of variable 'data_mux' is too large to handle\n")
     rc, got = _soc_receipts(tmp_path, monkeypatch)
-    assert rc == 1 and {t: r["status"] for t, r in got.items()} == {"BUILD-06": "FAIL", "BUILD-07": "BLOCKED"}
+    assert rc == 1 and {t: r["status"] for t, r in got.items()} == {
+        "BUILD-06": "FAIL", "BUILD-07a": "BLOCKED", "BUILD-07b": "BLOCKED"}
     assert any("Synth 8-4556" in x for x in got["BUILD-06"]["measurements"]["fpga"]["status_reasons"])
-    fp = got["BUILD-07"]["measurements"]["fpga"]
-    assert "synthesis failed" in got["BUILD-07"]["blockers"][0]["reason"] and "xclbin" in json.dumps(got["BUILD-07"])
+    fp = got["BUILD-07a"]["measurements"]["fpga"]
+    assert "synthesis failed" in got["BUILD-07a"]["blockers"][0]["reason"] and "xclbin" in json.dumps(got["BUILD-07b"])
     assert fp["wns_ns"] is fp["total"] is fp["per_slr"] is fp["cdc"] is fp["fpga_category"] is None
 
 
@@ -385,28 +460,74 @@ def test_soc_receipt_of_a_route_that_did_not_converge(tmp_path, monkeypatch):
     (wd / "steps.json").write_text(json.dumps(rec))
     (wd / "vivado_route.log").write_text("".join(" Number of Nodes with overlaps = %d\n" % n for n in (0, 1981603, 1208733)))
     _, got = _soc_receipts(tmp_path, monkeypatch)
-    why = got["U50-P02"]["measurements"]["fpga"]["status_reasons"]
-    assert {t: r["status"] for t, r in got.items()} == {"BUILD-06": "PASS", "U50-P02": "FAIL", "BUILD-07": "FAIL"}
+    why = got["BUILD-07a"]["measurements"]["fpga"]["status_reasons"]
+    assert {t: r["status"] for t, r in got.items()} == {"BUILD-06": "PASS", "BUILD-07a": "FAIL", "BUILD-07b": "BLOCKED"}
     assert "route was stopped at its time limit" in why and "step report was not run" in why
     assert "route: routing did not converge, nodes with overlaps after each pass: 1981603 -> 1208733" in why
 
 
-def test_soc_receipt_of_a_netlist_that_only_fits_after_opt_design(tmp_path, monkeypatch):
-    """a synthesized netlist larger than the device fails BUILD-06; the receipt also says what opt_design makes of it"""
+@pytest.mark.parametrize("luts,synth_status,impl_status", [
+    (690000, "PASS", "PASS"),              # over the device before opt_design, within the dynamic region after it
+    (841019, "PASS", "UNSUPPORTED"),       # fits the bare device only: cannot be linked into the shell
+    (1820299, "UNSUPPORTED", "UNSUPPORTED")])
+def test_capacity_is_judged_after_opt_design(tmp_path, monkeypatch, luts, synth_status, impl_status):
+    """FPGA-CAP-01: both sizes are archived, only the one after opt_design decides, and only for this configuration"""
     wd, rec = _soc_work(tmp_path, monkeypatch)
-    rec = rec[:3]
-    rec[2].update(ok=False, exit_code=1)
-    (wd / "steps.json").write_text(json.dumps(rec))
-    p = wd / "utilization_synth.rpt"
-    row = next(x for x in p.read_text().splitlines() if x.startswith("| CLB LUTs"))
-    p.write_text(p.read_text().replace(row, FULL.splitlines()[3]))
-    (wd / "utilization_placed.rpt").write_text(FULL.replace("876245", "841019"))
+    f = _evaluated(tmp_path, monkeypatch)
+    try:
+        raw = wd / "utilization_synth.rpt"
+        row = next(x for x in raw.read_text().splitlines() if x.startswith("| CLB LUTs"))
+        raw.write_text(raw.read_text().replace(row, FULL.splitlines()[3]))
+        (wd / "utilization_opt.rpt").write_text(FULL.replace("876245", str(luts)))
+        if luts > 871680:
+            rec = rec[:3]
+            rec[2].update(ok=False, exit_code=1)
+            (wd / "vivado_place.log").write_text("ERROR: [DRC UTLZ-1] Resource utilization: LUT as Logic over-utilized\n")
+        elif impl_status != "PASS":        # placed, not routed: no timing or CDC claim
+            rec = rec[:3]
+            for n in ("utilization_slr_placed.rpt", "congestion_placed.rpt"):
+                (wd / n).write_bytes((wd / n.replace("placed", "routed")).read_bytes())
+        (wd / "steps.json").write_text(json.dumps(rec))
+        rc, got = _soc_receipts(tmp_path, monkeypatch)
+        assert rc == 0
+        assert {t: r["status"] for t, r in got.items()} == {"BUILD-06": synth_status, "BUILD-07a": impl_status, "BUILD-07b": "BLOCKED"}
+        for t in ("BUILD-06", "BUILD-07a"):
+            r, fp = got[t], got[t]["measurements"]["fpga"]
+            assert fp["capacity"]["after_synth_design"]["LUT"] == 876245 and fp["capacity"]["after_opt_design"]["LUT"] == luts
+            names = [a["path"].split("/")[-1] for a in r["artifacts"]]
+            assert "utilization_synth.rpt" in names and "utilization_opt.rpt" in names
+            if r["status"] == "UNSUPPORTED":
+                assert fp["unsupported_scope"] == {"part": "XCU50-FSVH2104-2-E", "sku": "A-U50-P00G-PQ-G", "variant": "CF-ON",
+                                                   "vlen_bits": 128, "dlen_bits": 128, "lane_count": 2}
+                assert fp["hw015_evaluation"]["conclusion"] == "lanes fit from DLEN 64" and fp["fpga_category"] is None
+                assert str(luts) in r["blockers"][0]["reason"] and "HW-015" in r["blockers"][0]["prerequisite"]
+        fp = got["BUILD-07a"]["measurements"]["fpga"]
+        if impl_status != "PASS":
+            assert "wns_ns" not in fp and fp["cdc_clean"] is None and not fp["timing_signoff"]["applicable"]
+        if luts == 841019:
+            assert any(a["path"].endswith("congestion_placed.rpt") for a in got["BUILD-07a"]["artifacts"]) and fp["per_slr"]
+        if luts > 871680:
+            assert "UTLZ-1" in fp["placer"][0]
+    finally:
+        f.unlink()
+
+
+def test_unsupported_needs_the_lane_decoupling_evaluation(tmp_path, monkeypatch):
+    wd, rec = _soc_work(tmp_path, monkeypatch)
+    monkeypatch.setattr(run_u50_soc, "HW015", tmp_path / "none.json")
+    (wd / "utilization_opt.rpt").write_text(FULL)
+    (wd / "steps.json").write_text(json.dumps(rec[:3]))
+    rc, got = _soc_receipts(tmp_path, monkeypatch)
+    assert rc == 1 and got["BUILD-06"]["status"] == got["BUILD-07a"]["status"] == "FAIL"
+    assert any("HW-015" in x for x in got["BUILD-06"]["measurements"]["fpga"]["status_reasons"])
+
+
+def test_receipts_name_the_run_they_supersede(tmp_path, monkeypatch):
+    _soc_work(tmp_path, monkeypatch)
+    main = run_u50_soc.main
+    monkeypatch.setattr(run_u50_soc, "main", lambda: (sys.argv.extend(["--supersedes", "20261221T000000Z-u50-soc"]), main())[1])
     _, got = _soc_receipts(tmp_path, monkeypatch)
-    fp = got["BUILD-06"]["measurements"]["fpga"]
-    assert got["BUILD-06"]["status"] == "FAIL"
-    assert fp["status_reasons"] == ["does not fit the device: 876245 of 871680 CLB LUTs (841019 after opt_design)"]
-    assert (fp["total"]["LUT"], fp["total_after_opt_design"]["LUT"]) == (876245, 841019)
-    assert got["U50-P02"]["status"] == got["BUILD-07"]["status"] == "FAIL"
+    assert {r["config"]["supersedes_run_id"] for r in got.values()} == {"20261221T000000Z-u50-soc"}
 
 
 def test_soc_receipt_of_a_synthesis_that_ran_out_of_time(tmp_path, monkeypatch):
@@ -417,10 +538,9 @@ def test_soc_receipt_of_a_synthesis_that_ran_out_of_time(tmp_path, monkeypatch):
     (wd / "utilization_synth.rpt").write_text(FULL)
     rc, got = _soc_receipts(tmp_path, monkeypatch)
     r = got["BUILD-06"]
-    assert rc == 1 and r["status"] == "FAIL" and got["BUILD-07"]["status"] == "BLOCKED"
+    assert rc == 1 and r["status"] == "FAIL" and got["BUILD-07a"]["status"] == "BLOCKED"
     why = r["measurements"]["fpga"]["status_reasons"]
     assert "synth: synth was stopped at its time limit" not in why and "synth was stopped at its time limit" in why
-    assert "after synth_design: does not fit the device: 876245 of 871680 CLB LUTs" in why
     assert [a["path"] for a in r["artifacts"] if "utilization" in a["path"]] and "timing_summary" not in json.dumps(r["artifacts"])
 
 
@@ -458,7 +578,7 @@ def test_rerunning_a_step_drops_what_it_invalidates(tmp_path, monkeypatch, step,
 
 
 @pytest.mark.parametrize("step,rc,want", [("synth", 0, {"BUILD-06": "PASS"}),
-                                          ("route", 2, {"U50-P02": "PASS", "BUILD-07": "BLOCKED"})])
+                                          ("route", 2, {"BUILD-07a": "PASS", "BUILD-07b": "BLOCKED"})])
 def test_build_gate_builds_the_soc_when_an_export_is_named(tmp_path, monkeypatch, step, rc, want):
     """run_u50_flow.py --build-gate with CF_U50_SOC_ROOT: BL then CF, real receipts instead of BLOCKED stand-ins"""
     flow = run_u50_soc.flow
@@ -469,6 +589,8 @@ def test_build_gate_builds_the_soc_when_an_export_is_named(tmp_path, monkeypatch
 
     def fake_build(a):
         built.append((a.mode, a.vlen, a.period, a.steps))
+        if a.steps == "route,report":
+            return 0
         wd, rec = _soc_work(tmp_path / a.mode, monkeypatch, a.mode, a.vlen, 3.333)
         for x in rec:
             x["period_ns"] = 3.333
@@ -482,7 +604,8 @@ def test_build_gate_builds_the_soc_when_an_export_is_named(tmp_path, monkeypatch
     monkeypatch.setattr(sys, "argv", ["run_u50_flow.py", step, "--vlen", "128", "--build-gate", "--run-id", "pytest",
                                       "--out-root", str(tmp_path / "out")])
     assert flow.main() == rc
-    assert [b[:2] for b in built] == [("bl", 128), ("cf", 128)]
+    want_steps = ["synth,floorplan,opt"] if step == "synth" else ["synth,floorplan,place", "route,report"]
+    assert [(b[0], b[3]) for b in built] == [(m, x) for m in ("bl", "cf") for x in want_steps]
     got = [h.load(p) for p in sorted((tmp_path / "out").rglob("manifest.json"))]
     assert len(got) == 2 * len(want)
     assert all(r["status"] == want[r["test_id"]] and not h.flow.validate_file(h.flow.load_registry(), p)
@@ -533,24 +656,70 @@ def test_link_is_blocked_without_the_platform(tmp_path, monkeypatch, capsys):
 
 
 # ---------------------------------------------------------------------------------------- co-simulation record
-def test_cosim_record_refuses_runs_of_other_sources(tmp_path, monkeypatch):
-    import record_soc_sim as rec
+def _cosim(tmp_path, monkeypatch, script: str, reports: list[dict], case="accept", record=True):
+    """Run soc_cosim.py on a stand-in simulator (a shell script) and a stand-in oracle that prints `reports`."""
+    import soc_cosim
     monkeypatch.setenv("TMPDIR", str(tmp_path))
     _export(tmp_path / "cache")
-    sf.stage(tmp_path / "cache", "bl", 128, tmp_path / "soc")
-    exe = rec.run_soc_sim.work_dir("bl", 128, (tmp_path / "soc").resolve(), 2, []) / "Vtb_soc"
-    row = {"run": 0, "ok": True, "mailbox_state": 2, "mcause": 99, "mepc": "0x1"}
-    elf, log, out = tmp_path / "a.elf", tmp_path / "run.out", tmp_path / "cosim.json"
+    sf.stage(tmp_path / "cache", "bl", 128, tmp_path / "soc" / "bl_128")
+    exe = tmp_path / "sim" / "Vtb_soc"
+    exe.parent.mkdir(exist_ok=True)
+    exe.write_text("#!/bin/bash\n" + script)
+    exe.chmod(0o755)
+    monkeypatch.setattr(soc_cosim.run_soc_sim, "build", lambda *_: exe)
+    elf = tmp_path / "elf" / "bl-128" / "O3" / soc_cosim.CASES[case]["elf"]
+    elf.parent.mkdir(parents=True, exist_ok=True)
     elf.write_text("elf")
-    argv = ["record_soc_sim.py", "--mode", "bl", "--vlen", "128", "--soc", str(tmp_path / "soc"), "--case", "t",
-            "--elf", str(elf), "--stdout", str(log), "-o", str(out)]
-    monkeypatch.setattr(sys, "argv", argv)
-    log.write_text("RESULT %s\nPASS\n%s\n" % (json.dumps(row), exe))
-    assert rec.main() == 0
-    (case,) = h.load(out)["cases"]
-    assert case["pass"] and case["runs"][0]["mcause"] is None and case["elf_sha256"] == sf.sha256(elf)
-    log.write_text("RESULT %s\nFAIL\n%s\n" % (json.dumps(dict(row, ok=False)), exe))
-    assert rec.main() == 1 and len(h.load(out)["cases"]) == 1
-    log.write_text("RESULT %s\nPASS\n%s\n" % (json.dumps(row), str(exe).replace("bl128-", "bl128-0")))
-    with pytest.raises(SystemExit, match="present sources"):
-        rec.main()
+    for i, r in enumerate(reports):
+        (tmp_path / f"report{i}").write_text(json.dumps(r))
+    oracle = tmp_path / "oracle"
+    oracle.write_text(f'#!/bin/bash\ncase $2 in *.1) cat {tmp_path}/report1;; *) cat {tmp_path}/report0;; esac\n')
+    oracle.chmod(0o755)
+    out = tmp_path / "cosim.json"
+    rc = soc_cosim.main(["--soc-root", str(tmp_path / "soc"), "--images", str(tmp_path / "elf"), "--oracle-bin", str(oracle),
+                         "--out", str(tmp_path / "runs"), "--record", str(out), "--profiles", "bl_128", "--cases", case])
+    cases = h.load(out)["cases"]
+    assert len(cases) == 1 and cases[0]["pass"] == (rc == 0) and cases[0]["elf_sha256"] == sf.sha256(elf)
+    return rc, cases[0]
+
+
+_ROW = {"run": 0, "ok": True, "halted": False, "mailbox_state": 2, "mcause": 99, "mepc": "0x1", "exit_code": 0}
+_GOOD = {"error": None, "correctness": {"verdict": "PASS", "norm_error": 0.0},
+         "sections": [{"name": "scalar", "verdict": "PASS", "failing_elements": 0}]}
+_BAD = dict(_GOOD, correctness={"verdict": "FAIL"}, sections=[{"name": "scalar", "verdict": "FAIL", "failing_elements": 1}])
+_NONE = {"error": "no result image: the guest wrote nothing or into another buffer", "sections": [],
+         "correctness": {"verdict": "FAIL"}}
+
+
+def _sim(row, rc=0) -> str:
+    return "echo 'RESULT %s'\nexit %d\n" % (json.dumps(row), rc)
+
+
+@pytest.mark.parametrize("case,row,rc,reports,ok", [
+    ("accept", _ROW, 0, [_GOOD], True),
+    ("accept", _ROW, 0, [_BAD], False),                      # the guest finished, the numbers are wrong
+    ("accept", _ROW, 0, [_NONE], False),                     # ... or never reached HBM
+    ("accept", dict(_ROW, ok=False), 1, [_GOOD], False),
+    ("accept", _ROW, 134, [_GOOD], False),                   # the simulator aborted after a result line
+    ("accept_no_flush", _ROW, 0, [_NONE], True),             # negative control of the completion flush
+    ("accept_no_flush", _ROW, 0, [_GOOD], False),            # results visible without a flush: the control is void
+    ("accept_injected", _ROW, 0, [_BAD], True),
+    ("accept_injected", _ROW, 0, [_NONE], False),
+    ("accept_injected", _ROW, 0, [_GOOD], False),
+    ("accept_new_params", _ROW, 0, [_GOOD, _GOOD], True),
+    ("accept_new_params", _ROW, 0, [_GOOD, _BAD], False),
+    ("fault_illegal", dict(_ROW, mailbox_state=3, mcause=2), 0, [], True),
+    ("fault_illegal", dict(_ROW, mailbox_state=3, mcause=5), 0, [], False),
+    ("fault_exit", dict(_ROW, exit_code=7), 0, [], True),
+    ("fault_exit", dict(_ROW, exit_code=3), 0, [], False),
+])
+def test_cosim_verdict(tmp_path, monkeypatch, case, row, rc, reports, ok):
+    got, e = _cosim(tmp_path, monkeypatch, _sim(row, rc), reports, case)
+    assert (got == 0) == ok
+    assert e["runs"][0]["mcause"] == (row["mcause"] if row["mailbox_state"] == 3 else None)
+    assert [o["run"] for o in e["oracle"]] == list(range(len(reports)))
+
+
+def test_cosim_without_a_result_line_fails(tmp_path, monkeypatch):
+    rc, e = _cosim(tmp_path, monkeypatch, "echo 'Assertion failed: Pipeline has hung.' >&2\nexit 134\n", [_NONE])
+    assert rc == 1 and e["runs"] == [] and e["messages"] == ["Assertion failed: Pipeline has hung."]

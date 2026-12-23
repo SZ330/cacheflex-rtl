@@ -1,5 +1,6 @@
 // tb_hreg.cpp - unit suite for cf_u50_hreg_ctrl (HREG-MAP-1, HREG-01..13).  The guest and the HBM guard
-// are modelled by driving the guest_* / axi_* ports directly.  Build defines: TB_VLEN, TB_CAPS, TB_BASE.
+// are modelled by driving the guest_* / axi_* ports directly.  Build defines: TB_VLEN, TB_CAPS, TB_BASE,
+// TB_DRAM_SIZE, TB_DRAIN.
 #include "Vcf_u50_hreg_ctrl.h"
 #define TB_DATA_W 32
 #define TB_AXIL(sig) s_axil_##sig
@@ -31,7 +32,7 @@ struct H {
     uint64_t cyc = 0;
     H(bool hbm = true) {
         d->rst_n = 0; d->hbm_ready_i = 0; d->axi_idle_i = 1; d->axi_err_i = 0; d->hbm_bytes_i = 0;
-        d->guest_done_i = 0; d->guest_fault_i = 0; d->guest_fault_code_i = 0; d->guest_fault_pc_i = 0;
+        d->guest_done_i = 0; d->guest_fault_i = 0; d->guest_fault_pend_i = 0; d->guest_fault_code_i = 0; d->guest_fault_pc_i = 0;
         d->guest_pc_i = 0x80000040ull; d->guest_heartbeat_i = 0; d->guest_spm_enabled_i = 0;
         d->guest_spm_reads_i = 0; d->guest_spm_writes_i = 0; d->guest_checksum_i = 0;
         for (int i = 0; i < 4; i++) tick();
@@ -192,7 +193,7 @@ struct Cfg { const char *what; uint64_t entry, img, isz, res; uint32_t rsz; };
 
 TB_TEST(start_bounds_rejections) {
     H h;
-    const uint64_t top = 0x100000000ull;
+    const uint64_t top = DRAM + TB_DRAM_SIZE;
     const Cfg bad[] = {
         {"ENTRY_PC not 4-byte aligned", DRAM + 2, DRAM, 0x1000, DRAM + 0x100000, 0x1000},
         {"IMAGE_ADDR not 4 KiB aligned", DRAM + 0x40, DRAM + 0x40, 0x1000, DRAM + 0x100000, 0x1000},
@@ -207,6 +208,8 @@ TB_TEST(start_bounds_rejections) {
         {"IMAGE_SIZE_HI garbage", DRAM, DRAM, 0xFFFFFFFF00001000ull, DRAM + 0x100000, 0x1000},
         {"result end past the window", DRAM, DRAM, 0x1000, top - 0x1000, 0x2000},
         {"result above the window", DRAM, DRAM, 0x1000, 0x180000000ull, 0x1000},
+        {"result in the unbacked EXTENDED_RAM", DRAM, DRAM, 0x1000, top, 0x1000},
+        {"image in the unbacked EXTENDED_RAM", top, top, 0x1000, DRAM, 0x1000},
         {"ENTRY_PC below the image", DRAM + 0xFFC, DRAM + 0x1000, 0x1000, DRAM + 0x100000, 0x1000},
         {"ENTRY_PC at the image end", DRAM + 0x2000, DRAM + 0x1000, 0x1000, DRAM + 0x100000, 0x1000},
         {"ENTRY_PC_HI set", DRAM | (1ull << 40), DRAM, 0x1000, DRAM + 0x100000, 0x1000},
@@ -227,13 +230,13 @@ TB_TEST(start_bounds_rejections) {
 
 TB_TEST(start_bounds_acceptances) {
     H h;
-    const uint64_t top = 0x100000000ull;
+    const uint64_t top = DRAM + TB_DRAM_SIZE;
     const Cfg good[] = {
         {"minimal", DRAM, DRAM, 4, DRAM + 0x1000, 1},
         {"adjacent image / result", DRAM, DRAM, 0x1000, DRAM + 0x1000, 0x1000},
         {"result before image", DRAM + 0x2000, DRAM + 0x2000, 0x1000, DRAM, 0x2000},
         {"image ends at the window top, entry on its last word", top - 4, top - 0x1000, 0x1000, DRAM, 0x1000},
-        {"result ends at the window top", DRAM, DRAM, 0x1000, DRAM + 0x1000, 0x7FFFF000u},
+        {"result ends at the window top", DRAM, DRAM, 0x1000, DRAM + 0x1000, TB_DRAM_SIZE - 0x1000},
         {"odd sizes", DRAM + 0x10, DRAM, 0x11, DRAM + 0x3000, 0x123},
     };
     for (const Cfg &c : good) {
@@ -485,6 +488,115 @@ TB_TEST(halt_keeps_pending_fault) {
     h.wait_idle();
     TB_EQ(h.st(), S_HALTED | S_HBM | S_FAULT, "fault survives HALT");
     TB_EQ(h.err(), E_AXI, "0x03");
+}
+
+// ---- a fault is never held back by the shell (HOST-FLUSH-01, HOST-T08): TB_DRAIN = DRAIN_CYCLES of this build
+
+TB_TEST(fault_published_when_axi_never_drains) {
+    struct { const char *what; uint32_t code; } ev[] = {{"trap", E_TRAP}, {"axi", E_AXI}, {"hbm", E_AXI}, {"watchdog", E_TIMEOUT}};
+    for (auto &e : ev) {
+        H h;
+        h.program_ok(e.code == E_TIMEOUT ? 60 : 0);
+        h.d->guest_pc_i = 0x80000ABCull;
+        h.start_ok();
+        h.d->axi_idle_i = 0;                       // the HBM side never answers again
+        std::string w = e.what;
+        if (w == "trap") { h.d->guest_fault_code_i = E_TRAP; h.d->guest_fault_pc_i = 0x80000ABCull; h.pulse(h.d->guest_fault_i); }
+        if (w == "axi") h.pulse(h.d->axi_err_i);
+        if (w == "hbm") { h.d->hbm_ready_i = 0; h.tick(); }
+        uint64_t t0 = h.cyc;
+        for (int i = 0; i < TB_DRAIN + 500 && !(h.st() & S_FAULT); i++) h.tick();
+        TB_CHECK(h.st() & S_FAULT, "%s: FAULT within the bound", e.what);
+        TB_CHECK(h.cyc - t0 >= TB_DRAIN / 2, "%s: the drain got its time first", e.what);
+        TB_EQ(h.st() & (S_BUSY | S_DONE), S_BUSY, "BUSY while the HBM side is stuck, no DONE");
+        TB_EQ(h.err(), e.code, "ERROR_CODE");
+        TB_EQ(h.rd64(FAULT_PC_LO), 0x80000ABCull, "FAULT_PC");
+        TB_EQ(h.rd(IRQ_STATUS), 2, "FAULT_IRQ");
+        h.wr_ok(CONTROL, C_START);
+        TB_EQ(h.err(), e.code, "START is refused and does not overwrite the fault");
+        // the drain finishes after the host has read and cleared the fault: it is not reported twice
+        h.wr_ok(IRQ_STATUS, 2);
+        h.wr_ok(CONTROL, C_CLEAR);
+        TB_EQ(h.st() & (S_BUSY | S_FAULT), S_BUSY, "cleared, still BUSY");
+        h.d->axi_idle_i = 1; h.d->hbm_ready_i = 1;
+        h.wait_idle();
+        TB_EQ(h.st(), S_HALTED | S_HBM, "idle without a second FAULT");
+        TB_EQ(h.rd(IRQ_STATUS), 0, "no second interrupt");
+        h.start_ok();
+    }
+}
+
+TB_TEST(done_that_never_drains_is_an_axi_fault) {
+    H h;
+    h.program_ok();
+    h.d->guest_pc_i = 0x80000ABCull;
+    h.start_ok();
+    h.d->axi_idle_i = 0;
+    h.pulse(h.d->guest_done_i);
+    for (int i = 0; i < TB_DRAIN + 500 && !(h.st() & S_FAULT); i++) h.tick();
+    TB_EQ(h.st() & (S_BUSY | S_DONE | S_FAULT), S_BUSY | S_FAULT, "FAULT, never DONE");
+    TB_EQ(h.err(), E_AXI, "0x03");
+    h.d->axi_idle_i = 1;
+    h.wait_idle();
+    TB_EQ(h.st(), S_HALTED | S_HBM | S_FAULT, "no late DONE");
+    TB_EQ(h.rd(IRQ_STATUS), 2, "FAULT_IRQ only");
+}
+
+TB_TEST(soft_reset_response_is_bounded) {
+    H h;
+    h.program_ok();
+    h.start_ok();
+    h.d->axi_idle_i = 0;
+    h.m.start_write(TB_BASE + CONTROL, C_SRESET);
+    for (int i = 0; i < TB_DRAIN + 100 && !h.m.b_seen; i++) h.tick();
+    TB_CHECK(h.m.b_seen && h.m.bresp == 0, "B although the HBM side is stuck");
+    TB_EQ(h.st() & (S_BUSY | S_DONE | S_FAULT), S_BUSY, "BUSY says that the reset has not completed");
+    h.wr_ok(CONTROL, C_START);
+    TB_EQ(h.err(), E_STATE, "START refused");
+    h.d->axi_idle_i = 1;
+    h.wait_idle();
+    TB_EQ(h.st(), S_HALTED | S_HBM, "reset completed with the drain");
+    TB_EQ(h.err(), 0, "ERROR_CODE reset");
+    TB_EQ(h.rd(RESULT_SIZE), 0, "registers reset");
+}
+
+TB_TEST(pending_guest_fault_wins_during_its_flush) {
+    for (std::string w : {"watchdog", "axi", "hbm", "halt", "none"}) {
+        H h;
+        h.program_ok(w == "watchdog" ? 80 : 0);
+        h.d->guest_pc_i = 0x80000040ull;
+        h.start_ok();
+        h.d->guest_fault_code_i = E_SPM; h.d->guest_fault_pc_i = 0x80004E30ull; h.d->guest_fault_pend_i = 1;
+        h.ticks(5);
+        TB_EQ(h.st() & (S_BUSY | S_FAULT), S_BUSY, "the flush of the log is still running");
+        if (w == "axi") h.pulse(h.d->axi_err_i);
+        if (w == "hbm") { h.d->hbm_ready_i = 0; h.tick(); }
+        if (w == "halt") h.wr_ok(CONTROL, C_HALT);
+        if (w == "none") h.pulse(h.d->guest_fault_i);
+        for (int i = 0; i < 400 && (h.st() & S_BUSY); i++) h.tick();
+        h.d->guest_fault_pend_i = 0;
+        TB_EQ(h.st() & (S_BUSY | S_HALTED | S_DONE | S_FAULT), S_HALTED | S_FAULT, w.c_str());
+        TB_EQ(h.err(), E_SPM, "the guest's own fault code");
+        TB_EQ(h.rd64(FAULT_PC_LO), 0x80004E30ull, "the guest's own fault PC");
+    }
+    H h;                                            // SOFT_RESET discards everything, as before
+    h.program_ok();
+    h.start_ok();
+    h.d->guest_fault_code_i = E_TRAP; h.d->guest_fault_pend_i = 1;
+    h.ticks(3);
+    h.wr_ok(CONTROL, C_SRESET);
+    h.d->guest_fault_pend_i = 0;
+    TB_EQ(h.st(), S_HALTED | S_HBM, "SOFT_RESET");
+}
+
+TB_TEST(flush_bound_of_a_finished_guest_reports_its_pc) {
+    H h;
+    h.program_ok();
+    h.d->guest_pc_i = 0x80000ABCull;
+    h.start_ok();
+    h.guest_fault(E_TIMEOUT, 0x80001000ull);
+    TB_EQ(h.err(), E_TIMEOUT, "0x05");
+    TB_EQ(h.rd64(FAULT_PC_LO), 0x80000ABCull, "FAULT_PC = guest PC, as for the watchdog");
 }
 
 TB_TEST(soft_reset_clears_state) {

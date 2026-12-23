@@ -34,11 +34,12 @@ FORBIDDEN = ("SimDRAM", "SimSerial", "SimUART", "SimJTAG", "SimDTM", "TestHarnes
 ADAPTER = ("cf_u50_soc_cells.sv", "cf_u50_tsi_host.sv", "cf_u50_ocelot_guest.sv")
 DEFINES = {"bl": ["CF_U50_SOC_GUEST"], "cf": ["CF_U50_SOC_GUEST", "CF_U50_SOC_CF"]}
 
-# Vivado language fix-ups applied to the staged copy only: {file: [(exact old text, new text, why)]}.  Each
-# old text must occur exactly once.  They fix a type Vivado rejects and incomplete case statements that infer
+# Fix-ups applied to the staged copy only: {file: [(exact old text, new text, why)]}.  Each old text must occur
+# exactly once.  Those of tt_id and tt_mask_fsm fix a type Vivado rejects and incomplete case statements that infer
 # latches with unclocked gate pins (check_timing no_clock); no reachable state behaves differently
-# (tests/fpga/test_u50_soc.py compares old and new tt_mask_fsm cycle by cycle).  They are recorded in soc.json,
-# and the co-simulation (run_soc_sim.py) builds the same staged files.
+# (tests/fpga/test_u50_soc.py compares old and new tt_mask_fsm cycle by cycle).  The one of tt_store_buffer changes
+# behaviour: it is the vstart correction that the CacheFlex overlay already has, applied to the BL build as well.
+# All are recorded in soc.json, and the co-simulation (run_soc_sim.py) builds the same staged files.
 FIXUPS = {
     "tt_id.sv": [
         ("id_state_replay <= '0;", "id_state_replay <= tt_briscv_pkg::inst_state_e'('0);",
@@ -59,14 +60,20 @@ FIXUPS = {
       default: mask_fsm_next_state = IDLE;
     endcase""", "latch: only the unused fourth state encoding was uncovered"),
     ],
-    "tt_store_buffer.sv": [   # BL only: the CacheFlex overlay already replaced this block
-        ("""      3'd3: o_start_vgroup_id = {'0, i_vstart[4:2]};
-""", """      3'd3: o_start_vgroup_id = {'0, i_vstart[4:2]};
-      default: o_start_vgroup_id = '0;
-""", "latch: EEW encodings 4..7 do not exist (Vivado proves o_eew_enc[2] = 0)"),
+    "tt_store_buffer.sv": [   # BL only: the CacheFlex overlay already has this expression
+        ("""    case (o_eew_enc)
+      3'd0: o_start_vgroup_id = {'0, i_vstart[7:5]};
+      3'd1: o_start_vgroup_id = {'0, i_vstart[6:4]};
+      3'd2: o_start_vgroup_id = {'0, i_vstart[5:3]};
+      3'd3: o_start_vgroup_id = {'0, i_vstart[4:2]};
+    endcase
+""", """    o_start_vgroup_id = 3'(i_vstart >> ($clog2(VLEN/8) - o_eew_enc));
+""", "FPGA-BLCF-01: which register of a store group holds element vstart depends on VLEN; upstream decodes 32 B "
+     "registers (VLEN 256 only).  Same expression as the CacheFlex overlay, so BL and CF differ in CacheFlex only"),
     ],
 }
 BL_ONLY_FIXUPS = ("tt_store_buffer.sv",)
+FUNCTIONAL_FIXUPS = ("tt_store_buffer.sv",)   # changes behaviour (vstart != 0 stores at VLEN != 256)
 
 _COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 _DECL = re.compile(r"^\s*(module|package)\s+(?:automatic\s+)?([A-Za-z_]\w*)", re.M)

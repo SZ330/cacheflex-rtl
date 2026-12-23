@@ -157,6 +157,25 @@ static u50_json_t *hexstr(uint64_t v) {
 
 static u50_json_t *strornull(const char *s) { return s && *s ? u50_jstr(s) : u50_jnull(); }
 
+/* A deployment bundle (fpga/u50/scripts/make_bundle.py) has no git checkout; the revisions it was made from are in
+ * SOURCE_REVISIONS.json at its source root.  That file wins, because a bundle unpacked below some other checkout
+ * would otherwise report that checkout's HEAD. */
+static u50_json_t *bundle_revisions(const char *root) {
+    char path[1100], err[160];
+    uint8_t *buf;
+    size_t len;
+    snprintf(path, sizeof(path), "%s/SOURCE_REVISIONS.json", root);
+    if (u50_read_file(path, &buf, &len) != U50_OK) return NULL;
+    u50_json_t *j = u50_json_parse((const char *)buf, len, err, sizeof(err));
+    free(buf);
+    return j ? j : u50_jobj(); /* an unreadable file never falls back to git */
+}
+
+static u50_json_t *hex_or_null(const u50_json_t *j, const char *key, size_t digits) {
+    const char *v = u50_jgetstr(j, key);
+    return v && strlen(v) == digits && strspn(v, "0123456789abcdef") == digits ? u50_jstr(v) : u50_jnull();
+}
+
 /* ---------------- skeleton ---------------- */
 u50_json_t *u50_receipt_new(const u50_receipt_in_t *in) {
     u50_json_t *r = u50_jobj();
@@ -200,12 +219,14 @@ u50_json_t *u50_receipt_new(const u50_receipt_in_t *in) {
     static const char *const a_boom[] = {"ls-tree", "HEAD", "--", "generators/boom", NULL};
     char cy[1100];
     snprintf(cy, sizeof(cy), "%s/3rdparty/chipyard", root);
-    u50_jsetpath(r, "source_revisions.parent", git_sha(root, a_head));
-    u50_jsetpath(r, "source_revisions.chipyard", git_sha(root, a_cy));
-    u50_jsetpath(r, "source_revisions.ocelot", git_sha(cy, a_boom));
+    u50_json_t *rev = bundle_revisions(root);
+    u50_jsetpath(r, "source_revisions.parent", rev ? hex_or_null(rev, "parent", 40) : git_sha(root, a_head));
+    u50_jsetpath(r, "source_revisions.chipyard", rev ? hex_or_null(rev, "chipyard", 40) : git_sha(root, a_cy));
+    u50_jsetpath(r, "source_revisions.ocelot", rev ? hex_or_null(rev, "ocelot", 40) : git_sha(cy, a_boom));
     u50_jsetpath(r, "spec_revisions.interface_registry_version", u50_jstr(CF_REGISTRY_VERSION));
     u50_jsetpath(r, "spec_revisions.interface_registry_sha256", u50_jstr(CF_REGISTRY_SHA256));
-    u50_jsetpath(r, "spec_revisions.specs_sha256", specs_sha256(root));
+    u50_jsetpath(r, "spec_revisions.specs_sha256", rev ? hex_or_null(rev, "specs_sha256", 64) : specs_sha256(root));
+    u50_json_free(rev);
     struct utsname un;
     char os[300];
     if (uname(&un) == 0) {

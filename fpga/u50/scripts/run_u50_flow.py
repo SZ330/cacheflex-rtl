@@ -6,12 +6,12 @@ u50-route-{128..2048}; U50_FPGA_HOST_SPEC.md sections 1-2; VERIFICATION_SPEC.md 
   run_u50_flow.py route   [--vlen W ... | --all]   opt / place / phys_opt / route of the synth checkpoint
   run_u50_flow.py board-xdc                        place the Flow B CATTRIP-safe top with both board XDCs
   run_u50_flow.py preflight                        U50-B01..B08 board preflight (read-only local probes)
-  run_u50_flow.py soc-blocked [--mode bl|cf]       BLOCKED BUILD-06 / BUILD-07 receipts for BL/CF SoC profiles
+  run_u50_flow.py soc-blocked [--mode bl|cf]       BLOCKED BUILD-06 / 07a / 07b receipts for BL/CF SoC profiles
                                                    that were not built (run_u50_soc.py writes the built ones)
   run_u50_flow.py all     [--vlen ... | --all]     board-xdc, synth, route, preflight, soc-blocked
   run_u50_flow.py validate MANIFEST...             RESULT_SCHEMA validation of written receipts
   common: --run-id ID  --out-root DIR (default out/)  --part u50|u50lv  --threads N (<= 8)
-  synth / route --build-gate --vlen W: the per-width BUILD-06 / BUILD-07 gate behind make u50-synth-<w> /
+  synth / route --build-gate --vlen W: the per-width BUILD-06 / BUILD-07a, 07b gate behind make u50-synth-<w> /
           u50-route-<w> (scripts/flows/u50_<step>.sh): shell flow, then the width's BL and CF SoC through
           run_u50_soc.py when CF_U50_SOC_ROOT names the Chipyard export tree (phase1_bl_qual/, phase2_cf_rtl/);
           without it the SoC receipts are BLOCKED.  Exit 0 gate PASS, 2 gate BLOCKED, 1 anything FAILED
@@ -27,7 +27,7 @@ What the receipts claim (and do not), U50_FPGA_HOST_SPEC.md sections 1-2 shell-o
     boxes, every clock constrained, no unconstrained internal endpoint, report_cdc clean, no DRC error, and
     after routing WNS / TNS / WHS / THS / WPWS / TPWS >= 0 with every net routed.  Anything else is FAIL
     with the reasons recorded.  They never claim U50_SCALAR_READY, U50_RVV_*_READY or BUILD-06 / BUILD-07.
-  * BUILD-06 / BUILD-07 receipts for the real BL / CF profiles come from run_u50_soc.py (GUEST_KIND=1).  For a
+  * BUILD-06 / BUILD-07a / BUILD-07b receipts for the real BL / CF profiles come from run_u50_soc.py (GUEST_KIND=1).  For a
     profile that was not built they are BLOCKED: the SoC export is a multi-hour Chipyard build kept outside git,
     and an .xclbin / bitstream needs the installed U50 platform + XRT.
   * U50-B01..B08 stay BLOCKED on any host where they were not verified on the card; the probes are local and
@@ -259,6 +259,9 @@ def parse_check_timing(text: str) -> dict:
     out = {}
     for m in re.finditer(r"checking\s+(\w+)\s+\((\d+)\)", text):
         out[m.group(1)] = int(m.group(2))
+    m = re.search(r"There are (\d+) pins that are not constrained for maximum delay due to constant clock", text)
+    if m and int(m.group(1)):
+        out["constant_clock_endpoints"] = int(m.group(1))
     return out
 
 
@@ -406,8 +409,9 @@ REPORT_KINDS = [
 ]
 
 
-def judge(wd: Path, stage: str, rc: int, facts: dict, want_clocks: dict, have_netlist: bool) -> dict:
-    """parse the Vivado reports of one stage and list every reason why it is not a PASS (fails closed)."""
+def judge(wd: Path, stage: str, rc: int, facts: dict, want_clocks: dict, have_netlist: bool, capacity: bool = True) -> dict:
+    """parse the Vivado reports of one stage and list every reason why it is not a PASS (fails closed).
+    capacity=False: the caller judges the size (the SoC builds do so after opt_design)."""
     s = "synth" if stage == "synth" else "routed"
     text = lambda name: (wd / name).read_text(errors="replace") if (wd / name).is_file() else ""  # noqa: E731
     ts = parse_timing_summary(text(f"timing_summary_{s}.rpt"))
@@ -429,8 +433,11 @@ def judge(wd: Path, stage: str, rc: int, facts: dict, want_clocks: dict, have_ne
         reasons.append(f"clocks {facts.get('clocks')} differ from the XDC-declared clocks {want_clocks}")
     for k in ("no_clock", "unconstrained_internal_endpoints", "multiple_clock", "loops", "latch_loops",
               "no_input_delay", "no_output_delay", "partial_input_delay", "partial_output_delay"):
-        if ct.get(k, 0) != 0:
-            reasons.append(f"check_timing {k} = {ct[k]}")
+        # before opt_design a register whose clock pin is tied off (the unused JTAG clock) may still be there: it never
+        # toggles and has no path to constrain.  A routed design must have none.
+        n = ct.get(k, 0) - (ct.get("constant_clock_endpoints", 0) if k.startswith("unconstrained") and stage == "synth" else 0)
+        if n != 0:
+            reasons.append(f"check_timing {k} = {n}")
     if not ct:
         reasons.append("check_timing report missing or unparsable")
     cdc_clean = bool(text(f"cdc_{s}.rpt")) and cdc["critical"] == 0 and cdc["warning"] == 0
@@ -438,7 +445,8 @@ def judge(wd: Path, stage: str, rc: int, facts: dict, want_clocks: dict, have_ne
         reasons.append(f"report_cdc not clean {cdc}")
     if drc["errors"] or drc["critical_warnings"]:
         reasons.append(f"DRC {drc}")
-    reasons += over_capacity(text(f"utilization_{s}.rpt"))
+    if capacity:
+        reasons += over_capacity(text(f"utilization_{s}.rpt"))
     if not have_netlist:
         reasons.append("netlist missing")
     if stage == "route":
@@ -615,7 +623,7 @@ def report(r: dict, out_dir: Path, errs: list[str]) -> int:
         for e in errs:
             print(f"  INVALID receipt: {e}")
         return 1
-    return 0 if r["status"] in ("PASS", "BLOCKED") else 1
+    return 0 if r["status"] in ("PASS", "BLOCKED", "UNSUPPORTED") else 1
 
 
 # ---------------------------------------------------------------------------------------------- board XDC audit
@@ -715,7 +723,7 @@ def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
     profiles = [p for p in profile_by_id(reg).values() if p["vlen_bits"] in args.vlens
                 and p["mode"].lower() in (getattr(args, "mode", None) or ("bl", "cf"))]
     profiles.sort(key=lambda p: (p["vlen_bits"], p["mode"]))
-    for step, test_id in (("synth", "BUILD-06"), ("route", "BUILD-07")):
+    for step, test_id in (("synth", "BUILD-06"), ("route", "BUILD-07a"), ("route", "BUILD-07b")):
         if step not in steps:
             continue
         for prof in profiles:
@@ -736,9 +744,9 @@ def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
                 f"(Chipyard {prof.get('supplied_reference_config')}), a multi-hour build kept outside git, at the "
                 "cf_u50_shell_top guest port (GUEST_KIND=1), and the shell-only result is never substituted for it"
                 + ("; a bitstream additionally needs the installed U50 Vitis platform (xpfm/xsa) + XRT, absent here"
-                   if step == "route" else ""),
+                   if test_id == "BUILD-07b" else ""),
                 "the Phase 1-2 SoC export tree named by CF_U50_SOC_ROOT"
-                + ("; U50 platform xilinx_u50_gen3x16_xdma_* for v++ --link" if step == "route" else ""),
+                + ("; U50 platform xilinx_u50_gen3x16_xdma_* for v++ --link" if test_id == "BUILD-07b" else ""),
                 f"shell-only Vivado {step} of the same platform at VLEN {vlen} with the CFMG guest stub: "
                 f"{shell_ev} (DIAGNOSTIC_BRINGUP, not this profile)",
                 f"`CF_U50_SOC_ROOT=<export tree> make u50-{step}-{vlen}`, or stage the export with soc_filelist.py and "
@@ -752,7 +760,7 @@ def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
 
 
 def cmd_soc_gate(args, reg: dict, step: str, root: Path) -> int:
-    """BUILD-06 (synth) or BUILD-07 (route) of this width's BL and CF SoC from the export tree; BL first."""
+    """BUILD-06 (synth) or BUILD-07a / 07b (route) of this width's BL and CF SoC from the export tree; BL first."""
     import run_u50_soc
     import soc_filelist
     worst = 0
@@ -762,7 +770,7 @@ def cmd_soc_gate(args, reg: dict, step: str, root: Path) -> int:
             soc_filelist.stage(root, mode, vlen, soc)
             status = run_u50_soc.gate(args, reg, step, mode, vlen, soc)
             print(f"[{'BUILD-06' if step == 'synth' else 'BUILD-07'}] {mode.upper()} VLEN {vlen}: {status}", flush=True)
-            worst = max(worst, {"PASS": 0, "BLOCKED": 1}.get(status, 2))
+            worst = max(worst, {"PASS": 0, "BLOCKED": 1, "UNSUPPORTED": 1}.get(status, 2))
     return (0, 2, 1)[worst]
 
 

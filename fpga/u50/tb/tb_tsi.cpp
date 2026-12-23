@@ -2,7 +2,8 @@
 //
 // The model accepts the TSI word stream (cmd, addr lo/hi, nwords-1 lo/hi, data) with random back-pressure and
 // latency, keeps a word memory, and logs every transaction, so the tests can check the exact boot / poll /
-// flush sequence and its order.  Built with small POLL / SETTLE / BOOT_WAIT cycle parameters.
+// flush sequence and its order.  Built with small POLL / SETTLE / BOOT_WAIT cycle parameters and the flush
+// bounds TB_FAULT_FLUSH / TB_DONE_FLUSH.
 #include "Vcf_u50_tsi_host.h"
 #include "tb_common.h"
 
@@ -29,6 +30,8 @@ struct S {
     std::deque<uint32_t> out;
     uint64_t busy_until = 0, cyc = 0;
     unsigned done = 0, fault = 0, code = 0, polls = 0;
+    uint64_t pend_at = 0, end_at = 0;       // cycle of fault_pend_o, cycle of done_o / fault_o
+    bool wedge = false;                     // the coherent bus stops answering
     uint64_t fault_pc = 0;
     explicit S(uint32_t seed = 1, unsigned st = 1) : rng(seed), stall(st) {
         put(MB + 8, ST_DONE);               // stale result of an earlier run
@@ -67,7 +70,7 @@ struct S {
         busy_until = cyc + rng() % 12;      // the next command is accepted only after this one completed
     }
     void tick() {
-        bool idle = cyc >= busy_until && out.empty();
+        bool idle = cyc >= busy_until && out.empty() && !wedge;
         d->tsi_in_ready = idle && rng() % 4 >= stall;
         d->tsi_out_valid = !out.empty() && cyc >= busy_until && (rng() % 4 >= stall || out_held);
         d->tsi_out_bits = out.empty() ? 0xDEADBEEF : out.front();
@@ -79,6 +82,9 @@ struct S {
         if (d->rst_n) {
             if (o) out.pop_front();
             if (i) { in.push_back(w); serve(); }
+            if (d->fault_pend_o && !pend_at) { pend_at = cyc; code = d->fault_code_o; fault_pc = d->fault_pc_o; }
+            if (d->fault_pend_o) TB_CHECK(code == d->fault_code_o && fault_pc == d->fault_pc_o, "a pending fault is final");
+            if (d->done_o || d->fault_o) end_at = cyc;
             if (d->done_o) done++;
             if (d->fault_o) { fault++; code = d->fault_code_o; fault_pc = d->fault_pc_o; }
         }
@@ -196,8 +202,53 @@ TB_TEST(trap_codes) {
         TB_EQ(s.fault, 1, "fault"); TB_EQ(s.done, 0, "done");
         TB_EQ(s.code, cause == 24 ? 6 : 4, "fault code");
         TB_EQ(s.fault_pc, 0x80004E30ull, "fault PC");
-        TB_CHECK(!s.flushed().empty(), "trap report is flushed too");
+        TB_CHECK(s.pend_at && s.pend_at < s.end_at, "the fault is known before its log is flushed");
+        expect_flush(s, {{MB, MB + 128}});      // mailbox and log only: a faulted run has no results
     }
+}
+
+TB_TEST(fault_is_reported_when_the_flush_hangs) {
+    for (unsigned lines : {0u, 1u, 3u}) {   // the bus stops answering after this many flushed lines
+        for (uint32_t state : {ST_TRAPPED, ST_MISMATCH}) {
+            S s(20 + lines, 0);
+            s.put64(MB + 0x28, 2);
+            s.put64(MB + 0x30, 0x80004E30ull);
+            s.put64(MB + 0x70, 4096);
+            s.run_guest(state, 2);
+            for (int i = 0; i < 100000 && !s.wedge; i++) {
+                s.tick();
+                s.wedge = s.pend_at && s.flushed().size() >= lines;
+            }
+            TB_CHECK(s.wedge, "reached the flush");
+            s.finish(TB_FAULT_FLUSH + 100);
+            TB_EQ(s.fault, 1, "fault"); TB_EQ(s.done, 0, "done");
+            TB_EQ(s.code, state == ST_TRAPPED ? 4 : 8, "original code");
+            TB_EQ(s.fault_pc, state == ST_TRAPPED ? 0x80004E30ull : 0x80001000ull, "original PC");
+            TB_CHECK(s.end_at - s.pend_at <= TB_FAULT_FLUSH + 4, "strictly cycle-bounded");
+        }
+    }
+}
+
+TB_TEST(fault_is_reported_when_the_log_never_settles) {
+    S s(30, 0);
+    uint64_t tail = 0;
+    s.on_read = [&](S &m) {
+        m.put(MB + 8, m.polls >= 2 ? ST_TRAPPED : ST_RUNNING);
+        if (m.in[1] == (uint32_t)(MB + 0x70)) m.put64(MB + 0x70, tail += 64);
+    };
+    s.finish(TB_FAULT_FLUSH + 20000);
+    TB_EQ(s.fault, 1, "fault"); TB_EQ(s.code, 4, "trap");
+    TB_CHECK(s.flushed().empty(), "still waiting for the log when the bound expired");
+}
+
+TB_TEST(done_is_never_reported_without_its_flush) {
+    S s(31, 0);
+    s.run_guest(ST_DONE, 2);
+    for (int i = 0; i < 100000 && s.flushed().size() < 3; i++) s.tick();
+    s.wedge = true;
+    s.finish(TB_DONE_FLUSH + 100);
+    TB_EQ(s.done, 0, "no DONE"); TB_EQ(s.fault, 1, "fault"); TB_EQ(s.code, 5, "TIMEOUT");
+    TB_EQ(s.pend_at, 0, "the guest itself did not fault");
 }
 
 TB_TEST(mismatch_code) {

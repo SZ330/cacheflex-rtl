@@ -41,8 +41,10 @@ def _builds() -> dict[str, dict]:
     for name, vlen, caps, base in (("hreg_bl128", 128, CAPS_BL, 0), ("hreg_cf512", 512, CAPS_CF, 0),
                                    ("hreg_cf2048_base100", 2048, CAPS_CF, 0x100)):
         b[name] = dict(top="cf_u50_hreg_ctrl", tb="tb_hreg.cpp", data_w=32,
-                       params=dict(VLEN_BITS=vlen, CAPABILITIES=f"32'h{caps:08X}", HOST_REG_BASE=base),
-                       defines=dict(TB_VLEN=vlen, TB_CAPS=hex(caps), TB_BASE=hex(base)))
+                       params=dict(VLEN_BITS=vlen, CAPABILITIES=f"32'h{caps:08X}", HOST_REG_BASE=base, DRAIN_CYCLES=1000,
+                                   DRAM_SIZE=f"64'h{DRAM_SIM:X}"),
+                       defines=dict(TB_VLEN=vlen, TB_CAPS=hex(caps), TB_BASE=hex(base), TB_DRAIN=1000,
+                                    TB_DRAM_SIZE=hex(DRAM_SIM)))
     for dw in (256, 512):
         b[f"guard_dw{dw}"] = dict(top="cf_u50_hbm_guard", tb="tb_guard.cpp", data_w=dw,
                                   params=dict(DATA_W=dw, DRAM_SIZE=f"64'h{DRAM_SIM:X}", HBM_BASE="64'h0",
@@ -65,7 +67,9 @@ def _builds() -> dict[str, dict]:
         defines=dict(TB_VLEN=512, TB_BASE=0x100, TB_HAS_HBM_IP=1, TB_DRAM_SIZE=hex(DRAM_SIM),
                      TB_CAPS=hex(CAP_HBM | CAP_CNT | CAP_GRST)))
     b["tsi_host"] = dict(top="cf_u50_tsi_host", tb="tb_tsi.cpp", data_w=32, extra=["rtl/soc/cf_u50_tsi_host.sv"],
-                         params=dict(POLL_CYCLES=32, SETTLE_CYCLES=64, BOOT_WAIT=8), defines={})
+                         params=dict(POLL_CYCLES=32, SETTLE_CYCLES=64, BOOT_WAIT=8, FAULT_FLUSH_CYCLES=20000,
+                                     DONE_FLUSH_CYCLES=2000000),
+                         defines=dict(TB_FAULT_FLUSH=20000, TB_DONE_FLUSH=2000000))
     return b
 
 

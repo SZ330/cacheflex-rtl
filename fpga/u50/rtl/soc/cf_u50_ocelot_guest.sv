@@ -38,6 +38,7 @@ module cf_u50_ocelot_guest
   output logic                done_o,
   output logic [31:0]         checksum_o,
   output logic                fault_o,
+  output logic                fault_pend_o,
   output logic [7:0]          fault_code_o,
   output logic [63:0]         fault_pc_o,
   output logic [63:0]         pc_o,
@@ -114,7 +115,7 @@ module cf_u50_ocelot_guest
   cf_u50_tsi_host u_tsi_host (
     .clk (clk), .rst_n (!soc_rst_q),
     .entry_pc_i (entry_pc_i), .result_addr_i (result_addr_i), .result_size_i (result_size_i),
-    .done_o (done_o), .fault_o (fault_o), .fault_code_o (fault_code_o), .fault_pc_o (fault_pc_o),
+    .done_o (done_o), .fault_o (fault_o), .fault_pend_o (fault_pend_o), .fault_code_o (fault_code_o), .fault_pc_o (fault_pc_o),
     .tsi_in_valid (tsi_i_v), .tsi_in_bits (tsi_i_d), .tsi_in_ready (tsi_i_r),
     .tsi_out_valid (tsi_o_v), .tsi_out_bits (tsi_o_d), .tsi_out_ready (tsi_o_r)
   );

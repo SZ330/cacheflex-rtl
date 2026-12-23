@@ -97,6 +97,16 @@ def test_t03_u50_board_dram_spans_hbm_pseudo_channels(tmp_path):
     assert pcs == {0, 1}  # one transfer split at the PC0 / PC1 boundary
 
 
+def test_t03_unbacked_extended_ram_is_refused(tmp_path):
+    """the map's DRAM window is 2 GiB; a card image backs 256 MiB unless it says otherwise (BOARD-MEM-01)"""
+    ext = {"base": h.hx(h.MM["EXTENDED_RAM_BASE"]), "size": "0x10000"}
+    for part in ("stack", "bss"):
+        g = h.make_guest(tmp_path, name="ext_" + part, manifest_kw={part: ext})
+        r = h.run("load", "--device", "mock", *g.args(), tmp_path=tmp_path, expect=1).r
+        assert r["host"]["outcome"] == "RANGE" and part + " [" in json.dumps(r)
+        h.run("load", "--device", "mock:dram=u50", *g.args(), tmp_path=tmp_path, expect=2)
+
+
 # ---------------------------------------------------------------- HOST-T04
 @pytest.mark.parametrize("vlen,cf", [(128, False), (512, True), (2048, True)])
 def test_t04_boot_run_readback(tmp_path, vlen, cf):

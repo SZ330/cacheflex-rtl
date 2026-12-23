@@ -25,6 +25,9 @@
 #ifndef CF_CONSOLE_UART
 #define CF_CONSOLE_UART 0
 #endif
+#ifndef CF_PLATFORM_DRAM_SIZE
+#define CF_PLATFORM_DRAM_SIZE CF_MM_DRAM_SIZE /* what the platform backs: the bare-metal board build has 256 MiB */
+#endif
 #ifndef CF_TRAP_STACK_BYTES
 #define CF_TRAP_STACK_BYTES 16384u
 #endif
@@ -134,7 +137,7 @@ const cf_mon_hwinfo_t *cf_platform_hwinfo(void) { return &g_hw; }
 uintptr_t cf_platform_backing_base(void) { return (uintptr_t)CF_MM_CF_SPILL_BACKING_BASE; }
 
 int cf_platform_user_range_ok(uintptr_t p, size_t n) {
-  return p >= CF_MM_DRAM_BASE && p + n >= p && p + n <= CF_MM_DRAM_BASE + CF_MM_DRAM_SIZE;
+  return p >= CF_MM_DRAM_BASE && p + n >= p && p + n <= CF_MM_DRAM_BASE + CF_PLATFORM_DRAM_SIZE;
 }
 
 long cf_platform_expect_trap(uint64_t cause) {

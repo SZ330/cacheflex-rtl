@@ -1,10 +1,12 @@
 # impl_soc.tcl - one resumable implementation step of the SoC build (BUILD_REPRO_SPEC.md u50-route-{128..2048}).
 #
-#   vivado -mode batch -source fpga/u50/tcl/impl_soc.tcl -tclargs out=<dir> step=<floorplan|place|route|report> \
+#   vivado -mode batch -source fpga/u50/tcl/impl_soc.tcl -tclargs out=<dir> step=<floorplan|opt|place|congestion|route|report> \
 #          root=<repo> [span=<0|1>] [threads=8]
 #
 #   floorplan synth.dcp -> per-pblock (SLR) utilization of the synthesized netlist, facts, netlist (BUILD-06)
+#   opt     synth.dcp  -> opt_design only: utilization_opt.rpt, the size that decides capacity (FPGA-CAP-01)
 #   place   synth.dcp  -> opt_design, place_design, phys_opt_design          -> placed.dcp
+#   congestion placed.dcp -> per-SLR utilization and congestion of a placed design that is not routed
 #   route   placed.dcp -> route_design (+ phys_opt_design when WNS < 0)      -> routed.dcp
 #   report  routed.dcp -> reports, facts_routed.json, netlist
 #
@@ -32,6 +34,20 @@ proc cf_soc_floorplan {span} {
   }
 }
 
+# opt_design as every profile gets it; over 85% of the LUTs it trades logic depth for area.
+proc cf_soc_opt {out} {
+  set luts [llength [get_cells -quiet -hierarchical -filter {REF_NAME =~ LUT* && IS_PRIMITIVE}]]
+  set have [llength [get_bels -quiet -filter {TYPE =~ *6LUT}]]
+  puts "CF_U50_SOC_LUT cells=$luts sites=$have"
+  if {$luts > 0.85 * $have} { opt_design -directive ExploreArea } else { opt_design }
+  report_utilization -file "$out/utilization_opt.rpt"
+}
+
+proc cf_soc_congestion {out} {
+  report_utilization -slr -file "$out/utilization_slr_placed.rpt"
+  report_design_analysis -congestion -file "$out/congestion_placed.rpt"
+}
+
 switch -- $CF(step) {
   floorplan {
     open_checkpoint "$out/synth.dcp"
@@ -44,15 +60,15 @@ switch -- $CF(step) {
     lappend facts [list span_slrs $CF(span) num] [list vivado_version [version -short] str]
     cf_write_json "$out/facts_floorplan.json" $facts
   }
+  opt {
+    open_checkpoint "$out/synth.dcp"
+    cf_soc_floorplan $CF(span)
+    cf_soc_opt $out
+  }
   place {
     open_checkpoint "$out/synth.dcp"
     cf_soc_floorplan $CF(span)
-    # over 85% of the LUTs: trade logic depth for area before placement
-    set luts [llength [get_cells -quiet -hierarchical -filter {REF_NAME =~ LUT* && IS_PRIMITIVE}]]
-    set have [llength [get_bels -quiet -filter {TYPE =~ *6LUT}]]
-    puts "CF_U50_SOC_LUT cells=$luts sites=$have"
-    if {$luts > 0.85 * $have} { opt_design -directive ExploreArea } else { opt_design }
-    report_utilization -file "$out/utilization_placed.rpt"
+    cf_soc_opt $out
     if {$CF(span)} {
       place_design -directive SSI_SpreadLogic_high
       phys_opt_design -directive AggressiveExplore
@@ -62,6 +78,11 @@ switch -- $CF(step) {
     }
     write_checkpoint -force "$out/placed.dcp"
     report_timing_summary -max_paths 10 -file "$out/timing_summary_placed.rpt"
+    cf_soc_congestion $out
+  }
+  congestion {
+    open_checkpoint "$out/placed.dcp"
+    cf_soc_congestion $out
   }
   route {
     open_checkpoint "$out/placed.dcp"

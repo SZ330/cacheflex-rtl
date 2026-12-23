@@ -22,6 +22,7 @@ import run_tb  # noqa: E402
 import soc_filelist  # noqa: E402
 
 SOC_PARAMS = dict(GUEST_KIND=1, C_M_AXI_HBM_DATA_WIDTH=64, C_M_AXI_HBM_ID_WIDTH=4, DRAM_SIZE="64'h10000000")
+RESULT_FMT = run_tb.REPO / "host" / "include" / "u50_result_fmt.h"
 WNO = ["-Wno-fatal", "-Wno-lint", "-Wno-style", "-Wno-WIDTH", "-Wno-UNOPTFLAT", "-Wno-MULTIDRIVEN", "-Wno-LATCH",
        "-Wno-COMBDLY", "-Wno-CASEOVERLAP", "-Wno-BLKANDNBLK", "-Wno-INITIALDLY", "-Wno-TIMESCALEMOD", "-Wno-ENUMVALUE"]
 
@@ -37,7 +38,7 @@ def work_dir(mode: str, vlen: int, soc: Path, threads: int, extra: list[Path]) -
     h = hashlib.sha256(f"{mode}{vlen}{threads}{man['export_sha256']}".encode())
     h.update("".join(e.get("staged_sha256", "") for e in man["export_files"]).encode())  # the recorded fix-ups
     for f in [Path(e["path"]) for e in man["adapter_files"]] + run_tb.rtl_files() + \
-            [run_tb.TB / "tb_soc.cpp", run_tb.TB / "tb_common.h", Path(__file__)] + extra:
+            [run_tb.TB / "tb_soc.cpp", run_tb.TB / "tb_common.h", RESULT_FMT, Path(__file__)] + extra:
         h.update(f.read_bytes())
     return Path(run_tb.env()["TMPDIR"]) / "cf_u50_soc_sim" / f"{mode}{vlen}-{h.hexdigest()[:16]}"
 
@@ -58,7 +59,7 @@ def build(mode: str, vlen: int, soc: Path, threads: int, extra: list[Path] | Non
            "--top-module", "cf_u50_shell_top", "--threads", str(threads), "-O3", "--no-timing", "--assert",
            "--output-split", "20000", "--output-split-cfuncs", "2000", "--x-assign", "fast", "--x-initial", "fast",
            "-Mdir", str(mdir), "-o", "Vtb_soc", "-MAKEFLAGS", f"CXX={gxx}", "-MAKEFLAGS", f"LINK={gxx}",
-           "-CFLAGS", f"-std=c++20 -O2 -I{run_tb.TB} -DTB_VLEN={vlen} -DTB_CF={int(mode == 'cf')}"] + WNO
+           "-CFLAGS", f"-std=c++20 -O2 -I{run_tb.TB} -I{RESULT_FMT.parent} -I{run_tb.REPO / 'contracts/generated'} -DTB_VLEN={vlen} -DTB_CF={int(mode == 'cf')}"] + WNO
     cmd += [f"-G{k}={v}" for k, v in params.items()] + [f"-D{d}" for d in man["defines"]]
     cmd += [f"-I{d}" for d in man["include_dirs"]] + [str(f) for f in run_tb.rtl_files() + extra] + src
     cmd += [str(run_tb.TB / "tb_soc.cpp")]
