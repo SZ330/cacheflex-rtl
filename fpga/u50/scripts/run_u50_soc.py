@@ -226,6 +226,10 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
             when, util = EARLY_SIZE.get(x, ("", ""))
             if util and (wd / util).is_file():
                 reasons += [f"{when}: {e}" for e in flow.over_capacity((wd / util).read_text(errors="replace"))]
+    opt_util = wd / EARLY_SIZE["place"][1]
+    after_opt = opt_util.read_text(errors="replace") if stage == "synth" and "place" in last and opt_util.is_file() else ""
+    if after_opt and not flow.over_capacity(after_opt):   # opt_design made it fit: the raw netlist size is no failure
+        reasons = j["reasons"] = [x for x in reasons if not x.startswith("does not fit the device")]
     if any(x["period_ns"] != period or x["export_sha256"] != man["export_sha256"] for x in steps):
         reasons.append("steps were run with different clocks or SoC exports")
     sources = shell_sources()
@@ -332,6 +336,8 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
     ])
     if stage == "synth":
         assigned = {k: sum(per_slr[x][k] for x in flow.SLRS) for k in flow.RESOURCES}
+        if after_opt:
+            fp["total_after_opt_design"] = flow.parse_used(after_opt)
         fp["unassigned"] = {k: round(total[k] - assigned[k], 1) for k in flow.RESOURCES}
         fp["timing_estimate"] = timing
         fp["timing_signoff"] = {"applicable": False, "basis": "post-synthesis estimate; see the routed U50-P02 receipt"}

@@ -377,6 +377,24 @@ def test_soc_receipts_of_a_failed_synthesis(tmp_path, monkeypatch):
     assert fp["wns_ns"] is None and fp["total"]["LUT"] == 0 and fp["fpga_category"] is None
 
 
+@pytest.mark.parametrize("opt,status", [("841019", "PASS"), ("871681", "FAIL")])
+def test_soc_receipt_of_a_netlist_that_only_fits_after_opt_design(tmp_path, monkeypatch, opt, status):
+    """synth_design needs more LUTs than there are; whether that fails BUILD-06 is decided by the size opt_design reaches"""
+    wd, rec = _soc_work(tmp_path, monkeypatch)
+    rec = rec[:3]
+    rec[2].update(ok=False, exit_code=1)
+    (wd / "steps.json").write_text(json.dumps(rec))
+    p = wd / "utilization_synth.rpt"
+    row = next(x for x in p.read_text().splitlines() if x.startswith("| CLB LUTs"))
+    p.write_text(p.read_text().replace(row, FULL.splitlines()[3]))
+    (wd / "utilization_placed.rpt").write_text(FULL.replace("876245", opt))
+    _, got = _soc_receipts(tmp_path, monkeypatch)
+    fp = got["BUILD-06"]["measurements"]["fpga"]
+    assert got["BUILD-06"]["status"] == status, fp["status_reasons"]
+    assert (fp["total"]["LUT"], fp["total_after_opt_design"]["LUT"]) == (876245, int(opt))
+    assert got["U50-P02"]["status"] == got["BUILD-07"]["status"] == "FAIL"
+
+
 def test_soc_receipt_of_a_synthesis_that_ran_out_of_time(tmp_path, monkeypatch):
     """the size written right after synth_design is still reported, the later reports are not"""
     wd, rec = _soc_work(tmp_path, monkeypatch)
