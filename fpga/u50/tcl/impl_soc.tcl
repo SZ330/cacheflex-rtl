@@ -47,7 +47,12 @@ switch -- $CF(step) {
   place {
     open_checkpoint "$out/synth.dcp"
     cf_soc_floorplan $CF(span)
-    opt_design
+    # over 85% of the LUTs: trade logic depth for area before placement
+    set luts [llength [get_cells -quiet -hierarchical -filter {REF_NAME =~ LUT* && IS_PRIMITIVE}]]
+    set have [llength [get_bels -quiet -filter {TYPE =~ *6LUT}]]
+    puts "CF_U50_SOC_LUT cells=$luts sites=$have"
+    if {$luts > 0.85 * $have} { opt_design -directive ExploreArea } else { opt_design }
+    report_utilization -file "$out/utilization_placed.rpt"
     if {$CF(span)} {
       place_design -directive SSI_SpreadLogic_high
       phys_opt_design -directive AggressiveExplore

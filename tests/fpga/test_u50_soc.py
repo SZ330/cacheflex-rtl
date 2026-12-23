@@ -302,6 +302,13 @@ def test_soc_receipt_of_a_profile_that_spans_both_slrs(tmp_path, monkeypatch, ro
         assert fp["per_slr"]["SLR1"]["LUT"] == 0 and fp["unassigned"]["LUT"] > 0 and "unassigned" in fp["per_slr_source"]
 
 
+FULL = """
+| Site Type | Used | Fixed | Prohibited | Available | Util% |
++-----------+------+-------+------------+-----------+-------+
+| CLB LUTs* | 876245 | 0 | 0 | 871680 | 100.52 |
+"""
+
+
 @pytest.mark.parametrize("what", ["slack", "place_failed", "clock_mismatch", "latches", "rtl_changed", "missing_step",
                                   "too_big"])
 def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
@@ -320,6 +327,7 @@ def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
         rec = rec[:3]
         rec[2].update(ok=False, exit_code=1)
         (wd / "vivado_place.log").write_text("ERROR: [Place 30-487] The packing of instances into the device could not be obeyed\n")
+        (wd / "utilization_placed.rpt").write_text(FULL)
         reason = "Place 30-487"
     elif what == "clock_mismatch":
         rec[3]["period_ns"] = 9.0
@@ -348,6 +356,9 @@ def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
     assert {t: r["status"] for t, r in got.items()} == {"BUILD-06": synth_status, "U50-P02": "FAIL", "BUILD-07": "FAIL"}
     fp = got["U50-P02"]["measurements"]["fpga"]
     assert fp["fpga_category"] is None and any(reason in x for x in fp["status_reasons"]), fp["status_reasons"]
+    if what == "place_failed":
+        assert "after opt_design: does not fit the device: 876245 of 871680 CLB LUTs" in fp["status_reasons"]
+        assert any("utilization_placed" in a["path"] for a in got["U50-P02"]["artifacts"])
     if what in ("place_failed", "missing_step"):   # the old routed reports in the directory are not read
         assert fp["wns_ns"] is None and fp["total"]["LUT"] == 0
 

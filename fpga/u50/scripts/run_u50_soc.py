@@ -215,6 +215,9 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
             reasons.append(f"step {x} was not run")
         elif not last[x]["ok"]:
             reasons += [f"{x}: {e}" for e in vivado_errors(wd, x)] or [f"{x} failed without an ERROR line"]
+            util = wd / "utilization_placed.rpt"   # written after opt_design, before placement
+            if x == "place" and util.is_file():
+                reasons += [f"after opt_design: {e}" for e in flow.over_capacity(util.read_text(errors="replace"))]
     if any(x["period_ns"] != period or x["export_sha256"] != man["export_sha256"] for x in steps):
         reasons.append("steps were run with different clocks or SoC exports")
     sources = shell_sources()
@@ -341,6 +344,8 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, stage: str, test_id: str) 
             p = rd / pat.format(s=s)
             if p.is_file():
                 add_report(r, out_dir, p, kind, desc)
+        if stage == "route" and not reported and (wd / "utilization_placed.rpt").is_file():
+            add_report(r, out_dir, wd / "utilization_placed.rpt", "utilization_report", "utilization after opt_design, before placement")
         for x in steps:
             log = wd / f"vivado_{x['step']}.log"
             if log.is_file():
