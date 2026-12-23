@@ -48,11 +48,17 @@ def test_matrix_is_complete_only_with_every_receipt(tmp_path, monkeypatch, block
     assert h.run_py([h.SCRIPTS / "run_u50_flow.py", "preflight", "--run-id", "p", "--out-root", root], timeout=600).returncode == 0
     out = tmp_path / "matrix.json"
     assert _run(monkeypatch, "matrix", root, "--out", out) == 1   # no build receipts yet
-    assert len(json.loads(out.read_text())["missing"]) == 3 * len(profile_by_id(REG))
+    assert len({x for x in json.loads(out.read_text())["missing"] if x.split()[0] in br.BUILD_TESTS}) == 3 * len(profile_by_id(REG))
     assert h.run_py([h.SCRIPTS / "run_u50_flow.py", "soc-blocked", "--all", "--run-id", "s", "--out-root", root],
                     timeout=600).returncode == 0
-    assert _run(monkeypatch, "matrix", root, "--out", out) == 0
+    assert _run(monkeypatch, "matrix", root, "--out", out) == 1   # U50-P04 also needs the shell receipts with the audit
     m = json.loads(out.read_text())
+    assert {x.split()[0] for x in m["missing"]} == {"U50-P04"}
+    assert _run(monkeypatch, "matrix", root, next(h.EVIDENCE.glob("*/*-u50-stub")), "--out", out) == 0
+    m = json.loads(out.read_text())
+    for prof, row in m["per_width_gates"].items():
+        assert list(row) == list(br.PER_WIDTH)
+        assert {t: e["status"] for t, e in row.items()} == dict.fromkeys(row, "BLOCKED") | {"U50-P04": "PASS"}, prof
     assert m["complete"] and list(m["builds"]) == sorted(m["builds"], key=lambda p: (
         profile_by_id(REG)[p]["vlen_bits"], profile_by_id(REG)[p]["mode"]))
     for e in list(m["board"].values()) + [x for row in m["builds"].values() for t, x in row.items() if t != "U50-P02"]:

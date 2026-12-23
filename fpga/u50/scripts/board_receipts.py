@@ -5,12 +5,12 @@
         one BLOCKED u50_board receipt per on-card test: U50-C00..C04, U50-V02..V06, U50-V09, FPGA-HW-01..12,
         U50-S01..S15, U50-LNX-01..05, U50-W01..W06, U50-P05..P07, HOST-T01..T12
   board_receipts.py matrix RUN_DIR... [--out FILE]
-        aggregate of the receipts under RUN_DIR (VERIFICATION_SPEC.md section 6): every profile x build gate and
-        every on-card test with its status, receipt path and SHA-256.  Exit 1 when an entry has no receipt.
+        aggregate of the receipts under RUN_DIR (VERIFICATION_SPEC.md section 6): every profile x build gate, the
+        build-side checks U50-V01 / V07 / V08 / P01 / P03 / P04 of every profile (each answered by a build receipt)
+        and every on-card test with its status, receipt path and SHA-256.  Exit 1 when an entry has no receipt.
 
 A receipt here never carries a measurement: it says which test was not run, for which profiles, and why.  The
-board preflight U50-B01..B08 is run_u50_flow.py preflight; U50-V01 / V07 / V08 and U50-P01..P04 are build-side
-checks, answered per profile by the BUILD-06 and U50-P02 receipts of run_u50_soc.py.
+board preflight U50-B01..B08 is run_u50_flow.py preflight.
 """
 from __future__ import annotations
 
@@ -27,6 +27,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_u50_flow as flow  # noqa: E402
 
 BUILD_TESTS = ("BUILD-06", "U50-P02", "BUILD-07")
+# build-side checks of the per-width gates: test id -> (receipt that answers it, what of that receipt does)
+PER_WIDTH = OrderedDict([
+    ("U50-V01", ("BUILD-06", "elaboration: synth_design finished without a black box, whatever the size of the netlist")),
+    ("U50-V07", ("BUILD-06", "Vivado synthesis, out of context")),
+    ("U50-V08", ("U50-P02", "place and route, out of context: WNS / TNS >= 0 at the stated clock, legal in both SLRs")),
+    ("U50-P01", ("U50-P02", "Vivado reports of the implemented profile")),
+    ("U50-P03", ("U50-P02", "per-SLR utilization of the routed design")),
+    ("U50-P04", ("shell", "static CATTRIP / XDC audit of the shell RTL that every profile shares, and of both placed board "
+                          "XDCs; the check on the card is U50-B03")),
+])
 # test id -> (what it checks, runtime_mode)
 TESTS = OrderedDict(
     [("U50-C00", ("supplied-fork RVV bring-up at VLEN 128 then 256", "bare_metal")),
@@ -106,6 +116,7 @@ def cmd_blocked(a, reg: dict) -> int:
 
 def cmd_matrix(a, reg: dict) -> int:
     best: dict = {}
+    shell: dict = {}   # newest shell-only U50-P01 receipt that carries the XDC audit
     for d in a.runs:
         for p in sorted(Path(d).rglob("manifest.json")):
             r = json.loads(p.read_text())
@@ -113,6 +124,11 @@ def cmd_matrix(a, reg: dict) -> int:
             if errs:
                 print(f"INVALID {p}: {errs}")
                 return 1
+            if r["test_id"] == "U50-P01" and r["build_profile"] == "none":
+                if any(x["path"].endswith("xdc_audit.json") for x in r["artifacts"]) and (
+                        not shell or r["timestamp_utc"] > shell["r"]["timestamp_utc"]):
+                    shell.update(r=r, p=p)
+                continue
             key = (r["test_id"], r["build_profile"])
             if key not in best or r["timestamp_utc"] > best[key][0]["timestamp_utc"]:
                 best[key] = (r, p)
@@ -137,12 +153,31 @@ def cmd_matrix(a, reg: dict) -> int:
             e["reasons"] = [b["reason"] for b in r["blockers"]]
         return e
 
+    def per_width(tid: str, prof: str) -> OrderedDict | None:
+        source, note = PER_WIDTH[tid]
+        if source == "shell":
+            r, p = (shell["r"], shell["p"]) if shell else (None, None)
+        else:
+            r, p = best.get((source, prof)) or (best.get(("BUILD-07", prof)) if source == "U50-P02" else None) or (None, None)
+        if r is None:
+            missing.append(f"{tid} {prof}")
+            return None
+        status, fp = r["status"], r["measurements"].get("fpga") or {}
+        if tid == "U50-V01" and fp.get("black_boxes") == 0:
+            status = "PASS"
+        elif source == "U50-P02" and r["test_id"] == "BUILD-07" and status == "PASS":
+            status = "NOT_RUN"
+        return OrderedDict([("status", status), ("answered_by", r["test_id"]), ("note", note),
+                            ("receipt", str(flow.os.path.relpath(p.resolve(), root))), ("sha256", flow.sha256_file(p))])
+
     missing: list[str] = []
     profiles = sorted(flow.profile_by_id(reg).values(), key=lambda p: (p["vlen_bits"], p["mode"]))
     m = OrderedDict([
         ("title", "U50 readiness matrix"), ("generated_utc", flow.now_utc()),
-        ("scope", "every BL / CF profile x build gate, and every on-card U50 / HOST test; builds are out of context"),
+        ("scope", "VERIFICATION_SPEC.md section 5 U50 / FPGA-HW / HOST gates: every BL / CF profile x build gate and "
+                   "build-side check, and every on-card test; builds are out of context"),
         ("builds", OrderedDict((p["id"], OrderedDict((t, entry(t, p["id"])) for t in BUILD_TESTS)) for p in profiles)),
+        ("per_width_gates", OrderedDict((p["id"], OrderedDict((t, per_width(t, p["id"])) for t in PER_WIDTH)) for p in profiles)),
         ("board", OrderedDict((t, entry(t, "none")) for t in [*flow.BOARD_CHECKS, *TESTS])),
     ])
     m["complete"], m["missing"] = not missing, missing
@@ -150,6 +185,8 @@ def cmd_matrix(a, reg: dict) -> int:
     if a.out:
         a.out.write_text(text)
     for pid, row in m["builds"].items():
+        print(f"{pid:26s} " + "  ".join(f"{t} {(e or {}).get('status', 'MISSING')}" for t, e in row.items()))
+    for pid, row in m["per_width_gates"].items():
         print(f"{pid:26s} " + "  ".join(f"{t} {(e or {}).get('status', 'MISSING')}" for t, e in row.items()))
     states: dict = {}
     for e in m["board"].values():

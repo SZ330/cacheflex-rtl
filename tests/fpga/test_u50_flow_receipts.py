@@ -204,6 +204,19 @@ def test_readiness_matrix_matches_the_receipts():
         assert h.flow.sha256_file(p) == e["sha256"] and (r["test_id"], r["status"]) == (tid, e["status"]), p
         assert prof == "none" or soc[(prof, tid)][0].resolve() == p.resolve(), "the matrix cites an older receipt"
     assert all(e["status"] != "PASS" for e in m["board"].values())
+    # VERIFICATION_SPEC section 5: every id of the U50 / HOST gates has a row, on the card or per profile
+    ids = {"U50-%s%02d" % (k, i) for k, r in (("B", range(1, 9)), ("C", range(5)), ("V", range(1, 10)), ("S", range(1, 16)),
+                                              ("W", range(1, 7)), ("P", range(1, 8))) for i in r}
+    ids |= {"U50-LNX-%02d" % i for i in range(1, 6)} | {k % i for k in ("FPGA-HW-%02d", "HOST-T%02d") for i in range(1, 13)}
+    assert set(m["per_width_gates"]) == set(profile_by_id(REG))
+    for prof, row in m["per_width_gates"].items():
+        assert set(row) | set(m["board"]) | {"U50-P02"} == ids and not set(row) & set(m["board"])
+        fits = m["builds"][prof]["U50-P02"]["status"] == "PASS"
+        assert row["U50-V01"]["status"] == row["U50-P04"]["status"] == "PASS"
+        assert row["U50-V08"]["status"] == row["U50-P03"]["status"] == row["U50-P01"]["status"] == ("PASS" if fits else "FAIL")
+        assert row["U50-V07"]["status"] == m["builds"][prof]["BUILD-06"]["status"]
+        for e in row.values():
+            assert e["note"] and h.flow.sha256_file(h.EVIDENCE / e["receipt"]) == e["sha256"]
 
 
 def test_board_preflight_blocked():

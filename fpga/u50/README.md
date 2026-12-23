@@ -63,7 +63,7 @@ scripts/run_u50_flow.py     shell-only Vivado flow + RESULT_SCHEMA receipts, per
 scripts/soc_filelist.py     module closure of a Chipyard export, recorded source fix-ups, staging with SHA-256s
 scripts/run_soc_sim.py      Verilator co-simulation of the shell with the staged SoC
 scripts/record_soc_sim.py   summary of finished co-simulations, bound to the present sources (diagnostic, no receipt)
-scripts/board_receipts.py   BLOCKED receipts of the on-card tests and the readiness matrix
+scripts/board_receipts.py   BLOCKED receipts of the on-card tests; evidence/readiness_matrix.json (every gate, every profile)
 scripts/run_u50_soc.py      resumable Vivado build of the shell with the staged SoC + BUILD-06/07, U50-P02 receipts
 evidence/<date>/<run_id>/   committed receipts (manifest.json) and Vivado reports of the evidence run
 ```
@@ -165,10 +165,14 @@ The device has 871,680 LUTs.  Fmax is `1 / (period - WNS)` of the routed design,
 * VLEN 1024 needs more LUTs than the device has after synthesis (BL 876,245, CF 879,308), so BUILD-06 fails.  The
   area-driven `opt_design` makes both fit and they are placed with positive slack (+0.534 / +0.517 ns), but routing
   did not converge within its time limit of 118 minutes.  Overlapping nodes after each pass: BL 1,981,603 ->
-  1,208,733 -> 688,952; CF 2,180,015 -> 1,453,937 -> 2,340,990.  No longer run was tried.
+  1,208,733 -> 688,952; CF 2,180,015 -> 1,453,937 -> 2,340,990.  No longer run was tried.  Synthesizing BL 1024 with
+  `AreaOptimized_high` was stopped at the same limit before it wrote a netlist, so its size is unknown.
 * VLEN 2048 is more than twice the device: Vivado refuses to place it (DRC UTLZ-1).  It is synthesized with
   `RuntimeOptimized`, which also keeps 488 JTAG debug registers whose clock pin is constant; `check_timing` lists them
   as unconstrained.  The default directive removes them at the other widths.
+* `synth_soc.tcl` and `impl_soc.tcl` changed between the widths (size limit, spreading, area step, report order); each
+  receipt has the SHA-256 of the script a step ran with.  VLEN 128, 256 and the 512 pair's synthesis were not repeated
+  with the final scripts, whose commands for those steps are the same apart from an extra report and that size limit.
 * The co-simulation (`cosim.json` in the evidence run) passes `cf_selftest` at all ten profiles.  CF 2048 failed at
   first because of a runtime bug (`sw/compiler/cacheflex_intrinsics.h`, byte ranges that end at `vlenb` = 256 copied
   nothing); that run is kept as `selftest_before_spm_range_fix`.
@@ -177,7 +181,8 @@ The device has 871,680 LUTs.  Fmax is `1 / (period - WNS)` of the routed design,
 
 A shell or SoC build receipt is PASS only if Vivado exited 0 and: zero black boxes; the clocks Vivado sees equal the
 XDC-declared clocks; `check_timing` reports no unclocked / unconstrained endpoints, missing I/O delays,
-multiple clocks or loops; `report_cdc` has no Critical / Warning rule; DRC has no Error / Critical Warning;
+multiple clocks or loops; `report_cdc` has no Critical / Warning rule; DRC has no Error / Critical Warning; the
+netlist needs no more LUT / FF / DSP / BRAM / URAM than the device has (after synthesis: before `opt_design`);
 and, after routing, WNS / TNS / WHS / THS / WPWS / TPWS >= 0 and no unrouted nets.  Otherwise the receipt is
 FAIL with `measurements.fpga.status_reasons`.  Per-SLR LUT / FF / DSP / BRAM / URAM come from the pblock
 utilization after synthesis and from `report_utilization -slr` after routing.
