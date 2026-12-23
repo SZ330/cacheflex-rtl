@@ -672,9 +672,10 @@ def _cosim(tmp_path, monkeypatch, script: str, reports: list[dict], case="accept
     elf.write_text("elf")
     for i, r in enumerate(reports):
         (tmp_path / f"report{i}").write_text(json.dumps(r))
-    oracle = tmp_path / "oracle"
-    oracle.write_text(f'#!/bin/bash\ncase $2 in *.1) cat {tmp_path}/report1;; *) cat {tmp_path}/report0;; esac\n')
-    oracle.chmod(0o755)
+    tool, oracle = tmp_path / "u50", tmp_path / "u50-oracle"      # one binary, named by its links
+    tool.write_text(f'#!/bin/bash\n[ "${{0##*/}}" = u50-oracle ] || exit 2\ncase $2 in *.1) cat {tmp_path}/report1;; *) cat {tmp_path}/report0;; esac\n')
+    tool.chmod(0o755)
+    oracle.symlink_to("u50")
     out = tmp_path / "cosim.json"
     rc = soc_cosim.main(["--soc-root", str(tmp_path / "soc"), "--images", str(tmp_path / "elf"), "--oracle-bin", str(oracle),
                          "--out", str(tmp_path / "runs"), "--record", str(out), "--profiles", "bl_128", "--cases", case])
@@ -690,6 +691,7 @@ _GOOD = {"error": None, "correctness": {"verdict": "PASS", "norm_error": 0.0},
 _BAD = dict(_GOOD, correctness={"verdict": "FAIL"}, sections=[{"name": "scalar", "verdict": "FAIL", "failing_elements": 1}])
 _NONE = {"error": "no result image: the guest wrote nothing or into another buffer", "sections": [],
          "correctness": {"verdict": "FAIL"}}
+_USAGE = {"error": "unexpected argument", "sections": [], "correctness": {"verdict": "FAIL"}}
 
 
 def _sim(row, rc=0) -> str:
@@ -706,6 +708,7 @@ def _sim(row, rc=0) -> str:
     ("accept_no_flush", _ROW, 0, [_GOOD], False),            # results visible without a flush: the control is void
     ("accept_injected", _ROW, 0, [_BAD], True),
     ("accept_injected", _ROW, 0, [_NONE], False),
+    ("accept_injected", _ROW, 0, [_USAGE], False),           # an oracle that did not judge is not a FAIL verdict
     ("accept_injected", _ROW, 0, [_GOOD], False),
     ("accept_new_params", _ROW, 0, [_GOOD, _GOOD], True),
     ("accept_new_params", _ROW, 0, [_GOOD, _BAD], False),

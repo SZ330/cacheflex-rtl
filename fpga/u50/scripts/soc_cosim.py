@@ -99,8 +99,8 @@ def judge(a, mode: str, vlen: int, case: dict, out: Path, name: str) -> list[dic
         except json.JSONDecodeError:
             rep = {"error": r.stderr.strip() or "no report", "sections": [], "correctness": {"verdict": "FAIL"}}
         verdict = rep["correctness"]["verdict"]
-        if verdict == "FAIL" and not rep["sections"] and "guest wrote nothing" in (rep.get("error") or ""):
-            verdict = "NO_IMAGE"
+        if verdict == "FAIL" and not rep["sections"]:      # it judged nothing: no image, or an error of the tool itself
+            verdict = "NO_IMAGE" if "guest wrote nothing" in (rep.get("error") or "") else "NO_VERDICT"
         got.append(OrderedDict([
             ("run", i), ("required", list(sections)), ("verdict", verdict), ("expected_verdict", case["verdict"]),
             ("error", rep.get("error")), ("norm_error", rep["correctness"].get("norm_error")),
@@ -207,7 +207,8 @@ def main(argv=None) -> int:
         ap.error("unknown case or profile")
     if a.parallel * a.threads > 8:
         ap.error("more than 8 simulation threads")
-    a.out, a.images, a.oracle_bin = a.out.resolve(), a.images.resolve(), a.oracle_bin.resolve()
+    a.out, a.images = a.out.resolve(), a.images.resolve()
+    a.oracle_bin = a.oracle_bin.absolute()       # a link to the binary of all u50-* tools: its name selects the tool
     exes = {p: run_soc_sim.build(p.split("_")[0], int(p.split("_")[1]), (a.soc_root / p).resolve(), a.threads) for p in profs}
 
     def one(job):
