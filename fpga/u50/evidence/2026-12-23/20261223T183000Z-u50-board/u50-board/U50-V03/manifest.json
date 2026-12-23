@@ -1,0 +1,130 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "20261223T183000Z-u50-board",
+  "test_id": "U50-V03",
+  "cell_id": "u50-board/U50-V03",
+  "timestamp_utc": "2026-12-23T18:26:17Z",
+  "environment": "u50_board",
+  "runtime_mode": "bare_metal",
+  "status": "BLOCKED",
+  "classification": "DIAGNOSTIC_BRINGUP",
+  "architecture": "riscv64",
+  "backend_id": "none",
+  "build_profile": "none",
+  "variant": "U50-BOARD",
+  "source_revisions": {
+    "parent": "bb60b729157175e354e4cf2c10c18f53ca878372",
+    "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+    "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+    "patch_hash": null
+  },
+  "spec_revisions": {
+    "interface_registry_version": "1.0.0",
+    "interface_registry_sha256": "1e1f81168b2ce4e9beb35db0e2aceaa48c28afc752481d9440345aef1d2763ad",
+    "specs_sha256": "310467a5a5e4fc48b9883f22f3ff841f643e599506a901e9d08534354e8e9dc2"
+  },
+  "tools": {
+    "compiler": null,
+    "simulator": null,
+    "vivado_xrt": "Vivado 2025.1",
+    "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64"
+  },
+  "vector": {
+    "VLEN_bits": 0,
+    "vlenb": 0,
+    "SEW": null,
+    "LMUL": null,
+    "vl": null,
+    "fp16": null,
+    "isa_flags": null,
+    "physical_lanes": null,
+    "bus_width_bits": null
+  },
+  "config": {
+    "l2_ways": 8,
+    "spm_ways": null,
+    "clock_hz": null,
+    "memory_map": "MEM-MAP-1",
+    "tiling": null,
+    "board": {
+      "probe": {
+        "hostname": "build-host.local",
+        "lspci_xilinx": "",
+        "xbutil": null,
+        "xrt_installed": false,
+        "u50_platforms": [],
+        "card_detected": false
+      },
+      "profiles_not_run": [
+        "OcelotReference128",
+        "U50CacheFlexVLEN128",
+        "OcelotReference256",
+        "U50CacheFlexVLEN256",
+        "U50CacheBaselineVLEN512",
+        "U50CacheFlexVLEN512",
+        "U50CacheBaselineVLEN1024",
+        "U50CacheFlexVLEN1024",
+        "U50CacheBaselineVLEN2048",
+        "U50CacheFlexVLEN2048"
+      ]
+    }
+  },
+  "workload": {
+    "shape": null,
+    "layout": null,
+    "precision": null,
+    "seed": null,
+    "input_sha256": null,
+    "output_sha256": null,
+    "binary_sha256": null
+  },
+  "execution": {
+    "argv": [
+      "fpga/u50/scripts/board_receipts.py",
+      "blocked",
+      "--run-id",
+      "20261223T183000Z-u50-board",
+      "--out-root",
+      "fpga/u50/evidence"
+    ],
+    "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22",
+    "timeout_s": null,
+    "exit_code": 2,
+    "start_utc": "2026-12-23T18:26:17Z",
+    "end_utc": "2026-12-23T18:26:17Z"
+  },
+  "correctness": {
+    "oracle": null,
+    "tolerances": null,
+    "atol": null,
+    "rtol": null,
+    "norm_error": null,
+    "checksums": null,
+    "verdict": "NOT_RUN"
+  },
+  "measurements": {
+    "cycles": null,
+    "duration_s": null,
+    "clock_hz": null,
+    "gflops": null,
+    "bandwidth_gbps": null,
+    "counters": null,
+    "repetition_index": null,
+    "roi": null
+  },
+  "artifacts": [],
+  "blockers": [
+    {
+      "reason": "U50-V03 (full-register roundtrip) was not run: no Alveo U50 is attached to build-host.local, and the deployment host cannot be used from this session because its project rules refuse remote shells",
+      "prerequisite": "a session on the host with the Alveo U50 and XRT, after U50-B01..B08 pass there",
+      "evidence": "local read-only probes: lspci -d 10ee: -> '', xbutil not installed, U50 platforms none",
+      "next_action": "run the preflight and then this test on the card, ascending VLEN 128 -> 2048, BL before CF"
+    },
+    {
+      "reason": "there is no .xclbin for any profile: the routed kernels are out of context and v++ --link needs the U50 platform",
+      "prerequisite": "the U50 Vitis platform xilinx_u50_gen3x16_xdma_5_202210_1 on the build host",
+      "evidence": "BUILD-07 receipts of run_u50_soc.py",
+      "next_action": "install the platform, link and sign off timing inside the shell"
+    }
+  ]
+}
