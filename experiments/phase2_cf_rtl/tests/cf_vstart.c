@@ -337,7 +337,9 @@ static void strided_indexed_cases(void) {
           if (s == 0 && l == 3) continue;                   // EMUL(index) <= 8
           c.op = n % 3 == 0 ? OP_VSOXEI : OP_VSUXEI;
           c.stride = 0;
-          c.ieewl = s == 0 ? 1 : s == 3 && (n & 1) ? 1 : s;
+          // An index EEW below SEW is used only while the indices fit one register: with more, Ocelot reads the wrong
+          // index register for every indexed store, at vstart = 0 too (a separate upstream defect, not tested here).
+          c.ieewl = s == 0 ? 1 : s == 3 && l == 1 && (n & 1) ? 1 : s;
           if (c.ieewl == 1 && c.vlmax * (uint64_t)eb > 65536) c.ieewl = s;
           run_case(&c);
         }

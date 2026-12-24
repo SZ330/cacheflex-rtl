@@ -1072,9 +1072,22 @@ def test_source_lock_matches_parent_gitlinks():
                                                                "rocket-chip/cde")}
     required |= {"3rdparty/chipyard/fpga/fpga-shells", "3rdparty/chipyard/software/firemarshal"}
     assert required <= set(pins)
-    for pid in ("PLAT-01", "PLAT-02", "PLAT-03", "PLAT-04", "PLAT-05", "PLAT-06"):
+    for pid in ("PLAT-01", "PLAT-03", "PLAT-04", "PLAT-05", "PLAT-06"):
         assert lock["plat_checks"][pid]["verdict"] == "PASS", pid
+    # PLAT-02: Ocelot changes land in generators/boom; the riscv-ocelot mirror follows only at release milestones.
+    synced = pins["3rdparty/chipyard/generators/boom"]["sha"] == pins["3rdparty/riscv-ocelot"]["sha"]
+    assert lock["plat_checks"]["PLAT-02"]["verdict"] == ("PASS" if synced else "DIVERGED")
     assert lock["tt01_snapshot"]["verdict"] in ("PASS", "BLOCKED")
+
+
+@pytest.mark.skipif(not cfaudit.sources_available(), reason="3rdparty/chipyard not checked out")
+def test_ocelot_mirror_can_fast_forward_to_boom():
+    """BUILD_REPRO_SPEC section 1: between releases the mirror may lag behind generators/boom, never fork from it."""
+    pins = {p["path"]: p["sha"] for p in _json("source_lock.json")["pins"]}
+    r = subprocess.run(["git", "merge-base", "--is-ancestor", pins["3rdparty/riscv-ocelot"],
+                        pins["3rdparty/chipyard/generators/boom"]],
+                       cwd=str(REPO_ROOT / "3rdparty/chipyard/generators/boom"), capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr or "the riscv-ocelot pin is not an ancestor of the generators/boom pin"
 
 
 @pytest.mark.skipif(not cfaudit.sources_available(), reason="3rdparty/chipyard not checked out")

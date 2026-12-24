@@ -14,7 +14,9 @@
 * no gate is credited without its RTL evidence: O-10 / O-12 / V-016 / ISA-10 are BLOCKED (with RTL citations that must
   still hold) while the simulated RTL has no register that could show it, the canonical workload runs are explicit
   NOT_RUN rows, workload receipts claim scoped credit only, and G3 is PASS only when every row is;
-* the shared kernels keep every strided / indexed vector access within 256 elements (HW-SAFE-01 item 5).
+* the shared kernels keep every strided / indexed vector access within 256 elements (HW-SAFE-01 item 5);
+* V-022 / HW-SAFE-01 item 3 on regular RVV stores (scripts/vstart_rvv.py): the judge tells every kind of wrong restart
+  apart and insists on restarts after the first register of a 64 B beat; the published runs pass on both simulators.
 """
 import glob
 import json
@@ -471,6 +473,111 @@ def test_long_strided_load_receipts():
     want = {(sim, vl, on): "FAIL" if on and vl > 256 else "PASS" for sim in ("BL", "CF-OFF")
             for vl in (256, 384, 416, 448) for on in (True, False) if on or vl > 256}
     assert got == want
+
+
+# ---- V-022 / HW-SAFE-01 item 3: regular RVV stores restarted at vstart != 0 ---------------------------------------
+def _vst_record(V, vlenb, idx, vstart, vl, vm, edit=None, done=True, meta5=0, paged=0, base=64):
+    """One record as tests/cf_vstart.c logs it: vse8.v e8,m8 with the reference memory image, then edit(bytearray)."""
+    win = 4096 if paged else base + 8 * vlenb + 64
+    meta = [0 | 0 << 4 | 3 << 8 | vm << 12 | 1 << 16 | paged << 28 | idx << 40,
+            vstart | vl << 16 | 8 * vlenb << 32, base | win << 32, 0, vl << 32, meta5, 0]
+    src, follow = V.gen_bytes(8 * vlenb, V.SEED_DATA), V.gen_bytes(2 * vlenb, V.SEED_FOLLOW)
+    c = V.decode(meta)
+    data = bytearray([V.BG]) * win
+    for i in range(vstart, vl):
+        if V.mask_bit(c, vlenb, i):
+            data[base + i] = src[i]
+    data += follow + bytes([V.BG]) * 64
+    if edit:
+        edit(data)
+    data += bytes(-len(data) % 64)
+    return struct.pack("<II7Q", V.REC_DONE if done else V.REC_VST, len(data), *meta) + bytes(data)
+
+
+def _vst_verdict(tmp_path, V, vlen, records, hung=(), total=None):
+    total = len(records) if total is None else total
+    body = b"".join(records) + struct.pack("<II7Q", V.REC_END, 0, total, 0, total, 0, 0, 0, 0)
+    f = tmp_path / "slice.out.bin"
+    f.write_bytes(struct.pack("<5Q", p2lib.OUT_MAGIC, 64 + len(body), len(records) + 1, vlen // 8, V.TEST_ID)
+                  + bytes(24) + body)
+    return V.judge([str(f)], set(hung), vlen, total)
+
+
+def test_vstart_judge_finds_every_kind_of_wrong_restart(tmp_path):
+    """vse8.v e8,m8 vstart=32 vl>32 (the spec's example: register 2 of a 4-register beat at VLEN 128)."""
+    import vstart_rvv as V
+
+    def poke(at, val):
+        return lambda d: d.__setitem__(at, val)
+
+    def outcome(**kw):
+        rec = _vst_record(V, 16, 0, 32, 100, kw.pop("vm", 1), **kw)
+        return _vst_verdict(tmp_path, V, 128, [rec])["case_outcomes"]["0"]
+    follow_at = 64 + 128 + 64
+    for vm in (1, 0):
+        assert outcome(vm=vm) == "OK"
+        assert outcome(vm=vm, edit=poke(64 + 31, 0)) == "PRE_VSTART"
+        assert outcome(vm=vm, edit=poke(64 + 100, 0)) == "OUTSIDE"                  # tail element
+        assert outcome(vm=vm, edit=poke(63, 0)) == "OUTSIDE"                        # guard
+        assert outcome(vm=vm, edit=poke(follow_at, 0)) == "FOLLOW_ON"
+    assert outcome(edit=poke(64 + 32, V.BG)) == "WRONG_DATA"                        # first resumed element missing
+    v = _vst_verdict(tmp_path, V, 128, [_vst_record(V, 16, 0, 32, 100, 1, done=False)], hung=[0])
+    assert v["case_outcomes"] == {"0": "HANG"} and v["verdict"] == "FAIL"
+    assert outcome(paged=1, base=2048 - 48, meta5=1 | 48 << 8) == "OK"              # one fault, at the page boundary
+    assert outcome(paged=1, base=2048 - 48, meta5=1 | 32 << 8) == "TRAP"            # reported a register too low
+    assert outcome(paged=1, base=2048 - 48, meta5=2 | 48 << 8) == "TRAP"
+
+
+def test_vstart_verdict_needs_the_mid_beat_restarts(tmp_path):
+    """MICROARCH_HW_SPEC.md section 3 HW-SAFE-01 item 3: a run is a PASS at VLEN 128 / 256 only if stores restarted
+    after the first register of their 64 B beat, unmasked and masked, by a written vstart and by a page fault."""
+    import vstart_rvv as V
+    for vlen, first in ((128, 32), (256, 32)):
+        vb = vlen // 8
+
+        def recs(keep=lambda vm, paged: True, start=first):
+            rows = [(vm, paged) for vm in (1, 0) for paged in (0, 1) if keep(vm, paged)]
+            out = []
+            for i, (vm, paged) in enumerate(rows):
+                probe = V.decode(struct.unpack_from("<7Q", _vst_record(V, vb, i, 0, 8 * vb, vm, paged=paged), 8))
+                hit = next(e for e in range(vb, 8 * vb) if V.mask_bit(probe, vb, e))
+                out.append(_vst_record(V, vb, i, 0, 8 * vb, vm, paged=1, base=2048 - hit, meta5=1 | hit << 8) if paged
+                           else _vst_record(V, vb, i, start, 8 * vb, vm))
+            return out
+        ok = _vst_verdict(tmp_path, V, vlen, recs())
+        assert (ok["verdict"], ok["problems"]) == ("PASS", [])
+        for drop in ((1, 0), (0, 0), (1, 1), (0, 1)):
+            v = _vst_verdict(tmp_path, V, vlen, recs(lambda *k, d=drop: k != d))
+            assert v["verdict"] == "FAIL" and set(v["counts"]) == {"OK"} and v["problems"], drop
+        # an unaligned element offset inside a register that starts a beat does not count
+        v = _vst_verdict(tmp_path, V, vlen, recs(start=vb // 2))
+        assert v["verdict"] == "FAIL" and any("vstart=32" in p for p in v["problems"])
+
+
+def test_vstart_rvv_receipts():
+    """The published V-022 regression of regular RVV stores: every case of both simulators OK at every width, repeated
+    here from the published result buffers."""
+    import vstart_rvv as V
+    d = RES / "vstart_rvv"
+    agg = _load(d / "vstart_rvv.json")
+    assert CR.validate_aggregate_file(str(d / "vstart_rvv.json")) == []
+    seen = set()
+    for e in agg["entries"]:
+        path = d / e["receipt"]["path"]
+        r = _load(path)
+        assert CR.validate_receipt_file(str(path)) == []
+        vlen, stem = r["vector"]["VLEN_bits"], str(path)[:-len(".json")]
+        seen.add((vlen, r["variant"]))
+        v = _load(stem + ".verdict.json")
+        assert (r["status"], v["verdict"], v["problems"], v["hung_cases"]) == ("PASS", "PASS", [], []), path
+        assert not v["git"]["inputs_dirty"] and r["rtl_assertions_enabled"] and not v["rtl_asserts"]
+        again = V.rejudge(stem + ".dumps.gz", [], vlen, v["total"])
+        assert (again["verdict"], again["groups"]) == ("PASS", v["groups"]), path
+        if vlen < 512:
+            for vm in ("unmasked", "masked"):
+                for kind in ("restart", "paged"):
+                    assert again["groups"]["vse/%s/%s/mid-beat" % (vm, kind)]["OK"] > 0
+    assert seen == {(v, s) for v in p2lib.VLENS for s in ("BL", "CF-OFF")}
 
 
 def test_widths_published_in_ascending_order():
