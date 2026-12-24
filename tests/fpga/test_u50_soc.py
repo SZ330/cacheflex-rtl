@@ -341,7 +341,7 @@ def test_soc_receipt_of_a_profile_that_spans_both_slrs(tmp_path, monkeypatch, ro
 def test_soc_synthesis_split_from_its_reports(tmp_path, monkeypatch, reported):
     """a synthesis that stops after its checkpoint is judged on the reports of synth_report, and is no PASS without them"""
     wd, rec = _soc_work(tmp_path, monkeypatch)
-    rec[0]["argv"].append("size_only=1")
+    rec[0]["argv"].append("reports=0")
     if reported:
         rec.insert(1, dict(rec[0], step="synth_report", argv=["vivado", "synth_report"], tcl_sha256="1" * 64))
         (wd / "vivado_synth_report.log").write_text("log of the reports\n")
@@ -356,7 +356,7 @@ def test_soc_synthesis_split_from_its_reports(tmp_path, monkeypatch, reported):
         assert "step synth_report was not run" in r["measurements"]["fpga"]["status_reasons"]
 
 
-def test_size_only_reaches_vivado(tmp_path, monkeypatch):
+def test_split_synthesis_reaches_vivado(tmp_path, monkeypatch):
     """the flag, and the rerun of synth_report alone, keep the checkpoint; a new synthesis drops the old reports"""
     monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
     _export(tmp_path / "x", "cf", 128)
@@ -374,10 +374,10 @@ def test_size_only_reaches_vivado(tmp_path, monkeypatch):
         assert run_u50_soc.main() == 0
         return [x["step"] for x in run_u50_soc.load_steps(run_u50_soc.work_dir("cf", 128))]
     wd = run_u50_soc.work_dir("cf", 128)
-    assert build("--steps", "synth,synth_report,floorplan", "--size-only") == ["synth", "synth_report", "floorplan"]
-    assert calls[0]["size_only"] == 1 and "size_only" not in calls[1]
+    assert build("--steps", "synth,synth_report,floorplan", "--split-synth") == ["synth", "synth_report", "floorplan"]
+    assert calls[0]["reports"] == 0 and not {"reports", "size_only"} & set(calls[1])
     assert build("--steps", "synth_report") == ["synth", "floorplan", "synth_report"] and (wd / "synth.dcp").is_file()
-    assert build("--steps", "synth") == ["synth"] and not (wd / "facts_synth.json").exists() and "size_only" not in calls[-1]
+    assert build("--steps", "synth") == ["synth"] and not (wd / "facts_synth.json").exists() and "reports" not in calls[-1]
     # placement continues from an opt step of the same floorplan, and keeps the size that step measured
     (wd / "utilization_opt.rpt").write_text("size\n")
     assert build("--steps", "opt") == ["synth", "opt"]

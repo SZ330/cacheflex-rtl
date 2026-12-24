@@ -3,7 +3,7 @@
 #   vivado -mode batch -source fpga/u50/tcl/impl_soc.tcl -tclargs out=<dir> step=<synth_report|floorplan|opt|place|congestion|route|report> \
 #          root=<repo> [span=<0|1>] [from_opt=<0|1>] [vlen=<bits> cf=<0|1>] [threads=8]
 #
-#   synth_report synth.dcp -> the reports and facts that synth_soc.tcl leaves out with size_only=1
+#   synth_report synth.dcp -> the reports and facts that synth_soc.tcl leaves out with reports=0
 #   floorplan synth.dcp -> per-pblock (SLR) utilization of the synthesized netlist, facts, netlist (BUILD-06)
 #   opt     synth.dcp  -> opt_design: utilization_opt.rpt, the size that decides capacity (FPGA-CAP-01) -> opt.dcp
 #   place   synth.dcp  -> opt_design, place_design, phys_opt_design          -> placed.dcp; from_opt=1 starts at opt.dcp
