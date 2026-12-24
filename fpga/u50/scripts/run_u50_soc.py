@@ -47,20 +47,21 @@ import run_u50_flow as flow  # noqa: E402
 import soc_filelist  # noqa: E402
 
 STEPS = ("synth", "floorplan", "place", "route", "report")
-# with synth_report (the reports of a synthesis run with --synth-checkpoint-only) and the two steps of a profile that is
-# not implemented to the end: opt (capacity after opt_design, FPGA-CAP-01) and congestion (a placed design, not routed)
+# with the optional ones: synth_report (the reports of a synthesis run with --size-only), opt (opt_design as a step of its
+# own: the capacity, FPGA-CAP-01; place continues from it) and congestion (a placed design that is not routed)
 ALL_STEPS = ("synth", "synth_report", "floorplan", "opt", "place", "congestion", "route", "report")
-OUTPUT = {"synth": "synth.dcp", "synth_report": "facts_synth.json", "floorplan": "facts_floorplan.json", "opt": "utilization_opt.rpt", "place": "placed.dcp",
+OUTPUT = {"synth": "synth.dcp", "synth_report": "facts_synth.json", "floorplan": "facts_floorplan.json",
+          "opt": "opt.dcp", "place": "placed.dcp",
           "congestion": "congestion_placed.rpt", "route": "routed.dcp", "report": "facts_routed.json"}
-NEEDS = {"synth_report": "synth.dcp", "floorplan": "synth.dcp", "opt": "synth.dcp", "place": "synth.dcp", "congestion": "placed.dcp", "route": "placed.dcp",
+NEEDS = {"synth_report": "synth.dcp", "floorplan": "synth.dcp", "opt": "synth.dcp", "place": "synth.dcp",
+         "congestion": "placed.dcp", "route": "placed.dcp",
          "report": "routed.dcp"}
 
 
 # (ap_clk period in ns, span both SLRs) each profile is built with by make u50-synth-<w> / u50-route-<w>.
 # From VLEN 512 the SoC needs more LUTs than one SLR has.
 STATED = {(m, w): (20.0, w >= 512) for m in ("bl", "cf") for w in soc_filelist.VLENS}
-# twice the device, so only its size matters; synth_design alone takes about 100 minutes with this directive, so the
-# reports are a step of their own (synth_report)
+# twice the device, so only its size matters: built with this directive and --size-only, which even so takes well over an hour
 SYNTH_DIRECTIVE = {2048: "RuntimeOptimized"}
 
 
@@ -114,24 +115,24 @@ def load_steps(wd: Path) -> list[dict]:
     return json.loads(p.read_text()) if p.is_file() else []
 
 
-STALE = {"synth": ("*_synth.*", "*_floorplan.*", "*_opt.rpt*", "*placed*", "*_routed*", "routed.dcp"),
+STALE = {"synth": ("*_synth.*", "*_floorplan.*", "*_opt.rpt*", "opt.dcp", "*placed*", "*_routed*", "routed.dcp"),
          "synth_report": ("facts_synth.json", "timing_summary_synth.rpt*", "check_timing_synth.rpt*", "cdc_synth.rpt*",
                           "drc_synth.rpt*", "clock*_synth.rpt*", "utilization_hier_synth.rpt*", "ram_utilization_synth.rpt*"),
          "floorplan": ("*_floorplan.*", "utilization_pblock_*_synth.rpt*", "*_synth_funcsim.v"),
-         "opt": ("*_opt.rpt*",), "place": ("*_opt.rpt*", "*placed*", "*_routed*", "routed.dcp"),
+         "opt": ("*_opt.rpt*", "opt.dcp"), "place": ("*_opt.rpt*", "*placed*", "*_routed*", "routed.dcp"),
          "congestion": ("utilization_slr_placed.rpt*", "congestion_placed.rpt*"),
          "route": ("*_routed*", "routed.dcp"), "report": ("*_routed*",)}
-ALONE = ("synth_report", "floorplan", "opt", "congestion")   # no later step reads their output
+ALONE = ("synth_report", "floorplan", "opt", "congestion")   # re-running these leaves the later steps valid
 
 
-def drop_stale(wd: Path, step: str) -> None:
+def drop_stale(wd: Path, step: str, from_opt: bool = False) -> None:
     """remove the outputs and records that re-running a step invalidates, so no receipt can read old numbers"""
-    for pat in STALE[step]:
+    for pat in STALE[step][int(from_opt):]:      # placement that continues from the opt step keeps its report
         for f in wd.glob(pat):
             if f.is_file():
                 f.unlink()
     later = {step} if step in ALONE else set(ALL_STEPS[ALL_STEPS.index(step):])
-    if step == "place":      # runs opt_design again and rewrites its report
+    if step == "place" and not from_opt:      # runs opt_design again and rewrites its report
         later.add("opt")
     rec = [x for x in load_steps(wd) if x["step"] not in later]
     (wd / "steps.json").write_text(json.dumps(rec, indent=1) + "\n")
@@ -152,18 +153,20 @@ def build(a) -> int:
             print(f"[{s}] {wd / NEEDS[s]} is missing: run the previous step first")
             return 1
         out = wd / OUTPUT[s]
-        drop_stale(wd, s)
+        opted = next((x for x in load_steps(wd) if x["step"] == "opt" and x["ok"]), None)
+        from_opt = s == "place" and opted is not None and (wd / "opt.dcp").is_file() and opted["span_slrs"] == bool(a.span)
+        drop_stale(wd, s, from_opt)
         if s == "synth":
             tcl, args = "synth_soc.tcl", OrderedDict([
                 ("root", flow.ROOT), ("out", wd), ("vlen", a.vlen), ("cf", int(a.mode == "cf")),
                 ("part", flow.PARTS["u50"][0]), ("files", wd / "soc_files.txt"), ("xdc", wd / "soc_timing.xdc")])
             if a.synth_directive:
                 args["directive"] = a.synth_directive
-            if getattr(a, "synth_checkpoint_only", False):
-                args["reports"] = 0
+            if getattr(a, "size_only", False):
+                args["size_only"] = 1
         else:
             tcl, args = "impl_soc.tcl", OrderedDict([("out", wd), ("step", s), ("root", flow.ROOT), ("span", int(a.span)),
-                                                     ("vlen", a.vlen), ("cf", int(a.mode == "cf"))])
+                                                     ("from_opt", int(from_opt)), ("vlen", a.vlen), ("cf", int(a.mode == "cf"))])
         args["threads"] = flow.threads(a.threads)
         log = f"vivado_{s}.log"
         rtl, tcl_sha = shell_sources(), flow.sha256_file(flow.U50 / "tcl" / tcl)   # as Vivado reads them, before it runs
@@ -274,7 +277,7 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
     stage = "synth" if test_id == "BUILD-06" else "route"
     s = "synth" if stage == "synth" else "routed"
     last = {x["step"]: x for x in load_steps(wd)}
-    opt_step = "place" if "place" in last else "opt"     # both run the same opt_design; place continues from it
+    opt_step = "opt" if "opt" in last else "place"     # place runs the same opt_design when there was no opt step
     size = capacity(wd) if opt_step in last else None
     prof = next(p for p in flow.profile_by_id(reg).values()
                 if (p["mode"].lower(), p["vlen_bits"]) == (man["mode"], man["vlen_bits"]))
@@ -283,9 +286,9 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
     chip = size["over_whole_chip"] if size else []
     infeasible = chip if stage == "synth" else chip or (size["over_base_5"] if size else [])
     placed_only = stage == "route" and bool(infeasible)
-    split = ("synth_report",) if "reports=0" in map(str, last.get("synth", {}).get("argv", ())) else ()
+    split = ("synth_report",) if "size_only=1" in map(str, last.get("synth", {}).get("argv", ())) else ()
     want = ("synth", *split, "floorplan") + (("opt",) if opt_step == "opt" else ()) if stage == "synth" else \
-        ("place",) if placed_only else ("place", "route", "report")
+        ("place",) if placed_only else (("opt",) if opt_step == "opt" else ()) + ("place", "route", "report")
     steps = [last[x] for x in (("synth",) if unsynthesized else want) if x in last]
     if placed_only:
         steps = [last[x] for x in ("opt", "place", "congestion") if x in last]
@@ -536,7 +539,7 @@ def gate(args, reg: dict, step: str, mode: str, vlen: int, soc: Path) -> str:
         if split:
             steps = steps.replace("synth,", "synth,synth_report,")
         return build(argparse.Namespace(mode=mode, vlen=vlen, soc=soc, period=period, steps=steps, span=span,
-                                        synth_directive=SYNTH_DIRECTIVE.get(vlen), synth_checkpoint_only=split,
+                                        synth_directive=SYNTH_DIRECTIVE.get(vlen), size_only=split,
                                         threads=args.threads, timeout=args.timeout))
 
     if step == "synth":
@@ -699,8 +702,8 @@ def main() -> int:
     ap.add_argument("--steps", default=",".join(STEPS))
     ap.add_argument("--span", action="store_true", help="let the SoC use both SLRs, with logic-spreading directives")
     ap.add_argument("--synth-directive", help="synth_design -directive (default: none)")
-    ap.add_argument("--synth-checkpoint-only", action="store_true",
-                    help="end the synth step after the checkpoint; the step synth_report writes its reports")
+    ap.add_argument("--size-only", action="store_true",
+                    help="synthesize a width that cannot fit: not timing-driven, and the step synth_report writes the reports")
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--timeout", type=int, default=7000, help="seconds per Vivado step")
     ap.add_argument("--platform", type=Path, help="link: the installed U50 .xpfm")
