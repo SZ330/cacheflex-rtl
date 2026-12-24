@@ -284,8 +284,9 @@ def parse_drc(text: str) -> dict:
             s = row[head.index("Severity")]
             sev[s] = sev.get(s, 0) + _num(row[col])
             size += _num(row[col]) if s == "Error" and row[head.index("Rule")].startswith("UTLZ-") else 0
-    return {"errors": sev.get("Error", 0), "over_utilization_errors": size, "critical_warnings": sev.get("Critical Warning", 0),
-            "warnings": sev.get("Warning", 0), "advisories": sev.get("Advisory", 0)}
+    return {"errors": sev.get("Error", 0), "critical_warnings": sev.get("Critical Warning", 0),
+            "warnings": sev.get("Warning", 0), "advisories": sev.get("Advisory", 0),
+            **({"over_utilization_errors": size} if size else {})}
 
 
 def netlist_sha256(p: Path) -> str:
@@ -446,7 +447,7 @@ def judge(wd: Path, stage: str, rc: int, facts: dict, want_clocks: dict, have_ne
     if not cdc_clean:
         reasons.append(f"report_cdc not clean {cdc}")
     # before opt_design the over-utilization rule only repeats the size of the raw netlist
-    if drc["errors"] - (0 if capacity or stage != "synth" else drc["over_utilization_errors"]) or drc["critical_warnings"]:
+    if drc["errors"] - (0 if capacity or stage != "synth" else drc.get("over_utilization_errors", 0)) or drc["critical_warnings"]:
         reasons.append(f"DRC {drc}")
     if capacity:
         reasons += over_capacity(text(f"utilization_{s}.rpt"))

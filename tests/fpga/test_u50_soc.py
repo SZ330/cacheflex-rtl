@@ -349,7 +349,7 @@ def test_the_size_rule_of_the_raw_netlist_does_not_decide(tmp_path, monkeypatch,
     _, got = _soc_receipts(tmp_path, monkeypatch)
     r = got["BUILD-06" if stage == "synth" else "BUILD-07a"]
     drc = r["measurements"]["fpga"]["drc"]
-    assert r["status"] == status and drc["errors"] == 2 and drc["over_utilization_errors"] == (2 if rule == "UTLZ-1" else 0)
+    assert r["status"] == status and drc["errors"] == 2 and drc.get("over_utilization_errors", 0) == (2 if rule == "UTLZ-1" else 0)
     assert any("DRC" in x for x in r["measurements"]["fpga"]["status_reasons"]) == (status == "FAIL")
 
 
