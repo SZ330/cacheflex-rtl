@@ -52,13 +52,16 @@ It still writes a BLOCKED receipt: the Phase-2 CacheFlex RTL has landed, but its
 | 128 | `g5l_vlen128_d`, bundle `15ca3f7341c1` | **PASS**: every G5L-RTL cell; harness PASS, `rtl_errors=0`. PID 1 at 0.27 s guest after 4.5 h, poweroff at 1.14 s; 139.7 Mcycles in 12.8 h at 3.0 kHz |
 | 256 | `g5l_vlen256_a`, same bundle | **PASS**: every G5L-RTL cell; harness PASS, `rtl_errors=0`. Poweroff at 1.14 s guest; 139.7 Mcycles in 14.9 h at 2.6 kHz. GEMM, attention and memcpy outputs are identical to VLEN 128's |
 | 512 | `g5l_vlen512_b`, same bundle | **PASS**: every G5L-RTL cell; harness PASS, `rtl_errors=0`. 139.5 Mcycles in 19.3 h at 2.0 kHz. GEMM, attention and memcpy outputs are identical to VLEN 128's |
-| 1024, 2048 | `g5l_vlen<N>_b`, same bundle | NOT_RUN until they finish: running in parallel with 512 since 2026-12-23 05:49Z |
+| 1024 | `g5l_vlen1024_b`, same bundle | **PASS**: every G5L-RTL cell; harness PASS, `rtl_errors=0`. 139.5 Mcycles in 29.2 h at 1.3 kHz. GEMM, attention and memcpy outputs are identical to VLEN 128's |
+| 2048 | `g5l_vlen2048_b`, same bundle | NOT_RUN until it finishes: started in parallel with 512 and 1024 on 2026-12-23 05:49Z |
 
-A first attempt at 512, 1024 and 2048 (`g5l_vlen<N>_a`, 2026-12-23 04:33Z) was killed from outside at about 05:43Z when the coordination system restarted. It has no RTL message and no verdict. `summarize.py` runs once, after all three widths, so the cross-width aggregates list 512 as NOT_RUN until then.
+A first attempt at 512, 1024 and 2048 (`g5l_vlen<N>_a`, 2026-12-23 04:33Z) was killed from outside at about 05:43Z when the coordination system restarted. It has no RTL message and no verdict. `summarize.py` runs once, after all three widths, so the cross-width aggregates list 512 and 1024 as NOT_RUN until then.
 
 All five Phase-1 configurations generate a byte-identical hardware DTS, so one bundle serves every width.
 
-The wall time grows with VLEN because the simulator gets slower, not because the guest does more: 12.8 h at 128 and 14.9 h at 256. Scaled by when the first OpenSBI lines appeared, expect roughly 19 h at 512, 29 h at 1024 and 63 h at 2048. A killed run cannot resume and starts again from the beginning. Widths normally run one after another. To continue the sequence and publish each width:
+Do not quote the `l2bench` times as L2 latency. The cell checks correctness (checksums), and each working set is timed once over 512 accesses. Some samples are about 120 us longer than the same sample at other widths, most likely because a kernel timer tick fell inside them: the 256 KiB set took 287 us at VLEN 128 and 167 to 168 us at 256 to 1024, and the 1 MiB set took 188 us at 128, 313 and 311 us at 256 and 512, and 192 us at 1024.
+
+The wall time grows with VLEN because the simulator gets slower, not because the guest does more: 12.8 h at 128, 14.9 h at 256, 19.3 h at 512 and 29.2 h at 1024. At its pace so far, expect roughly 60 h at 2048. A killed run cannot resume and starts again from the beginning. Widths normally run one after another. To continue the sequence and publish each width:
 ```
 for v in 256 512 1024 2048; do python3 experiments/phase3_linux/scripts/qualify.py --vlen $v || break; done
 ```
