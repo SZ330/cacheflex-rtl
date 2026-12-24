@@ -502,7 +502,9 @@ def cell_receipt(MR, W, variant, errors):
                       simulator_sha256=v["simulator_sha256"], sources=[os.path.relpath(SRC, p2lib.ROOT)]),
         execution=dict(argv=v["launches"][0]["argv"], cwd=v["cwd"], timeout_s=v["timeout_s"],
                        exit_code=0 if codes == {0} else next(iter(codes - {0})), start_utc=first, end_utc=last,
-                       timeout_cycles=v["timeout_cycles"], stall_cycles=v["stall_cycles"], launches=len(runs),
+                       timeout_cycles=v["timeout_cycles"], stall_cycles=v["stall_cycles"],
+                       launches=[{k: x[k] for k in ("name", "start_utc", "end_utc", "exit_code")}
+                                 for x in v["launches"]],
                        sim_verdict="PASS" if {x["verdict"] for x in v["launches"]} == {"PASS"} else "FAIL",
                        git=v["git"]),
         correctness=dict(oracle="scripts/vstart_rvv.py judge(): every byte of every target window recomputed on the "
