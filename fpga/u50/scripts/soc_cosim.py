@@ -65,7 +65,8 @@ CASES = OrderedDict([
     ("selftest", dict(elf="cf_selftest.elf", spm=True, args=[], oracle=[], verdict=None)),
     ("selftest_twice", dict(elf="cf_selftest.elf", spm=True, args=["--runs", "2"], oracle=[], verdict=None)),
     ("halt_then_selftest", dict(elf="cf_selftest.elf", spm=True, args=["--halt-at", "700000"], oracle=[], verdict=None)),
-    ("gemm_edges", dict(elf="gemm_bench.elf", spm=True, verdict="PASS",
+    # bridges=False: no row pitch of these cases is a multiple of 64 bytes, so gemm_fp16.c stages B with vector stores
+    ("gemm_edges", dict(elf="gemm_bench.elf", spm=True, bridges=False, verdict="PASS",
                         args=["--param", "CF_GEMM_CASES=0x8780", "--result-size", "0x40000", "--max-cycles", "90000000"],
                         oracle=[("gemm_E-M1", "gemm_E-N1", "gemm_E-K1", "gemm_E-1x1x1", "gemm_E-misalign")])),
 ])

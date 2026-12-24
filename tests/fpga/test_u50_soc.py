@@ -734,6 +734,8 @@ def test_cosim_verdict(tmp_path, monkeypatch, case, row, rc, reports, ok):
     ("cf", "directed_cf_vec", (9, 9, 0, 9), True),  # this program has no bridge
     ("cf", "directed_cf_vec", (9, 9, 1, 9), False),
     ("cf", "directed_cf_bridge", (9, 9, 0, 9), False),
+    ("cf", "gemm_edges", (9, 9, 0, 9), True),       # none of its rows can be bridged
+    ("cf", "gemm_edges", (9, 9, 3, 9), False),
 ])
 def test_cosim_spm_counters(mode, case, counts, ok):
     import soc_cosim
