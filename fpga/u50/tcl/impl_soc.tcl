@@ -1,8 +1,9 @@
 # impl_soc.tcl - one resumable implementation step of the SoC build (BUILD_REPRO_SPEC.md u50-route-{128..2048}).
 #
-#   vivado -mode batch -source fpga/u50/tcl/impl_soc.tcl -tclargs out=<dir> step=<floorplan|opt|place|congestion|route|report> \
-#          root=<repo> [span=<0|1>] [threads=8]
+#   vivado -mode batch -source fpga/u50/tcl/impl_soc.tcl -tclargs out=<dir> step=<synth_report|floorplan|opt|place|congestion|route|report> \
+#          root=<repo> [span=<0|1>] [vlen=<bits> cf=<0|1>] [threads=8]
 #
+#   synth_report synth.dcp -> the reports and facts that synth_soc.tcl leaves out with reports=0
 #   floorplan synth.dcp -> per-pblock (SLR) utilization of the synthesized netlist, facts, netlist (BUILD-06)
 #   opt     synth.dcp  -> opt_design only: utilization_opt.rpt, the size that decides capacity (FPGA-CAP-01)
 #   place   synth.dcp  -> opt_design, place_design, phys_opt_design          -> placed.dcp
@@ -18,7 +19,7 @@
 # router did not converge on BL VLEN 512 (congestion level 6-7, 256K overlapping nodes after 50 minutes).
 set script_dir [file dirname [file normalize [info script]]]
 source "$script_dir/u50_common.tcl"
-cf_parse_args $argv {out "" step "" root "" span 0 threads 8}
+cf_parse_args $argv {out "" step "" root "" span 0 vlen 0 cf 0 threads 8}
 set_param general.maxThreads $CF(threads)
 set out $CF(out)
 
@@ -49,6 +50,10 @@ proc cf_soc_congestion {out} {
 }
 
 switch -- $CF(step) {
+  synth_report {
+    open_checkpoint "$out/synth.dcp"
+    cf_soc_synth_reports $out $CF(vlen) $CF(cf)
+  }
   floorplan {
     open_checkpoint "$out/synth.dcp"
     cf_soc_floorplan $CF(span)

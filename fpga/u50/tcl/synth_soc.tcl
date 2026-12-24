@@ -3,14 +3,15 @@
 #
 #   vivado -mode batch -source fpga/u50/tcl/synth_soc.tcl -tclargs root=<repo> out=<dir> vlen=<bits> cf=<0|1> \
 #          part=xcu50-fsvh2104-2-e files=<out/soc_files.txt> xdc=<out/soc_timing.xdc> [threads=8] \
-#          [directive=<synth_design directive>]
+#          [directive=<synth_design directive>] [reports=<1|0>]
 #
 # files: one "kind value" pair per line (source PATH | include DIR | define NAME), written by run_u50_soc.py from
 # the staged SoC closure (soc_filelist.py).  xdc: u50_kernel_timing.xdc with the stated ap_clk period of this
-# profile.  Writes the checkpoint synth.dcp, the pre-route reports and facts_synth.json.
+# profile.  Writes the checkpoint synth.dcp, the pre-route reports and facts_synth.json.  With reports=0 it stops after
+# the utilization and the checkpoint; the step synth_report of impl_soc.tcl then writes the rest in its own process.
 set script_dir [file dirname [file normalize [info script]]]
 source "$script_dir/u50_common.tcl"
-cf_parse_args $argv {root "" out "" vlen "" cf "" part "" files "" xdc "" threads 8 directive Default}
+cf_parse_args $argv {root "" out "" vlen "" cf "" part "" files "" xdc "" threads 8 directive Default reports 1}
 
 set_param general.maxThreads $CF(threads)
 # the scoreboard read mux of the VPU (tt_ffs data_mux) exceeds the default 1,000,000 bits per variable from VLEN 1024
@@ -47,13 +48,5 @@ synth_design -directive $CF(directive) -top cf_u50_shell_top -part $CF(part) -mo
 
 report_utilization -file "$CF(out)/utilization_synth.rpt"   ;# first: the size is known even if a later report is cut off
 write_checkpoint -force "$CF(out)/synth.dcp"
-cf_reports $CF(out) synth
-report_ram_utilization -file "$CF(out)/ram_utilization_synth.rpt"
-
-set facts [cf_facts]
-lappend facts [list stage synth str] [list part $CF(part) str] [list top cf_u50_shell_top str] \
-  [list vlen_bits $CF(vlen) num] [list cf_enable $CF(cf) num] [list guest_kind 1 num] \
-  [list soc_cells [llength [get_cells -hierarchical -quiet -filter {REF_NAME =~ "ChipTop*" || ORIG_REF_NAME =~ "ChipTop*"}]] num] \
-  [list vivado_version [version -short] str]
-cf_write_json "$CF(out)/facts_synth.json" $facts
+if {$CF(reports)} { cf_soc_synth_reports $CF(out) $CF(vlen) $CF(cf) }
 puts "CF_U50_SOC_SYNTH_DONE vlen=$CF(vlen) cf=$CF(cf)"

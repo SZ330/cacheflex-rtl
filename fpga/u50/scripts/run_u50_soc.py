@@ -47,19 +47,21 @@ import run_u50_flow as flow  # noqa: E402
 import soc_filelist  # noqa: E402
 
 STEPS = ("synth", "floorplan", "place", "route", "report")
-# with the two steps of a profile that is not implemented to the end: opt (capacity after opt_design, FPGA-CAP-01)
-# and congestion (reports of a placed design that is not routed)
-ALL_STEPS = ("synth", "floorplan", "opt", "place", "congestion", "route", "report")
-OUTPUT = {"synth": "synth.dcp", "floorplan": "facts_floorplan.json", "opt": "utilization_opt.rpt", "place": "placed.dcp",
+# with synth_report (the reports of a synthesis run with --synth-checkpoint-only) and the two steps of a profile that is
+# not implemented to the end: opt (capacity after opt_design, FPGA-CAP-01) and congestion (a placed design, not routed)
+ALL_STEPS = ("synth", "synth_report", "floorplan", "opt", "place", "congestion", "route", "report")
+OUTPUT = {"synth": "synth.dcp", "synth_report": "facts_synth.json", "floorplan": "facts_floorplan.json", "opt": "utilization_opt.rpt", "place": "placed.dcp",
           "congestion": "congestion_placed.rpt", "route": "routed.dcp", "report": "facts_routed.json"}
-NEEDS = {"floorplan": "synth.dcp", "opt": "synth.dcp", "place": "synth.dcp", "congestion": "placed.dcp", "route": "placed.dcp",
+NEEDS = {"synth_report": "synth.dcp", "floorplan": "synth.dcp", "opt": "synth.dcp", "place": "synth.dcp", "congestion": "placed.dcp", "route": "placed.dcp",
          "report": "routed.dcp"}
 
 
 # (ap_clk period in ns, span both SLRs) each profile is built with by make u50-synth-<w> / u50-route-<w>.
 # From VLEN 512 the SoC needs more LUTs than one SLR has.
 STATED = {(m, w): (20.0, w >= 512) for m in ("bl", "cf") for w in soc_filelist.VLENS}
-SYNTH_DIRECTIVE = {2048: "RuntimeOptimized"}   # twice the device: only its size matters (109 minutes with this directive)
+# twice the device, so only its size matters; synth_design alone takes about 100 minutes with this directive, so the
+# reports are a step of their own (synth_report)
+SYNTH_DIRECTIVE = {2048: "RuntimeOptimized"}
 
 
 def work_dir(mode: str, vlen: int) -> Path:
@@ -113,11 +115,13 @@ def load_steps(wd: Path) -> list[dict]:
 
 
 STALE = {"synth": ("*_synth.*", "*_floorplan.*", "*_opt.rpt*", "*placed*", "*_routed*", "routed.dcp"),
+         "synth_report": ("facts_synth.json", "timing_summary_synth.rpt*", "check_timing_synth.rpt*", "cdc_synth.rpt*",
+                          "drc_synth.rpt*", "clock*_synth.rpt*", "utilization_hier_synth.rpt*", "ram_utilization_synth.rpt*"),
          "floorplan": ("*_floorplan.*", "utilization_pblock_*_synth.rpt*", "*_synth_funcsim.v"),
          "opt": ("*_opt.rpt*",), "place": ("*_opt.rpt*", "*placed*", "*_routed*", "routed.dcp"),
          "congestion": ("utilization_slr_placed.rpt*", "congestion_placed.rpt*"),
          "route": ("*_routed*", "routed.dcp"), "report": ("*_routed*",)}
-ALONE = ("floorplan", "opt", "congestion")   # no later step reads their output
+ALONE = ("synth_report", "floorplan", "opt", "congestion")   # no later step reads their output
 
 
 def drop_stale(wd: Path, step: str) -> None:
@@ -155,8 +159,11 @@ def build(a) -> int:
                 ("part", flow.PARTS["u50"][0]), ("files", wd / "soc_files.txt"), ("xdc", wd / "soc_timing.xdc")])
             if a.synth_directive:
                 args["directive"] = a.synth_directive
+            if getattr(a, "synth_checkpoint_only", False):
+                args["reports"] = 0
         else:
-            tcl, args = "impl_soc.tcl", OrderedDict([("out", wd), ("step", s), ("root", flow.ROOT), ("span", int(a.span))])
+            tcl, args = "impl_soc.tcl", OrderedDict([("out", wd), ("step", s), ("root", flow.ROOT), ("span", int(a.span)),
+                                                     ("vlen", a.vlen), ("cf", int(a.mode == "cf"))])
         args["threads"] = flow.threads(a.threads)
         log = f"vivado_{s}.log"
         rtl, tcl_sha = shell_sources(), flow.sha256_file(flow.U50 / "tcl" / tcl)   # as Vivado reads them, before it runs
@@ -176,7 +183,7 @@ def build(a) -> int:
             print("  " + ln[:300])
         if not ok:
             return 1
-        summary(wd, {"synth": "synth", "floorplan": "synth", "opt": "opt", "place": "placed", "congestion": "placed"}.get(s, "routed"))
+        summary(wd, {"synth": "synth", "synth_report": "synth", "floorplan": "synth", "opt": "opt", "place": "placed", "congestion": "placed"}.get(s, "routed"))
     return 0
 
 
@@ -276,7 +283,8 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
     chip = size["over_whole_chip"] if size else []
     infeasible = chip if stage == "synth" else chip or (size["over_base_5"] if size else [])
     placed_only = stage == "route" and bool(infeasible)
-    want = ("synth", "floorplan") + (("opt",) if opt_step == "opt" else ()) if stage == "synth" else \
+    split = ("synth_report",) if "reports=0" in map(str, last.get("synth", {}).get("argv", ())) else ()
+    want = ("synth", *split, "floorplan") + (("opt",) if opt_step == "opt" else ()) if stage == "synth" else \
         ("place",) if placed_only else ("place", "route", "report")
     steps = [last[x] for x in (("synth",) if unsynthesized else want) if x in last]
     if placed_only:
@@ -284,7 +292,7 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
     if not steps:
         raise SystemExit(f"run_u50_soc: no {'/'.join(want)} step recorded in {wd}")
     period = steps[0]["period_ns"]
-    reported = last.get("synth" if stage == "synth" else "report", {}).get("ok", False) and not placed_only
+    reported = last.get((*split, "synth")[0] if stage == "synth" else "report", {}).get("ok", False) and not placed_only
     rd = wd if reported else wd / "no_reports"   # never read reports a failed or missing step left behind
     facts = json.loads(read(rd, f"facts_{s}.json") or "{}")
     clocks = {n: (period if n == "ap_clk" else p) for n, p in flow.xdc_clocks().items()}
@@ -524,8 +532,12 @@ def gate(args, reg: dict, step: str, mode: str, vlen: int, soc: Path) -> str:
     man, wd = soc_filelist.load_staged(soc), work_dir(mode, vlen)
 
     def run(steps: str) -> int:
+        split = vlen in SYNTH_DIRECTIVE
+        if split:
+            steps = steps.replace("synth,", "synth,synth_report,")
         return build(argparse.Namespace(mode=mode, vlen=vlen, soc=soc, period=period, steps=steps, span=span,
-                                        synth_directive=SYNTH_DIRECTIVE.get(vlen), threads=args.threads, timeout=args.timeout))
+                                        synth_directive=SYNTH_DIRECTIVE.get(vlen), synth_checkpoint_only=split,
+                                        threads=args.threads, timeout=args.timeout))
 
     if step == "synth":
         run("synth,floorplan,opt")
@@ -687,6 +699,8 @@ def main() -> int:
     ap.add_argument("--steps", default=",".join(STEPS))
     ap.add_argument("--span", action="store_true", help="let the SoC use both SLRs, with logic-spreading directives")
     ap.add_argument("--synth-directive", help="synth_design -directive (default: none)")
+    ap.add_argument("--synth-checkpoint-only", action="store_true",
+                    help="end the synth step after the checkpoint; the step synth_report writes its reports")
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--timeout", type=int, default=7000, help="seconds per Vivado step")
     ap.add_argument("--platform", type=Path, help="link: the installed U50 .xpfm")

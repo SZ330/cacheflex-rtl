@@ -337,6 +337,49 @@ def test_soc_receipt_of_a_profile_that_spans_both_slrs(tmp_path, monkeypatch, ro
         assert fp["per_slr"]["SLR1"]["LUT"] == 0 and fp["unassigned"]["LUT"] > 0 and "unassigned" in fp["per_slr_source"]
 
 
+@pytest.mark.parametrize("reported", [True, False])
+def test_soc_synthesis_split_from_its_reports(tmp_path, monkeypatch, reported):
+    """a synthesis that stops after its checkpoint is judged on the reports of synth_report, and is no PASS without them"""
+    wd, rec = _soc_work(tmp_path, monkeypatch)
+    rec[0]["argv"].append("reports=0")
+    if reported:
+        rec.insert(1, dict(rec[0], step="synth_report", argv=["vivado", "synth_report"], tcl_sha256="1" * 64))
+        (wd / "vivado_synth_report.log").write_text("log of the reports\n")
+    (wd / "steps.json").write_text(json.dumps(rec))
+    rc, got = _soc_receipts(tmp_path, monkeypatch)
+    r = got["BUILD-06"]
+    assert r["status"] == ("PASS" if reported else "FAIL") and rc == (0 if reported else 1)
+    if reported:
+        assert [x["step"] for x in r["config"]["fpga"]["steps"]][:3] == ["synth", "synth_report", "floorplan"]
+        assert any(a["path"].endswith("vivado_synth_report.log") for a in r["artifacts"])
+    else:
+        assert "step synth_report was not run" in r["measurements"]["fpga"]["status_reasons"]
+
+
+def test_synth_checkpoint_only_reaches_vivado(tmp_path, monkeypatch):
+    """the flag, and the rerun of synth_report alone, keep the checkpoint; a new synthesis drops the old reports"""
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
+    _export(tmp_path / "x", "cf", 128)
+    sf.stage(tmp_path / "x", "cf", 128, tmp_path / "soc")
+    calls = []
+
+    def fake(tcl, args, wd, log, timeout):
+        calls.append(dict(args))
+        (wd / run_u50_soc.OUTPUT[args.get("step", "synth")]).write_text("{}")
+        return 0, [f"{k}={v}" for k, v in args.items()], "s", "e"
+    monkeypatch.setattr(run_u50_soc.flow, "run_vivado", fake)
+
+    def build(*extra):
+        monkeypatch.setattr(sys, "argv", ["run_u50_soc.py", "build", "--mode", "cf", "--vlen", "128", "--soc", str(tmp_path / "soc"), *extra])
+        assert run_u50_soc.main() == 0
+        return [x["step"] for x in run_u50_soc.load_steps(run_u50_soc.work_dir("cf", 128))]
+    wd = run_u50_soc.work_dir("cf", 128)
+    assert build("--steps", "synth,synth_report,floorplan", "--synth-checkpoint-only") == ["synth", "synth_report", "floorplan"]
+    assert calls[0]["reports"] == 0 and "reports" not in calls[1]
+    assert build("--steps", "synth_report") == ["synth", "floorplan", "synth_report"] and (wd / "synth.dcp").is_file()
+    assert build("--steps", "synth") == ["synth"] and not (wd / "facts_synth.json").exists() and "reports" not in calls[-1]
+
+
 FULL = """
 | Site Type | Used | Fixed | Prohibited | Available | Util% |
 +-----------+------+-------+------------+-----------+-------+
