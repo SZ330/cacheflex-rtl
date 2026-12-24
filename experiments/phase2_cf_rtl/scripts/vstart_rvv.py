@@ -424,18 +424,20 @@ def source_problems(W, variant):
     return out + ["built from %s %s, pinned %s" % (r, got.get(r), sha) for r, sha in want.items() if got.get(r) != sha]
 
 
-def rtl_problems(gen):
-    """The simulator's generated RTL must hold the pinned boom's store buffer and store restart alignment."""
+def rtl_problems(gen, vlen):
+    """The simulator's generated RTL must hold the pinned boom's store buffer and its three store generator fixes."""
     pinned = subprocess.run(["git", "show", "HEAD:" + STORE_BUFFER], cwd=BOOM, check=True, capture_output=True,
                             text=True).stdout.strip()
-    col = os.path.join(gen, "gen-collateral")
+    marks = [(os.path.basename(STORE_BUFFER), pinned, "tt_store_buffer.sv differs from the pinned generators/boom"),
+             ("StorePacker.sv", "seg_base_ctr", "StorePacker keeps only 8 bits of its place in a segment store"),
+             ("StoreGen.sv", "~config_info_stride_dir", "StoreGen packs descending elements")]
+    if vlen < 512:                                     # above, a beat is one register: there is nothing to align
+        marks.append(("StoreGen.sv", "lead_bytes", "StoreGen has no restart alignment"))
     out = []
-    with open(os.path.join(col, os.path.basename(STORE_BUFFER))) as f:
-        if pinned not in f.read():
-            out.append("tt_store_buffer.sv differs from the pinned generators/boom")
-    with open(os.path.join(col, "StoreGen.sv")) as f:
-        if "lead_bytes" not in f.read():
-            out.append("StoreGen has no restart alignment")
+    for name, mark, problem in marks:
+        with open(os.path.join(gen, "gen-collateral", name)) as f:
+            if mark not in f.read():
+                out.append(problem)
     return out
 
 
@@ -454,7 +456,7 @@ def cell_receipt(MR, W, variant, errors):
     if v["simulator_sha256"] != (W.sim_sha if variant == "CF" else W.bl_sim_sha):
         errors.append("%s: the run used another simulator" % who)
     errors += ["%s: %s" % (who, p) for p in
-               source_problems(W, variant) + rtl_problems(W.gen if variant == "CF" else W.bl_gen)]
+               source_problems(W, variant) + rtl_problems(W.gen if variant == "CF" else W.bl_gen, vlen)]
     os.makedirs(res, exist_ok=True)
     runs = [os.path.join(src, "runs", variant, x["name"]) for x in v["launches"]]
     for x, r in zip(v["launches"], runs):
