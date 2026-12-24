@@ -1080,10 +1080,18 @@ def test_source_lock_matches_parent_gitlinks():
     assert lock["tt01_snapshot"]["verdict"] in ("PASS", "BLOCKED")
 
 
+def _need_commit(path, sha):
+    """This check may run where submodules are not materialized (check_contracts.sh) or are left at another commit."""
+    if subprocess.run(["git", "cat-file", "-e", sha + "^{commit}"], cwd=str(REPO_ROOT / path),
+                      capture_output=True).returncode:
+        pytest.skip("the checkout of %s does not have the pinned commit %s" % (path, sha))
+
+
 @pytest.mark.skipif(not cfaudit.sources_available(), reason="3rdparty/chipyard not checked out")
 def test_ocelot_mirror_can_fast_forward_to_boom():
     """BUILD_REPRO_SPEC section 1: between releases the mirror may lag behind generators/boom, never fork from it."""
     pins = {p["path"]: p["sha"] for p in _json("source_lock.json")["pins"]}
+    _need_commit("3rdparty/chipyard/generators/boom", pins["3rdparty/chipyard/generators/boom"])
     r = subprocess.run(["git", "merge-base", "--is-ancestor", pins["3rdparty/riscv-ocelot"],
                         pins["3rdparty/chipyard/generators/boom"]],
                        cwd=str(REPO_ROOT / "3rdparty/chipyard/generators/boom"), capture_output=True, text=True)
@@ -1092,12 +1100,16 @@ def test_ocelot_mirror_can_fast_forward_to_boom():
 
 @pytest.mark.skipif(not cfaudit.sources_available(), reason="3rdparty/chipyard not checked out")
 def test_source_lock_nested_pins_live():
-    for p in _json("source_lock.json")["pins"]:
+    pins = _json("source_lock.json")["pins"]
+    sha = {p["path"]: p["sha"] for p in pins}
+    for p in pins:
         if p["container"] == ".":
             continue
         cont = REPO_ROOT / p["container"]
         sub = p["path"][len(p["container"]) + 1:]
-        out = subprocess.run(["git", "ls-tree", "HEAD", "--", sub], cwd=str(cont), capture_output=True, text=True)
+        _need_commit(p["container"], sha[p["container"]])
+        out = subprocess.run(["git", "ls-tree", sha[p["container"]], "--", sub], cwd=str(cont), capture_output=True,
+                             text=True)
         assert out.returncode == 0 and out.stdout.split()[2] == p["sha"], p["path"]
 
 
