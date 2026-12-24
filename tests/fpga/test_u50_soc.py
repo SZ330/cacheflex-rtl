@@ -709,6 +709,23 @@ def test_kernel_name_and_tie_offs_match_the_host_library():
     assert "cattrip" not in re.sub(r"//.*", "", ports) and "hbm_cal_done" not in re.sub(r"//.*", "", ports)
 
 
+def test_a_link_attempt_is_cited_only_for_the_kernel_it_used(tmp_path):
+    wd, out = tmp_path / "bl128", tmp_path / "link"
+    (wd / "xo").mkdir(parents=True)
+    (wd / "xo/cacheflex_top.xo").write_text("kernel\n")
+    d = out / "OcelotReference128.link"
+    d.mkdir(parents=True)
+    rec = {"inputs": {"cacheflex_top.xo": run_u50_soc.flow.sha256_file(wd / "xo/cacheflex_top.xo")}, "to_step": None,
+           "start_utc": "2026-12-24T00:00:00Z", "exit_code": 1}
+    (d / "link.json").write_text(json.dumps(rec))
+    (d / "vpp_link.log").write_text("INFO: x\nERROR: [SYSTEM_LINK 82-78] no map\n")
+    args = type("A", (), {"link_dir": out})
+    got = run_u50_soc.link_attempt(args, "OcelotReference128", wd)
+    assert got[0] == d and "exit code 1" in got[1] and "82-78" in got[1]
+    (wd / "xo/cacheflex_top.xo").write_text("another kernel\n")
+    assert run_u50_soc.link_attempt(args, "OcelotReference128", wd) is None
+
+
 def test_link_is_blocked_without_the_platform(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("TMPDIR", str(tmp_path))
     xo = run_u50_soc.work_dir("bl", 128) / "xo" / "cacheflex_top.xo"

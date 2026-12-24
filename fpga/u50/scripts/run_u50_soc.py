@@ -45,6 +45,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import link_u50  # noqa: E402
 import run_u50_flow as flow  # noqa: E402
 import soc_filelist  # noqa: E402
 
@@ -205,10 +206,10 @@ def summary(wd: Path, s: str) -> None:
 
 # ---------------------------------------------------------------------------------------------- receipts
 PLATFORM = flow.SHELL
-NO_BITSTREAM = (f"linking the kernel into an .xclbin and signing off timing inside the shell need v++ --link against the U50 "
-                f"platform {PLATFORM}, which has not been run")
-# usable resources of the XDMA base_5 dynamic region (U50_FPGA_HOST_SPEC.md section 1, UG1120).  platforminfo of the installed
-# platform agrees and is less rounded: LUTs 351,840 + 353,680, FFs 703,680 + 707,360, the rest identical
+NO_BITSTREAM = (f"linking the kernel into an .xclbin and signing off timing inside the shell need a finished v++ --link "
+                f"against the U50 platform {PLATFORM}, and there is none")
+# usable resources of the XDMA base_5 dynamic region (U50_FPGA_HOST_SPEC.md section 1, UG1120).  platforminfo of the platform
+# (fpga/u50/platform/) agrees and is less rounded: LUTs 351,840 + 353,680, FFs 703,680 + 707,360, the rest identical
 BASE_5 = {"SLR0": {"LUT": 351_000, "FF": 703_000, "BRAM": 552, "URAM": 272, "DSP": 2352},
           "SLR1": {"LUT": 353_000, "FF": 707_000, "BRAM": 564, "URAM": 272, "DSP": 2568}}
 OVERFLOW = re.compile(r"^(ERROR: \[(?:Place|DRC|Opt|Route|Common|Synth)[^\]]*\].*)$", re.M)
@@ -272,6 +273,19 @@ def hw015(prof: dict) -> OrderedDict | None:
     return row and OrderedDict([("document", str((flow.U50 / d["document"]).relative_to(flow.ROOT))),
                                 ("data", str(HW015.relative_to(flow.ROOT))), ("data_sha256", flow.sha256_file(HW015)),
                                 ("conclusion", row["conclusion"]), ("options", row["options"])])
+
+
+def link_attempt(args, pid: str, wd: Path) -> tuple[Path, str] | None:
+    """(directory, what it shows) of the v++ --link that link_u50.py ran on the packaged kernel of this work directory"""
+    d, xo = (getattr(args, "link_dir", None) or wd / "xo") / f"{pid}.link", wd / "xo/cacheflex_top.xo"
+    if not ((d / "link.json").is_file() and xo.is_file()):
+        return None
+    k = json.loads((d / "link.json").read_text())
+    if k["inputs"]["cacheflex_top.xo"] != flow.sha256_file(xo):
+        return None
+    errors = re.findall(r"^(?:ERROR: .*|cannot parse .*)$", read(d, "vpp_link.log"), re.M)
+    return d, (f"v++ --link{' --to_step ' + k['to_step'] if k['to_step'] else ''} of this kernel, {k['start_utc']}, exit code "
+               f"{k['exit_code']}" + (": " + " | ".join(e[:160] for e in errors[:3]) if errors else ""))
 
 
 def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dict, Path, list[str]]:
@@ -378,13 +392,16 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
             f"{prof['id']} was not placed or routed and has no .xclbin: its synthesis failed",
             "a synthesized netlist of this profile", "the BUILD-06 receipt of this profile in the same run holds the failure",
             "fix the synthesis failure, then run the place, route and report steps")]
-    xpfm = flow.u50_platform()
+    xpfm, vitis = flow.u50_platform(), link_u50.vitis_problem(link_u50.vitis_root())
+    tried = link_attempt(args, prof["id"], wd) if test_id == "BUILD-07b" else None
     platform_blocker = flow.blocker(
         f"no bitstream / .xclbin and no in-shell timing for {prof['id']}: " + NO_BITSTREAM,
         f"a finished v++ --link of this kernel against {PLATFORM}",
-        f"platform {xpfm}, SHA-256 of the .xpfm {flow.sha256_file(xpfm)}; no link of this kernel is recorded" if xpfm else
-        "no U50 platform in PLATFORM_REPO_PATHS or /opt/xilinx/platforms", ("" if xpfm else "install the platform on the build host, ")
-        + "package the kernel (run_u50_soc.py package), link it at the stated clock (link_u50.py) and sign off timing inside the shell")
+        "; ".join(([f"platform {xpfm}, SHA-256 of the .xpfm {flow.sha256_file(xpfm)}"] if xpfm else
+                   ["no U50 platform in PLATFORM_REPO_PATHS or /opt/xilinx/platforms"]) + ([vitis] if vitis else [])
+                  + [tried[1] if tried else "no link of this kernel is recorded"]),
+        ("" if xpfm else "install the platform on the build host, ") + ("install the complete Vitis 2025.1 (the installed "
+         "edition is Vivado with Vitis for HLS, whose v++ cannot link an RTL kernel), " if vitis else "") + "package the kernel (run_u50_soc.py package), link it at the stated clock (link_u50.py) and sign off timing inside the shell")
     if test_id == "BUILD-07b":
         ooc = "PASS" if status == "PASS" else status
         blockers = [platform_blocker] + ([] if ooc == "PASS" else [flow.blocker(
@@ -499,6 +516,8 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
     out_dir = flow.run_dir(args, prof["id"], test_id)
     if out_dir.exists():
         shutil.rmtree(out_dir)
+    for f, kind in (("link.json", "link_record"), ("vpp_link.log", "tool_log")) if tried else ():
+        add_report(r, out_dir, tried[0] / f, kind, "v++ --link of this kernel (link_u50.py)")
     if not linked:   # BUILD-07b repeats the measurements of BUILD-07a in the same run, which holds the reports
         for pat, kind, desc in flow.REPORT_KINDS + [("logic_levels_{s}.rpt", "timing_report", "logic level distribution"),
                                                     ("power_{s}.rpt", "power_report", "report_power estimate (vectorless)")]:
@@ -677,7 +696,6 @@ def package(a) -> int:
 
 
 def link(a) -> int:
-    import link_u50
     prof = next(p["id"] for p in flow.profile_by_id(flow.load_registry()).values() if (p["mode"].lower(), p["vlen_bits"]) == (a.mode, a.vlen))
     wd = work_dir(a.mode, a.vlen) / "xo"
     return link_u50.link_one(wd, wd, prof, a.platform, a.threads)
@@ -698,6 +716,7 @@ def main() -> int:
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--timeout", type=int, default=7000, help="seconds per Vivado step")
     ap.add_argument("--platform", type=Path, help="link: the U50 .xpfm (default: found through PLATFORM_REPO_PATHS)")
+    ap.add_argument("--link-dir", type=Path, help="receipts: the --out directory of link_u50.py (default: <work>/xo)")
     ap.add_argument("--run-id")
     ap.add_argument("--supersedes", help="receipts: run id of the earlier run these receipts replace")
     ap.add_argument("--out-root", default=str(flow.ROOT / "out"))

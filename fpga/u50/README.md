@@ -11,7 +11,7 @@ synthesizable SystemVerilog plus the scripts that verify it; nothing on this hos
 | `rtl/` shell (HREG-MAP-1 registers, HBM range / 4 KiB guard + AXI isolation, CATTRIP, SLR slices) | Verilator suites pass; Vivado 2025.1 OOC synth + route PASS at VLEN 128..2048 |
 | Guest | **CFMG scripted guest stub** (`cf_u50_guest_stub`, mirrors `host/include/u50_mock_guest.h`), *not* a RISC-V core.  CAPABILITIES = `0x1C` (HBM, COUNTERS, GUEST_RESET): no RVV / CF / PRECISE whatever `VLEN_BITS` / `CF_ENABLE` say |
 | Ocelot BL/CF SoC at the guest port (`GUEST_KIND=1`) | Integrated (`rtl/soc/`): the Phase 1/2 Chipyard exports, co-simulated through the shell and built out of context by `run_u50_soc.py`; see "Ocelot SoC build" below and the BUILD-06 / BUILD-07a / BUILD-07b receipts for the state of each profile |
-| `.xclbin` / bitstream | **BLOCKED** - the kernels of VLEN 128, 256 and 512 are packaged (`.xo`); `v++ --link` against `xilinx_u50_gen3x16_xdma_5_202210_1` has not been run |
+| `.xclbin` / bitstream | **BLOCKED** - the kernels of VLEN 128, 256 and 512 are packaged (`.xo`); the installed Vitis cannot link an RTL kernel (below) |
 | Board tests | **BLOCKED** - no U50 attached; read-only probes only, never a `u50_board` PASS.  Everything they need is packaged by `scripts/make_bundle.py`; see "On-card tests" |
 
 The receipts of `run_u50_flow.py synth | route` are shell-only (pre-SoC) receipts (U50_FPGA_HOST_SPEC.md sections 1-2):
@@ -140,6 +140,13 @@ python3 $S/make_bundle.py make --images out/sw_u50 --soc-work <work> --xclbin ou
 `--from-step` split one link into shorter jobs.  The `.xo` holds RTL: `v++` synthesizes and routes the kernel again inside the
 shell, which takes hours.  `run_u50_soc.py receipts` does not judge a finished link yet, so BUILD-07b stays BLOCKED until
 that is added; `link.json` and the reports next to it are what such a receipt needs.
+
+**Linking needs the complete Vitis 2025.1.**  `/opt/eda_tools/AMD/2025.1` was installed as Vivado ML Standard with "Vitis for
+HLS".  Its `v++` reads the platform and the kernel, then `system_link` ends with `cannot parse .../Vitis/scripts/xsd/k2f.xsl`,
+a file that this edition does not have.  The attempt with the BL 128 kernel is archived in its BUILD-07b receipt.
+`link_u50.py` checks for the file first and reports BLOCKED; `--vitis DIR` selects another installation.  How far the link
+gets after that step is unknown.  [platform/](platform/) holds the `platforminfo` of the U50 platform: 351,840 + 353,680 LUTs
+in SLR0 + SLR1, so the base_5 budgets used here (351K + 353K) are right.
 
 * `package` elaborates the packaged IP and fails on a black box.  `link.cfg` maps `m_axi_hbm` to HBM PC0 (the 256 MiB
   the SoC decodes) and asks for the stated clock.  Sign off timing again inside the shell after linking.

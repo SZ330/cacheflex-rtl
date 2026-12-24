@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """v++ --link of the packaged kernels into .xclbin files, on the build host, one at a time: ascending VLEN, BL before CF.
 
-  link_u50.py --kernels DIR --out DIR [--vlens 128,256,512] [--modes bl,cf] [--platform XPFM] [--threads 8]
-              [--from-step STEP] [--to-step STEP] [--continue-after-fail] [--dry-run]
+  link_u50.py --kernels DIR --out DIR [--vlens 128,256,512] [--modes bl,cf] [--platform XPFM] [--vitis DIR]
+              [--threads 8] [--from-step STEP] [--to-step STEP] [--continue-after-fail] [--dry-run]
 
   --kernels   DIR/<profile id>/{cacheflex_top.xo,link.cfg}: the `kernels` directory of a deployment bundle
   --out       OUT/<profile id>.xclbin (what `make_bundle.py make --xclbin OUT` takes) and OUT/<profile id>.link/ with the
               v++ log, reports, temporary files and link.json (command, times, exit code, SHA-256 of every input and output)
   --platform  default: xilinx_u50_gen3x16_xdma_5_202210_1 in a directory of $PLATFORM_REPO_PATHS or /opt/xilinx/platforms
+  --vitis     a complete Vitis 2025.1 with Vivado next to it; default: the one next to the Vivado of contracts/host_tools.json.
+              "Vitis for HLS", which comes with Vivado, has v++ but not the files that link an RTL kernel: BLOCKED
 
 The .xo holds RTL, so v++ synthesizes, places and routes the kernel again, inside the shell; the out-of-context checkpoints
 of run_u50_soc.py are evidence, not an input of this step.  A kernel whose link.json says it was linked from the same inputs
@@ -16,7 +18,7 @@ vpl.synth) and continue it with --from-step (vpl.impl); `v++ --link --target hw 
 
 A finished link is not a sign-off: v++ lowers a clock that does not meet timing instead of failing, so compare clocks_mhz in
 link.json with the clock of link.cfg and read the routed timing summary under OUT/<profile id>.link/reports.
-Exit code: 0 everything selected is linked, 1 a link failed, 2 BLOCKED (no platform, or no packaged kernel).
+Exit code: 0 everything selected is linked, 1 a link failed, 2 BLOCKED (no platform, no complete Vitis, or no packaged kernel).
 """
 from __future__ import annotations
 
@@ -38,12 +40,21 @@ ROUTABLE = "128,256,512"     # VLEN 1024 and 2048 do not fit the dynamic region 
 CLOCK = re.compile(r"Name:\s+(\S+)\s+Index:\s+\d+\s+Type:\s+\S+\s+Frequency:\s+([\d.]+)\s*MHz")   # xclbinutil --info
 
 
-def command(kernel: Path, out: Path, pid: str, xpfm: Path, threads: int, from_step=None, to_step=None) -> list[str]:
+def vitis_root(given: Path | None = None) -> Path:
+    return given.absolute() if given else Path(flow.vivado_bin()).parents[2] / "Vitis"
+
+
+def vitis_problem(vitis: Path) -> str | None:
+    """why this Vitis cannot link an RTL kernel: system_link applies this style sheet to the kernel.xml of every .xo"""
+    gone = [str(p) for p in (vitis / "bin/v++", vitis / "scripts/xsd/k2f.xsl") if not p.is_file()]
+    return f"{vitis} is not a complete Vitis installation, {' and '.join(gone)} missing" if gone else None
+
+
+def command(vitis: Path, kernel: Path, out: Path, pid: str, xpfm: Path, threads: int, from_step=None, to_step=None) -> list[str]:
     n = flow.threads(threads)
     jobs = 2 if n >= 4 else 1       # synthesis runs in parallel, each with its share of the threads
     wd = out / f"{pid}.link"
-    vpp = Path(flow.vivado_bin()).parents[2] / "Vitis/bin/v++"
-    return [str(vpp), "--link", "--target", "hw", "--platform", str(xpfm), "--config", str(kernel / "link.cfg"),
+    return [str(vitis / "bin/v++"), "--link", "--target", "hw", "--platform", str(xpfm), "--config", str(kernel / "link.cfg"),
             "--vivado.synth.jobs", str(jobs), "--vivado.impl.jobs", "1",
             "--vivado.param", f"general.maxThreads={n // jobs}",
             "--temp_dir", str(wd / "tmp"), "--log_dir", str(wd / "logs"), "--report_dir", str(wd / "reports"), "--save-temps",
@@ -51,9 +62,17 @@ def command(kernel: Path, out: Path, pid: str, xpfm: Path, threads: int, from_st
             "-o", str(out / f"{pid}.xclbin"), str(kernel / "cacheflex_top.xo")]
 
 
+def environment(vitis: Path) -> dict:
+    """what the settings64.sh of Vitis exports: v++ ends at once without XILINX_VIVADO"""
+    vivado, env = vitis.parent / "Vivado", flow.vivado_env()
+    env.update(XILINX_VIVADO=str(vivado), XILINX_VITIS=str(vitis), XILINX_HLS=str(vitis))
+    env["PATH"] = f"{vitis}/bin:{vivado}/bin:{env.get('PATH', '/usr/bin:/bin')}"
+    return env
+
+
 def link_one(kernel: Path, out: Path, pid: str, platform: Path | None = None, threads: int = 8, from_step=None, to_step=None,
-             dry_run: bool = False) -> int:
-    kernel, out = kernel.resolve(), out.resolve()
+             dry_run: bool = False, vitis: Path | None = None) -> int:
+    kernel, out, vitis = kernel.resolve(), out.resolve(), vitis_root(vitis)
     xpfm = platform or flow.u50_platform()
     if not (kernel / "cacheflex_top.xo").is_file():
         print(f"[link] BLOCKED {pid}: {kernel}/cacheflex_top.xo is missing: run package first")
@@ -62,10 +81,13 @@ def link_one(kernel: Path, out: Path, pid: str, platform: Path | None = None, th
         print(f"[link] BLOCKED {pid}: platform {xpfm or flow.SHELL} is not installed (--platform, or set PLATFORM_REPO_PATHS)")
         return 2
     xpfm = xpfm.absolute()
-    argv = command(kernel, out, pid, xpfm, threads, from_step, to_step)
+    argv = command(vitis, kernel, out, pid, xpfm, threads, from_step, to_step)
     if dry_run:
         print(" ".join(map(shlex.quote, argv)))
         return 0
+    if why := vitis_problem(vitis):
+        print(f"[link] BLOCKED {pid}: {why}")
+        return 2
     wd, xclbin = out / f"{pid}.link", out / f"{pid}.xclbin"
     inputs = OrderedDict((n, flow.sha256_file(p)) for n, p in (
         ("cacheflex_top.xo", kernel / "cacheflex_top.xo"), ("link.cfg", kernel / "link.cfg"), ("xpfm", xpfm),
@@ -81,7 +103,7 @@ def link_one(kernel: Path, out: Path, pid: str, platform: Path | None = None, th
     wd.mkdir(parents=True, exist_ok=True)
     start = flow.now_utc()
     with open(wd / "vpp_link.log", "a" if from_step else "w") as fh:
-        rc = subprocess.run(argv, cwd=wd, env=flow.vivado_env(), stdout=fh, stderr=subprocess.STDOUT).returncode
+        rc = subprocess.run(argv, cwd=wd, env=environment(vitis), stdout=fh, stderr=subprocess.STDOUT).returncode
     done = rc == 0 and xclbin.is_file()
     info = Path(str(xclbin) + ".info")
     rec.write_text(json.dumps(OrderedDict([
@@ -102,6 +124,7 @@ def main(argv=None) -> int:
     ap.add_argument("--vlens", default=ROUTABLE)
     ap.add_argument("--modes", default="bl,cf")
     ap.add_argument("--platform", type=Path)
+    ap.add_argument("--vitis", type=Path)
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--from-step")
     ap.add_argument("--to-step")
@@ -110,7 +133,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     seen = []
     for _, _, pid in plan.order(tuple(int(v) for v in a.vlens.split(",")), tuple(a.modes.split(","))):
-        seen.append(link_one(a.kernels / pid, a.out, pid, a.platform, a.threads, a.from_step, a.to_step, a.dry_run))
+        seen.append(link_one(a.kernels / pid, a.out, pid, a.platform, a.threads, a.from_step, a.to_step, a.dry_run, a.vitis))
         if seen[-1] == 1 and not a.continue_after_fail:
             print("[link] stopped: diagnose this width before the next one")
             break

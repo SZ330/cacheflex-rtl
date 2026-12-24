@@ -20,6 +20,7 @@ ORDER = ["OcelotReference128", "U50CacheFlexVLEN128", "OcelotReference256", "U50
          "U50CacheFlexVLEN512"]
 # writes the .xclbin and what xclbinutil prints about it, unless it stops at a step or this kernel is broken
 VPP = r'''#!/bin/bash
+[ -x "$XILINX_VITIS/bin/v++" ] && [ -n "$XILINX_VIVADO" ] || { echo "ERROR: [v++ 84-3] Invalid Environment"; exit 1; }
 echo "$*" >> "$(dirname "$0")/calls"
 while [ $# -gt 1 ]; do case "$1" in -o) out="$2";; --to_step) stop=1;; esac; shift; done
 grep -q BROKEN "$1" && { echo "ERROR: [v++ 60-1] broken"; exit 1; }
@@ -36,6 +37,8 @@ def site(tmp_path, monkeypatch):
     bin_.mkdir(parents=True)
     (bin_ / "v++").write_text(VPP)
     (bin_ / "v++").chmod(0o755)
+    (bin_.parent / "scripts/xsd").mkdir(parents=True)
+    (bin_.parent / "scripts/xsd/k2f.xsl").write_text("<xsl/>")
     monkeypatch.setattr(flow, "vivado_bin", lambda: str(tmp_path / "tools/Vivado/bin/vivado"))
     monkeypatch.setenv("TMPDIR", str(tmp_path))
     xpfm = tmp_path / "platforms" / flow.SHELL / f"{flow.SHELL}.xpfm"
@@ -102,6 +105,13 @@ def test_link_is_blocked_without_a_kernel_or_a_platform(site, monkeypatch, capsy
     monkeypatch.setenv("PLATFORM_REPO_PATHS", str(site / "nowhere"))
     monkeypatch.setattr(flow, "u50_platforms", lambda: [])
     assert link(site) == 2 and flow.SHELL in capsys.readouterr().out and not calls(site)
+
+
+def test_vitis_for_hls_cannot_link(site, capsys):
+    """the v++ of a Vivado installation has no k2f.xsl and fails after it unpacked the kernel: said before anything is started"""
+    (site / "tools/Vitis/scripts/xsd/k2f.xsl").unlink()
+    assert link(site) == 2 and "k2f.xsl missing" in capsys.readouterr().out and not calls(site)
+    assert link(site, "--vitis", str(site / "other/Vitis")) == 2 and "other/Vitis" in capsys.readouterr().out
 
 
 # ------------------------------------------------------------------------------------------------ the board host
