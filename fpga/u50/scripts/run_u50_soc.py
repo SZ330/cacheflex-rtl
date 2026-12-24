@@ -162,10 +162,8 @@ def build(a) -> int:
                 ("part", flow.PARTS["u50"][0]), ("files", wd / "soc_files.txt"), ("xdc", wd / "soc_timing.xdc")])
             if a.synth_directive:
                 args["directive"] = a.synth_directive
-            if a.split_synth or a.size_only:
+            if a.split_synth:
                 args["reports"] = 0
-            if a.size_only:
-                args["size_only"] = 1
         else:
             tcl, args = "impl_soc.tcl", OrderedDict([("out", wd), ("step", s), ("root", flow.ROOT), ("span", int(a.span)),
                                                      ("from_opt", int(from_opt)), ("vlen", a.vlen), ("cf", int(a.mode == "cf"))])
@@ -288,7 +286,7 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
     chip = size["over_whole_chip"] if size else []
     infeasible = chip if stage == "synth" else chip or (size["over_base_5"] if size else [])
     placed_only = stage == "route" and bool(infeasible)
-    split = ("synth_report",) if {"reports=0", "size_only=1"} & set(map(str, last.get("synth", {}).get("argv", ()))) else ()
+    split = ("synth_report",) if "reports=0" in map(str, last.get("synth", {}).get("argv", ())) else ()
     want = ("synth", *split, "floorplan") + (("opt",) if opt_step == "opt" else ()) if stage == "synth" else \
         ("place",) if placed_only else (("opt",) if opt_step == "opt" else ()) + ("place", "route", "report")
     steps = [last[x] for x in (("synth",) if unsynthesized else want) if x in last]
@@ -541,7 +539,7 @@ def gate(args, reg: dict, step: str, mode: str, vlen: int, soc: Path) -> str:
         if split:
             steps = steps.replace("synth,", "synth,synth_report,")
         return build(argparse.Namespace(mode=mode, vlen=vlen, soc=soc, period=period, steps=steps, span=span,
-                                        synth_directive=SYNTH_DIRECTIVE.get(vlen), split_synth=split, size_only=False,
+                                        synth_directive=SYNTH_DIRECTIVE.get(vlen), split_synth=split,
                                         threads=args.threads, timeout=args.timeout))
 
     if step == "synth":
@@ -706,8 +704,6 @@ def main() -> int:
     ap.add_argument("--synth-directive", help="synth_design -directive (default: none)")
     ap.add_argument("--split-synth", action="store_true",
                     help="end the synth step after the checkpoint; the step synth_report writes its reports")
-    ap.add_argument("--size-only", action="store_true",
-                    help="like --split-synth, and without timing-driven synthesis: faster, for a width that cannot fit")
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--timeout", type=int, default=7000, help="seconds per Vivado step")
     ap.add_argument("--platform", type=Path, help="link: the installed U50 .xpfm")

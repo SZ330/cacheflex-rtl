@@ -375,7 +375,7 @@ def test_split_synthesis_reaches_vivado(tmp_path, monkeypatch):
         return [x["step"] for x in run_u50_soc.load_steps(run_u50_soc.work_dir("cf", 128))]
     wd = run_u50_soc.work_dir("cf", 128)
     assert build("--steps", "synth,synth_report,floorplan", "--split-synth") == ["synth", "synth_report", "floorplan"]
-    assert calls[0]["reports"] == 0 and not {"reports", "size_only"} & set(calls[1])
+    assert calls[0]["reports"] == 0 and "reports" not in calls[1]
     assert build("--steps", "synth_report") == ["synth", "floorplan", "synth_report"] and (wd / "synth.dcp").is_file()
     assert build("--steps", "synth") == ["synth"] and not (wd / "facts_synth.json").exists() and "reports" not in calls[-1]
     # placement continues from an opt step of the same floorplan, and keeps the size that step measured

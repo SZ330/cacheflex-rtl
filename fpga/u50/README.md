@@ -139,7 +139,8 @@ python3 $S/run_u50_soc.py link --mode bl --vlen 128 --platform <U50 .xpfm>     #
 * `package` elaborates the packaged IP and fails on a black box.  `link.cfg` maps `m_axi_hbm` to HBM PC0 (the 256 MiB
   the SoC decodes) and asks for the stated clock.  Sign off timing again inside the shell after linking.
 * The SoC, the L2 and the shell run on the single `ap_clk`; the stated clock of each profile is in `STATED`
-  (`run_u50_soc.py`).  Each step is one Vivado process and can be rerun alone with `--steps`.
+  (`run_u50_soc.py`).  Each step is one Vivado process and can be rerun alone with `--steps`; an `opt` step before `place`
+  and `--split-synth` with a `synth_report` step cut the long ones of VLEN 1024 and 2048 into shorter jobs.
 * The build is **out of context on the bare XCU50**, because no U50 platform is installed here: routed WNS / TNS
   are not an in-shell sign-off, and there is no `.xclbin`.  BUILD-07a (place, route, timing out of context) and
   BUILD-07b (platform link and bitstream) are separate receipts, and BUILD-07b is BLOCKED for every profile.
