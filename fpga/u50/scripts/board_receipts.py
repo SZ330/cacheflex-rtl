@@ -124,7 +124,8 @@ def cmd_matrix(a, reg: dict) -> int:
                     shell.update(r=r, p=p)
                 continue
             key = (r["test_id"], r["build_profile"])
-            if key not in best or r["timestamp_utc"] > best[key][0]["timestamp_utc"]:
+            old = best[key][0] if key in best else None      # rewritten receipts of one build have the same times
+            if not old or r["timestamp_utc"] > old["timestamp_utc"] or r["config"].get("supersedes_run_id") == old["run_id"]:
                 best[key] = (r, p)
     root = a.out.resolve().parent if a.out else Path.cwd()
 

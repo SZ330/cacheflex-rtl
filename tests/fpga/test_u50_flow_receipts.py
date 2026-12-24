@@ -136,12 +136,13 @@ SOC_TESTS = ("BUILD-06", "BUILD-07a", "BUILD-07b")
 
 
 def _soc():
-    """{(profile, test id): (path, receipt)}: the latest build receipt of every BL / CF SoC profile"""
-    out = {}
-    for p in MANIFESTS:
-        r = h.load(p)
+    """{(profile, test id): (path, receipt)}: the latest build receipt of every BL / CF SoC profile.  Receipts written again
+    for the same build have the same times, so a run that another one supersedes is left out"""
+    out, runs = {}, [(p, h.load(p)) for p in MANIFESTS]
+    old = {r["config"].get("supersedes_run_id") for _, r in runs}
+    for p, r in runs:
         k = (r["build_profile"], r["test_id"])
-        if r["build_profile"] in profile_by_id(REG) and r["test_id"] in SOC_TESTS and \
+        if r["build_profile"] in profile_by_id(REG) and r["test_id"] in SOC_TESTS and r["run_id"] not in old and \
                 (k not in out or r["timestamp_utc"] > out[k][1]["timestamp_utc"]):
             out[k] = (p, r)
     return out
