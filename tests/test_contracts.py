@@ -1362,6 +1362,32 @@ def test_readiness_matrix():
     lock = {p["path"]: p["sha"] for p in _json("source_lock.json")["pins"]}
     assert m["evaluated_at"]["boom"] == lock["3rdparty/chipyard/generators/boom"]
     assert m["evaluated_at"]["chipyard"] == lock["3rdparty/chipyard"]
+    # BUILD_REPRO_SPEC section 1: between releases CPU-13 rests on the recorded ancestor check of the two pinned commits
+    assert any("merge-base --is-ancestor %s %s" % (lock["3rdparty/riscv-ocelot"], lock["3rdparty/chipyard/generators/boom"]) in e
+               for e in by["CPU-13"]["evidence"])
+
+
+def test_readiness_matrix_discloses_the_upstream_vector_memory_errata():
+    """MICROARCH_HW_SPEC section 3, HW-SAFE-01: the CPU readiness matrix and the full-RVV qualification records retain and
+    disclose both upstream Ocelot errata, with the software restriction."""
+    spec = re.search(r"\*\*HW-SAFE-01 Known Upstream Ocelot Vector-Memory Errata[^\n]*", _spec_section("MICROARCH_HW_SPEC.md", 3)).group(0)
+    m = _json("readiness_matrix.json")
+    by = {i["id"]: i for i in m["items"]}
+    errata = {e["id"]: e for e in m["known_upstream_errata"]}
+    assert set(errata) == {"OCELOT-ERR-VLSEG-LOAD", "OCELOT-ERR-NARROW-INDEX"}
+    listed = re.search(r"\(specifically ([^;]*);", spec).group(1)
+    assert errata["OCELOT-ERR-VLSEG-LOAD"]["spec_shapes"] == re.findall(r"`(vlseg[^`]*)`", listed)
+    assert errata["OCELOT-ERR-NARROW-INDEX"]["spec_shapes"] == [
+        "%s %s" % x for x in re.findall(r"`(vsuxei\d+)` on `(e\d+/m\d)`", spec)]
+    for eid, e in errata.items():
+        assert "not fixed" in e["status"] and "MUST NOT emit" in e["software_restriction"] and e["evidence"], eid
+        for row in e["affects"]:
+            assert by[row]["answer"] != "YES" and any(eid in g for g in by[row]["gaps"]), (eid, row)
+    for doc in ("bl_qualification_summary.details.json", "readiness_matrix.details.json"):
+        rec = json.loads((REPO_ROOT / "results" / "phase1" / doc).read_text(encoding="utf-8"))
+        assert [e["id"] for e in rec["known_upstream_errata"]] == list(errata), doc
+    report = (REPO_ROOT / "results" / "phase1" / "bl_qualification_report.md").read_text(encoding="utf-8")
+    assert all("**%s**" % eid in report for eid in errata)
 
 
 def test_adr_and_decision_log():

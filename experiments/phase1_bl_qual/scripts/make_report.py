@@ -62,6 +62,21 @@ MATRIX_SCOPE = ("Phase-1 readiness matrix (MICROARCH_HW_SPEC.md section 5 rows "
                 "cells its rows are derived from, each noting the rows it feeds; row answers and levels in " +
                 p1agg.MATRIX_DETAILS)
 
+# MICROARCH_HW_SPEC.md section 3, HW-SAFE-01: the full-RVV qualification records disclose these.  They are no result of
+# the Phase-1 suite (exercised says what it ran), so they stand whatever receipts are present.
+UPSTREAM_ERRATA = [
+    dict(id="OCELOT-ERR-VLSEG-LOAD", spec="HW-SAFE-01 upstream errata (a)", rows=["CPU-02", "CPU-14"],
+         defect="vlseg segment loads of 8 registers return wrong data at VLEN >= 512 without a trap; measured since on these "
+                "simulators: smaller groups too (vlseg2e16/m1 at vl = VLMAX), and which shapes fail depends on VLEN",
+         exercised="vmem runs only vlseg2 at LMUL=1 with vl below VLMAX; its core PASS does not cover longer segment loads",
+         restriction="guest code, runtime libraries and compiler lowering must not emit them"),
+    dict(id="OCELOT-ERR-NARROW-INDEX", spec="HW-SAFE-01 upstream errata (b)", rows=["CPU-02", "CPU-14"],
+         defect="indexed stores with index EEW < SEW and index EMUL > 1 use wrong indices at every VLEN, at vstart = 0 too "
+                "and without a trap; measured since: indexed loads of these shapes as well",
+         exercised="vmem runs only index EEW = SEW at LMUL=1; its core PASS does not cover narrower indices",
+         restriction="guest code, runtime libraries and compiler lowering must not emit them"),
+]
+
 
 def readiness_note(vl, cell, rec):
     """Rows of the readiness matrix a cell feeds (its entry note in readiness_matrix.json)."""
@@ -217,6 +232,7 @@ def aggregates(res, generated_utc):
         tier_rule=TIER_RULE, sys22_diagnostic_exception=SYS22_EXCEPTION,
         image_provenance=IMAGE_PROVENANCE, timeout_policy=TIMEOUT_POLICY, counters_note=COUNTERS_NOTE,
         known_bl_gaps=KNOWN_BL_GAPS if complete(W) else [], baseline_gaps=baseline_gaps(W),
+        known_upstream_errata=UPSTREAM_ERRATA,
         sys22_ordering=order,
         required_cells=dict(widths=WIDTHS, cells=CELLS, statuses=STATUSES, count=len(WIDTHS) * len(CELLS),
                             rule="every cell is listed with an explicit status; NOT_RUN = no receipt (not run, or "
@@ -338,6 +354,7 @@ def readiness(W):
                      "is YES; core_subset_answer/core_subset_level = 100% core at every width (does not close G1)",
                 g1_gate="OPEN" if g1_open else "PASS", g1_status=g1_text(W) if g1_open else "PASS", items=rows,
                 known_bl_gaps=KNOWN_BL_GAPS if complete(W) else [], tier_rule=TIER_RULE,
+                known_upstream_errata=UPSTREAM_ERRATA,
                 sys22_diagnostic_exception=SYS22_EXCEPTION)
 
 
@@ -474,6 +491,13 @@ def render(S, W, rm):
         a(f"- **{k['id']}** (tier `{k['tier']}`): {k['gap']}. {k['policy']}. Evidence: {', '.join(k['evidence'])}.")
     if not complete(W):
         a(f"Confirmed gaps: {pending(W)}")
+    a("")
+    a("### Known upstream Ocelot vector-memory errata (not fixed)\n")
+    a("MICROARCH_HW_SPEC §3 (HW-SAFE-01) requires the full-RVV records to disclose these limitations of the Ocelot baseline. "
+      "No Phase-1 test exercises them; `contracts/readiness_matrix.json` (`known_upstream_errata`) gives the measured extent.\n")
+    for k in S["known_upstream_errata"]:
+        a(f"- **{k['id']}** ({k['spec']}; {', '.join(k['rows'])}): {k['defect']}. Phase-1 coverage: {k['exercised']}. "
+          f"Software restriction: {k['restriction']}.")
     a("")
     a("## Full-RVV gaps (ext tier and diagnostics) per width\n")
     for vl in WIDTHS:

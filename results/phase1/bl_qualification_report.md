@@ -1,6 +1,6 @@
 # Phase 1: BL (SZ330 Ocelot) RVV qualification in Verilator
 
-Generated 2026-12-20T07:28:41Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
+Generated 2026-12-24T23:57:54Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
 
 Sources: parent `1ea455f783f97a7386800d92c9fa4eeb59b93875` (commit the runs used), Chipyard `0e7b02473accdf99ce06bf4e4b1036bcf86e6f78`, Ocelot (nested `generators/boom`) `419cb9491079f2362eb6d404791c2f588dc84243`. No Chipyard, BOOM or Ocelot source was modified.
 
@@ -78,6 +78,13 @@ This matrix covers the MICROARCH_HW_SPEC §5 rows Phase 1 owns (rows in `results
 
 - **BL-GAP-ZVFH-DTS** (tier `known_bl_gap`): the supplied SZ330 Ocelot BL advertises no Zvfh/Zfh/Zfhmin (DTS riscv,isa = rv64imafdcvZicsr_Zifencei_Zihpm) although the Ocelot VPU executes vector FP16; BOOM's scalar FPU lacks Zfhmin (flh and fcvt.s.h raise illegal instruction, mcause 2). per MICROARCH_HW_SPEC.md section 1 and OS_LINUX_SPEC.md section 3 (LNX-005..011) ISA strings, DTBs and -march must not advertise/target zvfh/zfhmin/zfh until Zfhmin is qualified: tests are built with -march=rv64imafdv and vector FP16 is issued as scoped SEW=16 V encodings. Evidence: logs/dts.txt, verdicts/scalar.json (Zfhmin probe).
 - **BL-GAP-FP-SEW8** (tier `ext`): vfadd.vv at SEW=8 (a reserved FP element width without Zvfbf*/Zvfofp8) executes without raising an illegal-instruction exception. supplied-BL RTL gap, ext tier (owner ruling); see BASELINE_GAPS BL-GAP-FP-SEW8. Evidence: verdicts/traps.json case 6.
+
+### Known upstream Ocelot vector-memory errata (not fixed)
+
+MICROARCH_HW_SPEC §3 (HW-SAFE-01) requires the full-RVV records to disclose these limitations of the Ocelot baseline. No Phase-1 test exercises them; `contracts/readiness_matrix.json` (`known_upstream_errata`) gives the measured extent.
+
+- **OCELOT-ERR-VLSEG-LOAD** (HW-SAFE-01 upstream errata (a); CPU-02, CPU-14): vlseg segment loads of 8 registers return wrong data at VLEN >= 512 without a trap; measured since on these simulators: smaller groups too (vlseg2e16/m1 at vl = VLMAX), and which shapes fail depends on VLEN. Phase-1 coverage: vmem runs only vlseg2 at LMUL=1 with vl below VLMAX; its core PASS does not cover longer segment loads. Software restriction: guest code, runtime libraries and compiler lowering must not emit them.
+- **OCELOT-ERR-NARROW-INDEX** (HW-SAFE-01 upstream errata (b); CPU-02, CPU-14): indexed stores with index EEW < SEW and index EMUL > 1 use wrong indices at every VLEN, at vstart = 0 too and without a trap; measured since: indexed loads of these shapes as well. Phase-1 coverage: vmem runs only index EEW = SEW at LMUL=1; its core PASS does not cover narrower indices. Software restriction: guest code, runtime libraries and compiler lowering must not emit them.
 
 ## Full-RVV gaps (ext tier and diagnostics) per width
 

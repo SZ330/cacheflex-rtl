@@ -24,6 +24,7 @@ import struct
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from fractions import Fraction
 
 import pytest
 
@@ -2183,6 +2184,55 @@ def test_strided_and_indexed_ops_touch_at_most_256_lines(built):
             loads, _ = _run_strided(uncapped, vlenb, {"a0": 0x80200000, "a1": 64, "a2": 2048, "a3": 0x90000000})
             assert max(loads) == 512
     assert checked == {("%s-%d" % (v, vb * 8), opt) for v in VARIANTS for vb in VLENBS for opt in OPTS}
+
+
+def _upstream_erratum(op, sew, lmul):
+    """MICROARCH_HW_SPEC section 3, HW-SAFE-01 upstream Ocelot errata, at the extent measured on the unmodified RTL
+    (contracts/readiness_matrix.json known_upstream_errata), which is wider than the shapes the spec lists.
+    "a": a vlseg load of any register count (at VLEN >= 512 every full register of a later field ends in zeros, 2-register
+    groups included).  "b": an indexed load or store whose index EEW is below SEW and whose indices fill more than one
+    register.  None: any other instruction.  An unknown vtype (sew None) counts as the bad one."""
+    if re.match(r"^vlseg[2-8]e\d+(ff)?\.v$", op):
+        return "a"
+    m = re.match(r"^v[ls][uo]x(seg[2-8])?ei(\d+)\.v$", op)
+    if m:
+        ieew = int(m.group(2))
+        return "b" if sew is None or (ieew < sew and Fraction(ieew, sew) * lmul > 1) else None
+    return None
+
+
+def _errata_in(ins):
+    """[(address, mnemonic, erratum)] of one function; vtype = the last vsetvli / vsetivli before the instruction."""
+    hits, sew, lmul = [], None, None
+    for addr, op, text in ins:
+        if op.startswith("vset"):
+            m = re.search(r"\be(\d+),\s*m(f?)(\d)", text)
+            sew, lmul = (int(m.group(1)), Fraction(1, int(m.group(3))) if m.group(2) else Fraction(int(m.group(3)))) \
+                if m else (None, None)
+        e = _upstream_erratum(op, sew, lmul)
+        if e:
+            hits.append((addr, op, e))
+    return hits
+
+
+def test_guest_code_avoids_the_upstream_vector_memory_errata(built):
+    """HW-SAFE-01: guest kernels, runtime libraries and compiler lowering must not emit the shapes of either erratum."""
+    for vtype, op, want in (
+            ((8, 4), "vlseg2e8.v", "a"), ((16, 1), "vlseg8e16.v", "a"), ((8, 1), "vlseg2e8.v", "a"),
+            ((32, 4), "vlseg2e32ff.v", "a"), ((8, 8), "vle8.v", None), ((8, 4), "vsseg2e8.v", None), ((8, 8), "vl8re8.v", None),
+            ((64, 8), "vsuxei16.v", "b"), ((64, 8), "vsoxei32.v", "b"), ((32, 8), "vsuxei16.v", "b"),
+            ((64, 8), "vluxei16.v", "b"), ((16, 4), "vloxei8.v", "b"), ((None, None), "vsuxei16.v", "b"),
+            ((64, 4), "vsuxei16.v", None), ((32, 1), "vsuxei32.v", None), ((32, 1), "vluxei32.v", None),
+            ((32, 8), "vsuxei32.v", None), ((8, 4), "vsuxei16.v", None)):
+        assert _upstream_erratum(op, *vtype) == want, (vtype, op)
+    listing = [(0, "vsetvli", "t0,a0,e64,m8,ta,ma"), (4, "vsuxei16.v", "v8,(a0),v24"),
+               (8, "vsetivli", "zero,4,e32,m1,ta,ma"), (12, "vsuxei32.v", "v9,(a0),v8"),
+               (16, "vsetvl", "zero,a0,a1"), (20, "vlseg2e8.v", "v8,(a0)")]
+    assert _errata_in(listing) == [(4, "vsuxei16.v", "b"), (20, "vlseg2e8.v", "a")]
+    for im in built["images"]:
+        funcs = _dis_functions(BUILD / im["disassembly"])
+        bad = {f: hits for f, hits in ((f, _errata_in(_insns(body))) for f, body in funcs.items()) if hits}
+        assert not bad, (im["path"], bad)
 
 
 @pytest.mark.parametrize("variant", VARIANTS)
