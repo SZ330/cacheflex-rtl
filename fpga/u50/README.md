@@ -225,9 +225,9 @@ U50-S02, S03, S06, S08, S09 and S10 run directed Phase 2 programs and replay the
 
 The device has 871,680 LUTs.  The base_5 dynamic region, where the kernel must fit once it is linked into the platform, has
 704,000 (SLR0 351,000, SLR1 353,000).  Fmax is `1 / (period - WNS)` of the routed design, not a frequency that was run.
-The table is made from the receipts in `evidence/2026-12-24/20261224T114612Z-u50-soc-r4/`.
+The table is made from the receipts in `evidence/2026-12-24/20261224T132052Z-u50-soc-r5/`.
 The kernels, checkpoints, logs and guest images of these builds are kept on the build host in
-`/workspace/cacheflex_u50_artifacts/u50-g5-20261224-r2/`, with a README and `SHA256SUMS`.
+`/workspace/cacheflex_u50_artifacts/u50-g5-20261224-r3/`, with a README and `SHA256SUMS`.
 
 | Profile | LUTs after synthesis | after `opt_design` | routed | SLR0 / SLR1 | WNS / WHS ns | Fmax MHz | BUILD-06 | BUILD-07a | BUILD-07b |
 |---|---|---|---|---|---|---|---|---|---|
@@ -257,12 +257,13 @@ The kernels, checkpoints, logs and guest images of these builds are kept on the 
 * `synth_soc.tcl` and `impl_soc.tcl` changed while the widths were built: `opt_design` became a step of its own (used for 1024
   and 2048) and the reports of the 2048 synthesis were split off.  Each step in a receipt has the SHA-256 of the script it ran
   with, and the synthesis, optimization and placement commands are the same in every version.
-* These receipts replace earlier runs, which are kept unchanged: `-r2` and `-r3` of the same day describe the same builds with
-  an outdated reason in BUILD-07b, and `evidence/2026-12-23/20261223T090000Z-u50-soc` is the first build.  Since that one
-  the shell flushes the whole mailbox page and bounds its flush, the BL store buffer has the `vstart` fix, and
+* These receipts replace earlier runs, which are kept unchanged: `-r2`, `-r3` and `-r4` of the same day describe the same
+  builds with an outdated reason in BUILD-07b, and `evidence/2026-12-23/20261223T090000Z-u50-soc` is the first build.  Since that one
+  the shell flushes the whole mailbox page and bounds its flush, the BL store buffer has the `vstart` decode edit, and
   capacity is judged after `opt_design`.
 * `cosim.json` in the evidence run records the RTL co-simulation of the shell with every profile: 68 cases, all as
-  expected.  `accept` reads the raw result buffer back from HBM after the flush and the host oracle recomputes it;
+  expected.  6 of them ran the images of the current bundle; 62 ran the build before, whose images differ in the source
+  stamp only (`same_program_as`).  `accept` reads the raw result buffer back from HBM after the flush and the host oracle recomputes it;
   `accept_no_flush` points the shell at another buffer and the same oracle then finds no results, so the flush is what makes
   them visible.  Not run (NOT_RUN, the simulator of this width needs hours): BL 2048 `selftest`, CF 2048 `selftest`.
 

@@ -86,7 +86,7 @@ def test_fpga_hw_pass_is_never_credited_to_another_gate(tmp_path, monkeypatch, b
         if r["test_id"].startswith("FPGA-HW-"):
             p.write_text(json.dumps(dict(r, status="PASS", blockers=[])))
     out = tmp_path / "matrix.json"
-    _run(monkeypatch, "matrix", tmp_path / "out", next(h.EVIDENCE.glob("2026-12-24/*-u50-board-r3")), "--out", out)
+    _run(monkeypatch, "matrix", tmp_path / "out", max(h.EVIDENCE.glob("*/*-u50-board-r*")), "--out", out)
     m = json.loads(out.read_text())
     status = {t: (e or {}).get("status") for t, e in m["board"].items()}
     assert {t for t, s in status.items() if s == "PASS"} == {"FPGA-HW-%02d" % i for i in range(1, 13)}
