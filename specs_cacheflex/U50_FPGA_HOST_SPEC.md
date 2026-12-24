@@ -6,6 +6,7 @@
 
 ## 1. Physical Board SKU & Resource Budgets (`BOARD-001` – `BOARD-015`)
 
+- **Flow A Complete Vitis Toolchain Requirement (`BOARD-VITIS-01`):** Flow A `v++ --link` (`system_link`) of RTL kernels requires a **complete** AMD Vitis 2025.1 installation containing `scripts/xsd/k2f.xsl` (Vivado ML Standard with Vitis HLS-only omits `scripts/xsd/k2f.xsl` and rejects every RTL kernel). `contracts/host_tools.json` and `check-host` MUST probe for `scripts/xsd/k2f.xsl`, record the path of the complete Vitis installation when present, and otherwise mark Flow A `v++ --link` (`BUILD-07b` / `u50-route-*`) as `BLOCKED` with `config.platform_blocker` naming the missing `scripts/xsd/k2f.xsl` (this Flow A check does not alter or waive Flow B safety/preflight prerequisites).
 - `BOARD-001` Identify exact physical card SKU before building bitstreams or applying XDCs:
   - Production **U50** (`A-U50-P00G-PQ-G`, 0.85 V, Vivado part `XCU50-FSVH2104-2-E`, PCIe Gen3x16/Gen4x8)
   - Low-voltage **U50LV** (`A-U50-P00G-LV-G`, 0.72 V, Vivado part `XCU50-FSVH2104-2LV-E`, Gen3x4 with LV shell)
