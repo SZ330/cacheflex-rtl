@@ -11,7 +11,7 @@ implementation: it replaces the modules that would shrink with DLEN by the measu
   lanes            the execution lanes (vpu/vecu: FP16 / FP32 / FP64, integer, divider) take the size they have at DLEN
   lanes_and_memory also the load queue, the store buffer and the mask unit move DLEN bits per beat
 Everything else keeps its size at VLEN: the register file, the scoreboard, the scalar core, the caches and the SPM.
-No LUTs are added for the beat sequencer or the wider muxes, so every estimate is a lower bound.
+No LUTs are added for the beat sequencer or the wider muxes, so the estimates lean low.
 """
 from __future__ import annotations
 
@@ -88,7 +88,7 @@ def conclude(vlen: int, m: dict, rows: dict, proven: int) -> str:
         fit = [x for x in r if x["fits_base_5"]]
         if not fit:
             least = min(r, key=lambda x: x["estimated_luts_after_opt"])
-            out.append(f"{name} do not fit at any DLEN (at least {least['estimated_luts_after_opt']} LUTs at DLEN {least['dlen_bits']})")
+            out.append(f"{name} do not fit at any DLEN (smallest estimate {least['estimated_luts_after_opt']} LUTs at DLEN {least['dlen_bits']})")
             continue
         x = fit[0]
         y = next((x for x in fit if x["estimated_luts_after_opt"] <= proven), None)
@@ -109,8 +109,9 @@ def document(d: dict) -> str:
          "of the same variant, then the whole is scaled by the saving `opt_design` made on the full-width netlist.", "",
          "- **lanes**: only the execution lanes (`vecu`).",
          "- **lanes + memory**: also the load queue, the store buffer and the mask unit.", "",
-         "The register file and the scoreboard keep their VLEN size. No LUTs are added for the beat sequencer or its muxes, so every",
-         "number is a lower bound.", "", "## Measured sizes", "",
+         "The register file and the scoreboard keep their VLEN size. No LUTs are added for the beat sequencer or its muxes, so the",
+         "estimates lean low. Vivado also moves logic between modules when it rebuilds the hierarchy (compare the scoreboards at",
+         "VLEN 256), so a difference of a few percent means little.", "", "## Measured sizes", "",
          "| Profile | LUTs after synth | LUTs after opt | Fits the chip | Fits base_5 | Routed | `vecu` | load queue | store buffer | mask unit | register file | scoreboard |",
          "|---|---:|---:|---|---|---|---:|---:|---:|---:|---:|---:|"]
     yn = lambda x: "yes" if x else "no"  # noqa: E731
@@ -124,7 +125,7 @@ def document(d: dict) -> str:
     for pid, p in d["profiles"].items():
         if p["measured"]["fits_base_5"]:
             continue
-        L += [f"### {pid}", "", "| Option | DLEN | Lanes | Beats per register | LUTs after opt (at least) | Share of base_5 | Fits |",
+        L += [f"### {pid}", "", "| Option | DLEN | Lanes | Beats per register | LUTs after opt (estimate) | Share of base_5 | Fits |",
               "|---|---:|---:|---:|---:|---:|---|"]
         for k, x in p["options"].items():
             L.append(f"| {'lanes' if k.startswith('lanes@') else 'lanes + memory'} | {x['dlen_bits']} | {x['lane_count']} | "
