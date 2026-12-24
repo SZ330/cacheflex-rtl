@@ -35,7 +35,8 @@ PER_WIDTH = OrderedDict([
     ("U50-V01", ("BUILD-06", "elaboration: synth_design finished without a black box, whatever the size of the netlist")),
     ("U50-V07", ("BUILD-06", "Vivado synthesis, out of context")),
     ("U50-V08", ("BUILD-07a", "place and route, out of context: WNS / TNS >= 0 at the stated clock, legal in both SLRs")),
-    ("U50-P01", ("BUILD-07a", "Vivado reports of the implemented profile")),
+    ("U50-P01", ("BUILD-06", "utilization and timing estimate after synthesis; the size is judged after opt_design")),
+    ("U50-P02", ("BUILD-07a", "routed timing sign-off, out of context: WNS / TNS >= 0 at the stated clock, clean CDC")),
     ("U50-P03", ("BUILD-07a", "per-SLR utilization of the routed design")),
     ("U50-P04", ("shell", "static CATTRIP / XDC audit of the shell RTL that every profile shares, and of both placed board "
                           "XDCs; the check on the card is U50-B03")),

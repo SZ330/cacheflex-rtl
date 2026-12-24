@@ -261,9 +261,10 @@ def test_readiness_matrix_matches_the_receipts():
     ids |= {"U50-LNX-%02d" % i for i in range(1, 6)} | {k % i for k in ("FPGA-HW-%02d", "HOST-T%02d") for i in range(1, 13)}
     assert set(m["per_width_gates"]) == set(profile_by_id(REG))
     for prof, row in m["per_width_gates"].items():
-        assert set(row) | set(m["board"]) | {"U50-P02"} == ids and not set(row) & set(m["board"])
+        assert set(row) | set(m["board"]) == ids and not set(row) & set(m["board"])
         assert row["U50-V01"]["status"] == row["U50-P04"]["status"] == "PASS"
-        for t, source in (("U50-V07", "BUILD-06"), ("U50-V08", "BUILD-07a"), ("U50-P01", "BUILD-07a"), ("U50-P03", "BUILD-07a")):
+        for t, source in (("U50-V07", "BUILD-06"), ("U50-V08", "BUILD-07a"), ("U50-P01", "BUILD-06"), ("U50-P02", "BUILD-07a"),
+                          ("U50-P03", "BUILD-07a")):
             assert row[t]["status"] == m["builds"][prof][source]["status"], (prof, t)
         for e in row.values():
             assert e["note"] and h.flow.sha256_file(h.EVIDENCE / e["receipt"]) == e["sha256"]

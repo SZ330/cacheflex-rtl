@@ -226,7 +226,10 @@ XDC-declared clocks; `check_timing` reports no unclocked / unconstrained endpoin
 multiple clocks or loops; `report_cdc` has no Critical / Warning rule; DRC has no Error / Critical Warning; the
 netlist needs no more LUT / FF / DSP / BRAM / URAM than the device has (SoC builds: after `opt_design`; the shell alone:
 after synthesis); and, after routing, WNS / TNS / WHS / THS / WPWS / TPWS >= 0 and no unrouted nets.  Otherwise the receipt is
-FAIL with `measurements.fpga.status_reasons`.  Per-SLR LUT / FF / DSP / BRAM / URAM come from the pblock
+FAIL with `measurements.fpga.status_reasons`.  A SoC build has two exceptions right after synthesis, and both stay visible in
+its receipt: the DRC rule UTLZ (over-utilization) only repeats the size of the netlist before `opt_design`, and
+register pins with a constant clock, which never toggle, are not counted as unconstrained.  A SoC that does not fit is
+UNSUPPORTED, not FAIL.  Per-SLR LUT / FF / DSP / BRAM / URAM come from the pblock
 utilization after synthesis and from `report_utilization -slr` after routing.
 
 ## Integration decisions and open items
