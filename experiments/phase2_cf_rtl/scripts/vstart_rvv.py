@@ -235,8 +235,14 @@ def judge(dumps, hung, vlen, total=None):
                         who, "page-fault" if paged else "vstart"))
             if not any((c["sewl"], c["lmul"], c["vstart"]) == (0, 3, 32) and c["vl"] > 32 for c in sel):
                 problems.append("no %s vse8.v e8,m8 vstart=32 vl>32 case" % who)
-    # Above 256 fields the store packer once lost its place in segments and in descending adjacent elements (an 8-bit
-    # mask on its counter), which only registers of 512 bits and more can reach.
+    # Above 256 fields the store packer once lost its place in segments (an 8-bit mask on its counter), which only
+    # registers of 512 bits and more can reach; the walker, which takes descending elements, is held to the same length.
+    # Descending adjacent elements narrower than 64 bits once trapped as misaligned, at every width.
+    if full_run:
+        for vm in (1, 0):
+            if not any(c["op"] == "vsse" and c["stride"] == -(1 << c["sewl"]) and c["sewl"] < 3 and c["vm"] == vm and
+                       0 < c["vstart"] < c["vl"] - 1 for c in cases.values()):
+                problems.append("no %s vsse with stride -EEW is restarted" % ("unmasked" if vm else "masked"))
     if vlen >= 512 and full_run:
         for vm in (1, 0):
             sel = [c for c in cases.values() if c["vm"] == vm and 0 < c["vstart"] < c["vl"] and c["nf"] * c["vl"] > 256]

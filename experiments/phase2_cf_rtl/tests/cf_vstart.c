@@ -334,6 +334,10 @@ static void strided_indexed_cases(void) {
           c.stride = g % 4 == 0 ? 2 * eb : g % 4 == 1 ? -eb : g % 4 == 2 ? 64 + eb : eb;
           if ((uint64_t)(c.stride < 0 ? -c.stride : c.stride) * c.vlmax > 4096) c.stride = c.stride < 0 ? -eb : eb;
           run_case(&c);
+          if (g % 4 == 0) {
+            c.stride = -c.stride;
+            run_case(&c);
+          }
           if (s == 0 && l == 3) continue;                   // EMUL(index) <= 8
           c.op = n % 3 == 0 ? OP_VSOXEI : OP_VSUXEI;
           c.stride = 0;

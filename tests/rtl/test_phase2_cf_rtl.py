@@ -499,6 +499,11 @@ def _vst_record(V, vlenb, idx, vstart, vl, vm, edit=None, done=True, meta5=0, pa
     return struct.pack("<II7Q", V.REC_DONE if done else V.REC_VST, len(data), *meta) + bytes(data)
 
 
+def _vst_descending(V, vlenb, idx, masks=(1, 0)):
+    """vsse8.v e8,m8 with stride -1, restarted: a full run must contain it unmasked and masked."""
+    return [_vst_record(V, vlenb, idx + i, 1, 8 * vlenb, vm, op="vsse", stride=-1) for i, vm in enumerate(masks)]
+
+
 def _vst_verdict(tmp_path, V, vlen, records, hung=(), total=None):
     total = len(records) if total is None else total
     body = b"".join(records) + struct.pack("<II7Q", V.REC_END, 0, total, 0, total, 0, 0, 0, 0)
@@ -540,7 +545,7 @@ def test_vstart_verdict_needs_the_mid_beat_restarts(tmp_path):
     for vlen, first in ((128, 32), (256, 32)):
         vb = vlen // 8
 
-        def recs(keep=lambda vm, paged: True, start=first):
+        def recs(keep=lambda vm, paged: True, start=first, desc=(1, 0)):
             rows = [(vm, paged) for vm in (1, 0) for paged in (0, 1) if keep(vm, paged)]
             out = []
             for i, (vm, paged) in enumerate(rows):
@@ -548,12 +553,15 @@ def test_vstart_verdict_needs_the_mid_beat_restarts(tmp_path):
                 hit = next(e for e in range(vb, 8 * vb) if V.mask_bit(probe, vb, e))
                 out.append(_vst_record(V, vb, i, 0, 8 * vb, vm, paged=1, base=2048 - hit, meta5=1 | hit << 8) if paged
                            else _vst_record(V, vb, i, start, 8 * vb, vm))
-            return out
+            return out + _vst_descending(V, vb, len(out), desc)
         ok = _vst_verdict(tmp_path, V, vlen, recs())
         assert (ok["verdict"], ok["problems"]) == ("PASS", [])
         for drop in ((1, 0), (0, 0), (1, 1), (0, 1)):
             v = _vst_verdict(tmp_path, V, vlen, recs(lambda *k, d=drop: k != d))
             assert v["verdict"] == "FAIL" and set(v["counts"]) == {"OK"} and v["problems"], drop
+        for desc in ((1,), (0,)):
+            v = _vst_verdict(tmp_path, V, vlen, recs(desc=desc))
+            assert v["verdict"] == "FAIL" and any("stride -EEW" in p for p in v["problems"]), desc
         # an unaligned element offset inside a register that starts a beat does not count
         v = _vst_verdict(tmp_path, V, vlen, recs(start=vb // 2))
         assert v["verdict"] == "FAIL" and any("vstart=32" in p for p in v["problems"])
@@ -573,7 +581,8 @@ def test_vstart_verdict_needs_the_long_segment_and_descending_restarts(tmp_path)
     assert (ok["verdict"], ok["problems"]) == ("PASS", [])
     for drop in shapes:
         v = verdict([x for x in shapes if x != drop])
-        assert v["verdict"] == "FAIL" and set(v["counts"]) == {"OK"} and len(v["problems"]) == 1, drop
+        assert v["verdict"] == "FAIL" and set(v["counts"]) == {"OK"}, drop
+        assert len(v["problems"]) == 1 + (drop[1] == "vsse"), drop                  # vsse: also the only stride -EEW
     v = verdict(shapes, vl=lambda lmul: (64 << lmul) // 2)                          # 256 fields: not past the mask
     assert v["verdict"] == "FAIL" and set(v["counts"]) == {"OK"} and len(v["problems"]) == 6
 
