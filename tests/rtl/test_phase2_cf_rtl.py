@@ -568,8 +568,9 @@ def test_vstart_verdict_needs_the_mid_beat_restarts(tmp_path):
 
 
 def test_vstart_verdict_needs_the_long_segment_and_descending_restarts(tmp_path):
-    """The store packer lost its place past 256 fields (VLEN >= 512): a run is a PASS there only if segment stores and
-    descending adjacent stores that long were restarted, unmasked and masked."""
+    """VERIFICATION_SPEC.md section 2 V-022 at VLEN >= 512: a run is a PASS only if segment stores, descending adjacent
+    segment stores (stride -nf*EEW/8) and descending adjacent stores (stride -EEW/8) of more than 256 fields were
+    restarted, unmasked and masked; a gapped negative stride does not count."""
     import vstart_rvv as V
     shapes = [(vm, op, lmul, stride) for vm in (1, 0) for op, lmul, stride in (
         ("vsseg", 2, 0), ("vssseg", 2, -2), ("vsse", 3, -1))]
@@ -583,6 +584,9 @@ def test_vstart_verdict_needs_the_long_segment_and_descending_restarts(tmp_path)
         v = verdict([x for x in shapes if x != drop])
         assert v["verdict"] == "FAIL" and set(v["counts"]) == {"OK"}, drop
         assert len(v["problems"]) == 1 + (drop[1] == "vsse"), drop                  # vsse: also the only stride -EEW
+    for op, gapped in (("vssseg", -3), ("vsse", -2)):                               # descending, but not adjacent
+        v = verdict([(vm, o, lmul, gapped if o == op else stride) for vm, o, lmul, stride in shapes])
+        assert v["verdict"] == "FAIL" and set(v["counts"]) == {"OK"} and len(v["problems"]) == (4 if op == "vsse" else 2), op
     v = verdict(shapes, vl=lambda lmul: (64 << lmul) // 2)                          # 256 fields: not past the mask
     assert v["verdict"] == "FAIL" and set(v["counts"]) == {"OK"} and len(v["problems"]) == 6
 
