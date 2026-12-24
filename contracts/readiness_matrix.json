@@ -3,8 +3,8 @@
   "spec": "MICROARCH_HW_SPEC.md section 5 (CPU-01..18, U50-CPU-01..07); SPEC.md SYS-01",
   "evaluated_at": {
     "phase": "Phase 0 (static source inspection + host probe; no RTL simulation, synthesis or board run yet)",
-    "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
-    "boom": "419cb9491079f2362eb6d404791c2f588dc84243",
+    "chipyard": "e81dd54f44578bc64daf0e1431579f730baee1d5",
+    "boom": "5ae92d94fe8b27e971a6ed93ae0d8611a5b21293",
     "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
     "rocket_chip": "25230cf0477ed7ad8e91642fc109dc4f87dc1c79",
     "interface_registry_version": "1.0.0"
@@ -100,8 +100,8 @@
     {
       "id": "CPU-13", "title": "Submodule & nested generators/boom SHA alignment",
       "answer": "YES", "level": "SOFTWARE_ONLY",
-      "evidence": ["contracts/source_lock.json PLAT-02 PASS: 3rdparty/riscv-ocelot gitlink == chipyard generators/boom gitlink == 419cb9491079f2362eb6d404791c2f588dc84243", "contracts/source_lock.json tt01_snapshot PASS (all required pins checked out at their pinned SHAs)"],
-      "gaps": [],
+      "evidence": ["contracts/source_lock.json PLAT-02 DIVERGED (allowed between releases, BUILD_REPRO_SPEC.md section 1): every build compiles generators/boom @ 5ae92d94fe8b27e971a6ed93ae0d8611a5b21293; the read-only mirror 3rdparty/riscv-ocelot @ 419cb9491079f2362eb6d404791c2f588dc84243 is an ancestor of it", "contracts/source_lock.json tt01_snapshot PASS (all required pins checked out at their pinned SHAs)"],
+      "gaps": ["riscv-ocelot lags generators/boom until the next release sync (fast-forward)"],
       "next_action": "Keep riscv-ocelot read-only; re-sync at release milestones"
     },
     {
