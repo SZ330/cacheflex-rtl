@@ -201,38 +201,48 @@ U50-S02, S03, S06, S08, S09 and S10 run directed Phase 2 programs and replay the
 
 ### Results (Vivado 2025.1, `xcu50-fsvh2104-2-e`, stated clock 50 MHz, out of context)
 
-The device has 871,680 LUTs.  Fmax is `1 / (period - WNS)` of the routed design, not a frequency that was run.
+The device has 871,680 LUTs.  The base_5 dynamic region, where the kernel must fit once it is linked into the platform, has
+704,000 (SLR0 351,000, SLR1 353,000).  Fmax is `1 / (period - WNS)` of the routed design, not a frequency that was run.
+The table is made from the receipts in `evidence/2026-12-24/20261224T114612Z-u50-soc-r4/`.
+The kernels, checkpoints, logs and guest images of these builds are kept on the build host in
+`/workspace/cacheflex_u50_artifacts/u50-g5-20261224-r2/`, with a README and `SHA256SUMS`.
 
-| Profile | LUTs routed (share) | WNS / WHS ns | Fmax MHz | BUILD-06 | U50-P02 | BUILD-07 |
-|---|---|---|---|---|---|---|
-| BL 128 | 238,016 (27.3%) | +2.016 / +0.007 | 55.6 | PASS | PASS | BLOCKED |
-| CF 128 | 248,305 (28.5%) | +2.048 / +0.016 | 55.7 | PASS | PASS | BLOCKED |
-| BL 256 | 321,774 (36.9%) | +1.574 / +0.007 | 54.3 | PASS | PASS | BLOCKED |
-| CF 256 | 333,014 (38.2%) | +1.352 / +0.011 | 53.6 | PASS | PASS | BLOCKED |
-| BL 512 | 493,909 (56.7%) | +0.562 / +0.004 | 51.5 | PASS | PASS | BLOCKED |
-| CF 512 | 497,689 (57.1%) | +1.278 / +0.007 | 53.4 | PASS | PASS | BLOCKED |
-| BL 1024 | not routed; placed at 841,019 (96.5%) | - | - | FAIL | FAIL | FAIL |
-| CF 1024 | not routed; placed at 850,617 (97.6%) | - | - | FAIL | FAIL | FAIL |
-| BL 2048 | not placed; 1,820,299 after `opt_design` (209%) | - | - | FAIL | FAIL | FAIL |
-| CF 2048 | not placed; 1,827,277 after `opt_design` (210%) | - | - | FAIL | FAIL | FAIL |
+| Profile | LUTs after synthesis | after `opt_design` | routed | SLR0 / SLR1 | WNS / WHS ns | Fmax MHz | BUILD-06 | BUILD-07a | BUILD-07b |
+|---|---|---|---|---|---|---|---|---|---|
+| BL 128 | 241,882 | 240,920 | 237,980 | 1,650 / 236,330 | +1.778 / +0.016 | 54.88 | PASS | PASS | BLOCKED |
+| CF 128 | 252,299 | 251,323 | 248,343 | 1,707 / 246,636 | +1.774 / +0.007 | 54.87 | PASS | PASS | BLOCKED |
+| BL 256 | 326,967 | 325,575 | 321,763 | 1,648 / 320,115 | +0.635 / +0.019 | 51.64 | PASS | PASS | BLOCKED |
+| CF 256 | 338,438 | 336,991 | 333,461 | 1,709 / 331,752 | +1.332 / +0.019 | 53.57 | PASS | PASS | BLOCKED |
+| BL 512 | 498,284 | 496,585 | 493,901 | 207,593 / 286,308 | +1.035 / +0.014 | 52.73 | PASS | PASS | BLOCKED |
+| CF 512 | 503,568 | 502,187 | 497,807 | 234,320 / 263,487 | +0.293 / +0.019 | 50.74 | PASS | PASS | BLOCKED |
+| BL 1024 | 876,287 | 841,158 | - | 409,606 / 417,792 | placed only: +0.506 | - | PASS | UNSUPPORTED | BLOCKED |
+| CF 1024 | 879,370 | 850,604 | - | 420,782 / 415,297 | placed only: +0.643 | - | PASS | UNSUPPORTED | BLOCKED |
+| BL 2048 | 1,882,832 | 1,820,007 | - | - | - | - | UNSUPPORTED | UNSUPPORTED | BLOCKED |
+| CF 2048 | 1,888,776 | 1,827,354 | - | - | - | - | UNSUPPORTED | UNSUPPORTED | BLOCKED |
 
-* VLEN 128 and 256 keep the SoC in SLR1.  From 512 it spans both SLRs and uses the directives of Vivado's
-  `Congestion_SSI_SpreadLogic_high` strategy; with the default ones BL 512 still had 256,487 overlapping nodes after
-  50 minutes of routing.
-* VLEN 1024 needs more LUTs than the device has after synthesis (BL 876,245, CF 879,308), so BUILD-06 fails.  The
-  area-driven `opt_design` makes both fit and they are placed with positive slack (+0.534 / +0.517 ns), but routing
-  did not converge within its time limit of 118 minutes.  Overlapping nodes after each pass: BL 1,981,603 ->
-  1,208,733 -> 688,952; CF 2,180,015 -> 1,453,937 -> 2,340,990.  No longer run was tried.  Synthesizing BL 1024 with
-  `AreaOptimized_high` was stopped at the same limit before it wrote a netlist, so its size is unknown.
-* VLEN 2048 is more than twice the device: Vivado refuses to place it (DRC UTLZ-1).  It is synthesized with
+* VLEN 128 and 256 keep the SoC in SLR1.  CF 256 takes 331,752 of the 353,000 LUTs there (94%), so little
+  room is left for anything the platform link adds.  From 512 the SoC spans both SLRs and uses the directives of Vivado's
+  `Congestion_SSI_SpreadLogic_high` strategy; with the default ones BL 512 did not route.
+* VLEN 1024 is larger than the device after synthesis.  The area-driven `opt_design` brings it under that limit, which is what
+  BUILD-06 judges, but not into the base_5 region, so BUILD-07a is UNSUPPORTED.  Both designs were placed on the bare part
+  (estimated WNS +0.506 / +0.643 ns) and not routed.  In the first run routing was tried and did not
+  converge in 118 minutes.
+* VLEN 2048 is more than twice the device, and Vivado refuses to place it (DRC UTLZ-1).  It is synthesized with
   `RuntimeOptimized`, which also keeps 488 JTAG debug registers whose clock pin is constant; `check_timing` lists them
   as unconstrained.  The default directive removes them at the other widths.
-* `synth_soc.tcl` and `impl_soc.tcl` changed between the widths (size limit, spreading, area step, report order); each
-  receipt has the SHA-256 of the script a step ran with.  VLEN 128, 256 and the 512 pair's synthesis were not repeated
-  with the final scripts, whose commands for those steps are the same apart from an extra report and that size limit.
-* The co-simulation (`cosim.json` in the evidence run) passes `cf_selftest` at all ten profiles.  CF 2048 failed at
-  first because of a runtime bug (`sw/compiler/cacheflex_intrinsics.h`, byte ranges that end at `vlenb` = 256 copied
-  nothing); that run is kept as `selftest_before_spm_range_fix`.
+* The verdicts of 1024 and 2048 are about this part with full-width lanes (DLEN = VLEN).
+  [HW015_LANE_DECOUPLING.md](HW015_LANE_DECOUPLING.md) estimates what narrower lanes would need.  VLEN is never reduced.
+* `synth_soc.tcl` and `impl_soc.tcl` changed while the widths were built: `opt_design` became a step of its own (used for 1024
+  and 2048) and the reports of the 2048 synthesis were split off.  Each step in a receipt has the SHA-256 of the script it ran
+  with, and the synthesis, optimization and placement commands are the same in every version.
+* These receipts replace earlier runs, which are kept unchanged: `-r2` and `-r3` of the same day describe the same builds with
+  an outdated reason in BUILD-07b, and `evidence/2026-12-23/20261223T090000Z-u50-soc` is the first build.  Since that one
+  the shell flushes the whole mailbox page and bounds its flush, the BL store buffer has the `vstart` fix, and
+  capacity is judged after `opt_design`.
+* `cosim.json` in the evidence run records the RTL co-simulation of the shell with every profile: 68 cases, all as
+  expected.  `accept` reads the raw result buffer back from HBM after the flush and the host oracle recomputes it;
+  `accept_no_flush` points the shell at another buffer and the same oracle then finds no results, so the flush is what makes
+  them visible.  Not run (NOT_RUN, the simulator of this width needs hours): BL 2048 `selftest`, CF 2048 `selftest`.
 
 ## Receipt gates (fail closed)
 
