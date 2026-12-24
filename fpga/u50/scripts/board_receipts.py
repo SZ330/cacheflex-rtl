@@ -102,7 +102,7 @@ def cmd_blocked(a, reg: dict) -> int:
                 "RVV user code under demand paging can hang the vector unit: after a page fault a store restarts at vstart != 0, and at "
                 "VLEN 128 and 256 tt_store_buffer.sv then waits for registers it dropped from the 64-byte beat (HW-SAFE-01 item 3, "
                 "V-022).  Scalar Linux (LINUX_SCALAR_ONLY) is not affected", plan.VSTART_FIX,
-                "fpga/u50/README.md, limits of the vector unit; vstart_store of sw/apps/u50_accept.c leaves these offsets out, so a "
+                "fpga/u50/README.md, limits of the vector unit; vstart_store of sw/apps/u50_accept.c leaves these restarts out, so a "
                 "PASS of FPGA-HW-06 does not cover them",
                 "land the RTL fix, rebuild BUILD-06 / BUILD-07 of every profile, run the store regression on the card, then this test"))
         if a.supersedes:

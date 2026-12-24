@@ -128,6 +128,10 @@ python3 $S/run_u50_soc.py build --mode bl --vlen 128 --soc out/soc/bl_128      #
 python3 $S/run_u50_soc.py receipts --mode bl --vlen 128 --out-root fpga/u50/evidence
 ```
 
+Every guest image carries the commit it was built from, so a rebuild changes its hash even when the program is the same.
+`soc_cosim.py --carry-from <old images>` checks that nothing else changed and lets the current oracle judge the kept raw
+results again; only then a co-simulation of the old image also counts for the new one (`same_program_as` in the record).
+
 Kernel and `.xclbin` (the package step needs no platform; the link step does):
 
 ```sh
@@ -189,9 +193,11 @@ in SLR0 + SLR1, so the base_5 budgets used here (351K + 353K) are right.
 * **A vector store restarted with `vstart != 0` can hang**, on BL and on CF.  The store buffer sends 64-byte beats and
   drops the registers below `vstart` instead of padding the beat.  At VLEN 128 and 256 a store that restarts at a register
   which does not begin a 64-byte beat waits forever; the host sees a timeout.  `u50_accept` tests restarts only at
-  registers that do begin a beat, so a PASS of FPGA-HW-06 does not certify the other offsets.  The `vstart` decode edit above
-  does not remove this limit.  RVV code under demand paging needs the fix (`Phase2-Ocelot-Vstart-Fix`), rebuilt bitstreams and
-  an on-board regression of masked and unmasked stores; scalar Linux does not.
+  registers that do begin a beat (at an unaligned element, such as byte 65 for `e8`), so a PASS of FPGA-HW-06 does not certify
+  RVV demand paging.  The `vstart` decode edit above does not remove this limit.  RVV code under demand paging needs the fix
+  (`Phase2-Ocelot-Vstart-Fix`), BL and CF bitstreams rebuilt with it, and masked and unmasked regular stores that pass on both
+  at VLEN 128 and 256 with `vstart` in a register after the first of its beat (`e8`/`m8`, `vstart=32`, `vl>32`); scalar Linux
+  does not.
 * The other known gaps of the Ocelot vector unit are listed in `results/phase1/bl_qualification_report.md`.
 
 ### On-card tests

@@ -65,16 +65,16 @@ def test_every_on_card_test_has_a_blocked_receipt(blocked, bundle):
 
 def test_the_store_buffer_hang_blocks_rvv_demand_paging_only(blocked):
     """tt_store_buffer.sv (HW-SAFE-01 item 3, V-022): a prerequisite of Linux tests that run RVV code, not of scalar Linux; and
-    no test that runs vstart_store claims the offsets it leaves out"""
+    no test that runs vstart_store claims the restarts it leaves out"""
     got = {r["test_id"]: r for r in map(h.load, blocked)}
     hit = {t: [b for b in r["blockers"] if "tt_store_buffer.sv" in json.dumps(b)] for t, r in got.items()}
     assert {t for t, b in hit.items() if b} == {"U50-LNX-04", "U50-LNX-05"}
     for t in ("U50-LNX-04", "U50-LNX-05"):
         (b,) = hit[t]
         assert "demand paging" in b["reason"] and "LINUX_SCALAR_ONLY" in b["reason"]
-        for x in ("Phase2-Ocelot-Vstart-Fix", "bitstreams rebuilt", "masked and unmasked"):
+        for x in ("Phase2-Ocelot-Vstart-Fix", "BL and CF bitstreams rebuilt", "masked and unmasked", "at VLEN 128 and at VLEN 256", "vstart=32"):
             assert x in b["prerequisite"]
-    noted = {t for t, r in got.items() if "does not certify those offsets" in (r["config"]["board"]["note"] or "")}
+    noted = {t for t, r in got.items() if "certifies neither those restarts nor RVV demand paging" in (r["config"]["board"]["note"] or "")}
     assert noted == {"FPGA-HW-06", "U50-C00", "U50-V05", "U50-V09", "HOST-T12"}
 
 

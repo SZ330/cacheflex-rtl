@@ -102,7 +102,7 @@ BEFORE = {
         "WARNING: [VPL 60-732] Link warning: One or more timing paths failed timing targeting 50 MHz for kernel clock 'x'. "
         "The frequency is being automatically changed to 41.7 MHz to enable proper functionality\n"), "v++ lowered a clock"),
     "slow ap_clk in the design": (lambda t: _facts(t, kernel_clock_periods_ns=[24.0]), "ap_clk of the routed design runs at 41.6667"),
-    "ap_clk without a clock": (lambda t: _facts(t, kernel_clocks=[], kernel_clock_periods_ns=[]), "driven by 0 clocks"),
+    "ap_clk without a clock": (lambda t: _facts(t, kernel_clocks=[], kernel_clock_periods_ns=[]), "run on 0 clocks"),
     "unrouted net": (lambda t: _facts(t, unrouted_nets=1), "unrouted_nets = 1"),
     "black box": (lambda t: _facts(t, black_boxes=2), "black_boxes = 2"),
     "another part": (lambda t: _facts(t, part="xcu280-fsvh2892-2L-e"), "not an Alveo U50"),

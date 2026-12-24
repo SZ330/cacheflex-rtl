@@ -1,20 +1,21 @@
 # signoff_link.tcl - reports of the routed design that v++ --link left behind: the kernel inside the shell (BUILD-07b).
 #
 #   vivado -mode batch -source signoff_link.tcl -tclargs dcp=<final routed checkpoint of the link> out=<dir>
-#          [kernel=cacheflex_top] [clk_pin=ap_clk] [threads=8]
+#          [kernel=cacheflex_top] [threads=8]
 #
 # Timing, route status and black boxes are those of the whole design, shell included.  CDC, check_timing, utilization, the
-# clock and the netlist are those of the kernel instance; report_cdc of the whole design is archived beside it, because the
-# crossings inside the platform's own IP are not ours to sign off.  Nothing is changed in the design.
+# clocks and the netlist are those of the kernel instance; report_cdc of the whole design is archived beside it, because the
+# crossings inside the platform's own IP are not ours to sign off.  The clocks are looked up at the clock pins of the kernel's
+# own cells: synthesis may rename the pins of a hierarchical cell, ap_clk included.  Nothing is changed in the design.
 source [file join [file dirname [file normalize [info script]]] u50_common.tcl]
-cf_parse_args $argv {dcp "" out "" kernel cacheflex_top clk_pin ap_clk threads 8}
+cf_parse_args $argv {dcp "" out "" kernel cacheflex_top threads 8}
 set_param general.maxThreads $CF(threads)
 set out $CF(out)
 
 open_checkpoint $CF(dcp)
 set k [get_cells -hierarchical -quiet -filter "REF_NAME == $CF(kernel) || ORIG_REF_NAME == $CF(kernel)"]
 if {[llength $k] != 1} { error "expected one instance of $CF(kernel) in $CF(dcp), found [llength $k]: $k" }
-set clk [get_clocks -quiet -of_objects [get_pins "$k/$CF(clk_pin)"]]
+set clk [get_clocks -of_objects [get_pins -of_objects [get_cells -hierarchical -filter "IS_PRIMITIVE && NAME =~ $k/*"] -filter {IS_CLOCK}]]
 
 report_timing_summary -max_paths 10 -report_unconstrained -file "$out/timing_summary_routed.rpt"
 report_timing_summary -cells $k -max_paths 10 -file "$out/timing_summary_kernel_routed.rpt"

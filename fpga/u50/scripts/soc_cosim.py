@@ -14,6 +14,13 @@ from HBM only, after STATUS.DONE, and u50-oracle recomputes them.  So `accept` p
 completion flush makes warm-cache results visible (U50-C03, HOST-T06), and `accept_no_flush`, where the shell is told
 to flush another buffer, must find no result image.  --record merges the outcome into a summary: a diagnostic record
 of the pre-synthesis check, not a RESULT_SCHEMA receipt.  Exit 1 when a case did not end the way it must.
+
+  soc_cosim.py --carry-from OLD_IMAGES --soc-root DIR --images DIR --oracle-bin FILE --out DIR --record JSON
+
+simulates nothing.  A rebuild from a newer commit changes the source commit and build ID in every image and nothing else
+as long as the program is the same.  For each case of the record that ran an image of OLD_IMAGES this checks exactly that
+against --images, and has the current oracle judge the raw results in --out again.  The case keeps the hash of the image
+that ran; `same_program_as` names the image it stands for.  Exit 1, record untouched, when any case does not hold.
 """
 from __future__ import annotations
 
@@ -21,6 +28,7 @@ import argparse
 import fcntl
 import json
 import os
+import struct
 import subprocess
 import sys
 import time
@@ -174,6 +182,62 @@ def run_case(a, prof: str, name: str, exe: Path) -> dict:
         ("wall_seconds", round(time.time() - t0))])
 
 
+STAMP = slice(24, 96)     # IC-001 ABI stamp: source_sha[40] and build_id[32]
+
+
+def program(elf: Path) -> tuple:
+    """entry point and loaded segments of an ELF64 image, without the source commit and build ID of its ABI stamp"""
+    b = elf.read_bytes()
+    if b[:6] != b"\x7fELF\x02\x01":
+        raise SystemExit(f"soc_cosim: {elf} is not a little-endian ELF64 image")
+    entry, phoff = struct.unpack_from("<QQ", b, 24)
+    size, num = struct.unpack_from("<HH", b, 54)
+    segs, notes = [], 0
+    for i in range(num):
+        kind, flags, off, va, _, filesz, memsz, _ = struct.unpack_from("<IIQQQQQQ", b, phoff + i * size)
+        if kind != 1:      # PT_LOAD
+            continue
+        data = bytearray(b[off:off + filesz])
+        at = data.find(b"CFAB\x01\x00")
+        if at >= 0:
+            notes += 1
+            data[at + STAMP.start:at + STAMP.stop] = bytes(STAMP.stop - STAMP.start)
+        segs.append((flags, va, memsz, bytes(data)))
+    if notes != 1:
+        raise SystemExit(f"soc_cosim: {elf} has {notes} ABI stamps")
+    return entry, segs
+
+
+def carry(a) -> int:
+    text = json.loads(a.record.read_text())
+    bad, n = [], 0
+    for e in text["cases"]:
+        case, prof = CASES[e["case"]], f"{e['mode']}_{e['vlen_bits']}"
+        rel = Path(f"{e['mode']}-{e['vlen_bits']}") / case.get("build", "O3") / case["elf"]
+        old, new, why = a.carry_from / rel, a.images / rel, []
+        want = soc_filelist.sha256(new)
+        if e["elf_sha256"] == want:
+            continue
+        if soc_filelist.sha256(old) != e["elf_sha256"]:
+            why.append("did not run the image of --carry-from")
+        elif program(old) != program(new):
+            why.append("the program changed")
+        if not e["pass"] or e["arguments"] != case["args"]:
+            why.append("did not pass, or ran with other arguments")
+        if e["adapter"] != {Path(x["path"]).name: x["sha256"] for x in soc_filelist.load_staged((a.soc_root / prof).resolve())["adapter_files"]}:
+            why.append("ran another SoC adapter")
+        if json.loads(json.dumps(judge(a, e["mode"], e["vlen_bits"], case, a.out / prof, e["case"]))) != e["oracle"]:
+            why.append("the oracle of today says something else about its results")
+        bad += [f"{prof} {e['case']}: {w}" for w in why]
+        e["same_program_as"] = OrderedDict([("elf_sha256", want), ("differs_in", "source commit and build ID of the ABI stamp"),
+                                            ("judged_again", bool(case["oracle"]))])
+        n += 1
+    if not bad:
+        a.record.write_text(json.dumps(text, indent=1) + "\n")
+    print("\n".join(bad) or f"{n} of {len(text['cases'])} cases stand for the images of {a.images}")
+    return 1 if bad else 0
+
+
 def record(path: Path, e: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a+") as f:          # several invocations may add to the same summary
@@ -202,6 +266,7 @@ def main(argv=None) -> int:
     ap.add_argument("--cases", default=",".join(DEFAULT), help="of: " + ", ".join(CASES))
     ap.add_argument("--threads", type=int, default=2, choices=range(1, 9))
     ap.add_argument("--parallel", type=int, default=1, help="simulations at a time; each takes --threads threads")
+    ap.add_argument("--carry-from", type=Path, help="images the cases of --record ran; simulates nothing")
     a = ap.parse_args(argv)
     names, profs = a.cases.split(","), a.profiles.split(",")
     if [c for c in names if c not in CASES] or [p for p in profs if p.split("_")[0] not in ("bl", "cf")]:
@@ -210,6 +275,10 @@ def main(argv=None) -> int:
         ap.error("more than 8 simulation threads")
     a.out, a.images = a.out.resolve(), a.images.resolve()
     a.oracle_bin = a.oracle_bin.absolute()       # a link to the binary of all u50-* tools: its name selects the tool
+    if a.carry_from:
+        if not a.record:
+            ap.error("--carry-from needs --record")
+        return carry(a)
     exes = {p: run_soc_sim.build(p.split("_")[0], int(p.split("_")[1]), (a.soc_root / p).resolve(), a.threads) for p in profs}
 
     def one(job):

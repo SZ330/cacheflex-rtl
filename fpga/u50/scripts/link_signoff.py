@@ -154,7 +154,7 @@ def judge(d: Path) -> OrderedDict:
             reasons.append(f"{k} = {facts.get(k)}")
     periods = facts.get("kernel_clock_periods_ns") or []
     if len(periods) != 1:
-        reasons.append(f"cacheflex_top.ap_clk is driven by {len(periods)} clocks: {facts.get('kernel_clocks')}")
+        reasons.append(f"the cells of cacheflex_top run on {len(periods)} clocks, not on ap_clk alone: {facts.get('kernel_clocks')}")
     elif stated is None or 1000 / periods[0] < stated * (1 - 1e-6):
         reasons.append(f"ap_clk of the routed design runs at {1000 / periods[0]:g} MHz, below the stated {stated or 0:g} MHz")
     if not str(facts.get("part", "")).startswith("xcu50-"):

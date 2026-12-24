@@ -302,7 +302,7 @@ def link_prerequisite() -> str | None:
     why = [] if flow.u50_platform() else [f"the U50 platform {PLATFORM} is not installed"]
     if problem := link_u50.vitis_problem(link_u50.vitis_root()):
         package = flow.host_tools().get("vitis_rtl_link", {}).get("installed_package")
-        why.append(f"v++ --link of an RTL kernel needs a complete Vitis 2025.1 with scripts/xsd/k2f.xsl: {problem}"
+        why.append(f"v++ --link of an RTL kernel needs a complete Vitis 2025.1 with scripts/xsd/k2f.xsl (BOARD-VITIS-01): {problem}"
                    + (f" (installed package: {package})" if package else ""))
     return "no .xclbin and no in-shell timing against the U50 platform: " + "; ".join(why) if why else None
 

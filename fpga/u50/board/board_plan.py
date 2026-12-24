@@ -40,11 +40,11 @@ GEMM = ("W1", "W2", "W3", "W4", "W5", "W6", "W7")
 
 
 # HW-SAFE-01 item 3 / V-022.  Goes into every test that runs `vstart_store`, and U50-LNX-* with RVV wait for the fix
-VSTART_NOTE = ("vstart_store leaves out restarts inside a 64-byte store beat (possible at VLEN 128 and 256), because tt_store_buffer.sv "
-               "hangs on them: a PASS does not certify those offsets")
+VSTART_NOTE = ("vstart_store leaves out restarts in a register after the first one of its 64-byte store beat (possible at VLEN 128 and "
+               "256), because tt_store_buffer.sv hangs on them: a PASS certifies neither those restarts nor RVV demand paging")
 VSTART_FIX = ("Phase2-Ocelot-Vstart-Fix landed (tt_store_buffer.sv rounds the first register group down to the 64-byte beat), the U50 "
-              "bitstreams rebuilt with it, and a passing on-board regression of masked and unmasked regular RVV stores at those "
-              "offsets")
+              "BL and CF bitstreams rebuilt with it, and masked and unmasked regular RVV stores passing on both at VLEN 128 and at "
+              "VLEN 256 with vstart in a register after the first one of its 64-byte beat, such as e8/m8 with vstart=32 and vl>32")
 
 NO_SPM = ["--no-spm"]     # only `layer` uses the SPM: the other sections run as CF-OFF on a CacheFlex card
 

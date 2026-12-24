@@ -14,6 +14,7 @@ import json
 import os
 import pathlib
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -826,6 +827,44 @@ def test_cosim_spm_counters(mode, case, counts, ok):
     import soc_cosim
     row = dict(_ROW, **dict(zip(("spm_reads", "spm_writes", "spm_bridge_ops", "spm_lsq_ops"), counts)))
     assert soc_cosim.spm_as_expected(mode, soc_cosim.CASES[case], [row]) is ok
+
+
+def _elf(commit: str, code: bytes = b"\x13\0\0\0") -> bytes:
+    """one loaded segment: code, then the ABI stamp with its commit and build ID"""
+    note = struct.pack("<4sHHIIII40s32s16s", b"CFAB", 1, 0, 0x10000, 0, 0x10A, 1024, commit.encode() * 20, b"sw-" + commit.encode(), b"1.0.0")
+    data = code + note
+    return (b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack("<HHIQQQIHHHHHH", 2, 243, 1, 0x80000000, 64, 0, 0, 64, 56, 1, 0, 0, 0)
+            + struct.pack("<IIQQQQQQ", 1, 7, 120, 0x80000000, 0x80000000, len(data), len(data), 8) + data)
+
+
+@pytest.mark.parametrize("new,report,args,ok", [
+    (_elf("bb"), _GOOD, None, True),
+    (_elf("bb", b"\x93\0\0\0"), _GOOD, None, False),       # another instruction
+    (_elf("bb"), _BAD, None, False),                         # the oracle of today does not agree
+    (_elf("bb"), _GOOD, ["--param", "X=1"], False),          # the case is defined differently now
+])
+def test_cosim_results_carry_to_a_restamped_image_only(tmp_path, monkeypatch, new, report, args, ok):
+    import soc_cosim
+    _, e = _cosim(tmp_path, monkeypatch, _sim(_ROW), [_GOOD])
+    rec, old, cur = tmp_path / "cosim.json", tmp_path / "old/bl-128/O3/u50_accept.elf", tmp_path / "elf/bl-128/O3/u50_accept.elf"
+    old.parent.mkdir(parents=True)
+    old.write_bytes(_elf("aa"))
+    cur.write_bytes(new)
+    j = h.load(rec)
+    j["cases"][0]["elf_sha256"] = sf.sha256(old)
+    rec.write_text(json.dumps(j))
+    (tmp_path / "report0").write_text(json.dumps(report))
+    if args:
+        monkeypatch.setitem(soc_cosim.CASES, "accept", dict(soc_cosim.CASES["accept"], args=args))
+    before = rec.read_text()
+    rc = soc_cosim.main(["--soc-root", str(tmp_path / "soc"), "--images", str(tmp_path / "elf"), "--oracle-bin", str(tmp_path / "u50-oracle"),
+                         "--out", str(tmp_path / "runs"), "--record", str(rec), "--carry-from", str(tmp_path / "old")])
+    assert (rc == 0) == ok
+    if ok:
+        (c,) = h.load(rec)["cases"]
+        assert c["elf_sha256"] == sf.sha256(old) and c["same_program_as"]["elf_sha256"] == sf.sha256(cur) and c["same_program_as"]["judged_again"]
+    else:
+        assert rec.read_text() == before
 
 
 def test_cosim_without_a_result_line_fails(tmp_path, monkeypatch):
