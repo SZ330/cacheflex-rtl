@@ -459,6 +459,9 @@ def judge(wd: Path, stage: str, rc: int, facts: dict, want_clocks: dict, have_ne
     return {"ts": ts, "ct": ct, "cdc": cdc, "drc": drc, "cdc_clean": cdc_clean, "reasons": reasons}
 
 
+NO_PLATFORM = "out-of-context kernel; .xclbin needs the installed U50 platform (xpfm/xsa) and v++ --link, absent on this host"
+
+
 def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd: Path, run: tuple,
                   audit: Path | None) -> tuple[dict, Path, list[str]]:
     s = "synth" if stage == "synth" else "routed"
@@ -490,7 +493,17 @@ def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd
                      variant=VARIANT, vlen=vlen, argv=argv, cwd=str(wd), exit_code=rc, start=start, end=end,
                      timeout_s=args.timeout)
     r["vector"]["bus_width_bits"] = 256
+    timing_xdc = U50 / "xdc/u50_kernel_timing.xdc"
     r["config"]["clock_hz"] = round(1e9 / period)
+    # the shell alone is synthesized and routed out of context too: no platform shell around it, no bitstream
+    r["config"]["build_scope"] = "out_of_context_no_shell"
+    r["config"]["shell"] = "none_ooc"
+    r["config"]["ooc_clock_xdc"] = OrderedDict([("path", str(timing_xdc.relative_to(ROOT))),
+                                                ("sha256", sha256_file(timing_xdc)), ("clock", "ap_clk"),
+                                                ("period_ns", period)])
+    r["config"]["platform_blocker"] = NO_PLATFORM
+    if getattr(args, "supersedes", None):
+        r["config"]["supersedes_run_id"] = args.supersedes
     r["config"]["fpga"] = OrderedDict([
         ("part", part.upper()), ("sku", [sku for p, sku in PARTS.values() if p == part][0]),
         ("shell", SHELL_FLOW), ("top", "cf_u50_shell_top"),
@@ -543,8 +556,7 @@ def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd
                      "guarantee; per-width Ocelot SoC clocks come with BUILD-07)")])
         fp["achieved_fmax_mhz"] = round(1000.0 / (period - wns), 1) if isinstance(wns, (int, float)) else None
         fp["unrouted_nets"] = facts.get("unrouted_nets")
-    fp["bitstream"] = ("BLOCKED: out-of-context kernel; .xclbin needs the installed U50 platform (xpfm/xsa) and "
-                       "v++ --link, absent on this host")
+    fp["bitstream"] = "BLOCKED: " + NO_PLATFORM
     fp["status_reasons"] = reasons
     r["measurements"]["fpga"] = fp
     r["measurements"]["clock_hz"] = r["config"]["clock_hz"]
@@ -710,6 +722,8 @@ def cmd_preflight(args, reg: dict) -> int:
             f"on the U50 host run `python3 fpga/u50/scripts/run_u50_flow.py preflight` after XRT / xbutil are "
             f"available, then implement the on-card {tid} check against `xbutil examine` before any board claim")]
         r["config"]["board"] = OrderedDict([("probe", probe)])
+        if getattr(args, "supersedes", None):
+            r["config"]["supersedes_run_id"] = args.supersedes
         out_dir = run_dir(args, "u50-board-preflight", tid)
         if out_dir.exists():
             shutil.rmtree(out_dir)
@@ -794,6 +808,7 @@ def main() -> int:
     ap.add_argument("--mode", action="append", choices=("bl", "cf"), help="soc-blocked: only these profiles")
     ap.add_argument("--part", choices=sorted(PARTS), default="u50")
     ap.add_argument("--run-id")
+    ap.add_argument("--supersedes", help="run id of the earlier run these receipts replace (SCHEMA-IMMUT-01)")
     ap.add_argument("--out-root", default=str(ROOT / "out"))
     ap.add_argument("--threads", type=int, default=int(os.environ.get("OCELOT_JOBS", "8") or 8))
     ap.add_argument("--timeout", type=int, default=7200, help="seconds per Vivado invocation")

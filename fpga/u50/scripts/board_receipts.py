@@ -94,6 +94,8 @@ def cmd_blocked(a, reg: dict) -> int:
             r["blockers"].append(flow.blocker(
                 "the guest Linux images are produced by the Linux boot stack task (TASK-19)", "TASK-19 landed",
                 "coordination plan of this task", "rerun after TASK-19 lands and the bare-metal gates pass on the card"))
+        if a.supersedes:
+            r["config"]["supersedes_run_id"] = a.supersedes
         out = Path(a.out_root) / a.date / a.run_id / "u50-board" / tid
         if out.exists():
             shutil.rmtree(out)
@@ -188,6 +190,7 @@ def main() -> int:
     ap.add_argument("cmd", choices=("blocked", "matrix"))
     ap.add_argument("runs", nargs="*", type=Path)
     ap.add_argument("--run-id")
+    ap.add_argument("--supersedes", help="blocked: run id of the earlier run these receipts replace (SCHEMA-IMMUT-01)")
     ap.add_argument("--out-root", default=str(flow.ROOT / "out"))
     ap.add_argument("--out", type=Path)
     ap.add_argument("--bundle", type=Path, help="INDEX.json of the deployment bundle")
