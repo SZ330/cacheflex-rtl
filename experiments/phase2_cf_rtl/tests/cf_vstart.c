@@ -325,13 +325,13 @@ static void strided_indexed_cases(void) {
       for (uint64_t r = 0; r < (1ull << l); r++)
         for (int vm = 1; vm >= 0; vm--) {
           uint64_t k;
-          unsigned n = sel++;
+          unsigned n = sel++, g = n >> 1;                   // g: same for the unmasked and the masked store
           if (!restart(r, epr, n % 3, &k) && !restart(r, epr, 0, &k)) continue;
           vcase_t c = {.op = OP_VSSE, .sewl = s, .lmul = LMULS[l], .vm = vm, .nf = 1, .vstart = k,
                        .vlmax = vlmax_of(s, LMULS[l])};
           c.vl = min64(c.vlmax, k + 2 * epr + 1);
           c.vl = min64(c.vl, k + 200);
-          c.stride = n % 4 == 0 ? 2 * eb : n % 4 == 1 ? -eb : n % 4 == 2 ? 64 + eb : eb;
+          c.stride = g % 4 == 0 ? 2 * eb : g % 4 == 1 ? -eb : g % 4 == 2 ? 64 + eb : eb;
           if ((uint64_t)(c.stride < 0 ? -c.stride : c.stride) * c.vlmax > 4096) c.stride = c.stride < 0 ? -eb : eb;
           run_case(&c);
           if (s == 0 && l == 3) continue;                   // EMUL(index) <= 8
@@ -339,7 +339,7 @@ static void strided_indexed_cases(void) {
           c.stride = 0;
           // An index EEW below SEW is used only while the indices fit one register: with more, Ocelot reads the wrong
           // index register for every indexed store, at vstart = 0 too (a separate upstream defect, not tested here).
-          c.ieewl = s == 0 ? 1 : s == 3 && l == 1 && (n & 1) ? 1 : s;
+          c.ieewl = s == 0 ? 1 : s == 3 && l == 1 && (g & 1) ? 1 : s;
           if (c.ieewl == 1 && c.vlmax * (uint64_t)eb > 65536) c.ieewl = s;
           run_case(&c);
         }

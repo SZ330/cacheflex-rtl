@@ -476,17 +476,22 @@ def test_long_strided_load_receipts():
 
 
 # ---- V-022 / HW-SAFE-01 item 3: regular RVV stores restarted at vstart != 0 ---------------------------------------
-def _vst_record(V, vlenb, idx, vstart, vl, vm, edit=None, done=True, meta5=0, paged=0, base=64):
-    """One record as tests/cf_vstart.c logs it: vse8.v e8,m8 with the reference memory image, then edit(bytearray)."""
+def _vst_record(V, vlenb, idx, vstart, vl, vm, edit=None, done=True, meta5=0, paged=0, base=64, op="vse", lmul=3,
+                stride=0):
+    """One record as tests/cf_vstart.c logs it: vse8.v e8,m8 (or another e8 store of 8 registers in all) with the
+    reference memory image, then edit(bytearray)."""
+    nf, vlmax = 8 >> lmul, vlenb << lmul
+    base += (vlmax - 1) * -stride if stride < 0 else 0
     win = 4096 if paged else base + 8 * vlenb + 64
-    meta = [0 | 0 << 4 | 3 << 8 | vm << 12 | 1 << 16 | paged << 28 | idx << 40,
-            vstart | vl << 16 | 8 * vlenb << 32, base | win << 32, 0, vl << 32, meta5, 0]
+    meta = [V.OPS.index(op) | 0 << 4 | lmul << 8 | vm << 12 | nf << 16 | paged << 28 | idx << 40,
+            vstart | vl << 16 | vlmax << 32, base | win << 32, stride % (1 << 64), vl << 32, meta5, 0]
     src, follow = V.gen_bytes(8 * vlenb, V.SEED_DATA), V.gen_bytes(2 * vlenb, V.SEED_FOLLOW)
     c = V.decode(meta)
     data = bytearray([V.BG]) * win
     for i in range(vstart, vl):
         if V.mask_bit(c, vlenb, i):
-            data[base + i] = src[i]
+            for f in range(nf):
+                data[base + i * (stride or nf) + f] = src[(f * vlenb << lmul) + i]
     data += follow + bytes([V.BG]) * 64
     if edit:
         edit(data)
@@ -552,6 +557,25 @@ def test_vstart_verdict_needs_the_mid_beat_restarts(tmp_path):
         # an unaligned element offset inside a register that starts a beat does not count
         v = _vst_verdict(tmp_path, V, vlen, recs(start=vb // 2))
         assert v["verdict"] == "FAIL" and any("vstart=32" in p for p in v["problems"])
+
+
+def test_vstart_verdict_needs_the_long_segment_and_descending_restarts(tmp_path):
+    """The store packer lost its place past 256 fields (VLEN >= 512): a run is a PASS there only if segment stores and
+    descending adjacent stores that long were restarted, unmasked and masked."""
+    import vstart_rvv as V
+    shapes = [(vm, op, lmul, stride) for vm in (1, 0) for op, lmul, stride in (
+        ("vsseg", 2, 0), ("vssseg", 2, -2), ("vsse", 3, -1))]
+
+    def verdict(rows, vl=lambda lmul: (64 << lmul) - 1):
+        return _vst_verdict(tmp_path, V, 512, [_vst_record(V, 64, i, 65, vl(lmul), vm, op=op, lmul=lmul, stride=stride)
+                                               for i, (vm, op, lmul, stride) in enumerate(rows)])
+    ok = verdict(shapes)
+    assert (ok["verdict"], ok["problems"]) == ("PASS", [])
+    for drop in shapes:
+        v = verdict([x for x in shapes if x != drop])
+        assert v["verdict"] == "FAIL" and set(v["counts"]) == {"OK"} and len(v["problems"]) == 1, drop
+    v = verdict(shapes, vl=lambda lmul: (64 << lmul) // 2)                          # 256 fields: not past the mask
+    assert v["verdict"] == "FAIL" and set(v["counts"]) == {"OK"} and len(v["problems"]) == 6
 
 
 def test_vstart_rvv_receipts():

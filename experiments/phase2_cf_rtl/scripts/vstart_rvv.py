@@ -235,6 +235,18 @@ def judge(dumps, hung, vlen, total=None):
                         who, "page-fault" if paged else "vstart"))
             if not any((c["sewl"], c["lmul"], c["vstart"]) == (0, 3, 32) and c["vl"] > 32 for c in sel):
                 problems.append("no %s vse8.v e8,m8 vstart=32 vl>32 case" % who)
+    # Above 256 fields the store packer once lost its place in segments and in descending adjacent elements (an 8-bit
+    # mask on its counter), which only registers of 512 bits and more can reach.
+    if vlen >= 512 and full_run:
+        for vm in (1, 0):
+            sel = [c for c in cases.values() if c["vm"] == vm and 0 < c["vstart"] < c["vl"] and c["nf"] * c["vl"] > 256]
+            for what, hit in (("segment store", lambda c: c["op"] == "vsseg"),
+                              ("descending segment store", lambda c: c["op"] == "vssseg" and
+                               c["stride"] == -(c["nf"] << c["sewl"])),
+                              ("descending store", lambda c: c["op"] == "vsse" and c["stride"] == -(1 << c["sewl"]))):
+                if not any(map(hit, sel)):
+                    problems.append("no %s %s of more than 256 fields is restarted" % (
+                        "unmasked" if vm else "masked", what))
     ok = not problems and total and len(cases) == total and set(counts) == {"OK"}
     return dict(verdict="PASS" if ok else "FAIL", total=total, judged=len(cases), counts=dict(counts),
                 problems=problems, groups={k: dict(v) for k, v in sorted(groups.items())},
