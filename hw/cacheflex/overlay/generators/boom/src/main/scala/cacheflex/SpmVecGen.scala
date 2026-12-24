@@ -6,8 +6,7 @@
 // and the regular LSU:
 //   1. consume the VPU mask items of a masked op with vstart < vl (ceil((vl - vstart) / 64) items, bit j of item k =
 //      v0[vstart+64k+j]) and, for spm_st, the store-data beat the VPU store buffer sends (the whole register, element i
-//      at byte i * EEW/8): one beat whenever vl != 0 and the register is not below the vstart register group --
-//      including vstart >= vl (tt_store_buffer.sv: enq_past_vl only covers vl == 0, ignore_idx_replay the group);
+//      at byte i * EEW/8): one beat iff the op has an element, i.e. vstart < vl (tt_store_buffer.sv enq_no_send);
 //   2. ordered pre-checks: ENABLE -> OWNER_DISABLED(off), off % VLENB -> ALIGN(off), span [off, off + VLENB) inside
 //      [spm_base, spm_bound) and in active SPM ways -> BOUNDS(off), read-only owner check of every slot of the span
 //      -> OWNER_DISABLED(off); any fault is reported before any SPM state changes (precise, vstart untouched);
@@ -117,9 +116,9 @@ class SpmVecGen(vLen: Int, oviWidth: Int) extends Module {
   val count  = Mux(noElem, cmd.vl, Mux(remain < epl, remain, epl))
   val chunkValid = e0 < cmd.vl && !noElem
 
-  // the VPU store buffer sends register 0 of an EMUL = 1 store iff vl != 0 and its vstart register group
-  // (vstart >> log2(VLENB / EEW), 3 bits, tt_store_buffer.sv store_buffer_dec) is 0
-  def vdbBeat(c: SpmVecCmd): Bool = !c.isLoad && c.vl =/= 0.U && (c.vstart >> (lgVlenb.U - c.sew))(2, 0) === 0.U
+  // the VPU store buffer sends the register of an EMUL = 1 store iff the store has an element (vstart < vl <= VLMAX,
+  // so vstart is in register 0; tt_store_buffer.sv enq_no_send)
+  def vdbBeat(c: SpmVecCmd): Bool = !c.isLoad && c.vstart < c.vl
 
   // ---------------------------------------------------------------- pre-checks
   val end   = cmd.off +& vlenb.U
