@@ -88,6 +88,33 @@ def git(*args, cwd=ROOT):
     return r.stdout.strip() if r.returncode == 0 else None
 
 
+def phase1_json(vlen, name, rev=None, root=ROOT):
+    """results/phase1/vlen_N/<name> in the work tree, or at commit rev; None when absent."""
+    rel = "results/phase1/vlen_%d/%s" % (vlen, name)
+    if rev:
+        text = git("show", "%s:%s" % (rev, rel), cwd=root)
+    else:
+        text = (root / rel).read_text() if (root / rel).exists() else None
+    return json.loads(text) if text else None
+
+
+def phase1_build(vlen, sim_sha, root=ROOT):
+    """(build receipt, commit) of the Phase-1 simulator with this sha256; commit None = the work tree.
+
+    A run outlives RTL changes: by the time its receipts are written the checked-out Chipyard and the
+    Phase-1 receipts may describe a newer build.  So the RTL revision comes from the receipt that names
+    the simulator that ran, if need be from this branch's history, and never from the checked-out tree.
+    """
+    name = "build_receipt.json"
+    commits = (git("log", "--format=%H", "--", "results/phase1/vlen_%d/%s" % (vlen, name), cwd=root) or "").split()
+    for rev in [None] + commits:
+        rec = phase1_json(vlen, name, rev, root)
+        if sim_sha and rec and rec.get("build", {}).get("simulator_sha256") == sim_sha:
+            return rec, rev
+    raise SystemExit("make_receipts: no Phase-1 build receipt of VLEN=%d names simulator sha256 %s: the RTL that ran "
+                     "is unknown" % (vlen, sim_sha))
+
+
 def utc_now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -297,14 +324,11 @@ def common(W, ev, hres, cell, status, binary_sha, klog):
     spec = hashlib.sha256()
     for p in sorted(glob.glob(str(ROOT / "specs_cacheflex" / "*.md"))):
         spec.update(open(p, "rb").read())
-    cy = ROOT / "3rdparty/chipyard"
-    boom = (git("ls-tree", "HEAD", "generators/boom", cwd=cy) or "").split()
     srcs = W.man["sources"]["sources"]
     patch_hash = sha256_text("".join("%s:%s\n" % (n, srcs[n]["patch_set_sha256"]) for n in sorted(srcs)))
     elves = W.man["user_elves_sha256"]
     tc = W.man.get("toolchains", {}).get("linux_gnu_gcc", {})
-    p1 = ROOT / ("results/phase1/vlen_%d/build_receipt.json" % W.vlen)
-    p1b = json.loads(p1.read_text()) if p1.exists() else {}
+    p1b, p1rev = W.phase1
     run = W.runj
     rec = {
         "schema_version": REG["result_schema"]["version"],
@@ -323,8 +347,8 @@ def common(W, ev, hres, cell, status, binary_sha, klog):
         "linux_label": "LINUX_SCALAR_ONLY",
         "gates": GATES.get(test_id, ["G5C-RTL"] if test_id not in ("LNX-T13", "LNX-T14") else ["G5C-U50"]),
         "source_revisions": {
-            "parent": git("rev-parse", "HEAD"), "chipyard": W.man["sources"]["chipyard"],
-            "ocelot": boom[2] if len(boom) > 2 else None, "patch_hash": patch_hash,
+            "parent": git("rev-parse", "HEAD"), "chipyard": p1b["source_revisions"]["chipyard"],
+            "ocelot": p1b["source_revisions"]["ocelot"], "patch_hash": patch_hash,
             "firemarshal": W.man["sources"]["firemarshal"],
             "linux": srcs["linux"]["sha"], "opensbi": srcs["opensbi"]["sha"], "busybox": srcs["busybox"]["sha"],
             "patch_sets": {n: srcs[n]["patch_set_sha256"] for n in sorted(srcs)},
@@ -335,9 +359,7 @@ def common(W, ev, hres, cell, status, binary_sha, klog):
                            "interface_registry_sha256": sha256(ROOT / "contracts/interface_registry.json"),
                            "specs_sha256": spec.hexdigest()},
         "tools": {"compiler": tc.get("version_line"), "compiler_toolchain_sha256": tc.get("toolchain_sha256"),
-                  "simulator": (json.loads((ROOT / ("results/phase1/vlen_%d/receipts/scalar.json" % W.vlen)).read_text())
-                                .get("tools", {}).get("simulator") if (ROOT / ("results/phase1/vlen_%d/receipts/scalar.json"
-                                                                        % W.vlen)).exists() else None),
+                  "simulator": p1b["tools"]["simulator"],
                   "simulator_sha256": run.get("simulator_sha256"), "vivado_xrt": None,
                   "host_os": "%s %s %s" % (platform.system(), platform.release(), platform.machine())},
         "vector": {"VLEN_bits": W.vlen, "vlenb": W.vlen // 8, "SEW": [], "LMUL": [], "vl": None,
@@ -361,8 +383,8 @@ def common(W, ev, hres, cell, status, binary_sha, klog):
                              "busybox_sha256": arts["busybox"]["sha256"],
                              "dram_image_sha256": arts["dram_image"]["sha256"],
                              "bundle_manifest_sha256": sha256(W.bundle / "bundle_manifest.json"),
-                             "simulator_build_receipt": "results/phase1/vlen_%d/build_receipt.json" % W.vlen
-                             if p1b else None}},
+                             "simulator_build_receipt": "%sresults/phase1/vlen_%d/build_receipt.json"
+                             % (p1rev + ":" if p1rev else "", W.vlen)}},
         "workload": None,
         "execution": {"argv": run.get("argv"), "cwd": run.get("cwd"), "timeout_s": run.get("wall_timeout_s"),
                       "timeout_scope": "run", "exit_code": run.get("exit_code"), "start_utc": run.get("start_utc"),
@@ -510,8 +532,7 @@ def blocked_cell(W, ev, hres, klog, cell):
         t10 = [c for c in ev.get("checks", []) if c["test"] == "T10_DIAG"]
         rec["linux_label"] = ev.get("labels", {}).get("T10", "LINUX_SCALAR_ONLY")
         rec["diagnostics"] = {"T10_DIAG": t10, "result": ev.get("results", {}).get("T10_DIAG")}
-        p1 = ROOT / ("results/phase1/vlen_%d/receipts/vstart.json" % W.vlen)
-        p1s = json.loads(p1.read_text()).get("status") if p1.exists() else "missing"
+        p1s = (phase1_json(W.vlen, "receipts/vstart.json", W.phase1[1]) or {}).get("status", "missing")
         rec["blockers"] = [{
             "reason": "LINUX_SCALAR_ONLY: V is not advertised in the DTB and user RVV is off (vector use traps "
                       "SIGILL, T10_DIAG) because the Phase-1 Ocelot BL RTL does not restart vector instructions from "
@@ -561,6 +582,7 @@ def main():
     W = Width(a.vlen, a.run_dir, a.results)
     if W.runj.get("vlen") != a.vlen:
         raise SystemExit("run %s is VLEN %s, not %d" % (W.run, W.runj.get("vlen"), a.vlen))
+    W.phase1 = phase1_build(a.vlen, W.runj.get("simulator_sha256"))     # before anything published is replaced
     for d in ("receipts", "coverage"):
         if (W.res / d).exists():
             shutil.rmtree(W.res / d)

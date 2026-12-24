@@ -59,6 +59,8 @@ A first attempt at 512, 1024 and 2048 (`g5l_vlen<N>_a`, 2026-12-23 04:33Z) was k
 
 All five Phase-1 configurations generate a byte-identical hardware DTS, so one bundle serves every width.
 
+These results are for the Phase-1 BL RTL, Ocelot `419cb949`. A later RTL change needs new Phase-1 simulators and new runs. Each receipt takes its Chipyard and Ocelot revisions from the `results/phase1/vlen_N/build_receipt.json` that names the simulator's sha256 (from git history if that file has since been replaced), not from the checked-out tree. `make_receipts.py` refuses a simulator that no such receipt names.
+
 Do not quote the `l2bench` times as L2 latency. The cell checks correctness (checksums), and each working set is timed once over 512 accesses. Some samples are about 120 us longer than the same sample at other widths, most likely because a kernel timer tick fell inside them: the 256 KiB set took 287 us at VLEN 128 and 167 to 168 us at 256 to 1024, and the 1 MiB set took 188 us at 128, 313 and 311 us at 256 and 512, and 192 us at 1024.
 
 The wall time grows with VLEN because the simulator gets slower, not because the guest does more: 12.8 h at 128, 14.9 h at 256, 19.3 h at 512 and 29.2 h at 1024. At its pace so far, expect roughly 60 h at 2048. A killed run cannot resume and starts again from the beginning. Widths normally run one after another. To continue the sequence and publish each width:

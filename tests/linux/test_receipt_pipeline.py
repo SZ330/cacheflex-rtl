@@ -6,6 +6,7 @@ real guest C compiled natively.  make_receipts.py must turn a complete log into 
 that the landed cforacle validator accepts, and must never PASS a cell whose evidence is
 missing or wrong (the receipt is then FAIL, still schema-valid).
 """
+import importlib.util
 import json
 import pathlib
 import subprocess
@@ -18,6 +19,11 @@ from cforacle import receipts as CR
 
 MAKE = ROOT / "experiments/phase3_linux/scripts/make_receipts.py"
 SRCS = ["sw/linux/common/cf_lnx.c", "sw/linux/lib/cf_compute.c", "sw/linux/lib/libcacheflex.c"]
+
+
+def phase1_simulator_sha(vlen):
+    d = json.loads((ROOT / ("results/phase1/vlen_%d/build_receipt.json" % vlen)).read_text())
+    return d["build"]["simulator_sha256"]
 
 
 def opensbi_and_kernel():
@@ -96,7 +102,8 @@ def guest_workload_lines(host_build):
 HARNESS_PASS = "verdict=PASS exit_code=0 cycles=123456789 wall_s=3600.0 khz=3.0 rtl_errors=0"
 
 
-def synth_run(tmp: pathlib.Path, workload, drop=(), vlen=128, harness=HARNESS_PASS, rtl_console=()):
+def synth_run(tmp: pathlib.Path, workload, drop=(), vlen=128, harness=HARNESS_PASS, rtl_console=(),
+              simulator_sha=None):
     bundle = tmp / "bundle"
     bundle.mkdir(parents=True)
     h = "1" * 64
@@ -130,7 +137,7 @@ def synth_run(tmp: pathlib.Path, workload, drop=(), vlen=128, harness=HARNESS_PA
         "vlen": vlen, "bundle": str(bundle), "tag": "synthetic", "start_utc": "2026-12-21T00:00:00Z",
         "end_utc": "2026-12-21T01:00:00Z", "wall_s": 3600.0, "wall_timeout_s": 86400, "exit_code": 0,
         "argv": ["sim", "+loadmem=dram.hex"], "cwd": str(run), "config": "SmallBobcatV128Config",
-        "simulator_sha256": "3" * 64}))
+        "simulator_sha256": simulator_sha or phase1_simulator_sha(vlen)}))
     return run
 
 
@@ -270,3 +277,64 @@ def test_unhonoured_reserved_memory_fails_t01(tmp_path, guest_workload_lines):
     assert r.returncode == 1
     recs = receipts(tmp_path / "results")
     assert recs["LNX-T01"]["status"] == "FAIL" and recs["LNX-T02"]["status"] == "PASS"
+
+
+# ---- the receipts name the RTL that ran, not the RTL checked out when they are written
+
+@pytest.fixture(scope="module")
+def make_receipts_module():
+    spec = importlib.util.spec_from_file_location("make_receipts", MAKE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_receipts_refuse_a_simulator_no_phase1_build_describes(tmp_path, guest_workload_lines):
+    run = synth_run(tmp_path, guest_workload_lines, simulator_sha="3" * 64)
+    r = make(run, tmp_path / "results")
+    assert r.returncode != 0 and "no Phase-1 build receipt" in r.stderr, r.stderr[-2000:]
+    assert not receipts(tmp_path / "results")
+
+
+def test_receipts_name_the_rtl_of_the_simulator(tmp_path, guest_workload_lines):
+    run = synth_run(tmp_path, guest_workload_lines)
+    assert make(run, tmp_path / "results").returncode == 0
+    p1 = json.loads((ROOT / "results/phase1/vlen_128/build_receipt.json").read_text())
+    for cell, x in receipts(tmp_path / "results").items():
+        for k in ("chipyard", "ocelot"):
+            assert x["source_revisions"][k] == p1["source_revisions"][k], (cell, k)
+        assert x["tools"]["simulator"] == p1["tools"]["simulator"], cell
+
+
+def test_a_replaced_phase1_build_is_found_in_history(tmp_path, make_receipts_module):
+    """An RTL fix rebuilds the Phase-1 simulator while a boot of the old one is still running."""
+    d = tmp_path / "results/phase1/vlen_128"
+    (d / "receipts").mkdir(parents=True)
+
+    def git(*args):
+        r = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=tmp_path,
+                           capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        return r.stdout.strip()
+
+    def build(sha, ocelot, vstart):
+        (d / "build_receipt.json").write_text(json.dumps(
+            {"build": {"simulator_sha256": sha}, "source_revisions": {"ocelot": ocelot}}))
+        (d / "receipts/vstart.json").write_text(json.dumps({"status": vstart}))
+        git("add", "-A")
+        git("commit", "-q", "-m", ocelot)
+        return git("rev-parse", "HEAD")
+
+    git("init", "-q")
+    old = build("a" * 64, "old-rtl", "FAIL")
+    build("b" * 64, "new-rtl", "PASS")
+    M = make_receipts_module
+    rec, rev = M.phase1_build(128, "a" * 64, root=tmp_path)
+    assert (rec["source_revisions"]["ocelot"], rev) == ("old-rtl", old)
+    assert M.phase1_json(128, "receipts/vstart.json", rev, root=tmp_path)["status"] == "FAIL"
+    rec, rev = M.phase1_build(128, "b" * 64, root=tmp_path)
+    assert (rec["source_revisions"]["ocelot"], rev) == ("new-rtl", None)
+    assert M.phase1_json(128, "receipts/vstart.json", rev, root=tmp_path)["status"] == "PASS"
+    for unknown in ("c" * 64, None):
+        with pytest.raises(SystemExit, match="no Phase-1 build receipt"):
+            M.phase1_build(128, unknown, root=tmp_path)

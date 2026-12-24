@@ -156,8 +156,10 @@ def step_sources(c: Ctx):
     fm_head = git("rev-parse", "HEAD", cwd=FM)
     if fm_head != fm_link:
         raise SystemExit("bundle: firemarshal HEAD %s != chipyard gitlink %s" % (fm_head, fm_link))
-    if (cy_sha, fm_link) != (lock["chipyard"], lock["firemarshal"]):
-        raise SystemExit("bundle: chipyard/firemarshal %s/%s differ from linux/sources.lock.json" % (cy_sha, fm_link))
+    # The guest sources hang off FireMarshal.  An RTL change moves the Chipyard commit but not this gitlink; the
+    # commit the bundle was built from goes into the manifest.
+    if fm_link != lock["firemarshal"]:
+        raise SystemExit("bundle: firemarshal %s differs from linux/sources.lock.json" % fm_link)
     for name in SOURCES:
         if gitlink(ROOT / SOURCES[name][1], SOURCES[name][2]) != lock["sources"][name]["sha"]:
             raise SystemExit("bundle: %s gitlink differs from linux/sources.lock.json" % name)

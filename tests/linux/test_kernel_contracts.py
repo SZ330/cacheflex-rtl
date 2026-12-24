@@ -174,12 +174,13 @@ def test_sources_lock_matches_firemarshal_gitlinks():
     if not (fm / ".git").exists():
         pytest.skip("3rdparty/chipyard/software/firemarshal not checked out")
 
-    def gitlink(sup, path):
-        out = subprocess.run(["git", "ls-tree", "HEAD", path], cwd=sup, capture_output=True, text=True).stdout
+    def gitlink(sup, path, rev="HEAD"):
+        out = subprocess.run(["git", "ls-tree", rev, path], cwd=sup, capture_output=True, text=True).stdout
         m = re.match(r"160000 commit ([0-9a-f]{40})\t", out)
         return m.group(1) if m else None
 
-    assert gitlink(ROOT, "3rdparty/chipyard") == lock["chipyard"]
+    # RTL changes may move Chipyard past the locked commit; both must carry the locked FireMarshal
+    assert gitlink(cy, "software/firemarshal", lock["chipyard"]) == lock["firemarshal"]
     assert gitlink(cy, "software/firemarshal") == lock["firemarshal"]
     assert gitlink(fm, "boards/default/distros/br/buildroot") == lock["buildroot"]
     for name, ent in lock["sources"].items():
