@@ -367,6 +367,10 @@ static void segment_cases(void) {
               c.op = OP_VSSSEG;
               c.stride = (int64_t)(c.nf + 1) << s;
               run_case(&c);
+              if (c.nf == 2) {                              // adjacent segments, descending
+                c.stride = -((int64_t)c.nf << s);
+                run_case(&c);
+              }
             }
           }
     }
