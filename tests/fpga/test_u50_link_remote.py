@@ -1,0 +1,171 @@
+"""The scripts between a routed kernel and a result on the card: link_u50.py (v++ --link in order) with a stand-in v++, and
+board_remote.py (copy, start, collect) with recorded commands.  Nothing here opens a connection."""
+from __future__ import annotations
+
+import json
+import shlex
+import subprocess
+import sys
+
+import pytest
+
+import fpga_harness as h
+
+sys.path.insert(0, str(h.U50 / "scripts"))
+import board_remote  # noqa: E402
+import link_u50  # noqa: E402
+import run_u50_flow as flow  # noqa: E402
+
+ORDER = ["OcelotReference128", "U50CacheFlexVLEN128", "OcelotReference256", "U50CacheFlexVLEN256", "U50CacheBaselineVLEN512",
+         "U50CacheFlexVLEN512"]
+# writes the .xclbin and what xclbinutil prints about it, unless it stops at a step or this kernel is broken
+VPP = r'''#!/bin/bash
+echo "$*" >> "$(dirname "$0")/calls"
+while [ $# -gt 1 ]; do case "$1" in -o) out="$2";; --to_step) stop=1;; esac; shift; done
+grep -q BROKEN "$1" && { echo "ERROR: [v++ 60-1] broken"; exit 1; }
+[ -n "$stop" ] && exit 0
+cp "$1" "$out"
+printf 'Clocks\n------\n   Name:      DATA_CLK\n   Index:     0\n   Type:      DATA\n   Frequency: 50 MHz\n' > "$out.info"
+'''
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch):
+    """a platform, a v++ and the kernels of the six profiles that fit the card"""
+    bin_ = tmp_path / "tools/Vitis/bin"
+    bin_.mkdir(parents=True)
+    (bin_ / "v++").write_text(VPP)
+    (bin_ / "v++").chmod(0o755)
+    monkeypatch.setattr(flow, "vivado_bin", lambda: str(tmp_path / "tools/Vivado/bin/vivado"))
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    xpfm = tmp_path / "platforms" / flow.SHELL / f"{flow.SHELL}.xpfm"
+    xpfm.parent.mkdir(parents=True)
+    xpfm.write_text("<platform/>")
+    monkeypatch.setenv("PLATFORM_REPO_PATHS", str(xpfm.parents[1]))
+    for pid in ORDER:
+        k = tmp_path / "kernels" / pid
+        k.mkdir(parents=True)
+        (k / "cacheflex_top.xo").write_text(pid)
+        (k / "link.cfg").write_text("[connectivity]\n")
+    return tmp_path
+
+
+def link(site, *extra) -> int:
+    return link_u50.main(["--kernels", str(site / "kernels"), "--out", str(site / "link"), *extra])
+
+
+def calls(site) -> list[list[str]]:
+    f = site / "tools/Vitis/bin/calls"
+    return [shlex.split(x) for x in f.read_text().splitlines()] if f.is_file() else []
+
+
+def test_link_series_order_record_and_restart(site):
+    assert link(site) == 0
+    assert [c[-1].split("/")[-2] for c in calls(site)] == ORDER       # ascending VLEN, BL before CF
+    rec = json.loads((site / "link/U50CacheFlexVLEN256.link/link.json").read_text())
+    x = site / "link/U50CacheFlexVLEN256.xclbin"                      # the name make_bundle.py --xclbin looks for
+    assert rec["ok"] and rec["clocks_mhz"] == {"DATA_CLK": 50.0} and rec["xclbin"]["sha256"] == flow.sha256_file(x)
+    assert set(rec["inputs"]) == {"cacheflex_top.xo", "link.cfg", "xpfm"}
+    assert link(site) == 0 and len(calls(site)) == 6                  # nothing changed: nothing is linked again
+    (site / "kernels" / ORDER[1] / "link.cfg").write_text("[clock]\n")
+    assert link(site) == 0 and [c[-1].split("/")[-2] for c in calls(site)[6:]] == [ORDER[1]]
+
+
+def test_link_uses_the_platform_and_at_most_eight_threads(site):
+    assert link(site, "--vlens", "128", "--modes", "bl", "--threads", "64") == 0
+    c = calls(site)[0]
+    assert c[c.index("--platform") + 1] == str(flow.u50_platform()) and "hw" in c
+    jobs, params = int(c[c.index("--vivado.synth.jobs") + 1]), dict([c[c.index("--vivado.param") + 1].split("=")])
+    assert jobs * int(params["general.maxThreads"]) <= 8 and c[c.index("--vivado.impl.jobs") + 1] == "1"
+
+
+def test_link_stops_at_the_first_failure_and_never_keeps_an_old_xclbin(site):
+    assert link(site) == 0
+    (site / "kernels" / ORDER[2] / "cacheflex_top.xo").write_text("BROKEN")
+    before = len(calls(site))
+    assert link(site) == 1 and len(calls(site)) == before + 1         # the widths after it are not started
+    assert not (site / "link" / f"{ORDER[2]}.xclbin").exists()
+    assert not json.loads((site / f"link/{ORDER[2]}.link/link.json").read_text())["ok"]
+
+
+def test_link_in_two_parts(site):
+    one = ("--vlens", "128", "--modes", "bl")
+    assert link(site, *one, "--to-step", "vpl.synth") == 0
+    rec = site / f"link/{ORDER[0]}.link/link.json"
+    assert not json.loads(rec.read_text())["ok"] and not (site / f"link/{ORDER[0]}.xclbin").exists()    # stopped, not linked
+    assert link(site, *one, "--from-step", "vpl.impl") == 0 and json.loads(rec.read_text())["ok"]
+    assert "--from_step" in calls(site)[1]
+
+
+def test_link_is_blocked_without_a_kernel_or_a_platform(site, monkeypatch, capsys):
+    assert link(site, "--vlens", "1024") == 2 and "run package first" in capsys.readouterr().out
+    monkeypatch.setenv("PLATFORM_REPO_PATHS", str(site / "nowhere"))
+    monkeypatch.setattr(flow, "u50_platforms", lambda: [])
+    assert link(site) == 2 and flow.SHELL in capsys.readouterr().out and not calls(site)
+
+
+# ------------------------------------------------------------------------------------------------ the board host
+ADDR = ("--device", "0000:01:00.1", "--mgmt", "0000:01:00.0")
+
+
+@pytest.fixture
+def bundle(tmp_path):
+    d = tmp_path / "bundle"
+    d.mkdir()
+    (d / "INDEX.json").write_text(json.dumps({"bundle_id": "u50-test-1"}))
+    return d
+
+
+def remote(bundle, action, *extra, seen=None, rc=0, stdout=""):
+    def call(cmd, **kw):
+        seen.append(cmd)
+        return subprocess.CompletedProcess(cmd, rc, stdout=stdout)
+
+    def refuse(cmd, **kw):
+        raise AssertionError(f"ran {cmd} without --execute")
+    return board_remote.main([action, "--bundle", str(bundle), "--results", str(bundle.parent / "results"), *extra],
+                             call=refuse if seen is None else call)
+
+
+def test_remote_only_prints_unless_somebody_authorized_it(bundle, capsys):
+    for args in (("push",), ("build",), ("run", "--session", "s1", *ADDR), ("collect", "--session", "s1")):
+        assert remote(bundle, *args) == 0 and "+ " in capsys.readouterr().out
+    assert not (bundle.parent / "results").exists()
+    with pytest.raises(SystemExit):
+        remote(bundle, "push", "--execute", seen=[])
+    assert "--authorized-by" in capsys.readouterr().err
+
+
+def test_push_leaves_the_kernels_here_and_checks_the_copy(bundle):
+    seen = []
+    assert remote(bundle, "push", "--execute", "--authorized-by", "x", seen=seen) == 0
+    assert seen[1][0] == "rsync" and seen[1][seen[1].index("--exclude") + 1] == "/kernels" and "--delete" not in seen[1]
+    assert seen[1][-1].endswith(":cacheflex_u50_runs/u50-test-1/") and "board_session.py check" in seen[2][-1]
+
+
+def test_run_passes_the_selection_to_the_board_session(bundle):
+    seen = []
+    assert remote(bundle, "run", "--session", "s1", *ADDR, "--execute", "--authorized-by", "x", "--", "--vlens", "128",
+                  "--attest", "U50-B03=me, J18, today", seen=seen) == 0
+    script = shlex.split(seen[0][-1])[-1]                             # ssh HOST "bash -c '...'"
+    subprocess.run(["bash", "-n", "-c", script], check=True)
+    assert "source /opt/xilinx/xrt/setup.sh" in script and "'U50-B03=me, J18, today'" in script
+    assert "--device 0000:01:00.1 --mgmt 0000:01:00.0 --out results/s1 --vlens 128" in script
+    for bad in (("--session", "../x", *ADDR), ("--session", "s1"), ("--session", "s1", "--device", "0;reboot", "--mgmt", "0")):
+        with pytest.raises(SystemExit):
+            remote(bundle, "run", *bad)
+
+
+def test_collect_brings_everything_back_and_indexes_it(bundle):
+    seen, there = [], bundle.parent / "results/u50-test-1/s1"
+    step = there / "OcelotReference128/U50-C02/01"
+    step.mkdir(parents=True)
+    (step / "receipt.json").write_text("{}")
+    ok = ("collect", "--session", "s1", "--execute", "--authorized-by", "the owner")
+    assert remote(bundle, *ok, seen=seen) == 0
+    assert seen[0][-2:] == ["user@u50-board-host.local:cacheflex_u50_runs/u50-test-1/results/s1/", f"{there}/"]
+    idx = json.loads((there / "COLLECTED.json").read_text())
+    assert [f["path"] for f in idx["files"]] == ["OcelotReference128/U50-C02/01/receipt.json"] and idx["authorized_by"] == "the owner"
+    (there / "COLLECTED.json").unlink()
+    assert remote(bundle, *ok, seen=[], stdout=">fcst...... session.json\n") == 1      # the copy differs: no index
+    assert not (there / "COLLECTED.json").exists()

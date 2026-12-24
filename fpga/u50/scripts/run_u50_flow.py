@@ -136,6 +136,20 @@ def vivado_env() -> dict:
     return env
 
 
+SHELL = "xilinx_u50_gen3x16_xdma_5_202210_1"
+
+
+def u50_platforms() -> list[Path]:
+    """the .xpfm of every U50 platform in a directory of $PLATFORM_REPO_PATHS (Vitis' own search path) or /opt/xilinx/platforms"""
+    dirs = [Path(d) for d in [*os.environ.get("PLATFORM_REPO_PATHS", "").split(":"), "/opt/xilinx/platforms"] if d]
+    return [x for d in dirs if d.is_dir() for x in sorted(d.glob("*u50*/*u50*.xpfm"))]
+
+
+def u50_platform() -> Path | None:
+    """the installed .xpfm of the shell of this project"""
+    return next((x for x in u50_platforms() if x.stem == SHELL), None)
+
+
 def xdc_clocks() -> dict:
     """{clock name: period ns} declared by u50_kernel_timing.xdc (ap_clk + the async sideband virtual clock)."""
     text = "\n".join(ln.split("#", 1)[0] for ln in (U50 / "xdc/u50_kernel_timing.xdc").read_text().splitlines())
@@ -463,7 +477,7 @@ def judge(wd: Path, stage: str, rc: int, facts: dict, want_clocks: dict, have_ne
     return {"ts": ts, "ct": ct, "cdc": cdc, "drc": drc, "cdc_clean": cdc_clean, "reasons": reasons}
 
 
-NO_PLATFORM = "out-of-context kernel; .xclbin needs the installed U50 platform (xpfm/xsa) and v++ --link, absent on this host"
+NO_PLATFORM = "out-of-context kernel; an .xclbin needs v++ --link against the U50 platform (xpfm/xsa), which this build does not run"
 
 
 def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd: Path, run: tuple,
@@ -685,7 +699,7 @@ def probe_board() -> dict:
     xb = shutil.which("xbutil") or ("/opt/xilinx/xrt/bin/xbutil" if Path("/opt/xilinx/xrt/bin/xbutil").exists() else None)
     p["xbutil"] = xb
     p["xrt_installed"] = Path("/opt/xilinx/xrt").is_dir()
-    p["u50_platforms"] = sorted(str(x) for x in Path("/opt/xilinx/platforms").glob("*u50*")) if Path("/opt/xilinx/platforms").is_dir() else []
+    p["u50_platforms"] = [str(x) for x in u50_platforms()]
     p["card_detected"] = bool(p["lspci_xilinx"])
     return p
 
@@ -761,7 +775,7 @@ def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
                 f"u50-{step}-{vlen} for {prof['id']} was not built in this run: it needs the {prof['mode']} SoC export "
                 f"(Chipyard {prof.get('supplied_reference_config')}), a multi-hour build kept outside git, at the "
                 "cf_u50_shell_top guest port (GUEST_KIND=1), and the shell-only result is never substituted for it"
-                + ("; a bitstream additionally needs the installed U50 Vitis platform (xpfm/xsa) + XRT, absent here"
+                + ("; a bitstream additionally needs v++ --link against the U50 Vitis platform (link_u50.py)"
                    if test_id == "BUILD-07b" else ""),
                 "the Phase 1-2 SoC export tree named by CF_U50_SOC_ROOT"
                 + ("; U50 platform xilinx_u50_gen3x16_xdma_* for v++ --link" if test_id == "BUILD-07b" else ""),

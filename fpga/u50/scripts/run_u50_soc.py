@@ -9,8 +9,9 @@
         write the BUILD-06, BUILD-07a and BUILD-07b receipts of the recorded steps
   run_u50_soc.py package --mode bl|cf --vlen W --soc DIR
         package the same sources as the Vitis RTL kernel cacheflex_top: <work>/xo/cacheflex_top.xo + link.cfg
-  run_u50_soc.py link --mode bl|cf --vlen W --platform XPFM
-        v++ --link of that kernel into an .xclbin; exit 2 (BLOCKED) when the U50 platform is not installed
+  run_u50_soc.py link --mode bl|cf --vlen W [--platform XPFM]
+        v++ --link of that kernel into <work>/xo/<profile id>.xclbin; exit 2 (BLOCKED) without the U50 platform.  link_u50.py
+        links the kernels of a deployment bundle in order
 
 DIR is a staged SoC closure (soc_filelist.py stage).  The stated clock is --period: the ap_clk period written
 into <work>/soc_timing.xdc (u50_kernel_timing.xdc with only that number changed), never a frequency quoted
@@ -18,12 +19,13 @@ from the shell-only build.  Work directory: $TMPDIR/cf_u50_soc/<mode><W>.  Every
 times, exit code and input hashes to <work>/steps.json, from which the receipts are written.
 
 What the receipts claim: the kernel is synthesized, placed and routed OUT OF CONTEXT on the bare XCU50 part
-because no U50 platform is installed here, and every receipt says so (config.build_scope, config.shell).
+and every receipt says so (config.build_scope, config.shell).
   BUILD-06   fpga_synthesis: clean synthesis of a design that fits the device after opt_design (FPGA-CAP-01); the
              utilization before and after opt_design is archived for every width
   BUILD-07a  fpga_placed_routed: routed, WNS / TNS >= 0 at the stated clock, clean CDC, no unconstrained endpoint, and
              each SLR within the whole chip and within the base_5 dynamic region
-  BUILD-07b  the same kernel linked against the U50 platform into an .xclbin: BLOCKED while the platform is absent
+  BUILD-07b  the same kernel linked against the U50 platform into an .xclbin: BLOCKED, because these receipts are written from
+             the out-of-context steps only.  What a link leaves (link_u50.py: link.json, reports) is not judged here yet
 UNSUPPORTED means that this part cannot hold this (variant, VLEN, DLEN, lane count) after opt_design; it carries the
 utilization and congestion reports and the HW-015 lane-decoupling evaluation (hw015_eval.py).  FAIL is kept for tool,
 RTL, black-box and CDC errors and for negative slack of a design that fits.
@@ -202,10 +204,11 @@ def summary(wd: Path, s: str) -> None:
 
 
 # ---------------------------------------------------------------------------------------------- receipts
-PLATFORM = "xilinx_u50_gen3x16_xdma_5_202210_1"
-NO_BITSTREAM = (f"linking the kernel into an .xclbin and signing off timing inside the shell need the installed U50 platform "
-                f"(xpfm / xsa of {PLATFORM}), which this host does not have")
-# usable resources of the XDMA base_5 dynamic region (U50_FPGA_HOST_SPEC.md section 1, UG1120)
+PLATFORM = flow.SHELL
+NO_BITSTREAM = (f"linking the kernel into an .xclbin and signing off timing inside the shell need v++ --link against the U50 "
+                f"platform {PLATFORM}, which has not been run")
+# usable resources of the XDMA base_5 dynamic region (U50_FPGA_HOST_SPEC.md section 1, UG1120).  platforminfo of the installed
+# platform agrees and is less rounded: LUTs 351,840 + 353,680, FFs 703,680 + 707,360, the rest identical
 BASE_5 = {"SLR0": {"LUT": 351_000, "FF": 703_000, "BRAM": 552, "URAM": 272, "DSP": 2352},
           "SLR1": {"LUT": 353_000, "FF": 707_000, "BRAM": 564, "URAM": 272, "DSP": 2568}}
 OVERFLOW = re.compile(r"^(ERROR: \[(?:Place|DRC|Opt|Route|Common|Synth)[^\]]*\].*)$", re.M)
@@ -375,11 +378,13 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
             f"{prof['id']} was not placed or routed and has no .xclbin: its synthesis failed",
             "a synthesized netlist of this profile", "the BUILD-06 receipt of this profile in the same run holds the failure",
             "fix the synthesis failure, then run the place, route and report steps")]
+    xpfm = flow.u50_platform()
     platform_blocker = flow.blocker(
         f"no bitstream / .xclbin and no in-shell timing for {prof['id']}: " + NO_BITSTREAM,
-        f"U50 Vitis platform {PLATFORM} for v++ --link", "/opt/xilinx/platforms and the Vitis platform directories hold no U50 "
-        "platform on this host", "install the platform on the build host, package the kernel (run_u50_soc.py package), link it "
-        "at the stated clock (run_u50_soc.py link) and sign off timing inside the shell")
+        f"a finished v++ --link of this kernel against {PLATFORM}",
+        f"platform {xpfm}, SHA-256 of the .xpfm {flow.sha256_file(xpfm)}; no link of this kernel is recorded" if xpfm else
+        "no U50 platform in PLATFORM_REPO_PATHS or /opt/xilinx/platforms", ("" if xpfm else "install the platform on the build host, ")
+        + "package the kernel (run_u50_soc.py package), link it at the stated clock (link_u50.py) and sign off timing inside the shell")
     if test_id == "BUILD-07b":
         ooc = "PASS" if status == "PASS" else status
         blockers = [platform_blocker] + ([] if ooc == "PASS" else [flow.blocker(
@@ -672,24 +677,10 @@ def package(a) -> int:
 
 
 def link(a) -> int:
+    import link_u50
+    prof = next(p["id"] for p in flow.profile_by_id(flow.load_registry()).values() if (p["mode"].lower(), p["vlen_bits"]) == (a.mode, a.vlen))
     wd = work_dir(a.mode, a.vlen) / "xo"
-    xo, out = wd / "cacheflex_top.xo", wd / "cacheflex_top.xclbin"
-    if not xo.is_file():
-        print(f"[link] {xo} is missing: run package first")
-        return 1
-    if a.platform is None or not a.platform.is_file():
-        print(f"[link] BLOCKED: platform {a.platform or '(none given)'} is not installed; {NO_BITSTREAM}")
-        return 2
-    vpp = Path(flow.vivado_bin()).parents[2] / "Vitis/bin/v++"
-    argv = [str(vpp), "--link", "--target", "hw", "--platform", str(a.platform), "--config", str(wd / "link.cfg"),
-            "--jobs", str(flow.threads(a.threads)), "--temp_dir", str(wd / "link"), "--log_dir", str(wd / "link_logs"),
-            "--report_dir", str(wd / "link_reports"), "--save-temps", "-o", str(out), str(xo)]
-    start = flow.now_utc()
-    with open(wd / "vpp_link.log", "w") as fh:
-        rc = flow.subprocess.run(argv, cwd=wd, env=flow.vivado_env(), stdout=fh, stderr=flow.subprocess.STDOUT).returncode
-    ok = rc == 0 and out.is_file()
-    print(f"[link] {'ok ' + flow.sha256_file(out) if ok else 'FAILED'} exit {rc} {start} -> {flow.now_utc()} {wd / 'vpp_link.log'}")
-    return 0 if ok else 1
+    return link_u50.link_one(wd, wd, prof, a.platform, a.threads)
 
 
 def main() -> int:
@@ -706,7 +697,7 @@ def main() -> int:
                     help="end the synth step after the checkpoint; the step synth_report writes its reports")
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--timeout", type=int, default=7000, help="seconds per Vivado step")
-    ap.add_argument("--platform", type=Path, help="link: the installed U50 .xpfm")
+    ap.add_argument("--platform", type=Path, help="link: the U50 .xpfm (default: found through PLATFORM_REPO_PATHS)")
     ap.add_argument("--run-id")
     ap.add_argument("--supersedes", help="receipts: run id of the earlier run these receipts replace")
     ap.add_argument("--out-root", default=str(flow.ROOT / "out"))

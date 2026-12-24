@@ -83,10 +83,10 @@ def cmd_blocked(a, reg: dict) -> int:
         if len(linked) < len(profiles):
             r["blockers"].append(flow.blocker(
                 ("no profile has" if not linked else f"only {', '.join(linked)} have") + " an .xclbin: the kernels are routed out "
-                "of context and v++ --link needs the U50 platform",
-                f"the U50 Vitis platform {plan.SHELL} on the build host",
+                "of context and v++ --link has not been run",
+                f"v++ --link against the U50 Vitis platform {plan.SHELL} on the build host",
                 "BUILD-07b receipts of run_u50_soc.py; `blocked` in the bundle index",
-                "install the platform on the build host, link the kernels of the bundle, sign off timing inside the shell"))
+                "link the kernels of the bundle (link_u50.py), sign off timing inside the shell, make a bundle with the .xclbin files"))
         if t["missing"] and mode != "linux_guest":
             r["blockers"].append(flow.blocker(
                 "no command is packaged for this test: " + t["missing"], "a board program for the test",

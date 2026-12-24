@@ -6,8 +6,8 @@
 
   --images    build directory of `make -C sw ENV=u50_board` (elf/<mode>-<vlen>/O3) and then of
               `make -C experiments/u50_rvv` (elf/cf-<vlen>/directed)
-  --soc-work  work directory of run_u50_soc.py (<mode><vlen>/routed.dcp and xo/): kernels to link once the U50 platform
-              is installed here
+  --soc-work  work directory of run_u50_soc.py (<mode><vlen>/routed.dcp and xo/): kernels for link_u50.py, which
+              links them on the build host
   --xclbin    directory with <profile id>.xclbin files
   --index     copy of INDEX.json to commit; the bundle itself never goes into git
 
@@ -154,7 +154,7 @@ def make(a) -> int:
         ("memory", "256 MiB of guest DRAM at 0x80000000 (HBM PC0), result buffer 0x8F000000"),
         ("platform", plan.SHELL), ("profiles", profiles),
         ("blocked", [] if all(p["xclbin"] for p in profiles) else [
-            "no .xclbin: v++ --link needs the platform " + plan.SHELL + " on the build host (run_u50_soc.py link); "
+            "no .xclbin: v++ --link against " + plan.SHELL + " (link_u50.py, on the build host) has not been run; "
             "profiles without a kernel do not fit the card or its shell (BUILD-06 / BUILD-07a receipts)"]),
         ("on_card_tests", on_card_tests()),
         ("files", files)])

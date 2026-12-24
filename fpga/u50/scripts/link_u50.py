@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""v++ --link of the packaged kernels into .xclbin files, on the build host, one at a time: ascending VLEN, BL before CF.
+
+  link_u50.py --kernels DIR --out DIR [--vlens 128,256,512] [--modes bl,cf] [--platform XPFM] [--threads 8]
+              [--from-step STEP] [--to-step STEP] [--continue-after-fail] [--dry-run]
+
+  --kernels   DIR/<profile id>/{cacheflex_top.xo,link.cfg}: the `kernels` directory of a deployment bundle
+  --out       OUT/<profile id>.xclbin (what `make_bundle.py make --xclbin OUT` takes) and OUT/<profile id>.link/ with the
+              v++ log, reports, temporary files and link.json (command, times, exit code, SHA-256 of every input and output)
+  --platform  default: xilinx_u50_gen3x16_xdma_5_202210_1 in a directory of $PLATFORM_REPO_PATHS or /opt/xilinx/platforms
+
+The .xo holds RTL, so v++ synthesizes, places and routes the kernel again, inside the shell; the out-of-context checkpoints
+of run_u50_soc.py are evidence, not an input of this step.  A kernel whose link.json says it was linked from the same inputs
+is skipped, so an interrupted series can be started again.  To split one link, end it with --to-step (for example
+vpl.synth) and continue it with --from-step (vpl.impl); `v++ --link --target hw --list_steps` names the steps.
+
+A finished link is not a sign-off: v++ lowers a clock that does not meet timing instead of failing, so compare clocks_mhz in
+link.json with the clock of link.cfg and read the routed timing summary under OUT/<profile id>.link/reports.
+Exit code: 0 everything selected is linked, 1 a link failed, 2 BLOCKED (no platform, or no packaged kernel).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shlex
+import subprocess
+import sys
+from collections import OrderedDict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "board"))
+import board_plan as plan  # noqa: E402
+import run_u50_flow as flow  # noqa: E402
+
+ROUTABLE = "128,256,512"     # VLEN 1024 and 2048 do not fit the dynamic region (BUILD-07a UNSUPPORTED) and have no .xo
+CLOCK = re.compile(r"Name:\s+(\S+)\s+Index:\s+\d+\s+Type:\s+\S+\s+Frequency:\s+([\d.]+)\s*MHz")   # xclbinutil --info
+
+
+def command(kernel: Path, out: Path, pid: str, xpfm: Path, threads: int, from_step=None, to_step=None) -> list[str]:
+    n = flow.threads(threads)
+    jobs = 2 if n >= 4 else 1       # synthesis runs in parallel, each with its share of the threads
+    wd = out / f"{pid}.link"
+    vpp = Path(flow.vivado_bin()).parents[2] / "Vitis/bin/v++"
+    return [str(vpp), "--link", "--target", "hw", "--platform", str(xpfm), "--config", str(kernel / "link.cfg"),
+            "--vivado.synth.jobs", str(jobs), "--vivado.impl.jobs", "1",
+            "--vivado.param", f"general.maxThreads={n // jobs}",
+            "--temp_dir", str(wd / "tmp"), "--log_dir", str(wd / "logs"), "--report_dir", str(wd / "reports"), "--save-temps",
+            *(["--from_step", from_step] if from_step else []), *(["--to_step", to_step] if to_step else []),
+            "-o", str(out / f"{pid}.xclbin"), str(kernel / "cacheflex_top.xo")]
+
+
+def link_one(kernel: Path, out: Path, pid: str, platform: Path | None = None, threads: int = 8, from_step=None, to_step=None,
+             dry_run: bool = False) -> int:
+    kernel, out = kernel.resolve(), out.resolve()
+    xpfm = platform or flow.u50_platform()
+    if not (kernel / "cacheflex_top.xo").is_file():
+        print(f"[link] BLOCKED {pid}: {kernel}/cacheflex_top.xo is missing: run package first")
+        return 2
+    if not (xpfm and xpfm.is_file()):
+        print(f"[link] BLOCKED {pid}: platform {xpfm or flow.SHELL} is not installed (--platform, or set PLATFORM_REPO_PATHS)")
+        return 2
+    xpfm = xpfm.absolute()
+    argv = command(kernel, out, pid, xpfm, threads, from_step, to_step)
+    if dry_run:
+        print(" ".join(map(shlex.quote, argv)))
+        return 0
+    wd, xclbin = out / f"{pid}.link", out / f"{pid}.xclbin"
+    inputs = OrderedDict((n, flow.sha256_file(p)) for n, p in (
+        ("cacheflex_top.xo", kernel / "cacheflex_top.xo"), ("link.cfg", kernel / "link.cfg"), ("xpfm", xpfm),
+        *((("hw.xsa", xpfm.parent / "hw/hw.xsa"),) if (xpfm.parent / "hw/hw.xsa").is_file() else ())))
+    rec = wd / "link.json"
+    if rec.is_file() and xclbin.is_file():
+        old = json.loads(rec.read_text())
+        if old["ok"] and old["inputs"] == inputs and old["xclbin"]["sha256"] == flow.sha256_file(xclbin):
+            print(f"[link] {pid}: already linked from these inputs, {xclbin}")
+            return 0
+    if not from_step:
+        xclbin.unlink(missing_ok=True)      # never mistake the result of an earlier link for this one
+    wd.mkdir(parents=True, exist_ok=True)
+    start = flow.now_utc()
+    with open(wd / "vpp_link.log", "a" if from_step else "w") as fh:
+        rc = subprocess.run(argv, cwd=wd, env=flow.vivado_env(), stdout=fh, stderr=subprocess.STDOUT).returncode
+    done = rc == 0 and xclbin.is_file()
+    info = Path(str(xclbin) + ".info")
+    rec.write_text(json.dumps(OrderedDict([
+        ("profile", pid), ("ok", done), ("exit_code", rc), ("to_step", to_step), ("from_step", from_step), ("argv", argv),
+        ("start_utc", start), ("end_utc", flow.now_utc()), ("platform", str(xpfm)), ("inputs", inputs),
+        ("clocks_mhz", {n: float(f) for n, f in CLOCK.findall(info.read_text(errors="replace"))} if done and info.is_file() else None),
+        ("xclbin", OrderedDict([("path", str(xclbin)), ("bytes", xclbin.stat().st_size), ("sha256", flow.sha256_file(xclbin))])
+         if done else None)]), indent=1) + "\n")
+    state = "linked" if done else f"stopped after {to_step}" if rc == 0 and to_step else "FAILED"
+    print(f"[link] {pid}: {state}, exit {rc}, {start} -> {flow.now_utc()}, {wd / 'vpp_link.log'}", flush=True)
+    return 1 if state == "FAILED" else 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--kernels", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--vlens", default=ROUTABLE)
+    ap.add_argument("--modes", default="bl,cf")
+    ap.add_argument("--platform", type=Path)
+    ap.add_argument("--threads", type=int, default=8)
+    ap.add_argument("--from-step")
+    ap.add_argument("--to-step")
+    ap.add_argument("--continue-after-fail", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args(argv)
+    seen = []
+    for _, _, pid in plan.order(tuple(int(v) for v in a.vlens.split(",")), tuple(a.modes.split(","))):
+        seen.append(link_one(a.kernels / pid, a.out, pid, a.platform, a.threads, a.from_step, a.to_step, a.dry_run))
+        if seen[-1] == 1 and not a.continue_after_fail:
+            print("[link] stopped: diagnose this width before the next one")
+            break
+    return 1 if 1 in seen else 2 if 2 in seen or not seen else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

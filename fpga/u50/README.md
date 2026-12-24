@@ -11,7 +11,7 @@ synthesizable SystemVerilog plus the scripts that verify it; nothing on this hos
 | `rtl/` shell (HREG-MAP-1 registers, HBM range / 4 KiB guard + AXI isolation, CATTRIP, SLR slices) | Verilator suites pass; Vivado 2025.1 OOC synth + route PASS at VLEN 128..2048 |
 | Guest | **CFMG scripted guest stub** (`cf_u50_guest_stub`, mirrors `host/include/u50_mock_guest.h`), *not* a RISC-V core.  CAPABILITIES = `0x1C` (HBM, COUNTERS, GUEST_RESET): no RVV / CF / PRECISE whatever `VLEN_BITS` / `CF_ENABLE` say |
 | Ocelot BL/CF SoC at the guest port (`GUEST_KIND=1`) | Integrated (`rtl/soc/`): the Phase 1/2 Chipyard exports, co-simulated through the shell and built out of context by `run_u50_soc.py`; see "Ocelot SoC build" below and the BUILD-06 / BUILD-07a / BUILD-07b receipts for the state of each profile |
-| `.xclbin` / bitstream | **BLOCKED** - needs the installed `xilinx_u50_gen3x16_xdma_*` platform and XRT (absent) |
+| `.xclbin` / bitstream | **BLOCKED** - the kernels of VLEN 128, 256 and 512 are packaged (`.xo`); `v++ --link` against `xilinx_u50_gen3x16_xdma_5_202210_1` has not been run |
 | Board tests | **BLOCKED** - no U50 attached; read-only probes only, never a `u50_board` PASS.  Everything they need is packaged by `scripts/make_bundle.py`; see "On-card tests" |
 
 The receipts of `run_u50_flow.py synth | route` are shell-only (pre-SoC) receipts (U50_FPGA_HOST_SPEC.md sections 1-2):
@@ -106,7 +106,7 @@ make u50-route-128    # scripts/run_u50.sh -> scripts/flows/u50_route.sh -> run_
 width (U50-P01, or U50-P01 + U50-P02) and then the width's BL and CF SoC: with `CF_U50_SOC_ROOT=<export tree>`
 (the directory holding `phase1_bl_qual/` and `phase2_cf_rtl/`) it builds them with `run_u50_soc.py`; without it
 the BUILD receipts are **BLOCKED** and cite the shell receipt, never substituting it.  Exit code 0 = gate PASS,
-2 = gate BLOCKED or UNSUPPORTED (BUILD-07b always is BLOCKED while no platform is installed), 1 = something FAILED.
+2 = gate BLOCKED or UNSUPPORTED (BUILD-07b always is BLOCKED: the gate does not run `v++ --link`), 1 = something FAILED.
 `make` receipts go to `${CF_OUT_ROOT:-out}/`.  A Vivado step takes over an hour from VLEN 1024 on.
 
 Receipts go to `<out-root>/<UTC date>/<run_id>/<cell>/<stage>/manifest.json` (default out-root `out/`,
@@ -131,19 +131,24 @@ Kernel and `.xclbin` (the package step needs no platform; the link step does):
 
 ```sh
 python3 $S/run_u50_soc.py package --mode bl --vlen 128 --soc out/soc/bl_128    # <work>/xo/cacheflex_top.xo, link.cfg
-python3 $S/run_u50_soc.py link --mode bl --vlen 128 --platform <U50 .xpfm>     # v++ --link; exit 2 without the platform
-# on the U50 host (XRT, volatile load only): host/README.md, e.g.
-#   u50-run --device xrt:0 --program cacheflex_top.xclbin --elf <u50_board image>
+export PLATFORM_REPO_PATHS=<directory that holds xilinx_u50_gen3x16_xdma_5_202210_1/>
+python3 $S/link_u50.py --kernels <bundle>/kernels --out out/link               # v++ --link, 128 -> 256 -> 512, BL before CF
+python3 $S/make_bundle.py make --images out/sw_u50 --soc-work <work> --xclbin out/link --out <new bundle> --bundle-id <id>
 ```
+
+`link_u50.py` skips what is already linked from the same inputs, so a series can be started again, and `--to-step` /
+`--from-step` split one link into shorter jobs.  The `.xo` holds RTL: `v++` synthesizes and routes the kernel again inside the
+shell, which takes hours.  `run_u50_soc.py receipts` does not judge a finished link yet, so BUILD-07b stays BLOCKED until
+that is added; `link.json` and the reports next to it are what such a receipt needs.
 
 * `package` elaborates the packaged IP and fails on a black box.  `link.cfg` maps `m_axi_hbm` to HBM PC0 (the 256 MiB
   the SoC decodes) and asks for the stated clock.  Sign off timing again inside the shell after linking.
 * The SoC, the L2 and the shell run on the single `ap_clk`; the stated clock of each profile is in `STATED`
   (`run_u50_soc.py`).  Each step is one Vivado process and can be rerun alone with `--steps`; an `opt` step before `place`
   and `--split-synth` with a `synth_report` step cut the long ones of VLEN 1024 and 2048 into shorter jobs.
-* The build is **out of context on the bare XCU50**, because no U50 platform is installed here: routed WNS / TNS
-  are not an in-shell sign-off, and there is no `.xclbin`.  BUILD-07a (place, route, timing out of context) and
-  BUILD-07b (platform link and bitstream) are separate receipts, and BUILD-07b is BLOCKED for every profile.
+* The build is **out of context on the bare XCU50**: routed WNS / TNS are not an in-shell sign-off, and there is no
+  `.xclbin`.  BUILD-07a (place, route, timing out of context) and BUILD-07b (platform link and bitstream) are separate
+  receipts, and BUILD-07b is BLOCKED for every profile.
 * Capacity is judged after `opt_design`, and the receipt holds the utilization before and after it.  A width that does not
   fit the chip (BUILD-06, BUILD-07a) or the base_5 dynamic region (BUILD-07a) is UNSUPPORTED for exactly that part,
   variant, VLEN and DLEN.  [HW015_LANE_DECOUPLING.md](HW015_LANE_DECOUPLING.md) estimates what narrower lanes would save.
@@ -169,8 +174,11 @@ python3 $S/run_u50_soc.py link --mode bl --vlen 128 --platform <U50 .xpfm>     #
 ### On-card tests
 
 `board/board_plan.py` holds the exact commands, the expected outcome and the scope of every on-card test, and
-`board/board_session.py` runs them on the board host: [board/README.md](board/README.md).  Nothing here opens a remote
-session.  On this host the tests are BLOCKED receipts that name the bundle:
+`board/board_session.py` runs them on the board host: [board/README.md](board/README.md).  `scripts/board_remote.py` is the
+build-host side: `push`, `build`, `run` and `collect` copy the bundle over, start the session and bring all receipts, logs and
+telemetry back to `results/phase4/<bundle id>/<session>/`.  It prints the `ssh` / `rsync` commands and runs them only with
+`--execute --authorized-by "<who, when>"`; it is not a way around a session that refuses remote shells.  On this host the tests
+are BLOCKED receipts that name the bundle:
 
 ```sh
 make -C sw -j4 ENV=u50_board B=$PWD/out/sw_u50 all && make -C experiments/u50_rvv -j4 B=$PWD/out/sw_u50

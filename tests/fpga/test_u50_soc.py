@@ -714,7 +714,8 @@ def test_link_is_blocked_without_the_platform(tmp_path, monkeypatch, capsys):
     xo = run_u50_soc.work_dir("bl", 128) / "xo" / "cacheflex_top.xo"
     argv = ["run_u50_soc.py", "link", "--mode", "bl", "--vlen", "128"]
     monkeypatch.setattr(sys, "argv", argv)
-    assert run_u50_soc.main() == 1 and "run package first" in capsys.readouterr().out
+    monkeypatch.setattr(run_u50_soc.flow, "u50_platforms", lambda: [])
+    assert run_u50_soc.main() == 2 and "run package first" in capsys.readouterr().out
     xo.parent.mkdir(parents=True)
     xo.write_text("kernel\n")
     assert run_u50_soc.main() == 2 and "BLOCKED" in capsys.readouterr().out
