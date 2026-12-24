@@ -574,6 +574,39 @@ def test_memory_map(reg):
     assert all(v[1] <= 0x80000000 + rtl for k, v in lay.items() if k != "EXTENDED_RAM")
 
 
+def test_run_param_block(reg):
+    """CFPB: address, magic and layout are frozen, the page is reserved, and header and registry agree"""
+    mm = reg["memory_map"]
+    pb, lay = mm["run_param_layout"], {r["name"]: _rng(r) for r in mm["dram_layout"]}
+    assert (pb["id"], pb["region"]) == ("CFPB", "RUN_PARAMS")
+    assert lay["RUN_PARAMS"] == (0x8FEFF000, 0x8FF00000)
+    assert lay["HOST_SHARED"] == (0x8F000000, 0x8FEFF000) and lay["MAILBOX"][0] == 0x8FF00000
+    head = {f["name"]: f for f in pb["header"]}
+    assert {k: to_int(f["offset"]) for k, f in head.items()} == {"magic": 0, "version": 4, "count": 8, "reserved": 12}
+    assert to_int(head["magic"]["value"]).to_bytes(4, "little") == b"CFPB" and to_int(head["version"]["value"]) == 1
+    name, value = pb["param"]
+    assert (name["name"], to_int(name["offset"]), name["bytes"]) == ("name", 0, 24)
+    assert (value["name"], to_int(value["offset"]), value["type"]) == ("value", 24, "u64")
+    first, stride = to_int(pb["params_offset"]), to_int(pb["param_stride"])
+    assert (first, stride, pb["max_params"]) == (16, 32, 32) and first + stride * pb["max_params"] <= 4096
+    assert pb["reserved_names"] == ["RESULT_ADDR", "RESULT_SIZE"]
+    hdr = parse_c_defines(GENERATED / "cacheflex_memmap.h")
+    assert hdr["CF_MM_RUN_PARAMS_BASE"] == 0x8FEFF000 and hdr["CF_MM_HOST_SHARED_SIZE"] == 0x00EFF000
+    assert hdr["CF_PB_MAGIC_VALUE"] == 0x42504643 and hdr["CF_PB_PARAM_STRIDE"] == stride
+    assert hdr["CF_PB_PARAM_NAME_BYTES"] == 24 and hdr["CF_PB_MAX_PARAMS"] == 32
+    start = [t for t in reg["host_registers"]["control_rules"] if t.startswith("START is accepted only")]
+    assert len(start) == 1 and "[0x8FEFF000, 0x8FF00000)" in start[0] and "state is validated first" in start[0]
+
+
+def test_completion_rules(reg):
+    """one rule per phase: quiescence, guest cache flush (0x05), AXI drain (BUSY kept, 0x03), SOFT_RESET response"""
+    quiet, flush, drain, reset = reg["host_registers"]["completion_rules"]
+    assert "STATUS.BUSY == 0 and nothing else" in quiet
+    assert "ERROR_CODE = 0x05" in flush and "keeps its own ERROR_CODE" in flush and "neither DONE nor FAULT" in flush
+    assert "ERROR_CODE = 0x03" in drain and "FAULT together with BUSY == 1" in drain
+    assert "not quiescence" in reset
+
+
 def test_host_registers(reg):
     hr = reg["host_registers"]
     offs = [to_int(r["offset"]) for r in hr["registers"]]

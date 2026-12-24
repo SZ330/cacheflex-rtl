@@ -75,7 +75,7 @@ void cf_app_export_begin(void) {
   g_rb_bytes = (size_t)cf_app_param(U50_PB_RESULT_SIZE, U50_RB_DEFAULT_BYTES);
   /* only the staging region may hold results: anything else is this program's or the monitor's memory */
   if (gpa % U50_RB_PAGE_BYTES || gpa < CF_MM_HOST_SHARED_BASE || g_rb_bytes < U50_RB_PAGE_BYTES ||
-      g_rb_bytes > U50_PB_GPA - CF_MM_HOST_SHARED_BASE || gpa - CF_MM_HOST_SHARED_BASE > U50_PB_GPA - CF_MM_HOST_SHARED_BASE - g_rb_bytes) {
+      g_rb_bytes > CF_MM_HOST_SHARED_SIZE || gpa - CF_MM_HOST_SHARED_BASE > CF_MM_HOST_SHARED_SIZE - g_rb_bytes) {
     cf_printf("CFRES {\"kind\":\"error\",\"what\":\"result buffer outside HOST_SHARED\",\"gpa\":\"0x%lx\",\"bytes\":%lu}\n",
               (unsigned long)gpa, (unsigned long)g_rb_bytes);
     cf_exit(4);

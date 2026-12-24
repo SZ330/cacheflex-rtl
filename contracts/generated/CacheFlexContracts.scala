@@ -1,13 +1,13 @@
 // GENERATED FILE - DO NOT EDIT.
 // Source: contracts/interface_registry.json v1.0.0
-// Registry SHA-256: 1e1f81168b2ce4e9beb35db0e2aceaa48c28afc752481d9440345aef1d2763ad
+// Registry SHA-256: c7bfe21a250868220f2dc0a4aa6d94cfb6e0470b4af6f2d7ba03c7d757d82f4c
 // Regenerate: python3 contracts/gen_contracts.py --generate ; verify: --check
 package cacheflex.contracts
 
 /** Frozen Phase-0 CacheFlex constants (pure Scala; wrap *Bitpat strings with chisel3.util.BitPat). */
 object CacheFlexContracts {
   val RegistryVersion: String = "1.0.0"
-  val RegistrySha256: String = "1e1f81168b2ce4e9beb35db0e2aceaa48c28afc752481d9440345aef1d2763ad"
+  val RegistrySha256: String = "c7bfe21a250868220f2dc0a4aa6d94cfb6e0470b4af6f2d7ba03c7d757d82f4c"
   val ProjectAbiVersion: Long = 0x00010000L
   val SpmIsaVersion: Int = 0x0100
 
@@ -287,7 +287,9 @@ object CacheFlexContracts {
     val CF_SPILL_BACKING_BASE: Long = 0x8E000000L
     val CF_SPILL_BACKING_SIZE: Long = 0x01000000L
     val HOST_SHARED_BASE: Long = 0x8F000000L
-    val HOST_SHARED_SIZE: Long = 0x00F00000L
+    val HOST_SHARED_SIZE: Long = 0x00EFF000L
+    val RUN_PARAMS_BASE: Long = 0x8FEFF000L
+    val RUN_PARAMS_SIZE: Long = 0x00001000L
     val MAILBOX_BASE: Long = 0x8FF00000L
     val MAILBOX_SIZE: Long = 0x00100000L
     val EXTENDED_RAM_BASE: Long = 0x90000000L

@@ -12,17 +12,19 @@
  * The header page is written with state OPEN first and COMPLETE last.  The host zeroes that page before
  * START, so a buffer of an earlier run is never read as the result of this one.
  *
- * Run parameters (host -> guest): the last page of HOST_SHARED holds a "CFPB" block of name / value pairs
- * the host writes before START.  It names the workload of a run and the configured result buffer, which the
- * guest cannot read from the host registers.  Without a valid block the compiled-in defaults apply: the
- * registry's default result buffer (HOST_SHARED) without that page.
+ * Run parameters (host -> guest): the reserved page RUN_PARAMS between HOST_SHARED and the mailbox holds a
+ * "CFPB" block of name / value pairs the host writes before START.  It names the workload of a run and the
+ * configured result buffer, which the guest cannot read from the host registers.  Without a valid block the
+ * compiled-in defaults apply, with HOST_SHARED as the result buffer.  Address, magic and layout are frozen in the
+ * registry (memory_map.run_param_layout); the U50_PB_* names below are its generated constants.
  *
- * All fields are little-endian.  Neither block is part of MEM-MAP-1 / HREG-MAP-1; both live in memory those
- * maps already give to host <-> guest staging.
+ * All fields are little-endian.  The CFRB image is a convention of these programs, not part of the registry: it
+ * lives in the result buffer, whose contents the registry leaves to the program.
  */
 #ifndef U50_RESULT_FMT_H
 #define U50_RESULT_FMT_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "cacheflex_memmap.h"
@@ -138,14 +140,14 @@ CF_STATIC_ASSERT(sizeof(u50_rb_header_t) + U50_RB_MAX_SECTIONS * sizeof(u50_rb_s
 #define U50_VSTART_BYTE(group, vlenb) (((group) & 1u) == 0u ? 0u : (vlenb) > 64u ? (vlenb) : 64u)
 
 /* ---- run parameters --------------------------------------------------------------------------- */
-#define U50_PB_MAGIC 0x42504643u /* "CFPB" */
-#define U50_PB_VERSION 1u
-#define U50_PB_BYTES 4096u
-#define U50_PB_GPA (CF_MM_HOST_SHARED_BASE + CF_MM_HOST_SHARED_SIZE - U50_PB_BYTES)
-#define U50_PB_NAME_BYTES 24u
-#define U50_PB_MAX_PARAMS 32u
-#define U50_PB_RESULT_ADDR "RESULT_ADDR"
-#define U50_PB_RESULT_SIZE "RESULT_SIZE"
+#define U50_PB_MAGIC CF_PB_MAGIC_VALUE /* "CFPB" */
+#define U50_PB_VERSION CF_PB_VERSION_VALUE
+#define U50_PB_BYTES ((unsigned)CF_MM_RUN_PARAMS_SIZE)
+#define U50_PB_GPA CF_MM_RUN_PARAMS_BASE
+#define U50_PB_NAME_BYTES CF_PB_PARAM_NAME_BYTES
+#define U50_PB_MAX_PARAMS CF_PB_MAX_PARAMS
+#define U50_PB_RESULT_ADDR CF_PB_NAME_RESULT_ADDR
+#define U50_PB_RESULT_SIZE CF_PB_NAME_RESULT_SIZE
 
 typedef struct u50_pb_param {
   char name[U50_PB_NAME_BYTES]; /* NUL-terminated */
@@ -158,9 +160,14 @@ typedef struct u50_pb_block {
 } u50_pb_block_t;
 
 CF_STATIC_ASSERT(sizeof(u50_pb_block_t) <= U50_PB_BYTES, "CFPB page");
+CF_STATIC_ASSERT(offsetof(u50_pb_block_t, magic) == CF_PB_MAGIC_OFFSET && offsetof(u50_pb_block_t, version) == CF_PB_VERSION_OFFSET &&
+                     offsetof(u50_pb_block_t, count) == CF_PB_COUNT_OFFSET && offsetof(u50_pb_block_t, reserved) == CF_PB_RESERVED_OFFSET &&
+                     offsetof(u50_pb_block_t, param) == CF_PB_PARAMS_OFFSET && sizeof(u50_pb_param_t) == CF_PB_PARAM_STRIDE &&
+                     offsetof(u50_pb_param_t, name) == CF_PB_PARAM_NAME_OFFSET && offsetof(u50_pb_param_t, value) == CF_PB_PARAM_VALUE_OFFSET,
+                 "CFPB layout of the registry");
 
-/* default result buffer: HOST_SHARED up to the parameter page */
+/* default result buffer */
 #define U50_RB_DEFAULT_GPA CF_MM_HOST_SHARED_BASE
-#define U50_RB_DEFAULT_BYTES (CF_MM_HOST_SHARED_SIZE - U50_PB_BYTES)
+#define U50_RB_DEFAULT_BYTES CF_MM_HOST_SHARED_SIZE
 
 #endif /* U50_RESULT_FMT_H */

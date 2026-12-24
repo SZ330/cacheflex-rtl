@@ -19,6 +19,7 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 | R9 | Manager, OSK-012 multi-task alignment (SPE-76 spec review) | Save, check and spill the per-thread `ctx.way_mask`, never the global `ACTIVE_WAYS[8:1]` (which may hold other tasks' retained ways): verify `(ctx.way_mask & ~ACTIVE_WAYS) == 0` and spill with `spm_deallocate(ctx.way_mask, PRESERVE = 1)`; the spilled restore refills with `spm_cp` only the spilled slots inside the saved `[spm_base, spm_bound)` window (windows smaller than a 64 KiB way never trap `BOUNDS`), then waits for `PENDING_BRIDGES == 0` before restoring the saved ENABLE |
 | R10 | Coordinator, Phase-0 spec edits landed with this work (ISA_ABI §§1-4, MICROARCH_HW §§1, 4, COMPILER_SW §3, OS_LINUX §3, U50_FPGA_HOST §3, BENCHMARK_PERF §2) | Encoding cells name every fixed field (`funct7`/`[31:26]`/`rd`/`rs2` = 0, `vm` = `[25]`), which together make up exactly the frozen decode masks; `spm_deallocate(PRESERVE = 1)` spills only live `X_STATE` slots, so OSK-012 zero-fills the in-window backing buffer before `spm_deallocate(ctx.way_mask, PRESERVE = 1)` and never writes the raw saved `spm_ctl` word; `spm_status[55:40]` is `ISA_VER` and `spm_ctl` reserved bits are WARL 0; MMIO window `0x0200_0000`-`0x5FFF_FFFF` with the Chipyard DTB regions; `InclusiveCache` extension with `subBankingFactor = 8` and `HW-SAFE-01` race guards; 8-field `cf_caps_t` and the SW-009 thresholds/input ranges in COMPILER_SW §3; LNX-OVL-01 (G5C): RTL `medeleg[24]` + full 64-bit `stval`, OpenSBI overlay, `do_trap_spm_fault` with `struct cacheflex_ctx` and SIGSEGV/SIGBUS, `LNX-T07b` direct U->S delivery next to an unchanged `LNX-T07`; host registers at `HOST_REG_BASE` + relative offset; co-design rules `CD-001`-`CD-012` |
 | R11 | Human owner, `DEC-SYS22-G5L-PARALLEL-2026-12-22`, signed off 2026-12-22 (SPEC.md §4 under §2; cross-referenced in SPEC §§5-6, OS_LINUX §3, VERIFICATION §§1, 4, with the matching `128/256` classification text in BENCHMARK_PERF §§1, 4) | `SYS-22` exception for `G5L-RTL` (`linux_bl`) only: once all 16 `G5L-RTL` cells PASS at `VLEN=128` and then at `VLEN=256`, the widths 512, 1024 and 2048 may run concurrently. `G3`, `G5C-RTL` and U50 flows keep the strict ascending order. Scope, rationale, evidence and the registry-version exception: section "R11" below |
+| R12 | Manager / owner answers to the TASK-22 (Gate G5) spec questions 4 and 5, 2026-12-24 | Run-parameter block `CFPB` frozen: page `RUN_PARAMS` `[0x8FEFF000, 0x8FF00000)`, magic `0x42504643`, `memory_map.run_param_layout`; `HOST_SHARED` ends at `0x8FEFF000`; `START` rejects an image or result over the page (`0x02`, after the state check). Completion rules (`host_registers.completion_rules`): quiescence is `BUSY == 0`; cache-flush deadline `0x05`; AXI drain deadline `0x03` or early `FAULT` with `BUSY == 1`; bounded `SOFT_RESET` response. Details, open version question and the state of the RTL in R12 below |
 
 ## R11 - DEC-SYS22-G5L-PARALLEL-2026-12-22: parallel G5L-RTL research widths
 
@@ -96,6 +97,28 @@ on a prose-only reconciliation, directed by the SOLACE Manager under `SPEC.md` �
 text that now matches the ratified decision. No constant, encoding, offset, field or layout changed, no generated artifact
 carries the text, and the regenerated `contracts/generated/*` differ only in the registry SHA-256. A bump would invalidate
 every committed receipt, because validators compare `spec_revisions.interface_registry_version` with the registry.
+
+## R12 - CFPB run-parameter block and completion rules (Gate G5, TASK-22)
+
+**Decision.** The guest cannot read the host registers, so the host passes `RESULT_ADDR`, `RESULT_SIZE` and the parameters
+of a bare-metal run in one reserved page. The registry freezes its address, magic, version, header, entry layout and rules
+(`memory_map.run_param_layout`); `host/include/u50_result_fmt.h` takes them from `contracts/generated/cacheflex_memmap.h` and
+checks the C layout against them at compile time. The layout is the one the host tools and guest programs already used;
+only `HOST_SHARED` changed: it is one page shorter (`0x00EFF000`), and the page is a region of its own.
+
+**Completion.** `host_registers.completion_rules` writes down what the shell RTL, the host library and the mock device do.
+No register, bit or error code changed.
+
+**RTL not yet in line with one rule.** `cf_u50_hreg_ctrl.sv` does not compare the ranges with the page at `START`. The change
+is written and tested, and waits in `fpga/u50/pending/` for the bitstream rebuild that follows the `tt_store_buffer.sv` fix,
+because it would make every BUILD-06 / BUILD-07a receipt stale. Until then the host library refuses such a run before `START`.
+
+**Registry version - open.** `registry_version` stays `1.0.0`, and no owner exception for that has been recorded. This change
+adds constants and shortens a region, so it is not the prose-only case that `registry.change_policy` exempts: the policy asks
+for a bump. A bump would make every committed `PASS` receipt invalid, because the validators
+(`contracts/cfcontracts/receipt.py`, `tests/oracle/cforacle/receipts.py`, the generated schema) accept only receipts of exactly
+the registry's version. The owner has to choose: record an exception, or bump to `1.1.0` together with a rule for receipts of
+earlier versions. The generated artifacts carry the new registry SHA-256, which tells the two states apart.
 
 ## Worker-level choices (needing confirmation where noted)
 

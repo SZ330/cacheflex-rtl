@@ -327,6 +327,23 @@ def test_t08_host_wall_clock_backstop(tmp_path):
     assert run["recovery"] == "halt_quiesced"
 
 
+@pytest.mark.parametrize("op,sel,outcome,err,recovery", [
+    ("TRAP", "mock:drain=1000000000000", "GUEST_TRAP", "GUEST_TRAP", "not_quiesced"),   # the AXI side never drains
+    ("NOP", "mock:drain=1000000000000", "AXI", "HBM_AXI_ERROR", "not_quiesced"),
+    ("NOP", "mock:drain=200000", "AXI", "HBM_AXI_ERROR", None),                         # drains, but after the deadline
+    ("NOP", "mock:flush_overrun=1", "TIMEOUT", "TIMEOUT", None),                        # cache flush before DONE
+    ("TRAP", "mock:flush_overrun=1", "GUEST_TRAP", "GUEST_TRAP", None),                 # ... never hides a trap
+])
+def test_t08_completion_deadlines(tmp_path, op, sel, outcome, err, recovery):
+    g = h.make_guest(tmp_path, text=h.cfmg(op, work=100))
+    r = h.run("run", "--device", sel, *g.args(), "--timeout-ms", "60000", tmp_path=tmp_path, expect=1).r
+    run = r["host"]["run"]
+    assert (r["host"]["outcome"], run["device_error_name"], run["recovery"]) == (outcome, err, recovery)
+    status = int(run["status_reg"], 16)
+    assert status & h.C["CF_HREG_STATUS_FAULT"] and not status & h.C["CF_HREG_STATUS_DONE"] and r["status"] == "FAIL"
+    assert bool(status & h.C["CF_HREG_STATUS_BUSY"]) == (recovery == "not_quiesced")
+
+
 def test_t08_heartbeat_stall(tmp_path):
     g = h.make_guest(tmp_path, text=h.cfmg("HANG"))
     r = h.run("run", "--device", "mock", *g.args(), "--timeout-ms", "10000", "--stall-ms", "40", tmp_path=tmp_path,
@@ -423,6 +440,7 @@ def test_t10_guest_axi_requests_range_guarded(tmp_path, text, outcome, err):
     (["--result-gpa", "0xfffffffffffff000", "--result-size", "0x2000"], "OVERFLOW"),
     (["--result-gpa", "0x80000000", "--result-size", "4096"], "OVERLAP"),   # over the guest image
     (["--result-gpa", "0x8ff00000", "--result-size", "4096"], "OVERLAP"),   # over the mailbox
+    (["--result-gpa", "0x8feff000", "--result-size", "4096"], "OVERLAP"),   # over the run-parameter page
     (["--result-gpa", "0x8f000000", "--result-size", "0x100000000"], "RANGE"),
     (["--entry", "0x80000002"], "ALIGN"),
     (["--entry", "0x8f000000"], "RANGE"),

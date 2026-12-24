@@ -267,7 +267,7 @@ def guest_run(tmp_path, img, require="load_store_stream", extra=(), expect=2, **
 
 def params(tmp_path):
     """Run-parameter page the host left in guest memory."""
-    gpa = h.MM["HOST_SHARED_BASE"] + h.MM["HOST_SHARED_SIZE"] - PAGE
+    gpa = h.MM["RUN_PARAMS_BASE"]
     h.run("dump", "--device", "mock:state=%s" % (tmp_path / "card.state"), "--gpa", h.hx(gpa), "--size", str(PAGE), "--out",
           tmp_path / "params.bin", tmp_path=tmp_path)
     b = (tmp_path / "params.bin").read_bytes()
@@ -307,9 +307,20 @@ def test_params_reach_the_guest_and_do_not_outlive_the_run(tmp_path):
     img = image([copy_section()])
     base, size = h.MM["HOST_SHARED_BASE"], h.MM["HOST_SHARED_SIZE"]
     guest_run(tmp_path, img, extra=["--param", "CF_GEMM_CASES=0x80", "--param", "CF_GEMM_FULL=1"])
-    assert params(tmp_path) == {"CF_GEMM_CASES": 0x80, "CF_GEMM_FULL": 1, "RESULT_ADDR": base, "RESULT_SIZE": size - PAGE}
+    assert params(tmp_path) == {"CF_GEMM_CASES": 0x80, "CF_GEMM_FULL": 1, "RESULT_ADDR": base, "RESULT_SIZE": size}
     guest_run(tmp_path, img, extra=["--result-gpa", h.hx(base + 0x10000), "--result-size", "0x100000"])
     assert params(tmp_path) == {"RESULT_ADDR": base + 0x10000, "RESULT_SIZE": 0x100000}
+
+
+@pytest.mark.parametrize("extra", [
+    ["--result-gpa", "0x8f000000", "--result-size", "0xf00000"],    # HOST_SHARED and the page
+    ["--result-gpa", "0x8feff000", "--result-size", "0x1000"],
+    ["--input-gpa", "0x8feff000"],
+])
+def test_nothing_may_cover_the_parameter_page(tmp_path, extra):
+    r = guest_run(tmp_path, image([copy_section()]), extra=extra, expect=1).r
+    assert r["host"]["outcome"] == "OVERLAP" and "run-parameter page" in r["host"]["error"]
+    assert r["host"].get("run") is None or r["host"]["run"]["launched"] is False
 
 
 @pytest.mark.parametrize("extra", [

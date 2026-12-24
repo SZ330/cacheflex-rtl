@@ -1968,8 +1968,14 @@
       {
         "name": "HOST_SHARED",
         "base": "0x8F000000",
-        "size": "0x00F00000",
-        "use": "host<->guest DMA staging and default result buffer (non-coherent: explicit clean/invalidate)"
+        "size": "0x00EFF000",
+        "use": "host<->guest DMA staging and default result buffer (non-coherent: explicit clean/invalidate); ends below the run-parameter page"
+      },
+      {
+        "name": "RUN_PARAMS",
+        "base": "0x8FEFF000",
+        "size": "0x00001000",
+        "use": "reserved: run-parameter block CFPB (run_param_layout), [0x8FEFF000, 0x8FF00000); never part of an image, input or result buffer"
       },
       {
         "name": "MAILBOX",
@@ -2087,6 +2093,61 @@
         "type": "u64"
       }
     ],
+    "run_param_layout": {
+      "id": "CFPB",
+      "region": "RUN_PARAMS",
+      "header": [
+        {
+          "name": "magic",
+          "offset": "0x00",
+          "type": "u32",
+          "value": "0x42504643"
+        },
+        {
+          "name": "version",
+          "offset": "0x04",
+          "type": "u32",
+          "value": "0x00000001"
+        },
+        {
+          "name": "count",
+          "offset": "0x08",
+          "type": "u32"
+        },
+        {
+          "name": "reserved",
+          "offset": "0x0C",
+          "type": "u32"
+        }
+      ],
+      "params_offset": "0x10",
+      "param_stride": "0x20",
+      "max_params": 32,
+      "param": [
+        {
+          "name": "name",
+          "offset": "0x00",
+          "type": "char",
+          "bytes": 24
+        },
+        {
+          "name": "value",
+          "offset": "0x18",
+          "type": "u64"
+        }
+      ],
+      "reserved_names": [
+        "RESULT_ADDR",
+        "RESULT_SIZE"
+      ],
+      "rules": [
+        "The block is little-endian: the magic 0x42504643 is stored as the bytes 'C' 'F' 'P' 'B'. count is the number of valid entries of the parameter array (at most max_params); a name is NUL-terminated ASCII, unique in the block; reserved is 0.",
+        "The guest cannot read the host registers, so RESULT_ADDR and RESULT_SIZE in the block repeat the values of the registers of the same name; the host sets both in every block it writes.",
+        "The host writes the whole page and syncs it to the device after BUSY == 0 and before START; the guest invalidates the page before it reads it (a guest released from reset with cold caches already meets this) and never writes it.",
+        "The page [0x8FEFF000, 0x8FF00000) is reserved: CONTROL.START rejects an IMAGE or RESULT range that overlaps it with ERROR_CODE = 0x02 (host_registers.control_rules); the host library refuses an image, input or result buffer that overlaps it before it issues START, and the guest refuses such a RESULT range.",
+        "A guest that finds another magic, another version or count > max_params uses its compiled-in defaults, with HOST_SHARED as the result buffer. The block is defined for bare_metal; linux_* modes do not use it."
+      ]
+    },
     "mailbox_states": [
       {
         "name": "MB_STATE_RESET",
@@ -2380,8 +2441,14 @@
     ],
     "control_rules": [
       "Legal CONTROL writes are 0x0 (no-op) or exactly one of START, HALT, SOFT_RESET, CLEAR_DONE_ERROR; any other value (multiple bits or bits [31:4]) is rejected with ERROR_CODE = 0x01 and no other state change. A rejected command never overwrites a latched fault: while sticky STATUS.FAULT == 1, ERROR_CODE and FAULT_PC keep the first fault until CLEAR_DONE_ERROR or SOFT_RESET.",
-      "START is accepted only when STATUS.BUSY == 0, sticky STATUS.DONE == 0, sticky STATUS.FAULT == 0 and STATUS.HBM_READY == 1. A START rejected for state sets ERROR_CODE = 0x01 when BUSY == 1, DONE == 1 or HBM_READY == 0; when FAULT == 1 it is rejected without touching ERROR_CODE, which keeps the already-latched fault code. A START in a legal state is further accepted only when ENTRY_PC is 4-byte aligned and inside [IMAGE_ADDR, IMAGE_ADDR + IMAGE_SIZE), IMAGE_ADDR and RESULT_ADDR are 4 KiB (4096-byte) aligned, IMAGE_SIZE and RESULT_SIZE are non-zero, both ranges lie inside the DRAM window without 64-bit wrap, and the IMAGE and RESULT ranges do not overlap (HREG ABI v1 0x00010000 has no in-place declaration, so any overlap is rejected); otherwise ERROR_CODE = 0x02 (bounds).",
+      "START is accepted only when STATUS.BUSY == 0, sticky STATUS.DONE == 0, sticky STATUS.FAULT == 0 and STATUS.HBM_READY == 1. A START rejected for state sets ERROR_CODE = 0x01 when BUSY == 1, DONE == 1 or HBM_READY == 0; when FAULT == 1 it is rejected without touching ERROR_CODE, which keeps the already-latched fault code. The state is validated first: the ranges are looked at only when it is legal. A START in a legal state is further accepted only when ENTRY_PC is 4-byte aligned and inside [IMAGE_ADDR, IMAGE_ADDR + IMAGE_SIZE), IMAGE_ADDR and RESULT_ADDR are 4 KiB (4096-byte) aligned, IMAGE_SIZE and RESULT_SIZE are non-zero, both ranges lie inside the DRAM window without 64-bit wrap, and the IMAGE and RESULT ranges do not overlap (HREG ABI v1 0x00010000 has no in-place declaration, so any overlap is rejected), and neither of them overlaps the reserved run-parameter page RUN_PARAMS [0x8FEFF000, 0x8FF00000) (memory_map.run_param_layout); otherwise ERROR_CODE = 0x02 (bounds).",
       "HALT and SOFT_RESET quiesce CPU, AXI and SPM traffic and never leave a stale DONE."
+    ],
+    "completion_rules": [
+      "Quiescence is STATUS.BUSY == 0 and nothing else: the guest is in reset and every AXI transaction it issued has been answered. STATUS.FAULT, STATUS.DONE, IRQ_STATUS or the write response of a CONTROL command does not imply it. The host reuses guest memory (image, input, result, run-parameter page) or issues START only after it has read BUSY == 0.",
+      "Guest cache-flush deadline: DONE is set only after the guest's mailbox, log and result buffer were written back to HBM. While that write-back runs the host sees BUSY == 1 and neither DONE nor FAULT: a fault of the guest is held inside the card. The write-back is bounded. If it overruns, the run ends in FAULT, never in DONE: ERROR_CODE = 0x05 when the guest had finished without a fault; a guest that had already faulted keeps its own ERROR_CODE and FAULT_PC. The overrun ends the run like any other event and does not shorten the AXI drain that follows.",
+      "AXI drain deadline: every end of a run waits for the transactions already issued, and BUSY stays 1 until they are answered, however long that takes. This is the only phase in which the host can see FAULT together with BUSY == 1: when the transactions have not drained within a bounded number of cycles, a pending fault is published (STATUS.FAULT, ERROR_CODE, FAULT_PC, IRQ_STATUS.FAULT_IRQ), and a pending DONE becomes FAULT with ERROR_CODE = 0x03. The fault is not reported a second time when BUSY clears.",
+      "The write response of CONTROL.SOFT_RESET is a bounded acknowledgement, not quiescence: it is returned when the reset has completed or, at the latest, when the AXI drain deadline expires. In the second case BUSY stays 1, and the registers are cleared when the drain completes."
     ],
     "status_bits": [
       {

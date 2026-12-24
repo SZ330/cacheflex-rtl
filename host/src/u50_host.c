@@ -1026,6 +1026,16 @@ static int validate_descriptors(u50_device_t *d, const u50_run_opts_t *o, uint64
         u50_set_err(d, "result buffer overlaps the mailbox / log ring or the guest-private spill pool");
         return U50_E_OVERLAP;
     }
+    const struct { const char *what; uint64_t gpa, size; } use[] = {{"image", g->image_gpa, g->image_size},
+                                                                    {"result", d->result_gpa, d->result_size},
+                                                                    {"input", o->input_gpa, o->input_size}};
+    for (size_t i = 0; i < sizeof(use) / sizeof(use[0]); i++)
+        if (use[i].size && use[i].gpa + use[i].size >= use[i].gpa &&
+            ranges_overlap(use[i].gpa, use[i].size, CF_MM_RUN_PARAMS_BASE, CF_MM_RUN_PARAMS_SIZE)) {
+            u50_set_err(d, "%s buffer overlaps the reserved run-parameter page [0x%llx, +0x%llx)", use[i].what,
+                        (unsigned long long)CF_MM_RUN_PARAMS_BASE, (unsigned long long)CF_MM_RUN_PARAMS_SIZE);
+            return U50_E_OVERLAP;
+        }
     int ov_img = ranges_overlap(g->image_gpa, g->image_size, d->result_gpa, d->result_size);
     int ov_in = o->input_size && ranges_overlap(o->input_gpa, o->input_size, d->result_gpa, d->result_size);
     if (o->input_size && (rc = u50_check_buffer(d, o->input_gpa, o->input_size))) return rc;
@@ -1165,7 +1175,7 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
     u50_logf(d, "{\"ev\":\"launched\",\"run_token\":%u,\"entry\":\"0x%llx\",\"timeout_cycles\":%u}", ri.run_token,
              (unsigned long long)entry, ri.timeout_cycles);
 
-    uint64_t t0 = u50_now_ns(), last_tel = t0, hb_change = t0;
+    uint64_t t0 = u50_now_ns(), last_tel = t0, hb_change = t0, fault_since = 0;
     uint64_t grace_ms = o.timeout_ms / 10 > 100 ? o.timeout_ms / 10 : 100;
     uint64_t deadline = t0 + (o.timeout_ms + grace_ms) * 1000000ull;
     uint32_t hb = 0, hb_prev = 0;
@@ -1194,6 +1204,12 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
             break;
         }
         uint64_t now = u50_now_ns();
+        if (st & CF_HREG_STATUS_FAULT) { /* published while the AXI side still drains: report it, not a timeout of the host */
+            if (!fault_since) fault_since = now;
+            if (now - fault_since > U50_QUIESCE_TIMEOUT_MS * 1000000ull) break;
+            d->ops->wait_us(d->ctx, o.poll_us);
+            continue;
+        }
         if (u50_cancel_requested()) {
             ri.interrupted = 1;
             host_stop(d, &ri, U50_E_INTERRUPTED, "interrupted by host signal after launch");
@@ -1246,6 +1262,11 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
             if (rc == U50_E_TIMEOUT) ri.timed_out = 1;
             snprintf(ri.detail, sizeof(ri.detail), "device FAULT, ERROR_CODE 0x%02x, FAULT_PC 0x%llx, mcause %llu",
                      ri.device_error, (unsigned long long)ri.fault_pc, (unsigned long long)ri.mb_mcause);
+            if (ri.status & CF_HREG_STATUS_BUSY) { /* guest memory stays off limits until BUSY == 0 */
+                size_t n = strlen(ri.detail);
+                snprintf(ri.detail + n, sizeof(ri.detail) - n, "; BUSY still set, the AXI side did not drain");
+                u50_strlcpy(ri.recovery, "not_quiesced", sizeof(ri.recovery));
+            }
         } else if (ri.status & CF_HREG_STATUS_DONE) {
             if (ri.run_token_echo != ri.run_token) {
                 rc = U50_E_DEVICE_FAULT;

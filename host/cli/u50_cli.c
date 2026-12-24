@@ -258,7 +258,7 @@ static void merge_report(const u50_json_t *j, u50_json_t *r) {
 }
 
 /* Describe the run to a bare-metal program: the configured result buffer and the --param values, in the CFPB
- * page at the end of HOST_SHARED (u50_result_fmt.h).  Written before every START, so a block of an earlier run
+ * page (RUN_PARAMS, u50_result_fmt.h).  Written before every START, so a block of an earlier run
  * never applies.  Raw images and Linux bundles have no reader for it and get none. */
 static int write_run_params(cli_t *c, u50_device_t *d, uint64_t result_gpa, uint64_t result_size, uint64_t inlen,
                             char *err, size_t errlen) {
@@ -269,16 +269,16 @@ static int write_run_params(cli_t *c, u50_device_t *d, uint64_t result_gpa, uint
         snprintf(err, errlen, "--param / --oracle need a bare-metal guest loaded with --manifest");
         return U50_E_INVAL;
     }
-    if (inlen && c->input_gpa < U50_PB_GPA + U50_PB_BYTES && U50_PB_GPA < c->input_gpa + inlen) {
-        if (!c->nparam && !c->oracle) return U50_OK; /* the page is the caller's input buffer */
-        snprintf(err, errlen, "the input buffer covers the run-parameter page at 0x%llx", (unsigned long long)U50_PB_GPA);
-        return U50_E_INVAL;
+    if ((inlen && c->input_gpa < U50_PB_GPA + U50_PB_BYTES && U50_PB_GPA < c->input_gpa + inlen) ||
+        (result_gpa < U50_PB_GPA + U50_PB_BYTES && U50_PB_GPA < result_gpa + result_size)) {
+        snprintf(err, errlen, "the input or result buffer covers the reserved run-parameter page at 0x%llx",
+                 (unsigned long long)U50_PB_GPA);
+        return U50_E_OVERLAP;
     }
     u50_pb_block_t b;
     memset(&b, 0, sizeof(b));
     b.magic = U50_PB_MAGIC, b.version = U50_PB_VERSION, b.count = c->nparam + 2;
     memcpy(b.param, c->param, c->nparam * sizeof(b.param[0]));
-    if (result_gpa < U50_PB_GPA && result_gpa + result_size > U50_PB_GPA) result_size = U50_PB_GPA - result_gpa;
     u50_strlcpy(b.param[c->nparam].name, U50_PB_RESULT_ADDR, U50_PB_NAME_BYTES);
     b.param[c->nparam].value = result_gpa;
     u50_strlcpy(b.param[c->nparam + 1].name, U50_PB_RESULT_SIZE, U50_PB_NAME_BYTES);
@@ -364,7 +364,7 @@ static int run_once(cli_t *c, u50_device_t *d, int rep, u50_json_t *collect, con
         if (c->console_out) u50_strlcpy(console, c->console_out, sizeof(console));
         else if (dir[0]) snprintf(console, sizeof(console), "%s/console.log", dir);
         uint64_t rgpa = c->has_result ? c->result_gpa : CF_MM_HOST_SHARED_BASE;
-        uint64_t rsize = c->has_result ? c->result_size : c->oracle ? U50_RB_DEFAULT_BYTES : CF_MM_HOST_SHARED_SIZE;
+        uint64_t rsize = c->has_result ? c->result_size : CF_MM_HOST_SHARED_SIZE;
         if (c->has_result || c->oracle) rc = u50_set_result_buffer(d, rgpa, rsize);
         if (rc) u50_strlcpy(err, u50_last_error(d), sizeof(err));
         else rc = write_run_params(c, d, rgpa, rsize, in ? inlen : 0, err, sizeof(err));

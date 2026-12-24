@@ -599,6 +599,26 @@ TB_TEST(flush_bound_of_a_finished_guest_reports_its_pc) {
     TB_EQ(h.rd64(FAULT_PC_LO), 0x80000ABCull, "FAULT_PC = guest PC, as for the watchdog");
 }
 
+TB_TEST(flush_deadline_does_not_shorten_the_axi_drain) {
+    for (uint32_t code : {uint32_t(E_TIMEOUT), uint32_t(E_TRAP)}) {     // finished guest / guest that had faulted
+        H h;
+        h.program_ok();
+        h.start_ok();
+        h.d->axi_idle_i = 0;                                            // still draining when the flush gives up
+        h.d->guest_fault_code_i = code; h.d->guest_fault_pc_i = 0x80000008ull;
+        h.pulse(h.d->guest_fault_i);
+        h.ticks(20);
+        TB_EQ(h.st() & (S_BUSY | S_DONE | S_FAULT), S_BUSY, "BUSY until the AXI side is idle");
+        for (int i = 0; i < TB_DRAIN + 500 && !(h.st() & S_FAULT); i++) h.tick();
+        TB_EQ(h.st() & (S_BUSY | S_DONE | S_FAULT), S_BUSY | S_FAULT, "FAULT at the drain deadline, still BUSY");
+        TB_EQ(h.err(), code, "the code of the run, not 0x03");
+        h.d->axi_idle_i = 1;
+        h.wait_idle();
+        TB_EQ(h.st(), S_HALTED | S_HBM | S_FAULT, "BUSY clears with the drain");
+        TB_EQ(h.err(), code, "ERROR_CODE kept");
+    }
+}
+
 TB_TEST(soft_reset_clears_state) {
     H h;
     h.wr_ok(RUN_ID, 77);

@@ -54,6 +54,8 @@ Select a device with `--device`. If you don't, the CLI uses `$U50_DEVICE`, and t
 - Every guest physical address the host hands over must be 4 KiB aligned: `IMAGE_ADDR`, `RESULT_ADDR`, input buffers, every `u50_bo_write` / `u50_sync` / `u50_upload` / `u50_download` range, and each manifest segment. The Linux Image must be 2 MiB aligned.
 - Sizes are any positive byte length inside the DRAM window, with no 64-bit wraparound.
 - HREG v1 (`ABI_VERSION 0x00010000`) has no in-place mode. If the image or input overlaps the result buffer, the run is rejected with `OVERLAP`; the device itself rejects it with `ERROR_CODE 0x02`.
+- The run-parameter page `RUN_PARAMS` (`[0x8FEFF000, 0x8FF00000)`) is reserved. An image, input or result buffer that overlaps it is rejected with `OVERLAP` before `START`.
+- Guest memory belongs to the guest until `STATUS.BUSY` is 0. The shell can publish `STATUS.FAULT` while `BUSY` is still set, when issued AXI transactions do not drain in time. `u50-run` then waits one more second for `BUSY` to clear, reports the device's fault and, if `BUSY` stays set, `recovery: not_quiesced`. The write response of `SOFT_RESET` does not mean that the reset has completed; `u50-reset` waits for `BUSY == 0`.
 - While `STATUS.FAULT` is set, the first latched `ERROR_CODE` and `FAULT_PC` are kept until `CONTROL.CLEAR_DONE_ERROR`. Later rejected commands do not overwrite them.
 - Telemetry gate:
   - Runs abort at 85 C on either the FPGA or the HBM sensor, and at or above the 75 W card power limit.
@@ -77,7 +79,7 @@ The console is telemetry. A guest's own `PASS` line or `CFRES` checksum never de
 - `--oracle SECTION[,...]` downloads that image after `DONE`, recomputes every section and requires the named ones. A section that is missing, incomplete or outside its tolerance fails the run.
 - `u50-oracle --image FILE --oracle SECTION[,...] [--vlen BITS] [--variants bl|cf]` checks a saved image without a device.
 - The host clears the first page of the buffer before `START`, so results of an earlier run are never read as new ones.
-- `--param NAME=VALUE` sets a run parameter. Parameters go to the guest in the last 4 KiB page of `HOST_SHARED`, because the guest cannot read `RESULT_ADDR` from the host registers. That page is therefore not usable as result space.
+- `--param NAME=VALUE` sets a run parameter. Parameters go to the guest in the `CFPB` block of the page `RUN_PARAMS` (registry: `memory_map.run_param_layout`), because the guest cannot read `RESULT_ADDR` from the host registers.
 - `--no-spm` declares that the program does not use the SPM. On a CacheFlex card the receipt variant is then `CF-OFF`. A `CF-ON` run without SPM activity cannot `PASS`, and neither can a `BL` or `CF-OFF` run with it.
 - `u50-bench` runs CFMG scripted guests, which only the mock executes. On a card, run `u50-run` once per profile.
 

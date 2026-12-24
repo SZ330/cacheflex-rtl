@@ -214,6 +214,12 @@ static void t_start_bounds(void) {
     start_expect(d, B, B, 0, R, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS);                    /* empty image */
     start_expect(d, B, B, 0x1000, R, 0, CF_HREG_ERR_BAD_IMAGE_BOUNDS);                    /* empty result */
     start_expect(d, B, 0xFFFFFFFFFFFFF000ull, 0x2000, R, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS); /* wraps */
+    const uint64_t P = CF_MM_RUN_PARAMS_BASE; /* reserved: [0x8FEFF000, 0x8FF00000) */
+    CHECK(P == R + CF_MM_HOST_SHARED_SIZE && P + CF_MM_RUN_PARAMS_SIZE == CF_MM_MAILBOX_BASE);
+    start_expect(d, B, B, 0x1000, P, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS);
+    start_expect(d, B, B, 0x1000, R, (uint32_t)CF_MM_HOST_SHARED_SIZE + 1, CF_HREG_ERR_BAD_IMAGE_BOUNDS);
+    start_expect(d, P, P, 4, R, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS);
+    start_expect(d, P - 0x1000, P - 0x1000, 0x1001, R, 0x1000, CF_HREG_ERR_BAD_IMAGE_BOUNDS);
     u50_close(d);
 }
 
@@ -318,6 +324,86 @@ static void t_fault_latching(void) {
     u50_close(d);
 }
 
+/* host_registers.completion_rules: only BUSY == 0 hands the memory back; a fault does not wait for that */
+static void t_axi_drain_deadline(void) {
+    const uint32_t F = CF_HREG_STATUS_FAULT, B = CF_HREG_STATUS_BUSY, D = CF_HREG_STATUS_DONE;
+    uint8_t b[16] = {1};
+    u50_device_t *d = open_dev("mock:drain=200000"); /* 2 ms at 100 MHz; the bound is 65536 cycles */
+    if (!d) return;
+    wait_ready(d);
+    CHECK_RC(load_mg(d, U50_MG_OP_TRAP, 0, 0, 0, 100, 13, 0x40), U50_OK);
+    raw_start(d, 0);
+    advance(d, 10);
+    CHECK((rreg(d, CF_HREG_STATUS) & (F | B | D)) == B);
+    advance(d, 700);
+    CHECK((rreg(d, CF_HREG_STATUS) & (F | B | D)) == (F | B)); /* published while the AXI side still drains */
+    CHECK(rreg(d, CF_HREG_ERROR_CODE) == CF_HREG_ERR_GUEST_TRAP && rreg(d, CF_HREG_FAULT_PC_LO) == (uint32_t)(IMG_GPA + 0x40));
+    CHECK(rreg(d, CF_HREG_IRQ_STATUS) == CF_HREG_IRQ_FAULT_IRQ);
+    CHECK_RC(u50_upload(d, IN_GPA, b, sizeof(b)), U50_E_BUSY);
+    CHECK_RC(u50_run(d, 0, 100), U50_E_BUSY);
+    wreg(d, CF_HREG_CONTROL, CF_HREG_CONTROL_START);
+    CHECK(rreg(d, CF_HREG_ERROR_CODE) == CF_HREG_ERR_GUEST_TRAP);
+    wreg(d, CF_HREG_IRQ_STATUS, CF_HREG_IRQ_FAULT_IRQ);
+    advance(d, 1400);
+    CHECK((rreg(d, CF_HREG_STATUS) & (F | B | D)) == F && rreg(d, CF_HREG_IRQ_STATUS) == 0); /* not reported twice */
+    CHECK_RC(u50_upload(d, IN_GPA, b, sizeof(b)), U50_OK);
+    /* the library waits for BUSY == 0 and reports the fault of the guest */
+    CHECK_RC(u50_reset(d, U50_RESET_CLEAR), U50_OK);
+    CHECK_RC(u50_run(d, 0, 1000), U50_E_GUEST_TRAP);
+    const u50_run_info_t *ri = u50_last_run(d);
+    CHECK((ri->status & (F | B)) == F && ri->device_error == CF_HREG_ERR_GUEST_TRAP && !ri->recovery[0]);
+    /* a DONE whose transactions miss the deadline is an AXI fault */
+    CHECK_RC(u50_reset(d, U50_RESET_CLEAR), U50_OK);
+    CHECK_RC(load_mg(d, U50_MG_OP_NOP, 0, 0, 0, 100, 0, 0), U50_OK);
+    CHECK_RC(u50_run(d, 0, 1000), U50_E_AXI);
+    ri = u50_last_run(d);
+    CHECK((ri->status & (F | B | D)) == F && ri->device_error == CF_HREG_ERR_HBM_AXI_ERROR);
+    /* SOFT_RESET: the write is acknowledged before the reset has completed */
+    CHECK_RC(u50_reset(d, U50_RESET_CLEAR), U50_OK);
+    CHECK_RC(load_mg(d, U50_MG_OP_HANG, 0, 0, 0, 0, 0, 0), U50_OK);
+    raw_start(d, 0);
+    wreg(d, CF_HREG_CONTROL, CF_HREG_CONTROL_SOFT_RESET);
+    CHECK((rreg(d, CF_HREG_STATUS) & (F | B | D)) == B && rreg(d, CF_HREG_RESULT_SIZE) == 0x1000);
+    CHECK_RC(u50_reset(d, U50_RESET_SOFT), U50_OK); /* returns at BUSY == 0 */
+    CHECK(rreg(d, CF_HREG_STATUS) == (CF_HREG_STATUS_HALTED | CF_HREG_STATUS_HBM_READY) && rreg(d, CF_HREG_RESULT_SIZE) == 0);
+    u50_close(d);
+
+    d = open_dev("mock:drain=5000"); /* inside the bound: an ordinary run */
+    if (!d) return;
+    CHECK_RC(load_mg(d, U50_MG_OP_NOP, 0, 0, 0, 100, 0, 0), U50_OK);
+    CHECK_RC(u50_run(d, 0, 1000), U50_OK);
+    u50_close(d);
+
+    d = open_dev("mock:drain=1000000000000"); /* the AXI side never answers */
+    if (!d) return;
+    CHECK_RC(load_mg(d, U50_MG_OP_TRAP, 0, 0, 0, 100, 13, 0x40), U50_OK);
+    CHECK_RC(u50_run(d, 0, 60000), U50_E_GUEST_TRAP); /* neither a timeout nor a wait for the 60 s */
+    ri = u50_last_run(d);
+    CHECK((ri->status & (F | B)) == (F | B) && !ri->timed_out && ri->duration_s < 10 && !strcmp(ri->recovery, "not_quiesced"));
+    CHECK_RC(u50_upload(d, IN_GPA, b, sizeof(b)), U50_E_BUSY);
+    CHECK_RC(u50_run(d, 0, 100), U50_E_BUSY);
+    CHECK_RC(u50_reset(d, U50_RESET_SOFT), U50_E_DEVICE_FAULT); /* says so instead of claiming a reset */
+    u50_close(d);
+}
+
+/* the guest cache flush before DONE has a deadline of its own: 0x05, but never instead of the guest's fault */
+static void t_cache_flush_deadline(void) {
+    for (int drain = 0; drain < 2; drain++) {
+        u50_device_t *d = open_dev(drain ? "mock:flush_overrun=1,drain=200000" : "mock:flush_overrun=1");
+        if (!d) return;
+        CHECK_RC(load_mg(d, U50_MG_OP_NOP, 0, 0, 0, 100, 0, 0), U50_OK);
+        CHECK_RC(u50_run(d, 0, 1000), U50_E_TIMEOUT);
+        const u50_run_info_t *ri = u50_last_run(d);
+        CHECK(ri->device_error == CF_HREG_ERR_TIMEOUT && ri->timed_out == 1 && !(ri->status & CF_HREG_STATUS_DONE));
+        CHECK((ri->status & (CF_HREG_STATUS_FAULT | CF_HREG_STATUS_BUSY)) == CF_HREG_STATUS_FAULT);
+        CHECK_RC(u50_reset(d, U50_RESET_CLEAR), U50_OK);
+        CHECK_RC(load_mg(d, U50_MG_OP_TRAP, 0, 0, 0, 100, 13, 0x40), U50_OK);
+        CHECK_RC(u50_run(d, 0, 1000), U50_E_GUEST_TRAP);
+        CHECK(u50_last_run(d)->device_error == CF_HREG_ERR_GUEST_TRAP && u50_last_run(d)->fault_pc == IMG_GPA + 0x40);
+        u50_close(d);
+    }
+}
+
 static void t_timeouts(void) {
     u50_device_t *d = open_dev("mock");
     if (!d) return;
@@ -415,6 +501,9 @@ static void t_ownership_busy(void) {
     raw_start(d, 0);
     CHECK_RC(u50_upload(d, IN_GPA, b, sizeof(b)), U50_E_BUSY);
     CHECK_RC(u50_download(d, b, CF_MM_HOST_SHARED_BASE, sizeof(b)), U50_E_BUSY);
+    wreg(d, CF_HREG_RESULT_ADDR_LO, (uint32_t)CF_MM_RUN_PARAMS_BASE); /* START looks at the state first, then at the ranges */
+    wreg(d, CF_HREG_CONTROL, CF_HREG_CONTROL_START);
+    CHECK(rreg(d, CF_HREG_ERROR_CODE) == CF_HREG_ERR_ILLEGAL_CMD_STATE);
     CHECK_RC(u50_download(d, b, CF_MM_MAILBOX_BASE, sizeof(b)), U50_OK); /* shared mailbox / log ring */
     CHECK_RC(load_mg(d, U50_MG_OP_NOP, 0, 0, 0, 0, 0, 0), U50_E_BUSY);
     CHECK_RC(u50_run(d, 0, 100), U50_E_BUSY);
@@ -443,6 +532,14 @@ static void t_overlap(void) {
     o.input_gpa = IN_GPA + 4, o.input_size = 0x100;
     CHECK_RC(u50_run_ex(d, &o), U50_E_ALIGN);
     o.input_gpa = IN_GPA, o.input_size = 0x1000; /* adjacent pages */
+    CHECK_RC(u50_run_ex(d, &o), U50_OK);
+    o.input_gpa = CF_MM_RUN_PARAMS_BASE;
+    CHECK_RC(u50_run_ex(d, &o), U50_E_OVERLAP);
+    CHECK(!u50_last_run(d)->launched && strstr(u50_last_error(d), "run-parameter page") != NULL);
+    o.input_size = 0;
+    CHECK_RC(u50_set_result_buffer(d, CF_MM_HOST_SHARED_BASE, CF_MM_HOST_SHARED_SIZE + 1), U50_OK);
+    CHECK_RC(u50_run_ex(d, &o), U50_E_OVERLAP);
+    CHECK_RC(u50_set_result_buffer(d, CF_MM_HOST_SHARED_BASE, CF_MM_HOST_SHARED_SIZE), U50_OK);
     CHECK_RC(u50_run_ex(d, &o), U50_OK);
     u50_close(d);
 }
@@ -984,6 +1081,8 @@ static const test_t g_tests[] = {
     {"halt_soft_reset_quiesce", t_halt_soft_reset_quiesce},
     {"fault_latching", t_fault_latching},
     {"timeouts", t_timeouts},
+    {"axi_drain_deadline", t_axi_drain_deadline},
+    {"cache_flush_deadline", t_cache_flush_deadline},
     {"dma_ranges", t_dma_ranges},
     {"dma_sync_and_bo", t_dma_sync_and_bo},
     {"ownership_busy", t_ownership_busy},
