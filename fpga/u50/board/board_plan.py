@@ -1,7 +1,11 @@
 """On-card tests of Gate G5 and the exact commands that run them (standard library only, Python 3.6 or later).
 
 One table for two users: board_session.py runs it on the board host, board_receipts.py quotes it in the BLOCKED
-receipts.  Every command is a list of words; `{...}` words are filled in per profile:
+receipts.  FPGA-HW-01..12 below, with their commands and `expect`, are the accepted catalogue of the FPGA-HW gate
+(VERIFICATION_SPEC section 5) under U50-V09.  A receipt counts for its own test ID only: a PASS of FPGA-HW-* is never
+credited to the preflight (U50-B*) or to the SPM conversion, bridge and coherence gates (U50-S*).
+
+Every command is a list of words; `{...}` words are filled in per profile:
 
   {dev}      --device argument (xrt:<BDF>)             {xclbin}  the profile's .xclbin
   {guest}    guest/<profile id>                        {other}   guest/<id of another width of the same variant>
@@ -34,6 +38,13 @@ ACCEPT = {"scalar": 0x01, "fp16_fma": 0x02, "vector_registers": 0x04, "vector_op
           "vstart_store": 0x20, "layer": 0x40}
 GEMM = ("W1", "W2", "W3", "W4", "W5", "W6", "W7")
 
+
+# HW-SAFE-01 item 3 / V-022.  Goes into every test that runs `vstart_store`, and U50-LNX-* with RVV wait for the fix
+VSTART_NOTE = ("vstart_store leaves out restarts inside a 64-byte store beat (possible at VLEN 128 and 256), because tt_store_buffer.sv "
+               "hangs on them: a PASS does not certify those offsets")
+VSTART_FIX = ("Phase2-Ocelot-Vstart-Fix landed (tt_store_buffer.sv rounds the first register group down to the 64-byte beat), the U50 "
+              "bitstreams rebuilt with it, and a passing on-board regression of masked and unmasked regular RVV stores at those "
+              "offsets")
 
 NO_SPM = ["--no-spm"]     # only `layer` uses the SPM: the other sections run as CF-OFF on a CacheFlex card
 
@@ -97,10 +108,13 @@ T = OrderedDict()
 
 
 def test(tid, what, *steps, **kw):
-    """`scope`: PER_WIDTH or ONCE; `mode`: runtime_mode of its receipts; `missing`: why nothing can be run yet."""
+    """`scope`: PER_WIDTH or ONCE; `mode`: runtime_mode of its receipts; `missing`: why nothing can be run yet;
+    `rvv_paging`: runs RVV code on demand-paged memory, so any store can be restarted at any vstart."""
     T[tid] = dict(what=what, steps=list(steps), scope=kw.pop("scope", PER_WIDTH), mode=kw.pop("mode", "bare_metal"),
                   vlens=kw.pop("vlens", VLENS), variant=kw.pop("variant", None), missing=kw.pop("missing", None),
-                  note=kw.pop("note", None))
+                  note=kw.pop("note", None), rvv_paging=kw.pop("rvv_paging", False))
+    if any("vstart_store" in w.split(",") for s in steps for w in s["cmd"]):
+        T[tid]["note"] = "; ".join(x for x in (T[tid]["note"], VSTART_NOTE) if x)
     assert not kw, kw
 
 
@@ -191,11 +205,12 @@ test("U50-S14", "reset in the middle of a bridge transfer", dict(CF_GEMM, expect
 test("U50-S15", "SPM counters: BL zero, CF non-zero", dict(CF_GEMM, spm="by variant"))
 
 # ---- Linux ----------------------------------------------------------------------------------------------------------
+# 01 and 02 are scalar (LINUX_SCALAR_ONLY) and 03 tests the driver interface; 04 and 05 run RVV user code under demand paging
 LINUX = "the guest Linux images come from the Linux boot stack task (TASK-19)"
 for _i, _w in enumerate(("normal-L2 Linux to PID 1", "VM, timers, scheduler, fork / exec, reboot",
                          "CacheFlex driver, UAPI, privilege", "guest Linux BL / CF GEMM and attention",
                          "forced preemption and exit in the middle of a bridge transfer"), 1):
-    test("U50-LNX-%02d" % _i, _w, mode="linux_guest", missing=LINUX)
+    test("U50-LNX-%02d" % _i, _w, mode="linux_guest", missing=LINUX, rvv_paging=_i in (4, 5))
 
 # ---- workloads and physical sign-off --------------------------------------------------------------------------------
 test("U50-W01", "scalar and FP16", accept("scalar", "fp16_fma"))

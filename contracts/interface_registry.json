@@ -1975,7 +1975,7 @@
         "name": "RUN_PARAMS",
         "base": "0x8FEFF000",
         "size": "0x00001000",
-        "use": "reserved: run-parameter block CFPB (run_param_layout), [0x8FEFF000, 0x8FF00000); never part of an image, input or result buffer"
+        "use": "separate reserved 4 KiB region [0x8FEFF000, 0x8FF00000), starting at the exclusive end 0x8FEFF000 of HOST_SHARED: run-parameter block CFPB (run_param_layout) of bare-metal runs, not used by linux_* modes; never part of an image, input or result buffer"
       },
       {
         "name": "MAILBOX",
@@ -2096,6 +2096,9 @@
     "run_param_layout": {
       "id": "CFPB",
       "region": "RUN_PARAMS",
+      "boot_modes": [
+        "bare_metal"
+      ],
       "header": [
         {
           "name": "magic",
@@ -2141,11 +2144,12 @@
         "RESULT_SIZE"
       ],
       "rules": [
+        "The block belongs to bare-metal runs (boot_modes): the host's write and device sync of the page, the guest's read of it and the repeated RESULT_ADDR and RESULT_SIZE fields all apply to boot_mode bare_metal only. In the linux_* modes the host writes no block and nothing reads one; the page stays reserved, because CONTROL.START does not know the boot mode.",
         "The block is little-endian: the magic 0x42504643 is stored as the bytes 'C' 'F' 'P' 'B'. count is the number of valid entries of the parameter array (at most max_params); a name is NUL-terminated ASCII, unique in the block; reserved is 0.",
         "The guest cannot read the host registers, so RESULT_ADDR and RESULT_SIZE in the block repeat the values of the registers of the same name; the host sets both in every block it writes.",
         "The host writes the whole page and syncs it to the device after BUSY == 0 and before START; the guest invalidates the page before it reads it (a guest released from reset with cold caches already meets this) and never writes it.",
         "The page [0x8FEFF000, 0x8FF00000) is reserved: CONTROL.START rejects an IMAGE or RESULT range that overlaps it with ERROR_CODE = 0x02 (host_registers.control_rules); the host library refuses an image, input or result buffer that overlaps it before it issues START, and the guest refuses such a RESULT range.",
-        "A guest that finds another magic, another version or count > max_params uses its compiled-in defaults, with HOST_SHARED as the result buffer. The block is defined for bare_metal; linux_* modes do not use it."
+        "A guest that finds another magic, another version or count > max_params uses its compiled-in defaults, with HOST_SHARED as the result buffer."
       ]
     },
     "mailbox_states": [

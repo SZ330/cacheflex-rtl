@@ -751,7 +751,8 @@ def cmd_preflight(args, reg: dict) -> int:
 
 
 def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
-    rc = 0
+    import run_u50_soc
+    rc, lacking = 0, run_u50_soc.link_prerequisite()     # what v++ --link lacks on this host, e.g. scripts/xsd/k2f.xsl
     profiles = [p for p in profile_by_id(reg).values() if p["vlen_bits"] in args.vlens
                 and p["mode"].lower() in (getattr(args, "mode", None) or ("bl", "cf"))]
     profiles.sort(key=lambda p: (p["vlen_bits"], p["mode"]))
@@ -775,14 +776,16 @@ def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
                 f"u50-{step}-{vlen} for {prof['id']} was not built in this run: it needs the {prof['mode']} SoC export "
                 f"(Chipyard {prof.get('supplied_reference_config')}), a multi-hour build kept outside git, at the "
                 "cf_u50_shell_top guest port (GUEST_KIND=1), and the shell-only result is never substituted for it"
-                + ("; a bitstream additionally needs v++ --link against the U50 Vitis platform (link_u50.py)"
+                + (f"; {lacking or 'a bitstream additionally needs v++ --link against the U50 Vitis platform (link_u50.py)'}"
                    if test_id == "BUILD-07b" else ""),
                 "the Phase 1-2 SoC export tree named by CF_U50_SOC_ROOT"
-                + ("; U50 platform xilinx_u50_gen3x16_xdma_* for v++ --link" if test_id == "BUILD-07b" else ""),
+                + (f"; U50 platform {SHELL} and a complete Vitis 2025.1 (scripts/xsd/k2f.xsl) for v++ --link"
+                   if test_id == "BUILD-07b" else ""),
                 f"shell-only Vivado {step} of the same platform at VLEN {vlen} with the CFMG guest stub: "
                 f"{shell_ev} (DIAGNOSTIC_BRINGUP, not this profile)",
                 f"`CF_U50_SOC_ROOT=<export tree> make u50-{step}-{vlen}`, or stage the export with soc_filelist.py and "
                 f"run `python3 fpga/u50/scripts/run_u50_soc.py build --mode {prof['mode'].lower()} --vlen {vlen}`")]
+            r["config"]["platform_blocker"] = lacking
             out_dir = run_dir(args, prof["id"], test_id)
             if out_dir.exists():
                 shutil.rmtree(out_dir)

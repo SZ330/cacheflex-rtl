@@ -24,8 +24,11 @@ and every receipt says so (config.build_scope, config.shell).
              utilization before and after opt_design is archived for every width
   BUILD-07a  fpga_placed_routed: routed, WNS / TNS >= 0 at the stated clock, clean CDC, no unconstrained endpoint, and
              each SLR within the whole chip and within the base_5 dynamic region
-  BUILD-07b  the same kernel linked against the U50 platform into an .xclbin: BLOCKED, because these receipts are written from
-             the out-of-context steps only.  What a link leaves (link_u50.py: link.json, reports) is not judged here yet
+  BUILD-07b  fpga_placed_routed: the same kernel linked against the U50 platform into an .xclbin (link_u50.py).  PASS needs a
+             finished v++ --link, WNS / TNS >= 0 and a clean CDC inside the shell, no .xclbin clock below the stated one, and
+             the SHA-256 of .xo, link.cfg, .xpfm, hw.xsa and .xclbin (link_signoff.py); its numbers are never those of
+             BUILD-07a.  BLOCKED while no link has run to its end, naming what is missing: the platform, or scripts/xsd/k2f.xsl
+             of a complete Vitis
 UNSUPPORTED means that this part cannot hold this (variant, VLEN, DLEN, lane count) after opt_design; it carries the
 utilization and congestion reports and the HW-015 lane-decoupling evaluation (hw015_eval.py).  FAIL is kept for tool,
 RTL, black-box and CDC errors and for negative slack of a design that fits.
@@ -45,6 +48,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import link_signoff  # noqa: E402
 import link_u50  # noqa: E402
 import run_u50_flow as flow  # noqa: E402
 import soc_filelist  # noqa: E402
@@ -206,8 +210,6 @@ def summary(wd: Path, s: str) -> None:
 
 # ---------------------------------------------------------------------------------------------- receipts
 PLATFORM = flow.SHELL
-NO_BITSTREAM = (f"linking the kernel into an .xclbin and signing off timing inside the shell need a finished v++ --link "
-                f"against the U50 platform {PLATFORM}, and there is none")
 # usable resources of the XDMA base_5 dynamic region (U50_FPGA_HOST_SPEC.md section 1, UG1120).  platforminfo of the platform
 # (fpga/u50/platform/) agrees and is less rounded: LUTs 351,840 + 353,680, FFs 703,680 + 707,360, the rest identical
 BASE_5 = {"SLR0": {"LUT": 351_000, "FF": 703_000, "BRAM": 552, "URAM": 272, "DSP": 2352},
@@ -288,9 +290,64 @@ def link_attempt(args, pid: str, wd: Path) -> tuple[Path, str] | None:
                f"{k['exit_code']}" + (": " + " | ".join(e[:160] for e in errors[:3]) if errors else ""))
 
 
+def link_ended(d: Path) -> bool:
+    """v++ of a complete Vitis ran to its end, well or not, so the link is judged.  A link that was told to stop at a step, or
+    that a Vitis without scripts/xsd/k2f.xsl ended, shows nothing about the kernel"""
+    k = json.loads((d / "link.json").read_text())
+    return k["ok"] or (k["exit_code"] != 0 and link_u50.vitis_problem(Path(k["argv"][0]).parents[1]) is None)
+
+
+def link_prerequisite() -> str | None:
+    """what this host lacks for v++ --link of an RTL kernel (the string of config.platform_blocker), None when it has all"""
+    why = [] if flow.u50_platform() else [f"the U50 platform {PLATFORM} is not installed"]
+    if problem := link_u50.vitis_problem(link_u50.vitis_root()):
+        package = flow.host_tools().get("vitis_rtl_link", {}).get("installed_package")
+        why.append(f"v++ --link of an RTL kernel needs a complete Vitis 2025.1 with scripts/xsd/k2f.xsl: {problem}"
+                   + (f" (installed package: {package})" if package else ""))
+    return "no .xclbin and no in-shell timing against the U50 platform: " + "; ".join(why) if why else None
+
+
+def linked_result(r: dict, link: dict, status: str, reasons: list[str], out_dir: Path) -> OrderedDict:
+    """BUILD-07b of a link that ran: put what was linked into config.fpga and artifacts[], return measurements.fpga"""
+    k, so, facts, m = link["link"], link["signoff"], link["facts"], link["measured"]
+    d, cfg = Path(link["dir"]), link["digests"]["link.cfg"]
+    net = d / "signoff" / link_signoff.NETLIST
+    r["config"]["fpga"].update(
+        top="cacheflex_top", xdc_sha256=cfg["sha256"], xdc_files=[cfg], vivado=facts.get("vivado_version"),
+        xdc_note="the .xo carries no XDC: link.cfg states the clock, every other constraint is the platform's (hw.xsa)",
+        netlist_sha256=flow.netlist_sha256(net) if net.is_file() else None,
+        steps=[OrderedDict([("step", "link"), ("ok", k.get("ok")), ("exit_code", k.get("exit_code")), ("start_utc", k.get("start_utc")),
+                            ("end_utc", k.get("end_utc"))]),
+               OrderedDict([("step", "signoff")] + [(x, so.get(x)) for x in ("exit_code", "start_utc", "end_utc", "tcl_sha256",
+                                                                            "checkpoint", "checkpoint_sha256")])])
+    period = m.get("kernel_clock_period_ns")
+    r["measurements"]["clock_hz"] = round(1e9 / period) if period else None
+    for src, kind, desc in [*link["reports"], (d / "link.json", "link_record", "v++ --link (link_u50.py)"),
+                            (d / "signoff/signoff.json", "link_record", "sign-off run (link_signoff.py)"),
+                            (d / "vpp_link.log", "tool_log", "log of v++ --link"),
+                            (d / "signoff/vivado_signoff.log", "tool_log", "Vivado log of the sign-off")]:
+        if src.is_file():
+            add_report(r, out_dir, src, kind, desc)
+    # what was linked and what came out stays outside git: named by absolute path and SHA-256
+    for n, kind, desc in (("cacheflex_top.xo", "kernel_object", "RTL kernel"), ("link.cfg", "link_config", "v++ --config"),
+                          ("xpfm", "platform", f"{PLATFORM}.xpfm"), ("hw.xsa", "platform", "hardware of the platform"),
+                          ("xclbin", "bitstream", "result of v++ --link")):
+        if link["digests"][n]["sha256"]:
+            r["artifacts"].append(OrderedDict([*link["digests"][n].items(), ("kind", kind), ("description", desc)]))
+    return OrderedDict([
+        ("stage", "platform_link"), ("fpga_category", "FPGA_TIMING_PASS" if status == "PASS" else None),
+        ("scope", "routed inside the shell by v++ --link: timing of the whole design, CDC and size of the kernel instance"),
+        ("per_slr_source", "report_utilization -slr of the kernel instance in the linked design"), *m.items(),
+        ("timing_signoff", OrderedDict([
+            ("applicable", True), ("basis", "post-route report_timing_summary of the linked design, shell included"),
+            ("clock", m.get("kernel_clock")), ("period_ns", period), ("target_mhz", m["stated_clock_mhz"]),
+            ("met", not any(x.split(" ")[0] in link_signoff.SLACKS for x in reasons) and m.get("wns_ns") is not None)])),
+        ("bitstream", link["digests"]["xclbin"]), ("status_reasons", reasons)])
+
+
 def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dict, Path, list[str]]:
-    """BUILD-06: synthesis and capacity.  BUILD-07a: place, route and timing out of context.  BUILD-07b: the
-    platform-linked build of the same kernel, BLOCKED here."""
+    """BUILD-06: synthesis and capacity.  BUILD-07a: place, route and timing out of context.  BUILD-07b: the platform-linked
+    build of the same kernel, judged on its own reports, or BLOCKED while there is no link to judge."""
     stage = "synth" if test_id == "BUILD-06" else "route"
     s = "synth" if stage == "synth" else "routed"
     last = {x["step"]: x for x in load_steps(wd)}
@@ -392,35 +449,52 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
             f"{prof['id']} was not placed or routed and has no .xclbin: its synthesis failed",
             "a synthesized netlist of this profile", "the BUILD-06 receipt of this profile in the same run holds the failure",
             "fix the synthesis failure, then run the place, route and report steps")]
+    linked = test_id == "BUILD-07b"
     xpfm, vitis = flow.u50_platform(), link_u50.vitis_problem(link_u50.vitis_root())
-    tried = link_attempt(args, prof["id"], wd) if test_id == "BUILD-07b" else None
+    tried = link_attempt(args, prof["id"], wd) if linked else None
+    link = link_signoff.judge(tried[0]) if tried and link_ended(tried[0]) else None
+    lacking = None if link else link_prerequisite()
+    if linked and not (link or lacking):
+        lacking = f"no .xclbin and no in-shell timing: no finished v++ --link of this kernel against the U50 platform {PLATFORM} is recorded"
     platform_blocker = flow.blocker(
-        f"no bitstream / .xclbin and no in-shell timing for {prof['id']}: " + NO_BITSTREAM,
+        f"no bitstream for {prof['id']}: {lacking}",
         f"a finished v++ --link of this kernel against {PLATFORM}",
         "; ".join(([f"platform {xpfm}, SHA-256 of the .xpfm {flow.sha256_file(xpfm)}"] if xpfm else
                    ["no U50 platform in PLATFORM_REPO_PATHS or /opt/xilinx/platforms"]) + ([vitis] if vitis else [])
                   + [tried[1] if tried else "no link of this kernel is recorded"]),
-        ("" if xpfm else "install the platform on the build host, ") + ("install the complete Vitis 2025.1 (the installed "
-         "edition is Vivado with Vitis for HLS, whose v++ cannot link an RTL kernel), " if vitis else "") + "package the kernel (run_u50_soc.py package), link it at the stated clock (link_u50.py) and sign off timing inside the shell")
-    if test_id == "BUILD-07b":
+        ("" if xpfm else "install the platform on the build host, ") + ("install the complete Vitis 2025.1, which contains "
+         "scripts/xsd/k2f.xsl (Vitis for HLS, which comes with Vivado ML Standard, cannot link an RTL kernel), " if vitis else "")
+        + "package the kernel (run_u50_soc.py package), link it at the stated clock and sign it off inside the shell (link_u50.py)")
+    pack = kernel_package(man, wd, adapter) if linked else None
+    if link:
+        reasons = list(link["reasons"])
+        if not pack:
+            reasons.append("the linked kernel was not packaged from the SoC export and shell RTL of this build")
+        if link["measured"]["stated_clock_mhz"] != round(1000 / period, 6):
+            reasons.append(f"link.cfg states {link['measured']['stated_clock_mhz']} MHz, the build of this profile {1000 / period:g} MHz")
+        status, blockers = "FAIL" if reasons else "PASS", []
+    elif linked:
         ooc = "PASS" if status == "PASS" else status
         blockers = [platform_blocker] + ([] if ooc == "PASS" else [flow.blocker(
             f"the out-of-context implementation of {prof['id']} is {ooc}", "a PASS of BUILD-07a",
             "the BUILD-07a receipt of this profile in the same run", "resolve BUILD-07a first")])
         status = "BLOCKED"
+    ran = OrderedDict(argv=steps[-1]["argv"], cwd=str(wd), exit_code=2 if linked else rc, start=steps[0]["start_utc"],
+                      end=steps[-1]["end_utc"], timeout_s=steps[-1].get("timeout_s"))
+    if link:
+        k = link["link"]
+        ran = OrderedDict(argv=k["argv"], cwd=str(tried[0]), exit_code=k["exit_code"], start=k["start_utc"],
+                          end=link["signoff"].get("end_utc") or k["end_utc"], timeout_s=None)
     r = flow.base_receipt(
         reg, run_id=args.run_id, test_id=test_id, cell_id=f"{prof['id']}/{'CF-ON' if cf else 'BL'}",
         environment=flow.ENVIRONMENTS[stage], runtime_mode="none", status=status,
         classification=prof["default_classification"], backend_id="riscv_rvv_cacheflex" if cf else "riscv_rvv_baseline",
-        build_profile=prof["id"], variant="CF-ON" if cf else "BL", vlen=vlen, argv=steps[-1]["argv"], cwd=str(wd),
-        exit_code=2 if test_id == "BUILD-07b" else rc, start=steps[0]["start_utc"], end=steps[-1]["end_utc"],
-        timeout_s=steps[-1].get("timeout_s"))
+        build_profile=prof["id"], variant="CF-ON" if cf else "BL", vlen=vlen, **ran)
     r["blockers"] = blockers
     if status == "BLOCKED":
         r["correctness"]["verdict"] = "NOT_RUN"
     r["vector"].update(isa_flags=reg["guest_abi"]["march"], bus_width_bits=64, physical_lanes=vlen // 64)
     timing_xdc, cdc_xdc = wd / "soc_timing.xdc", flow.U50 / "xdc/u50_cdc.xdc"
-    linked = test_id == "BUILD-07b"
     r["config"].update(clock_hz=round(1e9 / period), spm_ways=reg["spm"]["geometry"]["max_spm_ways"] if cf else 0)
     r["config"]["spm_ways_note"] = ("largest SPM allocation of the netlist; the number of ways is set at run time"
                                     if cf else "no SPM hardware in the BL netlist")
@@ -428,7 +502,7 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
     r["config"]["shell"] = PLATFORM if linked else "none_ooc"
     r["config"]["ooc_clock_xdc"] = None if linked else OrderedDict([
         ("path", timing_xdc.name), ("sha256", flow.sha256_file(timing_xdc)), ("clock", "ap_clk"), ("period_ns", period)])
-    r["config"]["platform_blocker"] = platform_blocker["reason"]
+    r["config"]["platform_blocker"] = lacking
     if getattr(args, "supersedes", None):
         r["config"]["supersedes_run_id"] = args.supersedes
     xdcs = [timing_xdc, cdc_xdc]
@@ -464,14 +538,8 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
         ("steps", [OrderedDict((k, x[k]) for k in ("step", "ok", "exit_code", "start_utc", "end_utc", "period_ns",
                                                    "span_slrs", "tcl_sha256", "output")) for x in steps]),
     ])
-    xo = wd / "xo/xo.json"
-    if linked and xo.is_file():
-        k = json.loads(xo.read_text())
-        if k["export_sha256"] == man["export_sha256"] and all(
-                flow.sha256_file(flow.U50 / "rtl" / ("soc" if n in adapter else "") / n) == v for n, v in k["sources"].items()):
-            r["config"]["fpga"]["kernel_package"] = OrderedDict(
-                [("kernel", "cacheflex_top"), ("ctrl_protocol", "user_managed")]
-                + [(x, k[x]) for x in ("xo", "sha256", "bytes", "link_cfg_sha256")])
+    if pack:
+        r["config"]["fpga"]["kernel_package"] = pack
     ts = j["ts"]
     timing = OrderedDict((k, ts.get(k)) for k in ("wns_ns", "tns_ns", "whs_ns", "ths_ns", "wpws_ns", "tpws_ns"))
     timing.update(failing_endpoints=ts.get("tns_failing"), total_endpoints=ts.get("tns_total"))
@@ -509,16 +577,16 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
         fp["budgets"] = OrderedDict([("whole_chip", not chip), ("base_5_per_slr", reported and not over_slr(per_slr))])
     if status == "UNSUPPORTED":
         fp["unsupported_scope"], fp["hw015_evaluation"] = scope, lanes
-    fp["bitstream"] = "BLOCKED: " + NO_BITSTREAM
+    fp["bitstream"] = f"BLOCKED: {lacking}" if lacking else "see the BUILD-07b receipt of this profile"
     fp["status_reasons"] = reasons or infeasible
-    r["measurements"]["fpga"] = fp
     r["measurements"]["clock_hz"] = r["config"]["clock_hz"]
     out_dir = flow.run_dir(args, prof["id"], test_id)
     if out_dir.exists():
         shutil.rmtree(out_dir)
-    for f, kind in (("link.json", "link_record"), ("vpp_link.log", "tool_log")) if tried else ():
+    r["measurements"]["fpga"] = linked_result(r, link, status, reasons, out_dir) if link else fp
+    for f, kind in (("link.json", "link_record"), ("vpp_link.log", "tool_log")) if tried and not link else ():
         add_report(r, out_dir, tried[0] / f, kind, "v++ --link of this kernel (link_u50.py)")
-    if not linked:   # BUILD-07b repeats the measurements of BUILD-07a in the same run, which holds the reports
+    if not linked:   # a BLOCKED BUILD-07b repeats the measurements of BUILD-07a in the same run, which holds the reports
         for pat, kind, desc in flow.REPORT_KINDS + [("logic_levels_{s}.rpt", "timing_report", "logic level distribution"),
                                                     ("power_{s}.rpt", "power_report", "report_power estimate (vectorless)")]:
             p = rd / pat.format(s=s)
@@ -540,6 +608,17 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
                 add_report(r, out_dir, log, "tool_log", f"Vivado log of the {x['step']} step")
         add_report(r, out_dir, timing_xdc, "constraints", "u50_kernel_timing.xdc with the stated ap_clk period")
     return r, out_dir, flow.write_receipt(reg, r, out_dir)
+
+
+def kernel_package(man: dict, wd: Path, adapter: dict) -> OrderedDict | None:
+    """the .xo of this work directory, when it was packaged from this SoC export and the shell RTL of this tree"""
+    xo = wd / "xo/xo.json"
+    k = json.loads(xo.read_text()) if xo.is_file() else None
+    if not k or k["export_sha256"] != man["export_sha256"] or any(
+            flow.sha256_file(flow.U50 / "rtl" / ("soc" if n in adapter else "") / n) != v for n, v in k["sources"].items()):
+        return None
+    return OrderedDict([("kernel", "cacheflex_top"), ("ctrl_protocol", "user_managed")]
+                       + [(x, k[x]) for x in ("xo", "sha256", "bytes", "link_cfg_sha256")])
 
 
 def synth_failed(wd: Path) -> bool:

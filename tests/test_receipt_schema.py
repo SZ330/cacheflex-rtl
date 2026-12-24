@@ -233,6 +233,9 @@ INVALID = {
     "bad_environment_enum": _mut(VALID["rtl_cf_bare"], ("environment", "cloud")),
     "bad_schema_version": _mut(VALID["rtl_cf_bare"], ("schema_version", "0.9.0")),
     "registry_version_mismatch": _mut(VALID["rtl_cf_bare"], ("spec_revisions.interface_registry_version", "0.9.0")),
+    "registry_version_never_issued": _mut(VALID["rtl_cf_bare"], ("spec_revisions.interface_registry_version", "1.0.1")),
+    "registry_version_from_the_future": _mut(VALID["rtl_cf_bare"], ("spec_revisions.interface_registry_version", "1.1.0")),
+    "registry_version_missing": _mut(VALID["rtl_cf_bare"], ("spec_revisions.interface_registry_version", None)),
     "short_parent_sha": _mut(VALID["rtl_cf_bare"], ("source_revisions.parent", "abc123")),
     "missing_patch_hash_key": _mut(VALID["rtl_cf_bare"], ("source_revisions.patch_hash", _DEL)),
     "v128_not_diagnostic": _mut(VALID["rtl_cf_v128_diag"], ("classification", "FUNCTIONAL_SUBSET")),
@@ -340,6 +343,22 @@ def test_valid_receipts_accepted(name, reg, receipt_schema):
     r = VALID[name]()
     assert validate_receipt(r, reg) == []
     assert _schema_errors(receipt_schema, r) == []
+
+
+# DEC-215: both fields live under config, are optional, and may be null
+OOC_XDC = {"path": "soc_timing.xdc", "sha256": SHA64, "clock": "ap_clk", "period_ns": 20.0}
+DEC215 = [("ooc_clock_xdc", v) for v in (_DEL, None, OOC_XDC)] + \
+         [("platform_blocker", v) for v in (_DEL, None, "Vitis has no scripts/xsd/k2f.xsl")]
+
+
+@pytest.mark.parametrize("env", ["fpga_synthesis", "fpga_placed_routed"])
+@pytest.mark.parametrize("field,value", DEC215, ids=lambda v: v if isinstance(v, str) else type(v).__name__)
+def test_dec215_config_fields_accepted(env, field, value, reg, receipt_schema):
+    """a PASS out of context may name what keeps the platform link from running"""
+    r = _mut(lambda: make(env=env), ("config.ooc_clock_xdc", OOC_XDC), ("config.platform_blocker", "no platform"),
+             ("config." + field, value))()
+    assert r["status"] == "PASS" and (field in r["config"]) == (value is not _DEL)
+    assert validate_receipt(r, reg) == [] and _schema_errors(receipt_schema, r) == []
 
 
 @pytest.mark.parametrize("name", sorted(INVALID))

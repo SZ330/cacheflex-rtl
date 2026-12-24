@@ -106,7 +106,8 @@ make u50-route-128    # scripts/run_u50.sh -> scripts/flows/u50_route.sh -> run_
 width (U50-P01, or U50-P01 + U50-P02) and then the width's BL and CF SoC: with `CF_U50_SOC_ROOT=<export tree>`
 (the directory holding `phase1_bl_qual/` and `phase2_cf_rtl/`) it builds them with `run_u50_soc.py`; without it
 the BUILD receipts are **BLOCKED** and cite the shell receipt, never substituting it.  Exit code 0 = gate PASS,
-2 = gate BLOCKED or UNSUPPORTED (BUILD-07b always is BLOCKED: the gate does not run `v++ --link`), 1 = something FAILED.
+2 = gate BLOCKED or UNSUPPORTED, 1 = something FAILED.  The gate does not start `v++ --link`: BUILD-07b judges the link that
+`link_u50.py` left behind, and is BLOCKED while there is none, naming what this host lacks for one.
 `make` receipts go to `${CF_OUT_ROOT:-out}/`.  A Vivado step takes over an hour from VLEN 1024 on.
 
 Receipts go to `<out-root>/<UTC date>/<run_id>/<cell>/<stage>/manifest.json` (default out-root `out/`,
@@ -138,14 +139,27 @@ python3 $S/make_bundle.py make --images out/sw_u50 --soc-work <work> --xclbin ou
 
 `link_u50.py` skips what is already linked from the same inputs, so a series can be started again, and `--to-step` /
 `--from-step` split one link into shorter jobs.  The `.xo` holds RTL: `v++` synthesizes and routes the kernel again inside the
-shell, which takes hours.  `run_u50_soc.py receipts` does not judge a finished link yet, so BUILD-07b stays BLOCKED until
-that is added; `link.json` and the reports next to it are what such a receipt needs.
+shell, which takes hours.
+
+**BUILD-07b is a sign-off of the link, not of its exit code.**  `v++` exits 0 after it lowered a clock that failed timing, so
+`link_signoff.py` opens the routed checkpoint of the link (`tcl/signoff_link.tcl`), and `run_u50_soc.py receipts --link-dir
+<link dir>` writes PASS only when all of this holds, FAIL otherwise:
+
+* `v++ --link` finished, and `.xo`, `link.cfg`, `.xpfm`, `hw.xsa` and `.xclbin` are in `artifacts[]` with their SHA-256;
+* setup, hold and pulse-width slack of the whole routed design, shell included, are not negative;
+* `report_cdc` of the kernel instance has no Critical and no Warning (crossings inside the platform's IP are archived and
+  counted, not judged), and none of its endpoints is unclocked;
+* every clock the `.xclbin` lists, and `ap_clk` in the routed design, reaches the stated frequency.
+
+No number of the out-of-context build is used.  `signoff_link.tcl` was run on real out-of-context checkpoints; the PASS and FAIL
+paths were tested with a stand-in `v++`, because no kernel has been linked yet.
 
 **Linking needs the complete Vitis 2025.1.**  `/opt/eda_tools/AMD/2025.1` was installed as Vivado ML Standard with "Vitis for
 HLS".  Its `v++` reads the platform and the kernel, then `system_link` ends with `cannot parse .../Vitis/scripts/xsd/k2f.xsl`,
 a file that this edition does not have.  The attempt with the BL 128 kernel is archived in its BUILD-07b receipt.
-`link_u50.py` checks for the file first and reports BLOCKED; `--vitis DIR` selects another installation.  How far the link
-gets after that step is unknown.  [platform/](platform/) holds the `platforminfo` of the U50 platform: 351,840 + 353,680 LUTs
+`scripts/check_host.sh` looks for a complete installation and records the answer as `vitis_rtl_link` in
+`contracts/host_tools.json`; there is none on this host, and the board host was not probed.  `link_u50.py` uses the recorded
+installation or `--vitis DIR`, and reports BLOCKED without one.  How far the link gets after that step is unknown.  [platform/](platform/) holds the `platforminfo` of the U50 platform: 351,840 + 353,680 LUTs
 in SLR0 + SLR1, so the base_5 budgets used here (351K + 353K) are right.
 
 * `package` elaborates the packaged IP and fails on a black box.  `link.cfg` maps `m_axi_hbm` to HBM PC0 (the 256 MiB
@@ -155,7 +169,7 @@ in SLR0 + SLR1, so the base_5 budgets used here (351K + 353K) are right.
   and `--split-synth` with a `synth_report` step cut the long ones of VLEN 1024 and 2048 into shorter jobs.
 * The build is **out of context on the bare XCU50**: routed WNS / TNS are not an in-shell sign-off, and there is no
   `.xclbin`.  BUILD-07a (place, route, timing out of context) and BUILD-07b (platform link and bitstream) are separate
-  receipts, and BUILD-07b is BLOCKED for every profile.
+  receipts, and BUILD-07b is BLOCKED for every profile: `scripts/xsd/k2f.xsl` is missing.
 * Capacity is judged after `opt_design`, and the receipt holds the utilization before and after it.  A width that does not
   fit the chip (BUILD-06, BUILD-07a) or the base_5 dynamic region (BUILD-07a) is UNSUPPORTED for exactly that part,
   variant, VLEN and DLEN.  [HW015_LANE_DECOUPLING.md](HW015_LANE_DECOUPLING.md) estimates what narrower lanes would save.
@@ -175,7 +189,9 @@ in SLR0 + SLR1, so the base_5 budgets used here (351K + 353K) are right.
 * **A vector store restarted with `vstart != 0` can hang**, on BL and on CF.  The store buffer sends 64-byte beats and
   drops the registers below `vstart` instead of padding the beat.  At VLEN 128 and 256 a store that restarts at a register
   which does not begin a 64-byte beat waits forever; the host sees a timeout.  `u50_accept` tests restarts only at
-  registers that do begin a beat.  The `vstart` decode edit above does not remove this limit.
+  registers that do begin a beat, so a PASS of FPGA-HW-06 does not certify the other offsets.  The `vstart` decode edit above
+  does not remove this limit.  RVV code under demand paging needs the fix (`Phase2-Ocelot-Vstart-Fix`), rebuilt bitstreams and
+  an on-board regression of masked and unmasked stores; scalar Linux does not.
 * The other known gaps of the Ocelot vector unit are listed in `results/phase1/bl_qualification_report.md`.
 
 ### On-card tests

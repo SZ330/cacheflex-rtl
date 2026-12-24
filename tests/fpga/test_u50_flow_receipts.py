@@ -19,6 +19,7 @@ U50_FPGA_HOST_SPEC.md sections 1-2 shell-only (pre-SoC) receipts):
 
 import argparse
 import json
+import re
 import shutil
 from collections import defaultdict
 
@@ -149,7 +150,8 @@ def _soc():
 
 
 def test_soc_builds_are_complete_and_honest():
-    """every profile has its three build receipts from one run; without a bitstream BUILD-07b never passes"""
+    """every profile has its three build receipts from one run; BUILD-07b is BLOCKED and names what the link lacks, or it was
+    judged on a link and names the .xclbin"""
     got = _soc()
     assert set(got) == {(prof, tid) for prof in profile_by_id(REG) for tid in SOC_TESTS}
     assert len({r["run_id"] for _, r in got.values()}) == 1
@@ -157,7 +159,8 @@ def test_soc_builds_are_complete_and_honest():
         cfg = r["config"]
         linked = tid == "BUILD-07b"
         assert cfg["build_scope"] == ("platform_linked" if linked else "out_of_context_no_shell"), p
-        assert (cfg["shell"] == "none_ooc") == (not linked) and "xclbin" in cfg["platform_blocker"], p
+        assert (cfg["shell"] == "none_ooc") == (not linked), p
+        assert cfg["platform_blocker"] is None or "xclbin" in cfg["platform_blocker"], p
         if linked:
             assert cfg["ooc_clock_xdc"] is None, p
         else:   # the clock constraint of the build is archived in the receipt itself
@@ -168,8 +171,10 @@ def test_soc_builds_are_complete_and_honest():
             assert r["blockers"], p
         elif r["status"] == "FAIL":
             assert r["measurements"]["fpga"]["status_reasons"], p
-        if tid == "BUILD-07b":
-            assert r["status"] == "BLOCKED" and "xclbin" in json.dumps(r["blockers"]), p
+        if tid == "BUILD-07b" and r["status"] == "BLOCKED":
+            assert cfg["platform_blocker"] in r["blockers"][0]["reason"] and "k2f.xsl" in cfg["platform_blocker"], p
+        elif tid == "BUILD-07b":
+            assert re.fullmatch("[0-9a-f]{64}", r["measurements"]["fpga"]["bitstream"]["sha256"]), p
 
 
 def test_superseded_runs_are_kept():

@@ -66,7 +66,7 @@ def cmd_blocked(a, reg: dict) -> int:
         r["config"]["board"] = OrderedDict([
             ("probe", probe), ("profiles_not_run", [p["id"] for p in profiles if plan.applies(tid, p["vlen_bits"], p["mode"].lower())]),
             ("bundle", OrderedDict([("bundle_id", index["bundle_id"]), ("index_sha256", flow.sha256_file(a.bundle))])),
-            ("commands", commands),
+            ("commands", commands), ("note", t["note"]),
             ("runner", f"python3 board_session.py run --device $U50_BDF --mgmt $U50_MGMT_BDF --out $OUT --tests {tid}")])
         r["artifacts"] = [OrderedDict([("path", str(where)),
                                        ("sha256", flow.sha256_file(a.bundle)), ("kind", "deployment_bundle_index"),
@@ -84,7 +84,8 @@ def cmd_blocked(a, reg: dict) -> int:
             r["blockers"].append(flow.blocker(
                 ("no profile has" if not linked else f"only {', '.join(linked)} have") + " an .xclbin: the kernels are routed out "
                 "of context and v++ --link has not been run",
-                f"v++ --link against the U50 Vitis platform {plan.SHELL} on the build host",
+                f"v++ --link against the U50 Vitis platform {plan.SHELL} on the build host, with a complete Vitis 2025.1 "
+                "(scripts/xsd/k2f.xsl)",
                 "BUILD-07b receipts of run_u50_soc.py; `blocked` in the bundle index",
                 "link the kernels of the bundle with a complete Vitis (link_u50.py), sign off timing inside the shell, make a bundle "
                 "with the .xclbin files"))
@@ -96,6 +97,14 @@ def cmd_blocked(a, reg: dict) -> int:
             r["blockers"].append(flow.blocker(
                 "the guest Linux images are produced by the Linux boot stack task (TASK-19)", "TASK-19 landed",
                 "coordination plan of this task", "rerun after TASK-19 lands and the bare-metal gates pass on the card"))
+        if t["rvv_paging"]:
+            r["blockers"].append(flow.blocker(
+                "RVV user code under demand paging can hang the vector unit: after a page fault a store restarts at vstart != 0, and at "
+                "VLEN 128 and 256 tt_store_buffer.sv then waits for registers it dropped from the 64-byte beat (HW-SAFE-01 item 3, "
+                "V-022).  Scalar Linux (LINUX_SCALAR_ONLY) is not affected", plan.VSTART_FIX,
+                "fpga/u50/README.md, limits of the vector unit; vstart_store of sw/apps/u50_accept.c leaves these offsets out, so a "
+                "PASS of FPGA-HW-06 does not cover them",
+                "land the RTL fix, rebuild BUILD-06 / BUILD-07 of every profile, run the store regression on the card, then this test"))
         if a.supersedes:
             r["config"]["supersedes_run_id"] = a.supersedes
         out = Path(a.out_root) / a.date / a.run_id / "u50-board" / tid
@@ -168,7 +177,8 @@ def cmd_matrix(a, reg: dict) -> int:
         ("title", "U50 readiness matrix"), ("generated_utc", flow.now_utc()),
         ("runs", sorted({r["run_id"] for r, _ in best.values()} | ({shell["r"]["run_id"]} if shell else set()))),
         ("scope", "VERIFICATION_SPEC.md section 5 U50 / FPGA-HW / HOST gates: every BL / CF profile x build gate and "
-                   "build-side check, and every on-card test; builds are out of context"),
+                   "build-side check, and every on-card test; builds are out of context.  Each entry is the receipt of exactly that "
+                   "test ID: an FPGA-HW PASS is not counted for U50-B or U50-S"),
         ("builds", OrderedDict((p["id"], OrderedDict((t, entry(t, p["id"])) for t in BUILD_TESTS)) for p in profiles)),
         ("per_width_gates", OrderedDict((p["id"], OrderedDict((t, per_width(t, p["id"])) for t in PER_WIDTH)) for p in profiles)),
         ("board", OrderedDict((t, entry(t, "none")) for t in [*flow.BOARD_CHECKS, *TESTS])),

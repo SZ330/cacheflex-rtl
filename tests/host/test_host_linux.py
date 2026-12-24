@@ -202,3 +202,17 @@ def test_lnx_segment_file_must_stay_in_manifest_dir(tmp_path, how):
     b.manifest_path.write_text(json.dumps(m))
     r, _ = run_linux(tmp_path, b, "mock", expect=1)
     assert r["host"]["outcome"] == "MANIFEST" and r["host"].get("run") is None
+
+
+@pytest.mark.parametrize("mode,sel,variant,spm", CASES)
+def test_lnx_run_gets_no_run_parameter_block(tmp_path, mode, sel, variant, spm):
+    """CFPB is for bare-metal runs only (run_param_layout.boot_modes): a Linux run neither writes nor accepts one"""
+    b = h.make_linux_bundle(tmp_path, boot_mode=mode)
+    card = "%s,state=%s" % (sel, tmp_path / "card.state")
+    r, con = run_linux(tmp_path, b, card, expect=2)
+    assert r["host"]["outcome"] == "OK"
+    h.run("dump", "--device", card, "--gpa", h.hx(h.MM["RUN_PARAMS_BASE"]), "--size", "4096", "--out", tmp_path / "page.bin",
+          tmp_path=tmp_path)
+    assert (tmp_path / "page.bin").read_bytes() == bytes(4096)
+    res = h.run("run", "--device", card, *b.args(), "--param", "SEED=1", tmp_path=tmp_path, expect=1)
+    assert "need a bare-metal guest" in json.dumps(res.r) + res.stderr

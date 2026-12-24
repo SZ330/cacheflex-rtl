@@ -8,23 +8,25 @@
   --out       OUT/<profile id>.xclbin (what `make_bundle.py make --xclbin OUT` takes) and OUT/<profile id>.link/ with the
               v++ log, reports, temporary files and link.json (command, times, exit code, SHA-256 of every input and output)
   --platform  default: xilinx_u50_gen3x16_xdma_5_202210_1 in a directory of $PLATFORM_REPO_PATHS or /opt/xilinx/platforms
-  --vitis     a complete Vitis 2025.1 with Vivado next to it; default: the one next to the Vivado of contracts/host_tools.json.
-              "Vitis for HLS", which comes with Vivado, has v++ but not the files that link an RTL kernel: BLOCKED
+  --vitis     a complete Vitis 2025.1; default: the one check_host.sh recorded as vitis_rtl_link in contracts/host_tools.json.
+              "Vitis for HLS", which comes with Vivado ML Standard, has v++ but not scripts/xsd/k2f.xsl, which links an RTL
+              kernel: BLOCKED
 
 The .xo holds RTL, so v++ synthesizes, places and routes the kernel again, inside the shell; the out-of-context checkpoints
 of run_u50_soc.py are evidence, not an input of this step.  A kernel whose link.json says it was linked from the same inputs
 is skipped, so an interrupted series can be started again.  To split one link, end it with --to-step (for example
 vpl.synth) and continue it with --from-step (vpl.impl); `v++ --link --target hw --list_steps` names the steps.
 
-A finished link is not a sign-off: v++ lowers a clock that does not meet timing instead of failing, so compare clocks_mhz in
-link.json with the clock of link.cfg and read the routed timing summary under OUT/<profile id>.link/reports.
-Exit code: 0 everything selected is linked, 1 a link failed, 2 BLOCKED (no platform, no complete Vitis, or no packaged kernel).
+A finished link is not a sign-off: v++ lowers a clock that does not meet timing instead of failing.  link_signoff.py therefore
+runs after each finished link (reports in OUT/<profile id>.link/signoff) and judges timing, CDC, clocks and digests; the
+BUILD-07b receipt (run_u50_soc.py receipts --link-dir OUT) judges the same files again.
+Exit code: 0 everything selected is linked and signed off, 1 a link or its sign-off failed, 2 BLOCKED (no platform, no complete
+Vitis, or no packaged kernel).
 """
 from __future__ import annotations
 
 import argparse
 import json
-import re
 import shlex
 import subprocess
 import sys
@@ -34,14 +36,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "board"))
 import board_plan as plan  # noqa: E402
+import link_signoff  # noqa: E402
 import run_u50_flow as flow  # noqa: E402
 
 ROUTABLE = "128,256,512"     # VLEN 1024 and 2048 do not fit the dynamic region (BUILD-07a UNSUPPORTED) and have no .xo
-CLOCK = re.compile(r"Name:\s+(\S+)\s+Index:\s+\d+\s+Type:\s+\S+\s+Frequency:\s+([\d.]+)\s*MHz")   # xclbinutil --info
 
 
 def vitis_root(given: Path | None = None) -> Path:
-    return given.absolute() if given else Path(flow.vivado_bin()).parents[2] / "Vitis"
+    """--vitis, else the complete installation that check_host.sh found, else the one beside Vivado, to say what it lacks"""
+    if given:
+        return given.absolute()
+    found = flow.host_tools().get("vitis_rtl_link", {})
+    return Path(found["installation"]) if found.get("ok") else Path(flow.vivado_bin()).parents[2] / "Vitis"
 
 
 def vitis_problem(vitis: Path) -> str | None:
@@ -64,7 +70,8 @@ def command(vitis: Path, kernel: Path, out: Path, pid: str, xpfm: Path, threads:
 
 def environment(vitis: Path) -> dict:
     """what the settings64.sh of Vitis exports: v++ ends at once without XILINX_VIVADO"""
-    vivado, env = vitis.parent / "Vivado", flow.vivado_env()
+    beside, env = vitis.parent / "Vivado", flow.vivado_env()
+    vivado = beside if beside.is_dir() else Path(flow.vivado_bin()).parents[1]
     env.update(XILINX_VIVADO=str(vivado), XILINX_VITIS=str(vitis), XILINX_HLS=str(vitis))
     env["PATH"] = f"{vitis}/bin:{vivado}/bin:{env.get('PATH', '/usr/bin:/bin')}"
     return env
@@ -81,6 +88,11 @@ def link_one(kernel: Path, out: Path, pid: str, platform: Path | None = None, th
         print(f"[link] BLOCKED {pid}: platform {xpfm or flow.SHELL} is not installed (--platform, or set PLATFORM_REPO_PATHS)")
         return 2
     xpfm = xpfm.absolute()
+    files = OrderedDict([("cacheflex_top.xo", kernel / "cacheflex_top.xo"), ("link.cfg", kernel / "link.cfg"), ("xpfm", xpfm),
+                         ("hw.xsa", xpfm.parent / "hw/hw.xsa")])
+    if gone := [str(p) for p in files.values() if not p.is_file()]:
+        print(f"[link] BLOCKED {pid}: {' and '.join(gone)} missing")
+        return 2
     argv = command(vitis, kernel, out, pid, xpfm, threads, from_step, to_step)
     if dry_run:
         print(" ".join(map(shlex.quote, argv)))
@@ -89,15 +101,13 @@ def link_one(kernel: Path, out: Path, pid: str, platform: Path | None = None, th
         print(f"[link] BLOCKED {pid}: {why}")
         return 2
     wd, xclbin = out / f"{pid}.link", out / f"{pid}.xclbin"
-    inputs = OrderedDict((n, flow.sha256_file(p)) for n, p in (
-        ("cacheflex_top.xo", kernel / "cacheflex_top.xo"), ("link.cfg", kernel / "link.cfg"), ("xpfm", xpfm),
-        *((("hw.xsa", xpfm.parent / "hw/hw.xsa"),) if (xpfm.parent / "hw/hw.xsa").is_file() else ())))
+    inputs = OrderedDict((n, flow.sha256_file(p)) for n, p in files.items())
     rec = wd / "link.json"
     if rec.is_file() and xclbin.is_file():
         old = json.loads(rec.read_text())
         if old["ok"] and old["inputs"] == inputs and old["xclbin"]["sha256"] == flow.sha256_file(xclbin):
             print(f"[link] {pid}: already linked from these inputs, {xclbin}")
-            return 0
+            return signoff(wd, threads)
     if not from_step:
         xclbin.unlink(missing_ok=True)      # never mistake the result of an earlier link for this one
     wd.mkdir(parents=True, exist_ok=True)
@@ -109,12 +119,22 @@ def link_one(kernel: Path, out: Path, pid: str, platform: Path | None = None, th
     rec.write_text(json.dumps(OrderedDict([
         ("profile", pid), ("ok", done), ("exit_code", rc), ("to_step", to_step), ("from_step", from_step), ("argv", argv),
         ("start_utc", start), ("end_utc", flow.now_utc()), ("platform", str(xpfm)), ("inputs", inputs),
-        ("clocks_mhz", {n: float(f) for n, f in CLOCK.findall(info.read_text(errors="replace"))} if done and info.is_file() else None),
+        ("input_paths", OrderedDict((n, str(p)) for n, p in files.items())),
+        ("xclbin_clocks_mhz", link_signoff.xclbin_clocks(info.read_text(errors="replace")) if done and info.is_file() else None),
         ("xclbin", OrderedDict([("path", str(xclbin)), ("bytes", xclbin.stat().st_size), ("sha256", flow.sha256_file(xclbin))])
          if done else None)]), indent=1) + "\n")
     state = "linked" if done else f"stopped after {to_step}" if rc == 0 and to_step else "FAILED"
     print(f"[link] {pid}: {state}, exit {rc}, {start} -> {flow.now_utc()}, {wd / 'vpp_link.log'}", flush=True)
-    return 1 if state == "FAILED" else 0
+    return signoff(wd, threads) if done else 1 if state == "FAILED" else 0
+
+
+def signoff(wd: Path, threads: int) -> int:
+    """0 when this link meets timing, CDC and clocks inside the shell; the reports are made once per link"""
+    if link_signoff.judge(wd)["reasons"]:
+        link_signoff.run(wd, threads)
+    why = link_signoff.judge(wd)["reasons"]
+    print(f"[link] {wd.name}: " + ("signed off" if not why else "NOT signed off: " + "; ".join(why)), flush=True)
+    return 1 if why else 0
 
 
 def main(argv=None) -> int:

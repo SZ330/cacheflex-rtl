@@ -10,6 +10,7 @@ import sys
 import pytest
 
 import fpga_harness as h
+import link_standins
 
 sys.path.insert(0, str(h.U50 / "scripts"))
 import board_remote  # noqa: E402
@@ -18,39 +19,12 @@ import run_u50_flow as flow  # noqa: E402
 
 ORDER = ["OcelotReference128", "U50CacheFlexVLEN128", "OcelotReference256", "U50CacheFlexVLEN256", "U50CacheBaselineVLEN512",
          "U50CacheFlexVLEN512"]
-# writes the .xclbin and what xclbinutil prints about it, unless it stops at a step or this kernel is broken
-VPP = r'''#!/bin/bash
-[ -x "$XILINX_VITIS/bin/v++" ] && [ -n "$XILINX_VIVADO" ] || { echo "ERROR: [v++ 84-3] Invalid Environment"; exit 1; }
-echo "$*" >> "$(dirname "$0")/calls"
-while [ $# -gt 1 ]; do case "$1" in -o) out="$2";; --to_step) stop=1;; esac; shift; done
-grep -q BROKEN "$1" && { echo "ERROR: [v++ 60-1] broken"; exit 1; }
-[ -n "$stop" ] && exit 0
-cp "$1" "$out"
-printf 'Clocks\n------\n   Name:      DATA_CLK\n   Index:     0\n   Type:      DATA\n   Frequency: 50 MHz\n' > "$out.info"
-'''
 
 
 @pytest.fixture
 def site(tmp_path, monkeypatch):
-    """a platform, a v++ and the kernels of the six profiles that fit the card"""
-    bin_ = tmp_path / "tools/Vitis/bin"
-    bin_.mkdir(parents=True)
-    (bin_ / "v++").write_text(VPP)
-    (bin_ / "v++").chmod(0o755)
-    (bin_.parent / "scripts/xsd").mkdir(parents=True)
-    (bin_.parent / "scripts/xsd/k2f.xsl").write_text("<xsl/>")
-    monkeypatch.setattr(flow, "vivado_bin", lambda: str(tmp_path / "tools/Vivado/bin/vivado"))
-    monkeypatch.setenv("TMPDIR", str(tmp_path))
-    xpfm = tmp_path / "platforms" / flow.SHELL / f"{flow.SHELL}.xpfm"
-    xpfm.parent.mkdir(parents=True)
-    xpfm.write_text("<platform/>")
-    monkeypatch.setenv("PLATFORM_REPO_PATHS", str(xpfm.parents[1]))
-    for pid in ORDER:
-        k = tmp_path / "kernels" / pid
-        k.mkdir(parents=True)
-        (k / "cacheflex_top.xo").write_text(pid)
-        (k / "link.cfg").write_text("[connectivity]\n")
-    return tmp_path
+    """a platform, stand-in tools and the kernels of the six profiles that fit the card"""
+    return link_standins.make(tmp_path, monkeypatch, ORDER)
 
 
 def link(site, *extra) -> int:
@@ -67,10 +41,13 @@ def test_link_series_order_record_and_restart(site):
     assert [c[-1].split("/")[-2] for c in calls(site)] == ORDER       # ascending VLEN, BL before CF
     rec = json.loads((site / "link/U50CacheFlexVLEN256.link/link.json").read_text())
     x = site / "link/U50CacheFlexVLEN256.xclbin"                      # the name make_bundle.py --xclbin looks for
-    assert rec["ok"] and rec["clocks_mhz"] == {"DATA_CLK": 50.0} and rec["xclbin"]["sha256"] == flow.sha256_file(x)
-    assert set(rec["inputs"]) == {"cacheflex_top.xo", "link.cfg", "xpfm"}
+    assert rec["ok"] and rec["xclbin_clocks_mhz"] == [["DATA_CLK", 50.0]] and rec["xclbin"]["sha256"] == flow.sha256_file(x)
+    assert set(rec["inputs"]) == {"cacheflex_top.xo", "link.cfg", "xpfm", "hw.xsa"}
+    signed = site / "tools/Vivado/bin/calls"
+    assert len(signed.read_text().splitlines()) == 6                  # every finished link is signed off once
     assert link(site) == 0 and len(calls(site)) == 6                  # nothing changed: nothing is linked again
-    (site / "kernels" / ORDER[1] / "link.cfg").write_text("[clock]\n")
+    assert len(signed.read_text().splitlines()) == 6
+    (site / "kernels" / ORDER[1] / "link.cfg").write_text("# another\n" + link_standins.CONFIG)
     assert link(site) == 0 and [c[-1].split("/")[-2] for c in calls(site)[6:]] == [ORDER[1]]
 
 
@@ -105,6 +82,25 @@ def test_link_is_blocked_without_a_kernel_or_a_platform(site, monkeypatch, capsy
     monkeypatch.setenv("PLATFORM_REPO_PATHS", str(site / "nowhere"))
     monkeypatch.setattr(flow, "u50_platforms", lambda: [])
     assert link(site) == 2 and flow.SHELL in capsys.readouterr().out and not calls(site)
+
+
+def test_a_link_that_is_not_signed_off_stops_the_series(site, capsys):
+    """v++ exits 0 after it lowered a clock; the series ends there and says why"""
+    (site / "tools/Vitis/bin/clocks").write_text(link_standins.CLOCKS.replace("50 MHz", "44 MHz"))
+    assert link(site) == 1 and len(calls(site)) == 1
+    assert "DATA_CLK of the .xclbin runs at 44 MHz, below the stated 50 MHz" in capsys.readouterr().out
+
+
+def test_link_needs_the_hardware_of_the_platform(site, capsys):
+    (site / "platforms" / flow.SHELL / "hw/hw.xsa").unlink()
+    assert link(site) == 2 and "hw.xsa missing" in capsys.readouterr().out and not calls(site)
+
+
+def test_the_recorded_complete_vitis_is_used(site, monkeypatch):
+    assert link_u50.vitis_root() == site / "tools/Vitis"
+    tools = dict(flow.host_tools(), vitis_rtl_link={"ok": False, "installation": "/somewhere/else"})
+    monkeypatch.setattr(flow, "host_tools", lambda: tools)
+    assert link_u50.vitis_root() == site / "tools/Vitis"              # the one beside Vivado, to say what it lacks
 
 
 def test_vitis_for_hls_cannot_link(site, capsys):

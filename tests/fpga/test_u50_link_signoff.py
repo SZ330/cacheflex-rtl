@@ -1,0 +1,234 @@
+"""BUILD-07b: what the receipt of a platform link accepts.  A stand-in v++ and Vivado (link_standins.py) produce the files of a
+link, link_u50.py and run_u50_soc.py run unchanged; no real link has passed through this gate yet."""
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+import link_standins as si
+from test_u50_soc import _soc_receipts, _soc_work
+
+import link_signoff  # noqa: E402  (link_standins put the scripts directory on sys.path)
+import link_u50  # noqa: E402
+import run_u50_soc  # noqa: E402
+
+flow, PID = si.flow, "OcelotReference128"
+
+
+@pytest.fixture
+def build(tmp_path, monkeypatch):
+    """a finished out-of-context build of BL 128 at 50 MHz with its packaged kernel, and the tools of a platform link"""
+    si.make(tmp_path, monkeypatch)
+    wd, _ = _soc_work(tmp_path, monkeypatch, "bl", 128, 20.0)
+    for f in ("facts_synth.json", "facts_routed.json"):       # the borrowed shell reports were made at 300 MHz
+        edit(wd / f, "ap_clk=3.333", "ap_clk=20.000")
+    man, xo = json.loads((wd / "soc_manifest.json").read_text()), wd / "xo"
+    xo.mkdir()
+    (xo / "cacheflex_top.xo").write_text("kernel\n")
+    (xo / "link.cfg").write_text(si.CONFIG)
+    ours = [flow.ROOT / p for p in run_u50_soc.shell_sources()]
+    (xo / "xo.json").write_text(json.dumps({
+        "xo": str(xo / "cacheflex_top.xo"), "sha256": flow.sha256_file(xo / "cacheflex_top.xo"), "bytes": 7,
+        "export_sha256": man["export_sha256"], "link_cfg_sha256": flow.sha256_file(xo / "link.cfg"),
+        "sources": {p.name: flow.sha256_file(p) for p in ours}}))
+    return tmp_path, monkeypatch, wd
+
+
+def link(b, **kw) -> int:
+    return link_u50.link_one(b[2] / "xo", b[2] / "xo", PID, **kw)
+
+
+def gate(b) -> dict:
+    return _soc_receipts(b[0], b[1], "bl")[1]
+
+
+def edit(p, a: str, b: str, count: int = 1) -> None:
+    s = p.read_text()
+    assert a in s, (p, a)
+    p.write_text(s.replace(a, b, count))
+
+
+def rejson(p, change) -> None:
+    d = json.loads(p.read_text())
+    change(d)
+    p.write_text(json.dumps(d))
+
+
+def test_a_finished_and_clean_link_passes(build):
+    assert link(build) == 0
+    got = gate(build)
+    r = got["BUILD-07b"]
+    c, fp = r["config"], r["measurements"]["fpga"]
+    assert (r["status"], r["blockers"], fp["fpga_category"], fp["status_reasons"]) == ("PASS", [], "FPGA_TIMING_PASS", [])
+    assert (c["build_scope"], c["platform_blocker"], c["ooc_clock_xdc"]) == ("platform_linked", None, None)
+    assert fp["stated_clock_mhz"] == 50.0 and fp["xclbin_clocks_mhz"] == [["DATA_CLK", 50.0]] and fp["cdc_clean"] is True
+    assert fp["wns_ns"] >= 0 and fp["tns_ns"] >= 0 and fp["timing_signoff"]["met"] and "capacity" not in fp
+    art = {a["kind"]: a for a in r["artifacts"]}
+    by_name = {a["path"].split("/")[-1]: a["sha256"] for a in r["artifacts"]}
+    xo = build[2] / "xo"
+    xpfm = flow.u50_platform()
+    for p in (xo / "cacheflex_top.xo", xo / "link.cfg", xpfm, xpfm.parent / "hw/hw.xsa", xo / f"{PID}.xclbin"):
+        assert by_name[p.name] == flow.sha256_file(p), p
+    assert art["bitstream"]["path"] == str(xo / f"{PID}.xclbin") and r["execution"]["argv"][1] == "--link"
+    # with nothing missing on this host, the out-of-context receipts name no platform blocker either
+    assert got["BUILD-07a"]["status"] == "PASS" and got["BUILD-07a"]["config"]["platform_blocker"] is None
+
+
+REPORTS = "tools/Vivado/bin/reports"
+
+
+def two_clocks(kernel: str, other: str) -> str:
+    row = "   Name:      %s\n   Type:      %s\n   Default Freq:   300 MHz\n   Achieved Freq:  %s MHz\n\n"
+    return "Clocks\n" + row % ("KERNEL_CLK", "KERNEL", other) + row % ("ap_clk_00", "DATA", kernel)
+
+
+# what is changed before the link runs -> what the receipt says
+BEFORE = {
+    "negative setup slack": (lambda t: _slack(t, 0, "-0.120"), "wns_ns = -0.12"),
+    "negative total slack": (lambda t: _slack(t, 1, "-3.500"), "tns_ns = -3.5"),
+    "negative hold slack": (lambda t: _slack(t, 4, "-0.010"), "whs_ns = -0.01"),
+    "dirty CDC": (lambda t: (t / REPORTS / "cdc_routed.rpt").open("a").write(
+        "CDC-1  Critical  3  1-bit unknown CDC circuitry\n"), "report_cdc of the kernel is not clean"),
+    "CDC warning": (lambda t: (t / REPORTS / "cdc_routed.rpt").open("a").write(
+        "CDC-2  Warning  1  1-bit synchronized with missing ASYNC_REG property\n"), "report_cdc of the kernel is not clean"),
+    "empty CDC report": (lambda t: (t / REPORTS / "cdc_routed.rpt").write_text("CDC Report\n\n"), "missing or unreadable"),
+    "no CDC report": (lambda t: (t / REPORTS / "cdc_routed.rpt").unlink(), "missing or unreadable"),
+    "only the kernel clock is low": (lambda t: (t / "tools/Vitis/bin/clocks").write_text(two_clocks("41.7", "300")),
+                                     "ap_clk_00 of the .xclbin runs at 41.7 MHz"),
+    "no clock in the xclbin": (lambda t: (t / "tools/Vitis/bin/clocks").write_text("Clocks\n"), "are not known"),
+    "v++ says it lowered a clock": (lambda t: (t / "tools/Vitis/bin/log").write_text(
+        "WARNING: [VPL 60-732] Link warning: One or more timing paths failed timing targeting 50 MHz for kernel clock 'x'. "
+        "The frequency is being automatically changed to 41.7 MHz to enable proper functionality\n"), "v++ lowered a clock"),
+    "slow ap_clk in the design": (lambda t: _facts(t, kernel_clock_periods_ns=[24.0]), "ap_clk of the routed design runs at 41.6667"),
+    "ap_clk without a clock": (lambda t: _facts(t, kernel_clocks=[], kernel_clock_periods_ns=[]), "driven by 0 clocks"),
+    "unrouted net": (lambda t: _facts(t, unrouted_nets=1), "unrouted_nets = 1"),
+    "black box": (lambda t: _facts(t, black_boxes=2), "black_boxes = 2"),
+    "another part": (lambda t: _facts(t, part="xcu280-fsvh2892-2L-e"), "not an Alveo U50"),
+    "endpoint without a clock": (lambda t: edit(t / REPORTS / "check_timing_routed.rpt", "no_clock (0)", "no_clock (4)", -1),
+                                 "check_timing no_clock = 4"),
+    "no timing report": (lambda t: (t / REPORTS / "timing_summary_routed.rpt").unlink(), "wns_ns = None"),
+    "no netlist": (lambda t: (t / REPORTS / "cacheflex_top_routed_funcsim.v").unlink(), "no netlist"),
+    "the sign-off crashed": (lambda t: (t / "tools/Vivado/bin/fail").write_text(""), "sign-off reports of this link are missing"),
+}
+
+
+def _slack(t, column: int, value: str) -> None:
+    p = t / REPORTS / "timing_summary_routed.rpt"
+    lines = p.read_text().splitlines(keepends=True)
+    i = next(i for i, ln in enumerate(lines) if ln.strip().startswith("WNS(ns)")) + 2
+    cells = lines[i].split()
+    cells[column] = value
+    lines[i] = "  ".join(cells) + "\n"
+    p.write_text("".join(lines))
+
+
+def _facts(t, **new) -> None:
+    rejson(t / REPORTS / "facts_routed.json", lambda d: d.update(new))
+
+
+@pytest.mark.parametrize("what", BEFORE)
+def test_a_link_with_a_defect_fails(build, what):
+    change, says = BEFORE[what]
+    change(build[0])
+    assert link(build) == 1
+    got = gate(build)
+    r = got["BUILD-07b"]
+    fp = r["measurements"]["fpga"]
+    assert r["status"] == "FAIL" and not r["blockers"] and fp["fpga_category"] is None, what
+    assert says in "; ".join(fp["status_reasons"]), fp["status_reasons"]
+    assert got["BUILD-07a"]["status"] == "PASS"         # out of context everything is as before, and nothing of it is used here
+    if what == "no timing report":
+        assert fp["wns_ns"] is None and not fp["timing_signoff"]["met"]
+
+
+# what is changed after a clean link
+def _forget(name):
+    def change(d):
+        rec, so = d / "link.json", d / "signoff/signoff.json"
+        rejson(rec, lambda k: k["inputs"].pop(name))
+        rejson(so, lambda k: k.update(link_json_sha256=flow.sha256_file(rec)))
+    return change
+
+
+AFTER = {
+    **{f"no digest of {n}": (_forget(n), f"no SHA-256 of {n}") for n in link_signoff.INPUTS if n != "cacheflex_top.xo"},
+    "another xclbin": (lambda d: (d.parent / f"{PID}.xclbin").write_text("x"), "the .xclbin is missing or is not the one"),
+    "another hw.xsa": (lambda d: (flow.u50_platform().parent / "hw/hw.xsa").write_text("x"), "hw.xsa is missing or is not the file"),
+    "reports of another link": (lambda d: rejson(d / "link.json", lambda k: k.update(start_utc="2026-12-24T00:00:00Z")),
+                                "sign-off reports of this link are missing"),
+    "no sign-off": (lambda d: (d / "signoff/signoff.json").unlink(), "sign-off reports of this link are missing"),
+    "another stated clock": (lambda d: rejson(d.parents[1] / "steps.json", lambda k: [x.update(period_ns=16.0) for x in k]),
+                             "link.cfg states 50.0 MHz, the build of this profile 62.5 MHz"),
+    "a kernel of other RTL": (lambda d: rejson(d.parent / "xo.json", lambda k: k["sources"].update(
+        {next(iter(k["sources"])): "0" * 64})), "not packaged from the SoC export and shell RTL"),
+}
+
+
+@pytest.mark.parametrize("what", AFTER)
+def test_a_link_that_changed_afterwards_fails(build, what):
+    assert link(build) == 0
+    change, says = AFTER[what]
+    change(build[2] / f"xo/{PID}.link")
+    r = gate(build)["BUILD-07b"]
+    assert r["status"] == "FAIL" and says in "; ".join(r["measurements"]["fpga"]["status_reasons"]), r["measurements"]["fpga"]
+
+
+def test_a_failed_link_is_a_fail_and_not_blocked(build):
+    (build[2] / "xo/cacheflex_top.xo").write_text("BROKEN\n")
+    rejson(build[2] / "xo/xo.json", lambda k: k.update(sha256=flow.sha256_file(build[2] / "xo/cacheflex_top.xo")))
+    assert link(build) == 1
+    r = gate(build)["BUILD-07b"]
+    assert r["status"] == "FAIL" and "v++ --link did not finish: exit code 1" in r["measurements"]["fpga"]["status_reasons"]
+    assert r["measurements"]["fpga"]["bitstream"]["sha256"] is None
+
+
+def test_without_a_link_the_receipt_is_blocked(build):
+    """a link that was stopped at a step, or none at all: nothing is judged, and nothing on this host is missing"""
+    for step in (None, "vpl.synth"):
+        if step:
+            assert link(build, to_step=step) == 0
+        got = gate(build)
+        r = got["BUILD-07b"]
+        assert r["status"] == "BLOCKED" and "no finished v++ --link" in r["config"]["platform_blocker"]
+        assert got["BUILD-07a"]["config"]["platform_blocker"] is None
+        assert r["measurements"]["fpga"]["bitstream"].startswith("BLOCKED")
+
+
+@pytest.mark.parametrize("linked_by_it", [False, True])
+def test_vitis_for_hls_blocks_and_names_the_missing_file(build, linked_by_it):
+    """k2f.xsl missing: BUILD-07b is BLOCKED citing the file, also when that v++ was tried; the out-of-context PASS stays"""
+    if linked_by_it:
+        (build[2] / "xo/cacheflex_top.xo").write_text("BROKEN\n")
+        assert link(build) == 1
+    (build[0] / "tools/Vitis/scripts/xsd/k2f.xsl").unlink()
+    got = gate(build)
+    r = got["BUILD-07b"]
+    assert r["status"] == "BLOCKED" and "scripts/xsd/k2f.xsl" in r["config"]["platform_blocker"]
+    assert "scripts/xsd/k2f.xsl" in r["blockers"][0]["reason"] and "k2f.xsl" in r["blockers"][0]["evidence"]
+    for t in ("BUILD-06", "BUILD-07a"):
+        assert got[t]["status"] == "PASS" and "scripts/xsd/k2f.xsl" in got[t]["config"]["platform_blocker"]
+
+
+def test_checkpoint_of_the_link(tmp_path):
+    impl = tmp_path / "tmp/link/vivado/vpl/prj/prj.runs/impl_1"
+    impl.mkdir(parents=True)
+    assert link_signoff.checkpoint(tmp_path)[0] is None
+    for name in ("top_placed.dcp", "top_routed.dcp"):
+        (impl / name).write_text("")
+    assert link_signoff.checkpoint(tmp_path)[0].name == "top_routed.dcp"
+    (impl / "top_postroute_physopt.dcp").write_text("")       # the last step of the run is the design in the .xclbin
+    assert link_signoff.checkpoint(tmp_path)[0].name == "top_postroute_physopt.dcp"
+    (impl.parent / "impl_2").mkdir()
+    (impl.parent / "impl_2/top_postroute_physopt.dcp").write_text("")
+    assert link_signoff.checkpoint(tmp_path)[0] is None       # which of the two is in the .xclbin is not guessed
+
+
+def test_signoff_script_reads_the_reports_it_writes():
+    """every report that judge() reads or the receipt archives is written by signoff_link.tcl, and only with an explicit scope"""
+    tcl = (flow.U50 / "tcl/signoff_link.tcl").read_text()
+    for name, _, _ in link_signoff.REPORTS:
+        assert f'"$out/{name}"' in tcl, name
+    assert re.search(r'report_cdc -details -cells \$k -file "\$out/cdc_routed\.rpt"', tcl)
+    assert re.search(r'^report_timing_summary -max_paths 10 -report_unconstrained -file "\$out/timing_summary_routed\.rpt"', tcl, re.M)

@@ -77,6 +77,20 @@ def test_build_gate_stays_blocked(monkeypatch, tmp_path, step, vlen):
     assert set(got) == {(p, t) for p in want for t in test_ids} and sorted(set(got.values())) == ["BL", "CF-ON"]
 
 
+@pytest.mark.parametrize("lacking", ["no .xclbin: /x/Vitis/scripts/xsd/k2f.xsl missing", None])
+def test_route_gate_names_what_the_link_lacks(monkeypatch, tmp_path, lacking):
+    """BUILD-07b of u50-route-<w> cites the missing scripts/xsd/k2f.xsl; config.platform_blocker is null when nothing lacks"""
+    run_u50_soc = h.load_script("run_u50_soc")
+    monkeypatch.setitem(sys.modules, "run_u50_soc", run_u50_soc)
+    monkeypatch.setattr(run_u50_soc, "link_prerequisite", lambda: lacking)
+    flow, rc, _ = _gate(monkeypatch, tmp_path, "route", 128, 0)
+    got = [h.load(p) for p in tmp_path.rglob("manifest.json")]
+    assert rc == 2 and len(got) == 4 and all(r["config"]["platform_blocker"] == lacking for r in got)
+    for r in got:
+        text = r["blockers"][0]["reason"] + r["blockers"][0]["prerequisite"]
+        assert ("scripts/xsd/k2f.xsl" in text) == (r["test_id"] == "BUILD-07b"), text
+
+
 def test_build_gate_reports_shell_failure(monkeypatch, tmp_path):
     _, rc, _ = _gate(monkeypatch, tmp_path, "synth", 512, 1)
     assert rc == 1

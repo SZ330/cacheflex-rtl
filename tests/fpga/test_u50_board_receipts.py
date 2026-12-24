@@ -58,7 +58,41 @@ def test_every_on_card_test_has_a_blocked_receipt(blocked, bundle):
         assert len(b["commands"]) == len(plan.T[tid]["steps"]) and tid in b["runner"]
         why = [x["reason"] for x in r["blockers"]]
         assert "no Alveo U50" in why[0] and ".xclbin" in why[1] and all(x["next_action"] for x in r["blockers"])
-        assert len(why) == 2 + bool(plan.T[tid]["missing"]), (tid, why)      # a test without commands says so
+        t = plan.T[tid]
+        assert len(why) == 2 + bool(t["missing"]) + t["rvv_paging"], (tid, why)      # a test without commands says so
+        assert "scripts/xsd/k2f.xsl" in r["blockers"][1]["prerequisite"] and b["note"] == t["note"]
+
+
+def test_the_store_buffer_hang_blocks_rvv_demand_paging_only(blocked):
+    """tt_store_buffer.sv (HW-SAFE-01 item 3, V-022): a prerequisite of Linux tests that run RVV code, not of scalar Linux; and
+    no test that runs vstart_store claims the offsets it leaves out"""
+    got = {r["test_id"]: r for r in map(h.load, blocked)}
+    hit = {t: [b for b in r["blockers"] if "tt_store_buffer.sv" in json.dumps(b)] for t, r in got.items()}
+    assert {t for t, b in hit.items() if b} == {"U50-LNX-04", "U50-LNX-05"}
+    for t in ("U50-LNX-04", "U50-LNX-05"):
+        (b,) = hit[t]
+        assert "demand paging" in b["reason"] and "LINUX_SCALAR_ONLY" in b["reason"]
+        for x in ("Phase2-Ocelot-Vstart-Fix", "bitstreams rebuilt", "masked and unmasked"):
+            assert x in b["prerequisite"]
+    noted = {t for t, r in got.items() if "does not certify those offsets" in (r["config"]["board"]["note"] or "")}
+    assert noted == {"FPGA-HW-06", "U50-C00", "U50-V05", "U50-V09", "HOST-T12"}
+
+
+def test_fpga_hw_pass_is_never_credited_to_another_gate(tmp_path, monkeypatch, blocked):
+    """a PASS of all of FPGA-HW-01..12 leaves the preflight (U50-B) and the SPM gates (U50-S) as their own receipts say"""
+    monkeypatch.setattr(br.flow, "validate_file", lambda *_: [])      # the edited receipts only have to reach the matrix
+    for p in blocked:
+        r = h.load(p)
+        if r["test_id"].startswith("FPGA-HW-"):
+            p.write_text(json.dumps(dict(r, status="PASS", blockers=[])))
+    out = tmp_path / "matrix.json"
+    _run(monkeypatch, "matrix", tmp_path / "out", next(h.EVIDENCE.glob("2026-12-24/*-u50-board-r3")), "--out", out)
+    m = json.loads(out.read_text())
+    status = {t: (e or {}).get("status") for t, e in m["board"].items()}
+    assert {t for t, s in status.items() if s == "PASS"} == {"FPGA-HW-%02d" % i for i in range(1, 13)}
+    assert all(status["U50-S%02d" % i] == "BLOCKED" for i in range(1, 16))
+    assert {status["U50-B%02d" % i] for i in range(1, 9)} <= {"BLOCKED", None}
+    assert not [s for s, _ in br.PER_WIDTH.values() if s.startswith("FPGA-HW")] and "not counted for U50-B or U50-S" in m["scope"]
 
 
 def test_blocked_receipts_need_the_current_plan(tmp_path, monkeypatch, bundle):

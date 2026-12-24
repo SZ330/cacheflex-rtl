@@ -578,9 +578,12 @@ def test_run_param_block(reg):
     """CFPB: address, magic and layout are frozen, the page is reserved, and header and registry agree"""
     mm = reg["memory_map"]
     pb, lay = mm["run_param_layout"], {r["name"]: _rng(r) for r in mm["dram_layout"]}
-    assert (pb["id"], pb["region"]) == ("CFPB", "RUN_PARAMS")
+    assert (pb["id"], pb["region"], pb["boot_modes"]) == ("CFPB", "RUN_PARAMS", ["bare_metal"])
+    assert "bare_metal only" in pb["rules"][0] and "linux_* modes the host writes no block" in pb["rules"][0]
     assert lay["RUN_PARAMS"] == (0x8FEFF000, 0x8FF00000)
     assert lay["HOST_SHARED"] == (0x8F000000, 0x8FEFF000) and lay["MAILBOX"][0] == 0x8FF00000
+    use = {r["name"]: r["use"] for r in mm["dram_layout"]}["RUN_PARAMS"]
+    assert "separate reserved 4 KiB region" in use and "bare-metal" in use and "not used by linux_* modes" in use
     head = {f["name"]: f for f in pb["header"]}
     assert {k: to_int(f["offset"]) for k, f in head.items()} == {"magic": 0, "version": 4, "count": 8, "reserved": 12}
     assert to_int(head["magic"]["value"]).to_bytes(4, "little") == b"CFPB" and to_int(head["version"]["value"]) == 1

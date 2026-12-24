@@ -27,6 +27,10 @@ VERILATOR = "/opt/eda_tools/vortex_tools/verilator/bin/verilator"
 CHISEL_ENV = "/workspace/local_tools/bin/chisel-env.sh"
 CHISEL_BIN = "/workspace/local_tools/bin"
 AMD = "/opt/eda_tools/AMD/2025.1"
+AMD_ROOTS = ("/opt/eda_tools/AMD", "/opt/eda_tools/Xilinx", "/tools/Xilinx", "/opt/Xilinx", "/tools/AMD", "/opt/AMD",
+             "/workspace/local_tools/Xilinx")
+AMD_VERSION = "2025.1"
+K2F_XSL = "scripts/xsd/k2f.xsl"
 GCC14 = "/opt/rh/gcc-toolset-14/root/usr/bin/gcc"
 GXX14 = "/opt/rh/gcc-toolset-14/root/usr/bin/g++"
 DISK_MIN_FREE_GIB = 100
@@ -73,6 +77,50 @@ def probe_riscv_gcc(tmp: pathlib.Path):
                 note="global -march is rv64imafdv (guest_abi.fp16_isa_gating); zvfh only in scoped .option regions")
 
 
+def vitis_candidates() -> List[pathlib.Path]:
+    """Vitis 2025.1 directories to look at: $XILINX_VITIS, then both install layouts (<root>/2025.1/Vitis, the one of
+    2025.1, and the older <root>/Vitis/2025.1) under the usual roots."""
+    env = os.environ.get("XILINX_VITIS")
+    dirs = [pathlib.Path(env)] if env else []
+    for root in AMD_ROOTS:
+        dirs += [pathlib.Path(root) / AMD_VERSION / "Vitis", pathlib.Path(root) / "Vitis" / AMD_VERSION]
+    return list(OrderedDict.fromkeys(dirs))
+
+
+def installed_edition(vitis: pathlib.Path) -> Optional[str]:
+    """package name in the installer's own record (<root>/.xinstall/<version>/data/instRecord.dat)"""
+    rec = vitis.parent.parent / ".xinstall" / AMD_VERSION / "data" / "instRecord.dat"
+    try:
+        return first(rec.read_text(errors="replace"), r"<latestInstalledPackage>([^<]+)<")
+    except OSError:
+        return None
+
+
+def probe_vitis_link(candidates: List[pathlib.Path]) -> OrderedDict:
+    """Capability to link an RTL kernel (v++ --link, BUILD-07b).  v++ alone does not prove it: system_link applies
+    scripts/xsd/k2f.xsl to the kernel.xml of every .xo, and the "Vitis for HLS" that comes with Vivado ML Standard has v++
+    but not that file.  The first complete installation wins; without one, the entry names the one that has v++."""
+    with_vpp = [d for d in candidates if (d / "bin/v++").is_file()]
+    complete = [d for d in with_vpp if (d / K2F_XSL).is_file()]
+    best = (complete or with_vpp or [None])[0]
+    ok = bool(complete)
+    t = OrderedDict([("name", "vitis_rtl_link"), ("kind", "fpga"), ("path", str(best / K2F_XSL) if best else None),
+                     ("present", ok), ("installation", str(best) if best else None),
+                     ("version", AMD_VERSION if best else None), ("expected_version", AMD_VERSION), ("ok", ok),
+                     ("spec", "BUILD_REPRO_SPEC 'AMD Vivado & Vitis 2025.1'; U50_FPGA_HOST_SPEC section 1 Flow A "
+                              "(v++ --link of an RTL kernel)"),
+                     ("version_source", "install path"), ("requires", ["bin/v++", K2F_XSL]),
+                     ("installed_package", installed_edition(best) if best else None), ("searched", [str(d) for d in candidates]),
+                     ("host", os.uname().nodename.split(".")[0]),
+                     ("other_hosts", OrderedDict([("u50-board-host", "not probed: this project does not use remote shells")]))])
+    if not ok:
+        what = "%s has v++ but no %s%s" % (best, K2F_XSL, " (installed package: %s)" % t["installed_package"]
+                                           if t["installed_package"] else "") if best else "no Vitis 2025.1 found"
+        t["blocked_reason"] = ("%s: an RTL kernel cannot be linked, so BUILD-07b, u50-route-* and every .xclbin report "
+                               "BLOCKED; out-of-context Vivado synthesis and P&R (BUILD-06, BUILD-07a) are not affected" % what)
+    return t
+
+
 def probe(tmp: pathlib.Path) -> OrderedDict:
     tools = []
     tools.append(probe_riscv_gcc(tmp))
@@ -94,6 +142,7 @@ def probe(tmp: pathlib.Path) -> OrderedDict:
         p = "%s/%s/bin/%s" % (AMD, prod, binary)
         tools.append(tool(prod.lower(), "fpga", p, "2025.1" if os.path.exists(p) else None, "2025.1",
                           "BUILD_REPRO_SPEC 'AMD Vivado & Vitis 2025.1'", version_source="install path"))
+    tools.append(probe_vitis_link(vitis_candidates()))
     tools.append(tool("gcc14", "core", GCC14, first(run([GCC14, "--version"]), r"\) (\d+\.\d+\.\d+)"), "14.",
                       "BUILD_REPRO_SPEC 'Host C/C++: gcc-toolset-14'", gxx=os.path.exists(GXX14)))
     py = shutil.which("python3")
@@ -127,7 +176,7 @@ def probe(tmp: pathlib.Path) -> OrderedDict:
     blocked = OrderedDict()
     for t in tools:
         if not t["ok"] and t["kind"] in ("fpga", "u50", "arm_reference"):
-            blocked[t["name"]] = "missing: targets needing %s report BLOCKED" % t["name"]
+            blocked[t["name"]] = t.get("blocked_reason", "missing: targets needing %s report BLOCKED" % t["name"])
     return OrderedDict([("snapshot_version", 1), ("generator", "scripts/check_host.sh --write"),
                         ("core_ok", core_ok), ("tools", tools), ("disk", disk),
                         ("server_safety", OrderedDict([("SBT_OPTS", os.environ.get("SBT_OPTS")),
