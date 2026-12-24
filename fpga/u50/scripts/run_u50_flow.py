@@ -277,12 +277,14 @@ def parse_cdc(text: str) -> dict:
 
 def parse_drc(text: str) -> dict:
     sev: dict = {}
+    size = 0       # of the errors, those of rule UTLZ: more cells than the device has sites
     for head, row in _table_rows(text, "Severity"):
         if "Rule" in head and ("Checks" in head or "Violations" in head):
             col = head.index("Checks") if "Checks" in head else head.index("Violations")
             s = row[head.index("Severity")]
             sev[s] = sev.get(s, 0) + _num(row[col])
-    return {"errors": sev.get("Error", 0), "critical_warnings": sev.get("Critical Warning", 0),
+            size += _num(row[col]) if s == "Error" and row[head.index("Rule")].startswith("UTLZ-") else 0
+    return {"errors": sev.get("Error", 0), "over_utilization_errors": size, "critical_warnings": sev.get("Critical Warning", 0),
             "warnings": sev.get("Warning", 0), "advisories": sev.get("Advisory", 0)}
 
 
@@ -443,7 +445,8 @@ def judge(wd: Path, stage: str, rc: int, facts: dict, want_clocks: dict, have_ne
     cdc_clean = bool(text(f"cdc_{s}.rpt")) and cdc["critical"] == 0 and cdc["warning"] == 0
     if not cdc_clean:
         reasons.append(f"report_cdc not clean {cdc}")
-    if drc["errors"] or drc["critical_warnings"]:
+    # before opt_design the over-utilization rule only repeats the size of the raw netlist
+    if drc["errors"] - (0 if capacity or stage != "synth" else drc["over_utilization_errors"]) or drc["critical_warnings"]:
         reasons.append(f"DRC {drc}")
     if capacity:
         reasons += over_capacity(text(f"utilization_{s}.rpt"))

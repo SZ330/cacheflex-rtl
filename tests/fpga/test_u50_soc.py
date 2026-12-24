@@ -337,6 +337,22 @@ def test_soc_receipt_of_a_profile_that_spans_both_slrs(tmp_path, monkeypatch, ro
         assert fp["per_slr"]["SLR1"]["LUT"] == 0 and fp["unassigned"]["LUT"] > 0 and "unassigned" in fp["per_slr_source"]
 
 
+@pytest.mark.parametrize("rule,stage,status", [("UTLZ-1", "synth", "PASS"), ("MDRV-1", "synth", "FAIL"), ("UTLZ-1", "routed", "FAIL")])
+def test_the_size_rule_of_the_raw_netlist_does_not_decide(tmp_path, monkeypatch, rule, stage, status):
+    """DRC UTLZ of the netlist before opt_design repeats its size, which FPGA-CAP-01 judges later; nothing else is excused"""
+    wd, _ = _soc_work(tmp_path, monkeypatch)
+    f = wd / f"drc_{stage}.rpt"
+    lines = f.read_text().splitlines()
+    i = next(i for i, x in enumerate(lines) if x.startswith("| Rule") and "Severity" in x)
+    lines.insert(i + 2, f"| {rule} | Error | made up | 2 |")
+    f.write_text("\n".join(lines))
+    _, got = _soc_receipts(tmp_path, monkeypatch)
+    r = got["BUILD-06" if stage == "synth" else "BUILD-07a"]
+    drc = r["measurements"]["fpga"]["drc"]
+    assert r["status"] == status and drc["errors"] == 2 and drc["over_utilization_errors"] == (2 if rule == "UTLZ-1" else 0)
+    assert any("DRC" in x for x in r["measurements"]["fpga"]["status_reasons"]) == (status == "FAIL")
+
+
 @pytest.mark.parametrize("reported", [True, False])
 def test_soc_synthesis_split_from_its_reports(tmp_path, monkeypatch, reported):
     """a synthesis that stops after its checkpoint is judged on the reports of synth_report, and is no PASS without them"""
