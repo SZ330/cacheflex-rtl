@@ -59,7 +59,7 @@ In total, 80 cells PASS (16 per width) and 50 are BLOCKED (10 per width). 512, 1
 
 A first attempt at 512, 1024 and 2048 (`g5l_vlen<N>_a`, 2026-12-23 04:33Z) was killed from outside at about 05:43Z when the coordination system restarted. It has no RTL message and no verdict.
 
-All five Phase-1 configurations generate a byte-identical hardware DTS, so one bundle serves every width.
+All five Phase-1 configurations generate a byte-identical hardware DTS, so one bundle serves every width. `bundle_manifest.json` records the Chipyard commit, so a bundle rebuilt after an RTL-only Chipyard change gets another manifest hash than `15ca3f7341c1`. Compare the artifact hashes in the manifest instead.
 
 These results are for the Phase-1 BL RTL, Ocelot `419cb949`. The vector `vstart` fix that landed on 2026-12-25 (Ocelot `feb6947c`) is not in these simulators, and no G5L-RTL boot has run on it. Its BL changes act only when a vector load or store holds the D-cache port. This guest executes neither (`rv64imafdc` user code, user vector use traps with SIGILL, `rvv=off` in the kernel), so the results should carry over, but that is from reading the diff, not from a run. A claim about the newer RTL needs new simulators and new runs. Each receipt takes its Chipyard and Ocelot revisions from the `results/phase1/vlen_N/build_receipt.json` that names the simulator's sha256 (from git history if that file has since been replaced), not from the checked-out tree. `make_receipts.py` refuses a simulator that no such receipt names.
 
