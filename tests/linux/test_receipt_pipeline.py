@@ -263,6 +263,19 @@ def test_rtl_assertion_or_bad_harness_verdict_fails_every_run_cell(tmp_path, gue
         assert CR.validate_receipt_file(str(p), expected_environment="rtl_sim") == [], p.name
 
 
+def test_every_page_of_the_reserved_regions_is_checked(make_receipts_module):
+    """All 32 MiB are reserved; giving any region's last page back to System RAM is caught (RUN_PARAMS is one page)."""
+    M = make_receipts_module
+    assert M.reserved_in_iomem(["8e000000-8fffffff : Reserved"])
+    layout = {r["name"]: (int(r["base"], 16), int(r["size"], 16)) for r in M.REG["memory_map"]["dram_layout"]}
+    assert sum(layout[n][1] for n in M.RESERVED_REGIONS) == 0x2000000
+    for name in M.RESERVED_REGIONS:
+        page = sum(layout[name]) - 0x1000
+        iomem = ["8e000000-%08x : Reserved" % (page - 1), "%08x-%08x : System RAM" % (page, page + 0xfff),
+                 "%08x-8fffffff : Reserved" % (page + 0x1000)]
+        assert not M.reserved_in_iomem(iomem), name
+
+
 def test_unhonoured_reserved_memory_fails_t01(tmp_path, guest_workload_lines):
     """The first VLEN=128 kernel could not reserve the MAILBOX no-map region (top MiB of RAM)."""
     wl = [(n, ls) for n, ls in guest_workload_lines]

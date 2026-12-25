@@ -62,7 +62,11 @@ def test_dtsi_reserved_memory_matches_dram_layout(reg):
     dtsi = (LINUX / "dts/cacheflex-linux-bl.dtsi").read_text()
     regs = {int(a, 16): int(s, 16) for a, s in re.findall(r"reg = <(0x[0-9a-f]+) (0x[0-9a-f]+)>;", dtsi)}
     layout = {r["name"]: (int(r["base"], 16), int(r["size"], 16)) for r in reg["memory_map"]["dram_layout"]}
-    want = dict(layout[n] for n in ("CF_SPILL_BACKING", "HOST_SHARED", "MAILBOX"))
+    # one node reserves HOST_SHARED and the RUN_PARAMS page that decision R12 split off its end: the DTB of the
+    # qualified bundle is unchanged, and U50_FPGA_HOST_SPEC section 3 wants the page reserved in every boot mode
+    (host, host_size), (params, params_size) = layout["HOST_SHARED"], layout["RUN_PARAMS"]
+    assert host + host_size == params
+    want = dict([layout["CF_SPILL_BACKING"], (host, host_size + params_size), layout["MAILBOX"]])
     assert regs == want
     for a in want:
         assert re.search(r"@%x \{[^}]*no-map;" % a, dtsi, re.S), hex(a)

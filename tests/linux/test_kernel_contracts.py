@@ -231,8 +231,8 @@ def test_reserved_memory_scan_precedes_top_down_allocations():
     # the regions the patch must protect are the ones the DTB reserves and LNX-T01 checks in /proc/iomem
     reg = json.loads((ROOT / "contracts/interface_registry.json").read_text())
     names = {r["name"] for r in reg["memory_map"]["dram_layout"]}
-    assert {"CF_SPILL_BACKING", "HOST_SHARED", "MAILBOX"} <= names
+    assert {"CF_SPILL_BACKING", "HOST_SHARED", "RUN_PARAMS", "MAILBOX"} <= names
     mr = (ROOT / "experiments/phase3_linux/scripts/make_receipts.py").read_text()
-    assert 'RESERVED_REGIONS = ("CF_SPILL_BACKING", "HOST_SHARED", "MAILBOX")' in mr
+    assert 'RESERVED_REGIONS = ("CF_SPILL_BACKING", "HOST_SHARED", "RUN_PARAMS", "MAILBOX")' in mr
     dtsi = (ROOT / "linux/dts/cacheflex-linux-bl.dtsi").read_text() + (ROOT / "linux/scripts/mkdtb.py").read_text()
     assert "no-map" in dtsi

@@ -137,8 +137,9 @@ def chk(ok, what):
     return {"check": what, "ok": bool(ok)}
 
 
-# memory_map.dram_layout regions the linux_bl DTB marks no-map (linux/dts/cacheflex-linux-bl.dtsi)
-RESERVED_REGIONS = ("CF_SPILL_BACKING", "HOST_SHARED", "MAILBOX")
+# memory_map.dram_layout regions the linux_bl DTB marks no-map (linux/dts/cacheflex-linux-bl.dtsi).  RUN_PARAMS was
+# split off the end of HOST_SHARED (decision R12) and is reserved in every boot mode; the host-shared node holds both.
+RESERVED_REGIONS = ("CF_SPILL_BACKING", "HOST_SHARED", "RUN_PARAMS", "MAILBOX")
 
 
 def reserved_in_iomem(iomem_lines):
