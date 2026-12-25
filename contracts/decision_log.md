@@ -20,6 +20,7 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 | R10 | Coordinator, Phase-0 spec edits landed with this work (ISA_ABI §§1-4, MICROARCH_HW §§1, 4, COMPILER_SW §3, OS_LINUX §3, U50_FPGA_HOST §3, BENCHMARK_PERF §2) | Encoding cells name every fixed field (`funct7`/`[31:26]`/`rd`/`rs2` = 0, `vm` = `[25]`), which together make up exactly the frozen decode masks; `spm_deallocate(PRESERVE = 1)` spills only live `X_STATE` slots, so OSK-012 zero-fills the in-window backing buffer before `spm_deallocate(ctx.way_mask, PRESERVE = 1)` and never writes the raw saved `spm_ctl` word; `spm_status[55:40]` is `ISA_VER` and `spm_ctl` reserved bits are WARL 0; MMIO window `0x0200_0000`-`0x5FFF_FFFF` with the Chipyard DTB regions; `InclusiveCache` extension with `subBankingFactor = 8` and `HW-SAFE-01` race guards; 8-field `cf_caps_t` and the SW-009 thresholds/input ranges in COMPILER_SW §3; LNX-OVL-01 (G5C): RTL `medeleg[24]` + full 64-bit `stval`, OpenSBI overlay, `do_trap_spm_fault` with `struct cacheflex_ctx` and SIGSEGV/SIGBUS, `LNX-T07b` direct U->S delivery next to an unchanged `LNX-T07`; host registers at `HOST_REG_BASE` + relative offset; co-design rules `CD-001`-`CD-012` |
 | R11 | Human owner, `DEC-SYS22-G5L-PARALLEL-2026-12-22`, signed off 2026-12-22 (SPEC.md §4 under §2; cross-referenced in SPEC §§5-6, OS_LINUX §3, VERIFICATION §§1, 4, with the matching `128/256` classification text in BENCHMARK_PERF §§1, 4) | `SYS-22` exception for `G5L-RTL` (`linux_bl`) only: once all 16 `G5L-RTL` cells PASS at `VLEN=128` and then at `VLEN=256`, the widths 512, 1024 and 2048 may run concurrently. `G3`, `G5C-RTL` and U50 flows keep the strict ascending order. Scope, rationale, evidence and the registry-version exception: section "R11" below |
 | R12 | Manager / owner answers to the TASK-22 (Gate G5) spec questions 4 and 5, 2026-12-24 | Run-parameter block `CFPB` frozen: page `RUN_PARAMS` `[0x8FEFF000, 0x8FF00000)`, magic `0x42504643`, `memory_map.run_param_layout`; `HOST_SHARED` ends at `0x8FEFF000`; `START` rejects an image or result over the page (`0x02`, after the state check). Completion rules (`host_registers.completion_rules`): quiescence is `BUSY == 0`; cache-flush deadline `0x05`; AXI drain deadline `0x03` or early `FAULT` with `BUSY == 1`; bounded `SOFT_RESET` response. `registry_version` stays `1.0.0` by an authorized compatibility exception. Details, evidence and the state of the RTL in R12 below |
+| R13 | Manager, Phase-3 Linux cross-spec clarifications; spec edits landed 2026-12-25 (SPEC §§4, 6, MICROARCH_HW §4 `MEM-LNX-02`, ISA_ABI §5 `ABI-LNX-04`, BUILD_REPRO §4; commits `a346c7b`..`a6d23e7`, refined by `c2ec0e2` and `aef9f78`) | (1) `G5L-RTL` receipts stay bound to the Phase-1 BL simulator SHA-256; a BL change that alters behaviour only while an RVV vector memory operation is in flight needs no `G5L-RTL` rerun. (2) `Phase3-Linux-CF-RTL` owns `scripts/flows/rtl_linux.sh` and the `G5C-RTL` runs. (3) One `no-map` DTB node may reserve `HOST_SHARED` + `RUN_PARAMS`, exactly `[0x8F000000, 0x8FF00000)`. (4) `/dev/cacheflex` error precedence: fd ownership, version word, absent hardware, privilege, payload. (5) Guest Linux toolchain pinned: `ucb-bar` conda package `riscv-tools` 1.0.3 with its `mpfr`, `gmp`, `mpc` and `flex` runtime packages. The registry is unchanged. Details in R13 below |
 
 ## R11 - DEC-SYS22-G5L-PARALLEL-2026-12-22: parallel G5L-RTL research widths
 
@@ -145,6 +146,106 @@ SOLACE Manager and the independent spec review, under `SPEC.md` section 2 (TASK-
 
 *Limit:* until the pending RTL change is in the bitstreams, only the host library, the mock and the guest enforce the reservation;
 the card does not.
+
+## R13 - Phase-3 Linux cross-spec clarifications
+
+Five clarifications, mirrored from the specs. If this entry and a spec ever differ, the spec wins.
+
+**1. Simulator binding of `G5L-RTL` receipts** (`SPEC.md` §4). A `G5L-RTL` receipt (`LINUX_SCALAR_ONLY`, `V` disabled) is
+bound to the Phase-1 BL simulator SHA-256 in its build receipt. A later BL RTL change that alters behaviour only in cycles where
+an RVV vector memory operation is in flight neither invalidates a passing receipt nor requires a rerun. That includes edits to
+shared LSU logic that are inert when no vector memory operation is active. `G5C-RTL` (RVV + CacheFlex Linux) must run on the
+current CacheFlex + `vstart`-fixed RTL. The bound simulators (`results/phase1/vlen_N/build_receipt.json`,
+`workload.simulator_sha256`), all built from Ocelot `419cb9491079f2362eb6d404791c2f588dc84243`:
+
+| VLEN | Phase-1 BL simulator SHA-256 |
+|---:|---|
+| 128 | `c723681ce05a09b7f2c25bd089be436a14b00cca89d7d8b871e88282c4b5a0fa` |
+| 256 | `70e4f711de9de84e2c386fbe611056c5740cb60242e715ac688a98907bafe5cc` |
+| 512 | `588450bae5ba5364e43bd6c5306cd6d6add4095ca6f8ddfac50533665de27cd5` |
+| 1024 | `aa0ba06d6a4c64466dc4ff02dd819082905dcac9d8123845b0129a4569ce749d` |
+| 2048 | `de92247788d8e2b92d311175495eb2ad42b35856632c53b42e0308a82aeceac3` |
+
+*The BL change since then.* The pinned chipyard `b3186e4a70f01d57d0adfa413661369541add63b` differs from the Phase-1 one only in
+`generators/boom`, by four commits (`419cb949`..`feb6947c`). Three change only the vector-store path. The fourth, `5ae92d94`,
+edits shared logic in `lsu.scala`: the page-table-walker (hellacache) state machine and the `s1_kill` of scalar loads. Its new
+condition differs from the old one only in a cycle in which a vector load or store holds the D-cache port, which can't happen
+in a boot that runs no vector instruction. `SPEC.md` §4 names `5ae92d94` as covered, and the other three meet the same rule. That
+the logic is inert follows from reading the diff; no equivalence proof and no `G5L-RTL` rerun on the fixed RTL was done. A later
+BL change needs the same check.
+
+**2. Ownership** (`SPEC.md` §6, `SYS-19`).
+
+| Work item | Owns |
+|---|---|
+| `Phase3-Linux-Boot-Stack` | `G5L-RTL`: the `LINUX_SCALAR_ONLY` boot and the `/dev/cacheflex` driver, UAPI and rootfs software stack |
+| `Phase3-Linux-CF-RTL` (downstream; needs `G5L-RTL` and the landed Phase-2 CacheFlex + `vstart`-fixed RTL) | `scripts/flows/rtl_linux.sh` (`rtl-linux-{128,256,512,1024,2048}`) and the `G5C-RTL` runs |
+
+Until that flow script exists, `make rtl-linux-*` keeps reporting `BLOCKED`.
+
+**3. One reserved-memory node for `HOST_SHARED` + `RUN_PARAMS`** (`MICROARCH_HW_SPEC.md` §4 `MEM-LNX-02`; consistent with R12 and
+`U50_FPGA_HOST_SPEC.md` §4, line 104). A guest Linux DTB may reserve the two contiguous regions with a single `no-map` node. The
+node covers exactly their union and never reaches into a neighbour. Both regions keep their frozen base and size.
+
+| Region | Range |
+|---|---|
+| `CF_SPILL_BACKING` (neighbour, outside the node) | `[0x8E000000, 0x8F000000)` |
+| `HOST_SHARED` | `[0x8F000000, 0x8FEFF000)` |
+| `RUN_PARAMS` | `[0x8FEFF000, 0x8FF00000)` |
+| **the single node** | `[0x8F000000, 0x8FF00000)`, size `0x00F00000` |
+| `MAILBOX` (neighbour, outside the node) | `[0x8FF00000, 0x90000000)` |
+
+**4. `/dev/cacheflex` ioctl error precedence** (`ISA_ABI_SPEC.md` §5 `ABI-LNX-04`). The first step that fails decides the result.
+
+| Step | Check | Result |
+|---:|---|---|
+| 1 | fd ownership: the caller is the process / address space that opened the fd. Runs before any user pointer is read and is separate from operation privilege | `-EPERM` for every ioctl on a `fork`-inherited fd, `QUERY_CAPS` included |
+| 2 | the caller's UAPI version word | `-EFAULT` if unreadable; `-EPROTO` on another major or an unsupported newer minor; the same major with an equal or older supported minor is accepted |
+| 3 | CacheFlex hardware absent or unsupported | `QUERY_CAPS` succeeds with `CF_CAP_SPM` cleared, but only if the full 32-byte response reaches userspace (`-EFAULT` otherwise); every other ioctl returns `-EOPNOTSUPP` (`ENOTSUP`), also for an unprivileged fd owner |
+| 4 | operation privilege / capability | `-EPERM` |
+| 5 | remaining payload: copies, arguments, user pointers, alignment, handles, quota | `-EFAULT`, `-EINVAL`, `-ENOSPC`, `-EBUSY` |
+
+**5. Guest Linux cross-toolchain** (`BUILD_REPRO_SPEC.md` §4, `LNX-023`). Probed on host `build-host`, 2026-12-25. Phase-3 build
+scripts and receipts record this identity, runtime library packages included, next to the kernel, OpenSBI and rootfs SHAs.
+
+| Item | Value |
+|---|---|
+| conda package | `riscv-tools`, channel `ucb-bar`, `linux-64` |
+| version / build | `1.0.3` / `0_h1234567_ga1b1b14` |
+| package archive | `riscv-tools-1.0.3-0_h1234567_ga1b1b14.conda` |
+| package archive SHA-256 | `8716699011df2900f8f20abcec16a0c08e821cfbe7fc2dad4fc369e483d8ed49` |
+| compiler path | `/workspace/.conda/pkgs/riscv-tools-1.0.3-0_h1234567_ga1b1b14/riscv-tools/bin/riscv64-unknown-linux-gnu-gcc` |
+| compiler SHA-256 | `21bd10dbea240af3d5f12d5270dc4b4d3fdc3389467846ce276ef980db007053` |
+| compiler version | `riscv64-unknown-linux-gnu-gcc (g2ee5e430018) 12.2.0`; GNU ld (Binutils) 2.39 |
+
+The package is unpacked in the conda package cache, not installed in an environment, so its host libraries are not found by
+default. The `lib` directories of these four packages of the same cache must be on `LD_LIBRARY_PATH`. All come from channel
+`conda-forge`, `linux-64`; the library paths are below `/workspace/.conda/pkgs/`.
+
+| Package, version, build | Archive SHA-256 | Library (soname) | Library SHA-256 | Needed by |
+|---|---|---|---|---|
+| `mpfr` 4.2.2 `ha2cb11d_1` | `0be79ef2ee536e0c5d3ddb4a52bbae9f26d08560623299f33db2f4c4a17c525a` | `mpfr-4.2.2-ha2cb11d_1/lib/libmpfr.so.6.2.2` (`libmpfr.so.6`) | `3c17d6de615c27377c6a2fb2dd273f7ce2271a8a08e8c0cf0688f428c36d258f` | `cc1` |
+| `gmp` 6.3.0 `hfd2156b_3` | `f36c336efc874f346a53a9011f67e997f9faac505562cc18c13b6d399cfe61c7` | `gmp-6.3.0-hfd2156b_3/lib/libgmp.so.10.5.0` (`libgmp.so.10`) | `71a072c91addce36c8abd431c35a0662f942bd373b04305f06d4878066323f87` | `cc1` |
+| `mpc` 1.4.1 `ha2cb11d_0` | `ab81712f560a055277a23435b17c113e4aa8b2b15d31042dbc959e236cc5c528` | `mpc-1.4.1-ha2cb11d_0/lib/libmpc.so.3.4.1` (`libmpc.so.3`) | `68424e14d2393007e2eed9db58c19a022ddd91c7f22b10ab3e87d9c48ddaecc3` | `cc1` |
+| `flex` 2.6.4 `h58526e2_1004` | `5a6dba5af1127e859eefd68e77b7af062b42f85401efbb43a970da977ba3e344` | `flex-2.6.4-h58526e2_1004/lib/libfl.so.2.0.0` (`libfl.so.2`) | `e6d9e88faa0bcbc650ea0a3a50efaca42e8af2733000f6fb4fe0d84897cad8e7` | `ar`, `ranlib` |
+
+* All five archive hashes were recomputed from the files and equal the packages' `info/repodata_record.json`. The compiler and
+  library hashes equal the packages' own `info/paths.json`.
+* `riscv-tools` and `flex` are the exact archives of the pinned chipyard's conda lock
+  (`conda-reqs/conda-lock-reqs/conda-requirements-riscv-tools-linux-64.conda-lock.yml`). `mpfr`, `gmp` and `mpc` are not: the lock
+  has 4.2.0, 6.2.1 and 1.3.1. The cached versions are inside the ranges `riscv-tools` declares, and they are the ones pinned here.
+* With the four directories set, `cc1` and `ar` load these libraries, the compiler builds a test file and `ar` reads an archive.
+  `cc1` still takes `libz.so.1` and the C library from the host's `/lib64`. Without the four directories, `cc1` fails on
+  `libmpfr.so.6` and `ar` on `libfl.so.2`.
+* `check-host` does not probe this toolchain yet. `BUILD_REPRO_SPEC.md` §4 assigns that extension of `scripts/lib/host_probe.py` to
+  `Phase3-Linux-Boot-Stack`.
+* `/opt/tools/riscv-tools` also has a `riscv64-unknown-linux-gnu-gcc`. It is GCC 9.2.0, not this package, and must
+  not be used for Phase-3 artifacts.
+
+**Registry.** `contracts/interface_registry.json` is unchanged, so `registry_version` and the generated artifacts are too. Its
+`linux_uapi.policies` state the same results without ordering them, and the `HOST_SHARED` and `RUN_PARAMS` ranges are the ones
+above. `scripts/check_linux.sh` now names its gates `LNX-T01..T16`, the full `OS_LINUX_SPEC.md` §3 matrix. That is a label: it
+claims no result.
 
 ## Worker-level choices (needing confirmation where noted)
 

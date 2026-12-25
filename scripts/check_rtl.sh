@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# fresh-check: Spec-Phase3-Linux-Align (TASK-25): comment only, no behavior change.
 # cache-refresh: Spec-SYS22-G5L-Parallel (TASK-21): comment only, no behavior change.
 # V3 rtl-sim check (OCELOT_JOBS<=8): Verilator 5.026, pinned canonical CPU sources, generated Scala
 # contracts and fail-closed rtl-* entry points; then the tests/rtl domain suite, which must pass once
