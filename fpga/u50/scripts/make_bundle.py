@@ -8,7 +8,7 @@
               `make -C experiments/u50_rvv` (elf/cf-<vlen>/directed)
   --soc-work  work directory of run_u50_soc.py (<mode><vlen>/routed.dcp and xo/): kernels for link_u50.py, which
               links them on the build host
-  --xclbin    directory with <profile id>.xclbin files
+  --xclbin    --out directory of link_u50.py; an .xclbin whose link is not signed off is refused
   --index     copy of INDEX.json to commit; the bundle itself never goes into git
 
 Layout (`transfer`: goes to the board host; the rest stays on the build host):
@@ -33,6 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "board"))
 import board_plan as plan  # noqa: E402
+import link_signoff  # noqa: E402
 import run_u50_flow as flow  # noqa: E402
 import soc_filelist  # noqa: E402
 
@@ -134,6 +135,8 @@ def make(a) -> int:
         e = OrderedDict([("id", pid), ("vlen_bits", vlen), ("mode", mode), ("xclbin", None), ("kernel", None)])
         x = a.xclbin / f"{pid}.xclbin" if a.xclbin else None
         if x and x.is_file():
+            if why := link_signoff.judge(a.xclbin / f"{pid}.link")["reasons"]:      # what is in the bundle gets onto a card
+                raise SystemExit(f"make_bundle: {x} is not signed off: {'; '.join(why)}")
             put(x, out / "xclbin" / x.name)
             e["xclbin"] = f"xclbin/{x.name}"
         wd = a.soc_work / f"{mode}{vlen}" if a.soc_work else None

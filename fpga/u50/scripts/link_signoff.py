@@ -9,7 +9,8 @@ closed: a report, clock or digest that is missing is a reason, and nothing is ta
 
   * v++ finished, and the .xclbin and all four inputs (.xo, link.cfg, .xpfm, hw.xsa) still have the recorded SHA-256
   * WNS, TNS, WHS, THS, WPWS and TPWS of the whole routed design, shell included, are >= 0; no unrouted net, no black box
-  * report_cdc of the kernel instance has no Critical and no Warning; none of its endpoints is unclocked or unconstrained
+  * report_cdc of the kernel instance has no Critical and no Warning and lists as many findings as Vivado counted; none of
+    its endpoints is unclocked or unconstrained
   * no clock below the stated one: v++ lowers a clock that fails timing instead of failing.  The .xclbin does not say which of
     its clocks drives ap_clk, so every clock it lists must reach the stated frequency; ap_clk of the routed design must too
 report_cdc of the whole design must exist: it is archived and its counts are reported, but crossings inside the platform's IP
@@ -32,7 +33,8 @@ import run_u50_flow as flow  # noqa: E402
 INPUTS = ("cacheflex_top.xo", "link.cfg", "xpfm", "hw.xsa")
 RUNS = "tmp/link/vivado/vpl/prj/prj.runs/impl_*"       # below the --temp_dir of the link
 SCALED = re.compile(r"^.*frequency is being automatically changed.*$", re.M | re.I)
-SAFE = "All paths are Safely Timed."                    # what report_cdc prints when it has no finding
+SAFE = "All paths are Safely Timed."                    # what report_cdc prints when it has no finding, or, of a cell
+NO_ROW = re.compile(r"^ID +Severity +Count +Description *\n-[- ]*$", re.M)     # without any crossing, this heading alone
 SLACKS = ("wns_ns", "tns_ns", "whs_ns", "ths_ns", "wpws_ns", "tpws_ns")
 KERNEL_CHECKS = ("no_clock", "unconstrained_internal_endpoints", "multiple_clock", "loops", "latch_loops")
 NETLIST = "cacheflex_top_routed_funcsim.v"
@@ -76,6 +78,14 @@ def checkpoint(d: Path) -> tuple[Path | None, str]:
         if found:
             return (found[0], "") if len(found) == 1 else (None, f"{len(found)} routed checkpoints under {d / 'tmp'}")
     return None, f"no routed checkpoint under {d / 'tmp'} (the link needs --save-temps)"
+
+
+def cdc_unread(cdc: dict, text: str, counted) -> str:
+    """why a report_cdc says nothing: it is empty or cut off, or it does not list the findings that Vivado counted; else \"\""""
+    if not cdc["rules"] and SAFE not in text and not NO_ROW.search(text):
+        return "is missing or unreadable"
+    n = cdc["critical"] + cdc["warning"] + cdc["info"]
+    return "" if n == counted else f"lists {n} findings, Vivado counted {counted}"
 
 
 def run(d: Path, threads: int = 8, timeout_s: int = 7000) -> int:
@@ -143,13 +153,13 @@ def judge(d: Path) -> OrderedDict:
     for k in SLACKS:
         if not isinstance(ts.get(k), (int, float)) or ts[k] < 0:
             reasons.append(f"{k} = {ts.get(k)}")
-    has_result = lambda c, n: bool(c["rules"]) or SAFE in text(n)  # noqa: E731    an empty or cut-off report says nothing
-    read_cdc = has_result(cdc, "cdc_routed.rpt")
-    clean = read_cdc and cdc["critical"] == 0 and cdc["warning"] == 0
+    unread = cdc_unread(cdc, text("cdc_routed.rpt"), facts.get("cdc_findings"))
+    clean = not unread and cdc["critical"] == 0 and cdc["warning"] == 0
     if not clean:
-        reasons.append(f"report_cdc of the kernel is not clean: {cdc}" if read_cdc else "report_cdc of the kernel is missing or unreadable")
-    if not has_result(shell_cdc, "cdc_design_routed.rpt"):
-        reasons.append("report_cdc of the whole design is missing or unreadable")
+        found = cdc["critical"] or cdc["warning"]
+        reasons.append("report_cdc of the kernel " + (f"is not clean: {cdc}" if found else unread))
+    if why := cdc_unread(shell_cdc, text("cdc_design_routed.rpt"), facts.get("cdc_design_findings")):
+        reasons.append("report_cdc of the whole design " + why)
     reasons += [f"check_timing {k} = {ct.get(k)}" for k in KERNEL_CHECKS if ct.get(k) != 0]
     if not text("drc_routed.rpt") or drc["errors"]:
         reasons.append(f"DRC {drc}")

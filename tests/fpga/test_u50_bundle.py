@@ -363,7 +363,13 @@ def test_bundle_is_complete_and_indexed(tmp_path, monkeypatch):
     links.mkdir()
     (links / "OcelotReference128.xclbin").write_text("x")
     more = [str(tmp_path / "b2") if w == str(out) else str(tmp_path / "INDEX2.json") if w == str(idx) else w for w in argv]
-    assert make_bundle.main([*more, "--xclbin", str(links)]) == 0
+    with pytest.raises(SystemExit, match="OcelotReference128.xclbin is not signed off: "):      # it would go to a card
+        make_bundle.main([*more, "--xclbin", str(links)])
+    assert not (tmp_path / "INDEX2.json").exists()
+    more[more.index(str(tmp_path / "b2"))] = str(tmp_path / "b3")
+    judged = []
+    monkeypatch.setattr(make_bundle.link_signoff, "judge", lambda d: judged.append(d) or {"reasons": []})
+    assert make_bundle.main([*more, "--xclbin", str(links)]) == 0 and judged == [links / "OcelotReference128.link"]
     j2 = json.loads((tmp_path / "INDEX2.json").read_text())
     assert [p["id"] for p in j2["profiles"] if p["xclbin"]] == ["OcelotReference128"]
     assert "OcelotReference128" not in j2["blocked"][0] and all(p["id"] in j2["blocked"][0] for p in j2["profiles"][1:])

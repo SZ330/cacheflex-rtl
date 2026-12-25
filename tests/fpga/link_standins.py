@@ -14,7 +14,8 @@ import run_u50_flow as flow  # noqa: E402  (the module object that link_u50 and 
 
 CLOCKS = "Clocks\n------\n   Name:      DATA_CLK\n   Index:     0\n   Type:      DATA\n   Frequency: 50 MHz\n"
 FACTS = {"black_boxes": 0, "unrouted_nets": 0, "kernel_cell": "level0_i/ulp/cacheflex_top", "part": "xcu50-fsvh2104-2-e",
-         "kernel_clocks": ["clk_kernel_00"], "kernel_clock_periods_ns": [20.0], "vivado_version": "2025.1"}
+         "kernel_clocks": ["clk_kernel_00"], "kernel_clock_periods_ns": [20.0], "cdc_findings": 0, "cdc_design_findings": 0,
+         "vivado_version": "2025.1"}
 # stops at a step when told to; a kernel that says BROKEN is not linked
 VPP = r'''#!/bin/bash
 here="$(dirname "$0")"

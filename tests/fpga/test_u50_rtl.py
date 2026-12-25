@@ -49,6 +49,15 @@ def test_rtl_is_synthesizable_style():
         assert not bad, "%s uses %s" % (f.name, bad)
 
 
+def test_linked_kernel_has_no_interrupt_pin():
+    """the platform samples a kernel's interrupt with a locked flip-flop that has no ASYNC_REG: a CDC-2 Warning, which
+    BUILD-07b does not accept, whatever drives the pin.  The host polls STATUS and IRQ_STATUS; the pin is optional."""
+    top = re.sub(r"//[^\n]*|/\*.*?\*/", "", (h.U50 / "rtl/cacheflex_top.sv").read_text(), flags=re.S)
+    ports = top[top.index(") ("):top.index(");")]
+    assert not re.search(r"\binterrupt\b", ports), "cacheflex_top still has an interrupt port"
+    assert re.search(r"\.interrupt\s*\(\s*\)", top), "the shell's interrupt output is not left open explicitly"
+
+
 def test_interrupt_leaves_the_kernel_from_a_register():
     """the shell samples `interrupt` on another clock: a gate after the last register is a CDC-10 of the linked kernel"""
     code = "\n".join(ln.split("//", 1)[0] for ln in (h.U50 / "rtl" / "cf_u50_hreg_ctrl.sv").read_text().splitlines())

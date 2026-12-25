@@ -81,11 +81,23 @@ REPORTS = "tools/Vivado/bin/reports"
 
 def test_crossings_inside_the_platform_are_archived_and_not_judged(build):
     (build[0] / REPORTS / "cdc_design_routed.rpt").open("a").write("CDC-1  Critical  3  1-bit unknown CDC circuitry\n")
+    _facts(build[0], cdc_design_findings=3)
     assert link(build) == 0
     r = gate(build)["BUILD-07b"]
     fp = r["measurements"]["fpga"]
     assert r["status"] == "PASS" and fp["cdc_shell_included"]["critical"] == 3 and fp["cdc"]["critical"] == 0
     assert {"cdc_routed.rpt", "cdc_design_routed.rpt"} <= {a["path"].split("/")[-1] for a in r["artifacts"]}
+
+
+# what Vivado 2025.1 writes about a kernel that has no path to another clock: the heading and no sentence
+NO_CROSSING = "CDC Report\n\nID  Severity  Count  Description\n--  --------  -----  -----------\n\n"
+
+
+def test_a_kernel_without_any_crossing_is_clean(build):
+    (build[0] / REPORTS / "cdc_routed.rpt").write_text(NO_CROSSING)
+    assert link(build) == 0
+    fp = gate(build)["BUILD-07b"]["measurements"]["fpga"]
+    assert fp["cdc_clean"] and fp["cdc"] == {"critical": 0, "warning": 0, "info": 0, "rules": {}}
 
 
 def two_clocks(kernel: str, other: str) -> str:
@@ -106,6 +118,10 @@ BEFORE = {
     "CDC warning": (lambda t: (t / REPORTS / "cdc_routed.rpt").open("a").write(
         "CDC-2  Warning  1  1-bit synchronized with missing ASYNC_REG property\n"), "report_cdc of the kernel is not clean"),
     "empty CDC report": (lambda t: (t / REPORTS / "cdc_routed.rpt").write_text("CDC Report\n\n"), "missing or unreadable"),
+    "CDC report cut off below its heading": (lambda t: [(t / REPORTS / "cdc_routed.rpt").write_text(NO_CROSSING),
+                                                        _facts(t, cdc_findings=1)], "lists 0 findings, Vivado counted 1"),
+    "CDC findings not counted": (lambda t: _facts(t, cdc_findings=None), "lists 0 findings, Vivado counted None"),
+    "CDC report of the whole design cut off": (lambda t: _facts(t, cdc_design_findings=2939), "lists 0 findings, Vivado counted 2939"),
     "no CDC report": (lambda t: (t / REPORTS / "cdc_routed.rpt").unlink(), "missing or unreadable"),
     "no CDC report of the whole design": (lambda t: (t / REPORTS / "cdc_design_routed.rpt").unlink(),
                                           "report_cdc of the whole design is missing or unreadable"),
