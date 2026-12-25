@@ -20,9 +20,14 @@
 //     Every terminal event - guest DONE, guest fault, HBM/AXI error or HBM_READY loss (0x03), watchdog
 //     (0x05, TIMEOUT_CYCLES run cycles without DONE; 0 disables it), HALT, SOFT_RESET - puts the guest
 //     back into reset, isolates its AXI master and waits until the HBM guard has drained every
-//     outstanding transaction before BUSY drops and DONE / FAULT / IRQ_STATUS are updated.  Only the
+//     outstanding transaction before BUSY drops and DONE / FAULT / IRQ_STATUS are updated.  That wait never
+//     hides a fault: after DRAIN_CYCLES FAULT / ERROR_CODE / FAULT_PC (and the interrupt) are published with BUSY
+//     still set, a DONE whose transactions never drained becomes an HBM/AXI fault (0x03), and a SOFT_RESET write
+//     gets its response although BUSY stays set until the HBM side answers.  Only the
 //     first event of a run is reported; HALT / SOFT_RESET discard a pending DONE (no stale DONE), keep a
-//     pending fault (HALT) or clear everything (SOFT_RESET, HBM_READY preserved).
+//     pending fault (HALT) or clear everything (SOFT_RESET, HBM_READY preserved).  guest_fault_pend_i says that
+//     the guest already faulted and only its log is still being flushed: HALT, an HBM/AXI error or the watchdog
+//     then end the run with the guest's own fault code and PC (HOST-FLUSH-01).
 //   * Reading a counter _LO latches its _HI word for an atomic 64-bit read (CYCLE counts run cycles).
 // Accesses outside the window, unaligned addresses and partial-strobe writes get SLVERR (writes ignored);
 // writes to RO / RESERVED registers are ignored with OKAY.  Synchronous active-low reset.
@@ -34,8 +39,9 @@ module cf_u50_hreg_ctrl
   parameter int unsigned HOST_REG_BASE   = 0,
   parameter int unsigned CTRL_ADDR_W     = 12,
   parameter logic [63:0] DRAM_BASE       = MM_DRAM_BASE,
-  parameter logic [63:0] DRAM_SIZE       = MM_DRAM_SIZE_U50_BOARD,
+  parameter logic [63:0] DRAM_SIZE       = MM_DRAM_SIZE_U50_BOARD_BARE_METAL,
   parameter int unsigned ADDR_ALIGN_LOG2 = 12,
+  parameter int unsigned DRAIN_CYCLES    = 1 << 16,
   parameter int unsigned SPM_INC_W       = 8,
   parameter int unsigned BYTES_INC_W     = 32
 ) (
@@ -73,6 +79,7 @@ module cf_u50_hreg_ctrl
   input  logic                   guest_done_i,
   input  logic [31:0]            guest_checksum_i,
   input  logic                   guest_fault_i,
+  input  logic                   guest_fault_pend_i,
   input  logic [7:0]             guest_fault_code_i,
   input  logic [63:0]            guest_fault_pc_i,
   input  logic [63:0]            guest_pc_i,
@@ -116,6 +123,9 @@ module cf_u50_hreg_ctrl
   logic [63:0] pend_pc_q;
   logic [31:0] pend_sum_q;
   logic [1:0]  dwell_q;
+  logic [31:0] drain_q;         // cycles spent in R_STOP
+  logic        drain_late_q;    // ... reached DRAIN_CYCLES
+  logic        published_q;     // the fault of this run was published before the drain finished
 
   logic        done_q, fault_q;
   logic [7:0]  error_q;
@@ -281,18 +291,21 @@ module cf_u50_hreg_ctrl
   logic [7:0]  ev_code;
   logic [63:0] ev_pc;
   wire         wd_expired = wd_q;   // TIMEOUT_CYCLES run cycles elapsed without DONE
+  wire  [7:0]  g_code = (guest_fault_code_i == HREG_ERR_OK || guest_fault_code_i > HREG_ERR_ABI_VLEN_MISMATCH)
+                        ? HREG_ERR_GUEST_TRAP : guest_fault_code_i;
   always_comb begin
     ev = 1'b0; ev_kind = P_HALT; ev_code = HREG_ERR_OK; ev_pc = guest_pc_i;
     if (c_sreset) begin
       ev = 1'b1; ev_kind = P_RESET;
+    end else if (guest_fault_pend_i && (c_halt || !hbm_ready || axi_err_i || guest_fault_i || wd_expired)) begin
+      ev = 1'b1; ev_kind = P_FAULT; ev_pc = guest_fault_pc_i; ev_code = g_code;
     end else if (c_halt) begin
       ev = 1'b1; ev_kind = P_HALT;
     end else if (!hbm_ready || axi_err_i) begin
       ev = 1'b1; ev_kind = P_FAULT; ev_code = HREG_ERR_HBM_AXI_ERROR;
     end else if (guest_fault_i) begin
-      ev = 1'b1; ev_kind = P_FAULT; ev_pc = guest_fault_pc_i;
-      ev_code = (guest_fault_code_i == HREG_ERR_OK || guest_fault_code_i > HREG_ERR_ABI_VLEN_MISMATCH)
-                ? HREG_ERR_GUEST_TRAP : guest_fault_code_i;
+      ev = 1'b1; ev_kind = P_FAULT; ev_code = g_code;
+      ev_pc = (g_code == HREG_ERR_TIMEOUT) ? guest_pc_i : guest_fault_pc_i;   // flush bound of a finished guest
     end else if (guest_done_i) begin
       ev = 1'b1; ev_kind = P_DONE;
     end else if (wd_expired) begin
@@ -301,6 +314,8 @@ module cf_u50_hreg_ctrl
   end
   wire stop_complete = (state_q == R_STOP) && (dwell_q == 2'd0) && axi_idle_i;
   wire sreset_now    = c_sreset && (state_q == R_IDLE);
+  wire publish       = (state_q == R_STOP) && drain_late_q && !stop_complete && (pend_q == P_FAULT) && !published_q
+                       && !c_sreset;
 
   // IRQ_STATUS RW1C clear mask and completion set mask
   logic [1:0] irq_clr, irq_set;
@@ -308,7 +323,7 @@ module cf_u50_hreg_ctrl
     irq_clr = (wr_fire && wr_hit && wr_rel == HREG_IRQ_STATUS) ? wdata_q[1:0] : 2'b00;
     irq_set = 2'b00;
     irq_set[HREG_IRQ_DONE_IRQ]  = stop_complete && (pend_q == P_DONE);
-    irq_set[HREG_IRQ_FAULT_IRQ] = stop_complete && (pend_q == P_FAULT);
+    irq_set[HREG_IRQ_FAULT_IRQ] = (stop_complete && (pend_q == P_FAULT) && !published_q) || publish;
   end
 
   // ---------------------------------------------------------------- state
@@ -316,7 +331,7 @@ module cf_u50_hreg_ctrl
     if (!rst_n || sreset_now || (stop_complete && pend_q == P_RESET)) begin
       // power-on reset, or SOFT_RESET (guest + register state; HBM contents and HBM_READY preserved)
       state_q <= R_IDLE; pend_q <= P_HALT; pend_code_q <= HREG_ERR_OK; pend_pc_q <= '0; pend_sum_q <= '0;
-      dwell_q <= '0;
+      dwell_q <= '0; drain_q <= '0; drain_late_q <= 1'b0; published_q <= 1'b0;
       done_q <= 1'b0; fault_q <= 1'b0; error_q <= HREG_ERR_OK; irq_q <= '0;
       entry_pc_q <= '0; image_addr_q <= '0; image_size_q <= '0; result_addr_q <= '0; fault_pc_q <= '0;
       result_size_q <= '0; timeout_q <= '0; run_id_q <= '0; heartbeat_q <= '0; checksum_q <= '0;
@@ -409,7 +424,7 @@ module cf_u50_hreg_ctrl
         end
       end
       if (cmd_pend_q && cmd_wait_q != 2'd0) cmd_wait_q <= cmd_wait_q - 2'd1;
-      if (cmd_go && !(c_sreset && state_q != R_IDLE)) begin
+      if (cmd_go && !(c_sreset && state_q != R_IDLE && !drain_late_q)) begin
         cmd_pend_q <= 1'b0; bvalid_q <= 1'b1; bresp_q <= RESP_OKAY;
       end
 
@@ -440,9 +455,20 @@ module cf_u50_hreg_ctrl
         R_RUN: if (ev) begin
           state_q <= R_STOP; pend_q <= ev_kind; pend_code_q <= ev_code; pend_pc_q <= ev_pc;
           pend_sum_q <= guest_checksum_i; dwell_q <= 2'(STOP_DWELL);
+          drain_q <= '0; drain_late_q <= 1'b0; published_q <= 1'b0;
         end
         R_STOP: begin
           if (dwell_q != 2'd0) dwell_q <= dwell_q - 2'd1;
+          if (!drain_late_q) begin
+            drain_q      <= drain_q + 32'd1;
+            drain_late_q <= (drain_q == 32'(DRAIN_CYCLES - 1));
+          end
+          if (drain_late_q && !stop_complete && pend_q == P_DONE) begin
+            pend_q <= P_FAULT; pend_code_q <= HREG_ERR_HBM_AXI_ERROR;
+          end
+          if (publish) begin
+            published_q <= 1'b1; fault_q <= 1'b1; error_q <= pend_code_q; fault_pc_q <= pend_pc_q;
+          end
           // commands while draining: SOFT_RESET wins; HALT discards a pending DONE, keeps a fault
           if (c_sreset) pend_q <= P_RESET;
           else if (c_halt && pend_q == P_DONE) pend_q <= P_HALT;
@@ -450,7 +476,9 @@ module cf_u50_hreg_ctrl
             state_q <= R_IDLE;
             unique case (pend_q)
               P_DONE:  begin done_q <= 1'b1; checksum_q <= pend_sum_q; end
-              P_FAULT: begin fault_q <= 1'b1; error_q <= pend_code_q; fault_pc_q <= pend_pc_q; end
+              P_FAULT: if (!published_q) begin
+                fault_q <= 1'b1; error_q <= pend_code_q; fault_pc_q <= pend_pc_q;
+              end
               default: ;
             endcase
           end

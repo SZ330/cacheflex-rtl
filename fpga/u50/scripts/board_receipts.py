@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""On-card U50 acceptance receipts that cannot be run yet, and the U50 readiness matrix.
+
+  board_receipts.py blocked --bundle INDEX.json [--run-id ID] [--out-root DIR]
+        one BLOCKED u50_board receipt per on-card test: U50-C00..C04, U50-V02..V06, U50-V09, FPGA-HW-01..12,
+        U50-S01..S15, U50-LNX-01..05, U50-W01..W06, U50-P05..P07, HOST-T01..T12.  INDEX.json is the index of the
+        deployment bundle (make_bundle.py) those tests run from; every receipt carries its hash and the commands
+  board_receipts.py matrix RUN_DIR... [--out FILE]
+        aggregate of the receipts under RUN_DIR (VERIFICATION_SPEC.md section 6): every profile x build gate, the
+        build-side checks U50-V01 / V07 / V08 / P01 / P03 / P04 of every profile (each answered by a build receipt)
+        and every on-card test with its status, receipt path and SHA-256.  Exit 1 when an entry has no receipt.
+
+A receipt here never carries a measurement: it says which test was not run, for which profiles, and why.  The
+board preflight U50-B01..B08 is run_u50_flow.py preflight.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import sys
+import uuid
+from collections import OrderedDict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "board"))
+import board_plan as plan  # noqa: E402
+import run_u50_flow as flow  # noqa: E402
+
+BUILD_TESTS = ("BUILD-06", "BUILD-07a", "BUILD-07b")
+# build-side checks of the per-width gates: test id -> (receipt that answers it, what of that receipt does)
+PER_WIDTH = OrderedDict([
+    ("U50-V01", ("BUILD-06", "elaboration: synth_design finished without a black box, whatever the size of the netlist")),
+    ("U50-V07", ("BUILD-06", "Vivado synthesis, out of context")),
+    ("U50-V08", ("BUILD-07a", "place and route, out of context: WNS / TNS >= 0 at the stated clock, legal in both SLRs")),
+    ("U50-P01", ("BUILD-06", "utilization and timing estimate after synthesis; the size is judged after opt_design")),
+    ("U50-P02", ("BUILD-07a", "routed timing sign-off, out of context: WNS / TNS >= 0 at the stated clock, clean CDC")),
+    ("U50-P03", ("BUILD-07a", "per-SLR utilization of the routed design")),
+    ("U50-P04", ("shell", "static CATTRIP / XDC audit of the shell RTL that every profile shares, and of both placed board "
+                          "XDCs; the check on the card is U50-B03")),
+])
+# on-card tests after the preflight: what they check, their commands and runtime_mode are the plan of the board session
+TESTS = OrderedDict((t, v) for t, v in plan.T.items() if t not in plan.PREFLIGHT)
+
+
+def cmd_blocked(a, reg: dict) -> int:
+    probe = flow.probe_board()
+    profiles = sorted(flow.profile_by_id(reg).values(), key=lambda p: (p["vlen_bits"], p["mode"]))
+    index = json.loads(a.bundle.read_text())
+    if set(index["on_card_tests"]) != set(plan.T):
+        raise SystemExit(f"board_receipts: {a.bundle} was made from another test plan")
+    linked = [p["id"] for p in index["profiles"] if p["xclbin"]]
+    where = a.bundle.resolve()
+    where = where.relative_to(flow.ROOT) if where.is_relative_to(flow.ROOT) else where
+    rc = 0
+    for tid, t in TESTS.items():
+        what, mode, commands = t["what"], t["mode"], index["on_card_tests"][tid]["commands"]
+        now = flow.now_utc()
+        r = flow.base_receipt(reg, run_id=a.run_id, test_id=tid, cell_id=f"u50-board/{tid}", environment="u50_board",
+                              runtime_mode=mode, status="BLOCKED", classification="DIAGNOSTIC_BRINGUP",
+                              backend_id="none", build_profile="none", variant="U50-BOARD", vlen=0, argv=sys.argv,
+                              cwd=str(flow.ROOT), exit_code=2, start=now, end=now)
+        for k in ("chipyard", "ocelot"):       # of the kernels in the bundle; the pins of HEAD may be newer
+            r["source_revisions"][k] = index["source_revisions"][k]
+        r["correctness"]["verdict"] = "NOT_RUN"
+        r["config"]["board"] = OrderedDict([
+            ("probe", probe), ("profiles_not_run", [p["id"] for p in profiles if plan.applies(tid, p["vlen_bits"], p["mode"].lower())]),
+            ("bundle", OrderedDict([("bundle_id", index["bundle_id"]), ("index_sha256", flow.sha256_file(a.bundle))])),
+            ("commands", commands), ("note", t["note"]),
+            ("runner", f"python3 board_session.py run --device $U50_BDF --mgmt $U50_MGMT_BDF --out $OUT --tests {tid}")])
+        r["artifacts"] = [OrderedDict([("path", str(where)),
+                                       ("sha256", flow.sha256_file(a.bundle)), ("kind", "deployment_bundle_index"),
+                                       ("description", "SHA-256 index of the bundle this test runs from")])]
+        r["blockers"] = [
+            flow.blocker(
+                f"{tid} ({what}) was not run: no Alveo U50 is attached to {probe['hostname']}, and this session may not open "
+                "a remote shell on the board host",
+                "an authorized session on the board host (user@u50-board-host.local, U50 and XRT installed), started there",
+                f"local read-only probes: lspci -d 10ee: -> {probe['lspci_xilinx']!r}, xbutil "
+                f"{probe['xbutil'] or 'not installed'}, U50 platforms {probe['u50_platforms'] or 'none'}",
+                f"copy bundle {index['bundle_id']} to the board host and run board_session.py check, build, run (README.md of the "
+                "bundle): preflight U50-B01..B08 first, then ascending VLEN 128 -> 2048, BL before CF")]
+        if len(linked) < len(profiles):
+            r["blockers"].append(flow.blocker(
+                ("no profile has" if not linked else f"only {', '.join(linked)} have") + " an .xclbin: the kernels are routed out "
+                "of context and v++ --link has not been run",
+                f"v++ --link against the U50 Vitis platform {plan.SHELL} on the build host, with a complete Vitis 2025.1 "
+                "(scripts/xsd/k2f.xsl)",
+                "BUILD-07b receipts of run_u50_soc.py; `blocked` in the bundle index",
+                "link the kernels of the bundle with a complete Vitis (link_u50.py), sign off timing inside the shell, make a bundle "
+                "with the .xclbin files"))
+        if t["missing"] and mode != "linux_guest":
+            r["blockers"].append(flow.blocker(
+                "no command is packaged for this test: " + t["missing"], "a board program for the test",
+                "on_card_tests of the bundle index", "add the program to the bundle"))
+        if mode == "linux_guest":
+            r["blockers"].append(flow.blocker(
+                "the guest Linux images are produced by the Linux boot stack task (TASK-19)", "TASK-19 landed",
+                "coordination plan of this task", "rerun after TASK-19 lands and the bare-metal gates pass on the card"))
+        if t["rvv_paging"]:
+            r["blockers"].append(flow.blocker(
+                "RVV user code under demand paging can hang the vector unit: after a page fault a store restarts at vstart != 0, and at "
+                "VLEN 128 and 256 tt_store_buffer.sv then waits for registers it dropped from the 64-byte beat (HW-SAFE-01 item 3, "
+                "V-022).  Scalar Linux (LINUX_SCALAR_ONLY) is not affected", plan.VSTART_FIX,
+                "fpga/u50/README.md, limits of the vector unit; vstart_store of sw/apps/u50_accept.c leaves these restarts out, so a "
+                "PASS of FPGA-HW-06 does not cover them",
+                "rebuild BUILD-06 / BUILD-07 of every profile from an Ocelot commit with the RTL fix (generators/boom feb6947c has it), "
+                "run the store regression on the card, then this test"))
+        if a.supersedes:
+            r["config"]["supersedes_run_id"] = a.supersedes
+        out = flow.new_dir(a, "u50-board", tid)
+        errs = flow.write_receipt(reg, r, out)
+        for e in errs:
+            print(f"  INVALID {tid}: {e}")
+        rc |= bool(errs)
+    print(f"{len(TESTS)} BLOCKED on-card receipts -> {Path(a.out_root) / a.date / a.run_id / 'u50-board'}")
+    return rc
+
+
+def cmd_matrix(a, reg: dict) -> int:
+    if a.out:
+        a.out.unlink(missing_ok=True)      # a matrix that cannot be made again must not stay
+    best: dict = {}
+    shell: dict = {}   # newest shell-only U50-P01 receipt that carries the XDC audit
+    for d in a.runs:
+        for p in sorted(Path(d).rglob("manifest.json")):
+            r = json.loads(p.read_text())
+            errs = flow.validate_file(reg, p)
+            if errs:
+                print(f"INVALID {p}: {errs}")
+                return 1
+            if r["test_id"] == "U50-P01" and r["build_profile"] == "none":
+                if any(x["path"].endswith("xdc_audit.json") for x in r["artifacts"]) and (
+                        not shell or r["timestamp_utc"] > shell["r"]["timestamp_utc"]):
+                    shell.update(r=r, p=p)
+                continue
+            key = (r["test_id"], r["build_profile"])
+            old = best[key][0] if key in best else None      # rewritten receipts of one build have the same times
+            if not old or r["timestamp_utc"] > old["timestamp_utc"] or r["config"].get("supersedes_run_id") == old["run_id"]:
+                best[key] = (r, p)
+    root = a.out.resolve().parent if a.out else Path.cwd()
+
+    def entry(tid: str, prof: str) -> OrderedDict | None:
+        if (tid, prof) not in best:
+            missing.append(f"{tid} {prof}")
+            return None
+        r, p = best[(tid, prof)]
+        e = OrderedDict([("status", r["status"]), ("receipt", str(flow.os.path.relpath(p.resolve(), root))),
+                         ("sha256", flow.sha256_file(p))])
+        fp = r["measurements"].get("fpga") or {}
+        for k in ("stated_clock_mhz", "wns_ns", "tns_ns", "achieved_fmax_mhz"):
+            if fp.get(k) is not None:
+                e[k] = fp[k]
+        if fp.get("status_reasons"):
+            e["reasons"] = fp["status_reasons"]
+        elif r["blockers"]:
+            e["reasons"] = [b["reason"] for b in r["blockers"]]
+        return e
+
+    def per_width(tid: str, prof: str) -> OrderedDict | None:
+        source, note = PER_WIDTH[tid]
+        if source == "shell":
+            r, p = (shell["r"], shell["p"]) if shell else (None, None)
+        else:
+            r, p = best.get((source, prof)) or (None, None)
+        if r is None:
+            missing.append(f"{tid} {prof}")
+            return None
+        status, fp = r["status"], r["measurements"].get("fpga") or {}
+        if tid == "U50-V01" and fp.get("black_boxes") == 0:
+            status = "PASS"
+        return OrderedDict([("status", status), ("answered_by", r["test_id"]), ("note", note),
+                            ("receipt", str(flow.os.path.relpath(p.resolve(), root))), ("sha256", flow.sha256_file(p))])
+
+    missing: list[str] = []
+    profiles = sorted(flow.profile_by_id(reg).values(), key=lambda p: (p["vlen_bits"], p["mode"]))
+    m = OrderedDict([
+        ("title", "U50 readiness matrix"), ("generated_utc", flow.now_utc()),
+        ("runs", sorted({r["run_id"] for r, _ in best.values()} | ({shell["r"]["run_id"]} if shell else set()))),
+        ("scope", "VERIFICATION_SPEC.md section 5 U50 / FPGA-HW / HOST gates: every BL / CF profile x build gate and "
+                   "build-side check, and every on-card test; builds are out of context.  Each entry is the receipt of exactly that "
+                   "test ID: an FPGA-HW PASS is not counted for U50-B or U50-S"),
+        ("builds", OrderedDict((p["id"], OrderedDict((t, entry(t, p["id"])) for t in BUILD_TESTS)) for p in profiles)),
+        ("per_width_gates", OrderedDict((p["id"], OrderedDict((t, per_width(t, p["id"])) for t in PER_WIDTH)) for p in profiles)),
+        ("board", OrderedDict((t, entry(t, "none")) for t in [*flow.BOARD_CHECKS, *TESTS])),
+    ])
+    m["complete"], m["missing"] = not missing, missing
+    text = json.dumps(m, indent=1) + "\n"
+    if a.out:
+        a.out.write_text(text)
+    for pid, row in m["builds"].items():
+        print(f"{pid:26s} " + "  ".join(f"{t} {(e or {}).get('status', 'MISSING')}" for t, e in row.items()))
+    for pid, row in m["per_width_gates"].items():
+        print(f"{pid:26s} " + "  ".join(f"{t} {(e or {}).get('status', 'MISSING')}" for t, e in row.items()))
+    states: dict = {}
+    for e in m["board"].values():
+        states[(e or {}).get("status", "MISSING")] = states.get((e or {}).get("status", "MISSING"), 0) + 1
+    print(f"board tests: {states}")
+    return 1 if missing else 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd", choices=("blocked", "matrix"))
+    ap.add_argument("runs", nargs="*", type=Path)
+    ap.add_argument("--run-id")
+    ap.add_argument("--supersedes", help="blocked: run id of the earlier run these receipts replace (SCHEMA-IMMUT-01)")
+    ap.add_argument("--out-root", default=str(flow.ROOT / "out"))
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--bundle", type=Path, help="INDEX.json of the deployment bundle")
+    a = ap.parse_args()
+    reg = flow.load_registry()
+    if a.cmd == "matrix":
+        if not a.runs:
+            ap.error("matrix needs at least one run directory")
+        return cmd_matrix(a, reg)
+    if not a.bundle:
+        ap.error("blocked needs --bundle")
+    stamp = datetime.datetime.now(datetime.timezone.utc)
+    a.run_id = a.run_id or f"{stamp.strftime('%Y%m%dT%H%M%SZ')}-u50board-{uuid.uuid4().hex[:6]}"
+    a.date = stamp.strftime("%Y-%m-%d")
+    return cmd_blocked(a, reg)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

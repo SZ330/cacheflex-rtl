@@ -1,4 +1,4 @@
-"""Vivado 2025.1 U50 flow receipts (BUILD-06 / BUILD-07, TT-09, VERIFICATION_SPEC.md U50-P01/P02, U50-B01..B08;
+"""Vivado 2025.1 U50 flow receipts (BUILD-06 / 07a / 07b, TT-09, VERIFICATION_SPEC.md U50-P01/P02, U50-B01..B08;
 U50_FPGA_HOST_SPEC.md sections 1-2 shell-only (pre-SoC) receipts):
 
 * every committed receipt under fpga/u50/evidence validates against RESULT_SCHEMA (generated JSON Schema +
@@ -10,13 +10,16 @@ U50_FPGA_HOST_SPEC.md sections 1-2 shell-only (pre-SoC) receipts):
 * those receipts are honestly labelled (build_profile none, variant U50-SHELL-GUEST-STUB, DIAGNOSTIC_BRINGUP,
   no bitstream claim); U50-P01 carries a post-synthesis timing estimate only (shell FPGA_SYNTHESIS_PASS) and
   U50-P02 is the routed 300 MHz ap_clk sign-off (shell FPGA_TIMING_PASS);
-* BUILD-06 / BUILD-07 for the real BL / CF profiles are BLOCKED - also through make u50-synth-<w> /
-  u50-route-<w> (scripts/flows/u50_<step>.sh -> run_u50_flow.py --build-gate), which never substitutes the
-  shell result - and the U50-B01..B08 board preflight is BLOCKED: nothing claims a u50_board PASS;
+* BUILD-06 / BUILD-07a / BUILD-07b of the ten real BL / CF SoC profiles (run_u50_soc.py): a PASS is out of context,
+  says so, and was built from this tree; BUILD-07b needs the bitstream and never passes without a platform;
+* the U50-B01..B08 board preflight is BLOCKED: nothing claims a u50_board PASS, and the committed readiness matrix
+  accounts for every build and on-card test;
 * the receipt gates fail closed (negative slack, black boxes, CDC findings -> FAIL).
 """
 
 import argparse
+import json
+import re
 import shutil
 from collections import defaultdict
 
@@ -91,7 +94,11 @@ def test_shell_all_widths_pass(stage, env, test_id):
         for slr in ("SLR0", "SLR1"):
             assert fp["per_slr"][slr]["LUT"] > 0 and fp["per_slr"][slr]["FF"] > 0, fp["per_slr"]
             assert set(fp["per_slr"][slr]) == {"LUT", "FF", "DSP", "BRAM", "URAM"}
-        assert "BLOCKED" in fp["bitstream"]
+        lacking = r["config"]["platform_blocker"]      # null when the host of the run had all that a link needs
+        assert fp["bitstream"].startswith("BLOCKED" if lacking else "none") and "xclbin" in (lacking or "xclbin")
+        assert (r["config"]["build_scope"], r["config"]["shell"]) == ("out_of_context_no_shell", "none_ooc")
+        xdc = r["config"]["ooc_clock_xdc"]
+        assert xdc["sha256"] == h.flow.sha256_file(h.REPO_ROOT / xdc["path"]) and xdc["clock"] == "ap_clk"
         so = fp["timing_signoff"]
         if stage == "synth":
             # an estimate only: no top-level slack a consumer could mistake for the sign-off
@@ -126,14 +133,157 @@ def test_receipts_built_from_this_tree():
                 assert cur == f["sha256"], "%s: %s changed since the Vivado run - rerun the flow" % (p, f["path"])
 
 
-def test_full_soc_builds_blocked():
-    _, items = _latest_shell_run()
-    blocked = {(r["build_profile"], r["test_id"]): r for _, r in items if r["test_id"] in ("BUILD-06", "BUILD-07")}
-    for prof in profile_by_id(REG):
-        for tid in ("BUILD-06", "BUILD-07"):
-            r = blocked.get((prof, tid))
-            assert r is not None, (prof, tid)
-            assert r["status"] == "BLOCKED" and r["blockers"], r
+SOC_TESTS = ("BUILD-06", "BUILD-07a", "BUILD-07b")
+
+
+def _soc():
+    """{(profile, test id): (path, receipt)}: the latest build receipt of every BL / CF SoC profile.  Receipts written again
+    for the same build have the same times, so a run that another one supersedes is left out"""
+    out, runs = {}, [(p, h.load(p)) for p in MANIFESTS]
+    old = {r["config"].get("supersedes_run_id") for _, r in runs}
+    for p, r in runs:
+        k = (r["build_profile"], r["test_id"])
+        if r["build_profile"] in profile_by_id(REG) and r["test_id"] in SOC_TESTS and r["run_id"] not in old and \
+                (k not in out or r["timestamp_utc"] > out[k][1]["timestamp_utc"]):
+            out[k] = (p, r)
+    return out
+
+
+def test_soc_builds_are_complete_and_honest():
+    """every profile has its three build receipts from one run; BUILD-07b is BLOCKED and names what the link lacks, or it was
+    judged on a link and names the .xclbin"""
+    got = _soc()
+    assert set(got) == {(prof, tid) for prof in profile_by_id(REG) for tid in SOC_TESTS}
+    assert len({r["run_id"] for _, r in got.values()}) == 1
+    for (prof, tid), (p, r) in got.items():
+        cfg = r["config"]
+        linked = tid == "BUILD-07b"
+        assert cfg["build_scope"] == ("platform_linked" if linked else "out_of_context_no_shell"), p
+        assert (cfg["shell"] == "none_ooc") == (not linked), p
+        assert cfg["platform_blocker"] is None or "xclbin" in cfg["platform_blocker"], p
+        if linked:
+            assert cfg["ooc_clock_xdc"] is None, p
+        else:   # the clock constraint of the build is archived in the receipt itself
+            xdc = cfg["ooc_clock_xdc"]
+            assert xdc["clock"] == "ap_clk" and abs(1e9 / xdc["period_ns"] - cfg["clock_hz"]) < 1, p
+            assert [a["sha256"] for a in r["artifacts"] if a["path"].endswith("/" + xdc["path"])] == [xdc["sha256"]], p
+        if r["status"] in ("BLOCKED", "UNSUPPORTED"):
+            assert r["blockers"], p
+        elif r["status"] == "FAIL":
+            assert r["measurements"]["fpga"]["status_reasons"], p
+        if tid == "BUILD-07b" and r["status"] == "BLOCKED":
+            lacking = cfg["platform_blocker"]     # null on a host that has all that a link needs but did not finish one
+            assert (lacking or "no finished v++ --link") in r["blockers"][0]["reason"] and "k2f.xsl" in (lacking or "k2f.xsl"), p
+        elif tid == "BUILD-07b":
+            assert re.fullmatch("[0-9a-f]{64}", r["measurements"]["fpga"]["bitstream"]["sha256"]), p
+
+
+def test_superseded_runs_are_kept():
+    """SCHEMA-IMMUT-01: a rerun names the run it replaces, and that run is still there, unchanged"""
+    new = {r["run_id"]: r["config"].get("supersedes_run_id") for _, r in _soc().values()}
+    new.update({r["run_id"]: r["config"].get("supersedes_run_id") for _, r in _latest_shell_run()[1]})
+    for run, old in new.items():
+        assert old and old != run
+        kept = [p for p in MANIFESTS if h.load(p)["run_id"] == old]
+        assert len(kept) >= len(profile_by_id(REG))
+        for p in kept:
+            assert not h.flow.validate_file(REG, p), p
+
+
+def test_soc_builds_that_pass():
+    """a PASS is the real SoC, out of context and labelled so, on the RTL in this tree, closed at its stated clock"""
+    cur, passed = {}, []
+    for (prof, tid), (p, r) in _soc().items():
+        if r["status"] != "PASS":
+            continue
+        passed.append((prof, tid))
+        cfg, fp = r["config"]["fpga"], r["measurements"]["fpga"]
+        want = profile_by_id(REG)[prof]
+        assert cfg["generics"]["GUEST_KIND"] == 1 and cfg["generics"]["VLEN_BITS"] == want["vlen_bits"], p
+        assert cfg["generics"]["CF_ENABLE"] == int(want["mode"] == "CF"), p
+        assert int(cfg["generics"]["DRAM_SIZE"], 16) == 1 << 28, p
+        assert fp["black_boxes"] == 0 and fp["cdc_clean"] is True and fp["total"]["LUT"] > 100000, p
+        assert fp["check_timing"]["no_clock"] == fp["check_timing"]["unconstrained_internal_endpoints"] == 0, p
+        for f in cfg["rtl_files"]:
+            cur.setdefault(f["path"], h.flow.sha256_file(h.REPO_ROOT / f["path"]))
+            assert cur[f["path"]] == f["sha256"], "%s: %s changed since the build" % (p, f["path"])
+        if tid == "BUILD-07a":
+            assert min(fp["wns_ns"], fp["tns_ns"], fp["whs_ns"], fp["ths_ns"]) >= 0 and fp["unrouted_nets"] == 0, p
+            assert fp["timing_signoff"]["met"] is True and fp["timing_signoff"]["period_ns"] == fp["clock_period_ns"], p
+        assert "_READY" not in json.dumps(r) and "FPGA_FUNCTIONAL_PASS" not in json.dumps(r), p
+    assert passed
+
+
+def test_capacity_is_judged_after_opt_with_both_reports():
+    """FPGA-CAP-01: raw and post-opt utilization are archived for every width; only what does not fit is UNSUPPORTED"""
+    for (prof, tid), (p, r) in _soc().items():
+        if tid == "BUILD-07b":
+            continue
+        fp = r["measurements"]["fpga"]
+        names = {a["path"].rsplit("/", 1)[-1].replace(".gz", "") for a in r["artifacts"]}
+        if tid == "BUILD-06":
+            assert {"utilization_synth.rpt", "utilization_opt.rpt"} <= names, p
+        cap = fp["capacity"]
+        assert cap["after_synth_design"]["LUT"] > cap["after_opt_design"]["LUT"] > 100000, p
+        over = cap["over_whole_chip"] + ([] if tid == "BUILD-06" else cap["over_base_5"])
+        assert (r["status"] == "UNSUPPORTED") == bool(over), p
+        if over:
+            assert fp["unsupported_scope"] == {
+                "part": r["config"]["fpga"]["part"], "sku": r["config"]["fpga"]["sku"], "variant": r["variant"],
+                "vlen_bits": r["vector"]["VLEN_bits"], "dlen_bits": r["vector"]["VLEN_bits"],
+                "lane_count": r["vector"]["VLEN_bits"] // 64}, p
+            ev = fp["hw015_evaluation"]
+            assert h.flow.sha256_file(h.REPO_ROOT / ev["data"]) == ev["data_sha256"], p
+            assert (h.REPO_ROOT / ev["document"]).is_file() and ev["conclusion"], p
+        else:
+            assert "unsupported_scope" not in fp, p
+
+
+def test_soc_builds_ran_in_ascending_order():
+    """each stage was run 128 -> 2048, BL before CF at each width"""
+    for tid in ("BUILD-06", "BUILD-07a"):
+        rows = [(profile_by_id(REG)[prof]["vlen_bits"], profile_by_id(REG)[prof]["mode"], r["execution"]["start_utc"])
+                for (prof, t), (_, r) in _soc().items() if t == tid and r["status"] in ("PASS", "FAIL", "UNSUPPORTED")]
+        starts = [x[2] for x in sorted(rows)]
+        assert starts == sorted(starts), (tid, rows)
+
+
+def test_readiness_matrix_matches_the_receipts():
+    m = h.load(h.EVIDENCE / "readiness_matrix.json")
+    assert m["complete"] is True and m["missing"] == []
+    soc = _soc()
+    assert set(m["builds"]) == set(profile_by_id(REG)) and all(set(row) == set(SOC_TESTS) for row in m["builds"].values())
+    entries = [(t, prof, e) for prof, row in m["builds"].items() for t, e in row.items()] + \
+              [(t, "none", e) for t, e in m["board"].items()]
+    for tid, prof, e in entries:
+        p = h.EVIDENCE / e["receipt"]
+        r = h.load(p)
+        assert h.flow.sha256_file(p) == e["sha256"] and (r["test_id"], r["status"]) == (tid, e["status"]), p
+        assert r["run_id"] in m["runs"]
+        assert prof == "none" or soc[(prof, tid)][0].resolve() == p.resolve(), "the matrix cites an older receipt"
+    assert all(e["status"] == "BLOCKED" for e in m["board"].values())
+    # VERIFICATION_SPEC section 5: every id of the U50 / HOST gates has a row, on the card or per profile
+    ids = {"U50-%s%02d" % (k, i) for k, r in (("B", range(1, 9)), ("C", range(5)), ("V", range(1, 10)), ("S", range(1, 16)),
+                                              ("W", range(1, 7)), ("P", range(1, 8))) for i in r}
+    ids |= {"U50-LNX-%02d" % i for i in range(1, 6)} | {k % i for k in ("FPGA-HW-%02d", "HOST-T%02d") for i in range(1, 13)}
+    assert set(m["per_width_gates"]) == set(profile_by_id(REG))
+    for prof, row in m["per_width_gates"].items():
+        assert set(row) | set(m["board"]) == ids and not set(row) & set(m["board"])
+        assert row["U50-V01"]["status"] == row["U50-P04"]["status"] == "PASS"
+        for t, source in (("U50-V07", "BUILD-06"), ("U50-V08", "BUILD-07a"), ("U50-P01", "BUILD-06"), ("U50-P02", "BUILD-07a"),
+                          ("U50-P03", "BUILD-07a")):
+            assert row[t]["status"] == m["builds"][prof][source]["status"], (prof, t)
+        for e in row.values():
+            assert e["note"] and h.flow.sha256_file(h.EVIDENCE / e["receipt"]) == e["sha256"]
+
+
+def test_board_receipts_name_the_committed_bundle():
+    """every BLOCKED on-card receipt of the matrix points to the bundle index in this tree"""
+    m, index = h.load(h.EVIDENCE / "readiness_matrix.json"), h.U50 / "bundle" / "INDEX.json"
+    for tid, e in m["board"].items():
+        r = h.load(h.EVIDENCE / e["receipt"])
+        if not tid.startswith("U50-B"):
+            assert r["config"]["board"]["bundle"]["index_sha256"] == h.flow.sha256_file(index), tid
 
 
 def test_board_preflight_blocked():
@@ -151,11 +301,19 @@ def test_preflight_and_soc_blocked_emit_valid_receipts(tmp_path):
                   "--out-root", tmp_path], timeout=600)
     assert r.returncode == 0, r.stdout + r.stderr
     found = sorted(tmp_path.rglob("manifest.json"))
-    assert len(found) == 8 + 2 * len(profile_by_id(REG))
+    assert len(found) == 8 + 3 * len(profile_by_id(REG))
+    before = {p: p.read_bytes() for p in found}
+    for cmd, run_id in (("preflight", "pytest-pre"), ("soc-blocked", "pytest-soc")):
+        r = h.run_py([h.SCRIPTS / "run_u50_flow.py", cmd, "--run-id", run_id, "--out-root", tmp_path], timeout=600)
+        assert r.returncode == 1 and "new --run-id" in r.stderr, r.stdout + r.stderr
+    assert {p: p.read_bytes() for p in tmp_path.rglob("manifest.json")} == before
     for p in found:
         rec = h.load(p)
         assert rec["status"] == "BLOCKED", p
         assert not h.flow.validate_file(REG, p)
+        if rec["test_id"].startswith("BUILD-"):
+            assert rec["config"]["ooc_clock_xdc"] is None and "platform_blocker" in rec["config"], p
+            assert "build_scope" not in rec["config"], p
 
 
 def _fake_workdir(tmp_path, stage):
@@ -187,6 +345,77 @@ def test_gate_consistent_with_committed_reports(tmp_path, stage):
     keys = ("timing_estimate",) if stage == "synth" else ("wns_ns", "tns_ns", "whs_ns", "ths_ns", "timing_signoff")
     for k in ("per_slr", "total", "cdc", "check_timing", "drc", "fpga_category") + keys:
         assert r["measurements"]["fpga"][k] == committed["measurements"]["fpga"][k], k
+
+
+@pytest.mark.parametrize("stage", ["synth", "route"])
+def test_a_receipt_is_never_replaced_in_place(tmp_path, monkeypatch, stage):
+    """VERIFICATION_SPEC section 6: a published matrix names its receipts by SHA-256, so a rerun gets a run id of its own.  It is
+    refused before Vivado starts, also on another day; what a run left behind without a receipt is not in the way"""
+    wd, args, committed = _fake_workdir(tmp_path, stage)
+    vlen = committed["vector"]["VLEN_bits"]
+    left = h.flow.run_dir(args, "u50-shell-stub-vlen%d" % vlen, stage) / "reports/old.rpt"
+    left.parent.mkdir(parents=True)
+    left.write_text("of an aborted run\n")
+    _, out_dir, errs = _rerun(wd, args, stage, vlen)
+    assert not errs and not left.exists()
+    first = (out_dir / "manifest.json").read_bytes()
+    with pytest.raises(SystemExit, match="new --run-id"):
+        _rerun(wd, args, stage, vlen)
+    monkeypatch.setattr(h.flow, "run_vivado", lambda *_: pytest.fail("Vivado was started"))
+    monkeypatch.setattr(h.flow, "static_audit", lambda *_: None)
+    args.vlens, args.part, args.date, args.keep = [vlen], "u50", "2000-01-02", True
+    with pytest.raises(SystemExit, match="new --run-id"):
+        {"synth": h.flow.cmd_synth, "route": h.flow.cmd_route}[stage](args, REG)
+    assert (out_dir / "manifest.json").read_bytes() == first and (out_dir / "reports").is_dir()
+
+
+@pytest.mark.parametrize("stage", ["synth", "route"])
+@pytest.mark.parametrize("lacking", ["no .xclbin: /x/Vitis/scripts/xsd/k2f.xsl missing", None])
+def test_shell_receipt_names_its_clock_and_what_the_platform_lacks(tmp_path, monkeypatch, stage, lacking):
+    """config.platform_blocker is null when this host has all that a link needs, although the shell alone is never linked"""
+    run_u50_soc = h.load_script("run_u50_soc")
+    monkeypatch.setitem(h.sys.modules, "run_u50_soc", run_u50_soc)
+    monkeypatch.setattr(run_u50_soc, "link_prerequisite", lambda: lacking)
+    wd, args, committed = _fake_workdir(tmp_path, stage)
+    r, _, errs = _rerun(wd, args, stage, committed["vector"]["VLEN_bits"])
+    c, bitstream = r["config"], r["measurements"]["fpga"]["bitstream"]
+    assert not errs and r["status"] == "PASS" and c["platform_blocker"] == lacking
+    assert c["ooc_clock_xdc"] == committed["config"]["ooc_clock_xdc"] and c["ooc_clock_xdc"]["clock"] == "ap_clk"
+    assert bitstream.startswith("BLOCKED") == bool(lacking) and (lacking or "not linked") in bitstream
+
+
+@pytest.mark.parametrize("field", ["ooc_clock_xdc", "platform_blocker"])
+def test_a_new_build_receipt_must_have_both_fields(tmp_path, field):
+    """an archived receipt may lack them; one that a build producer writes now may not, and a board receipt need not have them"""
+    src = sorted((h.U50 / "evidence").glob("*/*-u50-soc-r*/OcelotReference128/BUILD-06/manifest.json"))[-1]
+    shutil.copytree(src.parent, tmp_path / "BUILD-06")
+    r = h.load(src)
+    assert h.flow.write_receipt(REG, r, tmp_path / "BUILD-06") == []
+    del r["config"][field]
+    errs = h.flow.write_receipt(REG, r, tmp_path / "BUILD-06")
+    assert len(errs) == 1 and field in errs[0]
+    assert h.flow.validate_file(REG, tmp_path / "BUILD-06/manifest.json") == []
+
+
+@pytest.mark.parametrize("test_id,scope,given,ok", [
+    ("BUILD-06", "out_of_context_no_shell", False, False), ("BUILD-07a", "out_of_context_no_shell", False, False),
+    ("BUILD-07b", "platform_linked", True, False), ("BUILD-07b", "out_of_context_no_shell", True, False),
+    ("BUILD-06", None, True, False), ("BUILD-07a", None, True, False), ("BUILD-07b", None, True, False),
+    ("BUILD-06", None, False, True), ("BUILD-07a", None, False, True), ("BUILD-07b", None, False, True)])
+def test_clock_constraint_must_match_the_build_scope(tmp_path, test_id, scope, given, ok):
+    """out of context: the constraint of the build; inside the shell: null, because the platform gives the clock; without a
+    build_scope nothing was built, so there is no constraint either"""
+    src = sorted((h.U50 / "evidence").glob("*/*-u50-soc-r*/OcelotReference128/%s/manifest.json" % test_id))[-1]
+    shutil.copytree(src.parent, tmp_path / test_id)
+    p = tmp_path / test_id / "manifest.json"
+    r = h.load(p)
+    assert h.flow.validate_file(REG, p) == []
+    r["config"].update(ooc_clock_xdc=OOC_XDC if given else None, build_scope=scope)
+    if scope is None:
+        del r["config"]["build_scope"]
+    p.write_text(json.dumps(r))
+    errs = h.flow.validate_file(REG, p)
+    assert (errs == []) if ok else (len(errs) == 1 and "ooc_clock_xdc" in errs[0] and str(scope) in errs[0]), errs
 
 
 @pytest.mark.parametrize("what", ["negative_wns", "negative_whs", "black_box", "cdc_warning", "unconstrained",
@@ -235,3 +464,26 @@ def test_live_vivado_synth_128(tmp_path):
     assert r.returncode == 0, r.stdout[-4000:] + r.stderr[-2000:]
     (p,) = tmp_path.rglob("manifest.json")
     assert h.load(p)["status"] == "PASS" and not h.flow.validate_file(REG, p)
+
+
+OOC_XDC = {"path": "soc_timing.xdc", "sha256": "a" * 64, "clock": "ap_clk", "period_ns": 20.0}
+
+
+@pytest.mark.parametrize("field,value,ok", [
+    ("ooc_clock_xdc", OOC_XDC, True), ("ooc_clock_xdc", dict(OOC_XDC, period_ns=20), True),
+    ("ooc_clock_xdc", "20 ns", False), ("ooc_clock_xdc", {}, False), ("ooc_clock_xdc", dict(OOC_XDC, extra=1), False),
+    ("ooc_clock_xdc", {k: v for k, v in OOC_XDC.items() if k != "clock"}, False), ("ooc_clock_xdc", dict(OOC_XDC, path=""), False),
+    ("ooc_clock_xdc", dict(OOC_XDC, sha256="a" * 63), False), ("ooc_clock_xdc", dict(OOC_XDC, period_ns="20"), False),
+    ("ooc_clock_xdc", dict(OOC_XDC, period_ns=0), False), ("ooc_clock_xdc", dict(OOC_XDC, period_ns=True), False),
+    ("platform_blocker", "no scripts/xsd/k2f.xsl", True), ("platform_blocker", None, True),
+    ("platform_blocker", "", False), ("platform_blocker", ["no k2f.xsl"], False), ("platform_blocker", False, False)])
+def test_shape_of_the_out_of_context_and_platform_fields(tmp_path, field, value, ok):
+    """the shared receipt schema leaves `config` open; for a U50 receipt a wrong shape of these two fields is an error"""
+    src = sorted((h.U50 / "evidence").glob("*/*-u50-soc-r*/OcelotReference128/BUILD-06/manifest.json"))[-1]
+    d = tmp_path / "BUILD-06"
+    shutil.copytree(src.parent, d)
+    r = h.load(d / "manifest.json")
+    r["config"][field] = value
+    (d / "manifest.json").write_text(json.dumps(r))
+    errs = h.flow.validate_file(REG, d / "manifest.json")
+    assert (errs == []) if ok else (len(errs) == 1 and field in errs[0]), errs

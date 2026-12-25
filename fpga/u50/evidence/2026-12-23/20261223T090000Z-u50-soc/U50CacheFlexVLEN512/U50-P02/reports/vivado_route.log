@@ -1,0 +1,641 @@
+#-----------------------------------------------------------
+# Vivado v2025.1 (64-bit)
+# SW Build 6140274 on Wed May 21 22:58:25 MDT 2025
+# IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+# SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+# Start of session at: Wed Dec 23 05:08:23 2026
+# Process ID         : 2370553
+# Current directory  : /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf512
+# Command line       : vivado -mode batch -nojournal -log /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf512/vivado_route.log -source /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/fpga/u50/tcl/impl_soc.tcl -tclargs out=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf512 step=route root=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22 span=1 threads=5
+# Log file           : /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf512/vivado_route.log
+# Journal file       : 
+# Running On         : build-host.local
+# Platform           : AlmaLinux
+# Operating System   : AlmaLinux release 8.10 (Cerulean Leopard)
+# Processor Detail   : AMD EPYC 9374F 32-Core Processor
+# CPU Frequency      : 3849.993 MHz
+# CPU Physical cores : 64
+# CPU Logical cores  : 128
+# Host memory        : 810606 MB
+# Swap memory        : 206997 MB
+# Total Virtual      : 1017603 MB
+# Available Virtual  : 774505 MB
+#-----------------------------------------------------------
+INFO: [Common 17-1239] XILINX_LOCAL_USER_DATA is set to 'no'.
+source /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/fpga/u50/tcl/impl_soc.tcl
+# set script_dir [file dirname [file normalize [info script]]]
+# source "$script_dir/u50_common.tcl"
+## proc cf_parse_args {argv defaults} {
+##   global CF
+##   array set CF $defaults
+##   foreach a $argv {
+##     set i [string first "=" $a]
+##     if {$i < 1} { error "argument '$a' is not key=value" }
+##     set CF([string range $a 0 [expr {$i - 1}]]) [string range $a [expr {$i + 1}] end]
+##   }
+##   foreach {k v} $defaults {
+##     if {$CF($k) eq ""} { error "missing required argument $k=" }
+##   }
+## }
+## proc cf_rtl_files {root} {
+##   set fh [open "$root/fpga/u50/rtl/cf_u50_files.f" r]
+##   set files {}
+##   foreach line [split [read $fh] "\n"] {
+##     set line [string trim $line]
+##     if {$line ne "" && [string index $line 0] ne "#"} { lappend files "$root/fpga/u50/rtl/$line" }
+##   }
+##   close $fh
+##   return $files
+## }
+## proc cf_json_str {s} {
+##   return "\"[string map {"\\" "\\\\" "\"" "\\\"" "\n" "\\n"} $s]\""
+## }
+## proc cf_write_json {path items} {
+##   set fh [open $path w]
+##   puts $fh "\{"
+##   set n [llength $items]
+##   set i 0
+##   foreach it $items {
+##     lassign $it k v kind
+##     incr i
+##     switch -- $kind {
+##       str     { set val [cf_json_str $v] }
+##       default { set val $v }
+##     }
+##     puts -nonewline $fh "  [cf_json_str $k]: $val"
+##     if {$i < $n} { puts $fh "," } else { puts $fh "" }
+##   }
+##   puts $fh "\}"
+##   close $fh
+## }
+## proc cf_json_list {items} {
+##   set out {}
+##   foreach it $items { lappend out [cf_json_str $it] }
+##   return "\[[join $out ", "]\]"
+## }
+## proc cf_reports {out stage} {
+##   report_utilization -file "$out/utilization_${stage}.rpt"
+##   foreach pb [get_pblocks -quiet] {
+##     report_utilization -pblocks $pb -file "$out/utilization_[get_property NAME $pb]_${stage}.rpt"
+##   }
+##   report_utilization -hierarchical -file "$out/utilization_hier_${stage}.rpt"
+##   report_timing_summary -max_paths 10 -report_unconstrained -file "$out/timing_summary_${stage}.rpt"
+##   check_timing -verbose -file "$out/check_timing_${stage}.rpt"
+##   report_clocks -file "$out/clocks_${stage}.rpt"
+##   report_clock_interaction -file "$out/clock_interaction_${stage}.rpt"
+##   report_cdc -details -file "$out/cdc_${stage}.rpt"
+##   report_drc -file "$out/drc_${stage}.rpt"
+## }
+## proc cf_facts {} {
+##   set bb [get_cells -hierarchical -quiet -filter {IS_BLACKBOX == 1}]
+##   set clocks [get_clocks -quiet]
+##   set setup [get_timing_paths -quiet -max_paths 1 -nworst 1 -setup]
+##   set hold  [get_timing_paths -quiet -max_paths 1 -nworst 1 -hold]
+##   set wns [expr {[llength $setup] ? [get_property SLACK $setup] : "null"}]
+##   set whs [expr {[llength $hold] ? [get_property SLACK $hold] : "null"}]
+##   if {$wns eq ""} { set wns null }
+##   if {$whs eq ""} { set whs null }
+##   set periods {}
+##   foreach c $clocks { lappend periods "[get_property NAME $c]=[get_property PERIOD $c]" }
+##   set pb {}
+##   foreach p [get_pblocks -quiet] { lappend pb "[get_property NAME $p]:[llength [get_cells -quiet -of_objects $p]]" }
+##   return [list \
+##     [list black_boxes [llength $bb] num] \
+##     [list black_box_cells [cf_json_list $bb] raw] \
+##     [list clocks [cf_json_list $periods] raw] \
+##     [list pblock_cells [cf_json_list $pb] raw] \
+##     [list wns_ns $wns num] \
+##     [list whs_ns $whs num] \
+##     [list leaf_cells [llength [get_cells -hierarchical -quiet -filter {IS_PRIMITIVE == 1}]] num]]
+## }
+# cf_parse_args $argv {out "" step "" root "" span 0 threads 8}
+# set_param general.maxThreads $CF(threads)
+# set out $CF(out)
+# proc cf_soc_floorplan {span} {
+#   create_pblock pblock_slr0
+#   resize_pblock [get_pblocks pblock_slr0] -add SLR0
+#   add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells {u_hreg u_guard u_slr_hbm u_xreg_from_guest u_sync_cal u_sync_cattrip}]
+#   add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells -quiet {rst_n_q_reg hbm_ready_q_reg}]
+#   if {!$span} {
+#     create_pblock pblock_slr1
+#     resize_pblock [get_pblocks pblock_slr1] -add SLR1
+#     add_cells_to_pblock [get_pblocks pblock_slr1] [get_cells {u_slr_guest u_xreg_to_guest g_guest_soc.u_guest}]
+#   }
+# }
+# switch -- $CF(step) {
+#   floorplan {
+#     open_checkpoint "$out/synth.dcp"
+#     cf_soc_floorplan $CF(span)
+#     foreach pb [get_pblocks] {
+#       report_utilization -pblocks $pb -file "$out/utilization_[get_property NAME $pb]_synth.rpt"
+#     }
+#     write_verilog -mode funcsim -force "$out/cf_u50_shell_top_synth_funcsim.v"
+#     set facts [cf_facts]
+#     lappend facts [list span_slrs $CF(span) num] [list vivado_version [version -short] str]
+#     cf_write_json "$out/facts_floorplan.json" $facts
+#   }
+#   place {
+#     open_checkpoint "$out/synth.dcp"
+#     cf_soc_floorplan $CF(span)
+#     # over 85% of the LUTs: trade logic depth for area before placement
+#     set luts [llength [get_cells -quiet -hierarchical -filter {REF_NAME =~ LUT* && IS_PRIMITIVE}]]
+#     set have [llength [get_bels -quiet -filter {TYPE =~ *6LUT}]]
+#     puts "CF_U50_SOC_LUT cells=$luts sites=$have"
+#     if {$luts > 0.85 * $have} { opt_design -directive ExploreArea } else { opt_design }
+#     report_utilization -file "$out/utilization_placed.rpt"
+#     if {$CF(span)} {
+#       place_design -directive SSI_SpreadLogic_high
+#       phys_opt_design -directive AggressiveExplore
+#     } else {
+#       place_design
+#       phys_opt_design
+#     }
+#     write_checkpoint -force "$out/placed.dcp"
+#     report_timing_summary -max_paths 10 -file "$out/timing_summary_placed.rpt"
+#   }
+#   route {
+#     open_checkpoint "$out/placed.dcp"
+#     if {$CF(span)} { route_design -directive AlternateCLBRouting } else { route_design }
+#     set p [get_timing_paths -quiet -max_paths 1 -nworst 1 -setup]
+#     if {[llength $p] && [get_property SLACK $p] < 0} { phys_opt_design }
+#     write_checkpoint -force "$out/routed.dcp"
+#   }
+#   report {
+#     open_checkpoint "$out/routed.dcp"
+#     cf_reports $out routed
+#     report_utilization -slr -file "$out/utilization_slr_routed.rpt"
+#     report_route_status -file "$out/route_status_routed.rpt"
+#     report_design_analysis -congestion -file "$out/congestion_routed.rpt"
+#     report_design_analysis -logic_level_distribution -file "$out/logic_levels_routed.rpt"
+#     report_power -file "$out/power_routed.rpt"
+#     set facts [cf_facts]
+#     set unrouted [llength [get_nets -quiet -hierarchical -filter {ROUTE_STATUS == UNROUTED || ROUTE_STATUS == CONFLICTS}]]
+#     lappend facts [list stage routed str] [list part [get_property PART [current_design]] str] \
+#       [list unrouted_nets $unrouted num] [list span_slrs $CF(span) num] [list vivado_version [version -short] str]
+#     write_verilog -mode funcsim -force "$out/cf_u50_shell_top_routed_funcsim.v"
+#     cf_write_json "$out/facts_routed.json" $facts
+#   }
+#   default { error "unknown step $CF(step)" }
+# }
+Command: open_checkpoint /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf512/placed.dcp
+
+Starting open_checkpoint Task
+
+Time (s): cpu = 00:00:00.02 ; elapsed = 00:00:00.02 . Memory (MB): peak = 1758.477 ; gain = 0.000 ; free physical = 207380 ; free virtual = 738203
+INFO: [Device 21-403] Loading part xcu50-fsvh2104-2-e
+Netlist sorting complete. Time (s): cpu = 00:00:03 ; elapsed = 00:00:03 . Memory (MB): peak = 3830.312 ; gain = 9.000 ; free physical = 205269 ; free virtual = 736123
+INFO: [Netlist 29-17] Analyzing 34831 Unisim elements for replacement
+INFO: [Netlist 29-28] Unisim Transformation completed in 2 CPU seconds
+INFO: [Project 1-479] Netlist was created with Vivado 2025.1
+INFO: [Project 1-570] Preparing netlist for logic optimization
+Read ShapeDB Complete: Time (s): cpu = 00:00:00.81 ; elapsed = 00:00:00.86 . Memory (MB): peak = 4478.430 ; gain = 135.695 ; free physical = 204626 ; free virtual = 735481
+INFO: [Timing 38-478] Restoring timing data from binary archive.
+INFO: [Timing 38-479] Binary timing data restore complete.
+INFO: [Project 1-856] Restoring constraints from binary archive.
+INFO: [Project 1-853] Binary constraint restore complete.
+INFO: [Designutils 20-5722] Start Reading Physical Databases.
+Reading placement.
+Read Netlist Cache: Time (s): cpu = 00:00:00.56 ; elapsed = 00:00:00.57 . Memory (MB): peak = 5973.395 ; gain = 0.000 ; free physical = 203136 ; free virtual = 734006
+Reading placer database...
+Read Device Cache: Time (s): cpu = 00:00:00.01 ; elapsed = 00:00:00.01 . Memory (MB): peak = 5976.395 ; gain = 3.000 ; free physical = 203133 ; free virtual = 734004
+Read PlaceDB: Time (s): cpu = 00:00:14 ; elapsed = 00:00:14 . Memory (MB): peak = 6605.863 ; gain = 627.086 ; free physical = 202388 ; free virtual = 733268
+Read PulsedLatchDB: Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 6605.863 ; gain = 0.000 ; free physical = 202388 ; free virtual = 733268
+Reading routing.
+Read RouteStorage: Time (s): cpu = 00:00:00.05 ; elapsed = 00:00:00.07 . Memory (MB): peak = 6608.863 ; gain = 3.000 ; free physical = 202386 ; free virtual = 733266
+Read Physdb Files: Time (s): cpu = 00:00:15 ; elapsed = 00:00:15 . Memory (MB): peak = 6608.863 ; gain = 635.469 ; free physical = 202386 ; free virtual = 733266
+Restored from archive | CPU: 15.300000 secs | Memory: 607.876045 MB |
+Finished XDEF File Restore: Time (s): cpu = 00:00:15 ; elapsed = 00:00:15 . Memory (MB): peak = 6608.863 ; gain = 635.469 ; free physical = 202386 ; free virtual = 733266
+Netlist sorting complete. Time (s): cpu = 00:00:00.08 ; elapsed = 00:00:00.1 . Memory (MB): peak = 6608.863 ; gain = 0.000 ; free physical = 202384 ; free virtual = 733265
+INFO: [Project 1-111] Unisim Transformation Summary:
+  A total of 1238 instances were transformed.
+  BUFG => BUFGCE: 1 instance 
+  DSP48E2 => DSP48E2 (DSP_ALU, DSP_A_B_DATA, DSP_C_DATA, DSP_MULTIPLIER, DSP_M_DATA, DSP_OUTPUT, DSP_PREADD, DSP_PREADD_DATA): 489 instances
+  RAM128X1D => RAM128X1D (MUXF7(x2), RAMD64E(x4)): 32 instances
+  RAM16X1D => RAM32X1D (RAMD32(x2)): 79 instances
+  RAM256X1D => RAM256X1D (MUXF7(x4), MUXF8(x2), RAMD64E(x8)): 16 instances
+  RAM32M => RAM32M (RAMD32(x6), RAMS32(x2)): 16 instances
+  RAM32M16 => RAM32M16 (RAMD32(x14), RAMS32(x2)): 298 instances
+  RAM32X1D => RAM32X1D (RAMD32(x2)): 8 instances
+  RAM64M => RAM64M (RAMD64E(x4)): 17 instances
+  RAM64M8 => RAM64M8 (RAMD64E(x8)): 278 instances
+  RAM64X1D => RAM64X1D (RAMD64E(x2)): 4 instances
+
+INFO: [Project 1-604] Checkpoint was created with Vivado v2025.1 (64-bit) build 6140274
+open_checkpoint: Time (s): cpu = 00:01:15 ; elapsed = 00:01:10 . Memory (MB): peak = 6608.898 ; gain = 4850.422 ; free physical = 202384 ; free virtual = 733265
+Command: route_design -directive AlternateCLBRouting
+Attempting to get a license for feature 'Implementation' and/or device 'xcu50'
+INFO: [Common 17-349] Got license for feature 'Implementation' and/or device 'xcu50'
+
+
+Starting Routing Task
+INFO: [Route 35-270] Using Router directive 'AlternateCLBRouting'.
+INFO: [Route 35-254] Multithreading enabled for route_design using a maximum of 5 CPUs
+
+Phase 1 Build RT Design
+Checksum: PlaceDB: 88f0148f ConstDB: 0 ShapeSum: f7050962 RouteDB: b161bc90
+Nodegraph reading from file.  Time (s): cpu = 00:00:01 ; elapsed = 00:00:01 . Memory (MB): peak = 6929.871 ; gain = 320.973 ; free physical = 202064 ; free virtual = 732944
+WARNING: [Route 35-197] Clock port "ap_clk" does not have an associated HD.CLK_SRC. Without this constraint, timing analysis may not be accurate and upstream checks cannot be done to ensure correct clock placement.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[17]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[17]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[16]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[16]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[19]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[19]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[18]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[18]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[41]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[41]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[40]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[40]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[37]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[37]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[36]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[36]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[25]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[25]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[24]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[24]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[15]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[15]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[14]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[14]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[13]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[13]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[12]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[12]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[43]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[43]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[42]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[42]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[31]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[31]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[30]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[30]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[27]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[27]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[26]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[26]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[23]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[23]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[22]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[22]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[11]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[11]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[10]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[10]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[3]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[3]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[2]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[2]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[53]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[53]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[52]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[52]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[33]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[33]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[32]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[32]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[51]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[51]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[50]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[50]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[49]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[49]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[48]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[48]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[39]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[39]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[38]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[38]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[21]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[21]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[20]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[20]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[45]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[45]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[44]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[44]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[35]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[35]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[34]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[34]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[9]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[9]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[8]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[8]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[7]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[7]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[6]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[6]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[47]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[47]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[46]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[46]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[29]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[29]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[28]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[28]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[5]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[5]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "m_axi_hbm_rdata[4]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "m_axi_hbm_rdata[4]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_araddr[3]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_araddr[3]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_araddr[2]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_araddr[2]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_araddr[6]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_araddr[6]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_araddr[5]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_araddr[5]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_arvalid" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_arvalid". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_araddr[4]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_araddr[4]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_rready" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_rready". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_araddr[0]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_araddr[0]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_araddr[1]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_araddr[1]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_araddr[7]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_araddr[7]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_araddr[8]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_araddr[8]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_araddr[9]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_araddr[9]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_araddr[10]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_araddr[10]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_araddr[11]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_araddr[11]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "ap_rst_n" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "ap_rst_n". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[25]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[25]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[8]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[8]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[30]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[30]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[28]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[28]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[26]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[26]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[20]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[20]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[16]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[16]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[14]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[14]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[11]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[11]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[10]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[10]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[18]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[18]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[24]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[24]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[23]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[23]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[22]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[22]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[21]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[21]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[15]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[15]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[31]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[31]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[27]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[27]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[19]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[19]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[17]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[17]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[13]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[13]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[9]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[9]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[7]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[7]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[4]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[4]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[29]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[29]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[12]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[12]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[5]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[5]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[0]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[0]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[6]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[6]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[2]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[2]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[1]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[1]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_wdata[3]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_wdata[3]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+WARNING: [Route 35-198] Port "s_axi_control_awaddr[5]" does not have an associated HD.PARTPIN_LOCS, which will prevent the partial routing of the signal "s_axi_control_awaddr[5]". Without this partial route, timing analysis to/from this port will not be accurate, and no routing information for this port can be exported.
+INFO: [Common 17-14] Message 'Route 35-198' appears 100 times and further instances of the messages will be disabled. Use the Tcl command set_msg_config to change the current settings.
+Post Restoration Checksum: NetGraph: 8a33b27b | NumContArr: 707abe15 | Constraints: b6de174 | Timing: c2a8fa9d
+Phase 1 Build RT Design | Checksum: 1c8c54ca1
+
+Time (s): cpu = 00:03:11 ; elapsed = 00:00:58 . Memory (MB): peak = 9001.543 ; gain = 2392.645 ; free physical = 199683 ; free virtual = 730628
+
+Phase 2 Router Initialization
+
+Phase 2.1 Fix Topology Constraints
+Phase 2.1 Fix Topology Constraints | Checksum: 1c8c54ca1
+
+Time (s): cpu = 00:03:14 ; elapsed = 00:00:59 . Memory (MB): peak = 9009.543 ; gain = 2400.645 ; free physical = 199667 ; free virtual = 730613
+
+Phase 2.2 Pre Route Cleanup
+Phase 2.2 Pre Route Cleanup | Checksum: 1c8c54ca1
+
+Time (s): cpu = 00:03:16 ; elapsed = 00:00:59 . Memory (MB): peak = 9009.543 ; gain = 2400.645 ; free physical = 199629 ; free virtual = 730576
+
+Phase 2.3 Global Clock Net Routing
+ Number of Nodes with overlaps = 0
+Phase 2.3 Global Clock Net Routing | Checksum: 227100610
+
+Time (s): cpu = 00:03:50 ; elapsed = 00:01:18 . Memory (MB): peak = 9554.512 ; gain = 2945.613 ; free physical = 199093 ; free virtual = 730118
+
+Phase 2.4 Update Timing
+Phase 2.4 Update Timing | Checksum: 1bb1f15cd
+
+Time (s): cpu = 00:05:34 ; elapsed = 00:01:51 . Memory (MB): peak = 9554.512 ; gain = 2945.613 ; free physical = 199045 ; free virtual = 730112
+INFO: [Route 35-416] Intermediate Timing Summary | WNS=2.691  | TNS=0.000  | WHS=0.003  | THS=0.000  |
+
+
+Phase 2.5 Soft Constraint Pins - Fast Budgeting
+Phase 2.5 Soft Constraint Pins - Fast Budgeting | Checksum: 222e31ffa
+
+Time (s): cpu = 00:07:49 ; elapsed = 00:02:37 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 198347 ; free virtual = 729417
+
+Router Utilization Summary
+  Global Vertical Routing Utilization    = 0.0463053 %
+  Global Horizontal Routing Utilization  = 0.0378584 %
+  Routable Net Status*
+  *Does not include unroutable nets such as driverless and loadless.
+  Run report_route_status for detailed report.
+  Number of Failed Nets               = 633594
+    (Failed Nets is the sum of unrouted and partially routed nets)
+  Number of Unrouted Nets             = 325751
+  Number of Partially Routed Nets     = 307843
+  Number of Node Overlaps             = 6668
+
+Phase 2 Router Initialization | Checksum: 1836c5585
+
+Time (s): cpu = 00:08:12 ; elapsed = 00:02:45 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 198344 ; free virtual = 729428
+
+Phase 3 Global Routing
+Phase 3 Global Routing | Checksum: 1836c5585
+
+Time (s): cpu = 00:08:13 ; elapsed = 00:02:46 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 198319 ; free virtual = 729430
+
+Phase 4 Initial Routing
+
+Phase 4.1 Initial Net Routing Pass
+Phase 4.1 Initial Net Routing Pass | Checksum: 19de7b077
+
+Time (s): cpu = 00:11:40 ; elapsed = 00:04:03 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 198315 ; free virtual = 729467
+Phase 4 Initial Routing | Checksum: 135220788
+
+Time (s): cpu = 00:11:54 ; elapsed = 00:04:06 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 198281 ; free virtual = 729434
+
+INFO: [Route 35-449] Initial Estimated Congestion
+ ________________________________________________________________________
+|           | Global Congestion | Long Congestion   | Short Congestion  |
+|           |___________________|___________________|___________________|
+| Direction | Size   | % Tiles  | Size   | % Tiles  | Size   | % Tiles  |
+|___________|________|__________|________|__________|________|__________|
+|      NORTH|     4x4|      0.68|   32x32|      3.24|     8x8|      0.68|
+|___________|________|__________|________|__________|________|__________|
+|      SOUTH|   16x16|      1.66|   64x64|      4.67|     4x4|      0.89|
+|___________|________|__________|________|__________|________|__________|
+|       EAST|   16x16|      1.28|   32x32|      4.65|     8x8|      1.33|
+|___________|________|__________|________|__________|________|__________|
+|       WEST|     4x4|      0.21|   16x16|      1.33|     4x4|      0.33|
+|___________|________|__________|________|__________|________|__________|
+Congestion Report
+GLOBAL Congestion bounded by tiles (Lower Left Tile -> Upper Right Tile):
+SOUTH
+	INT_X40Y384->INT_X63Y407 (CLEM_X40Y384->CLEL_R_X63Y407)
+	INT_X46Y388->INT_X61Y403 (CLEM_X46Y388->CLEL_R_X61Y403)
+	INT_X46Y387->INT_X61Y402 (CLEM_X46Y387->CLEL_R_X61Y402)
+	INT_X46Y386->INT_X61Y401 (CLEM_X46Y386->CLEL_R_X61Y401)
+EAST
+	INT_X101Y40->INT_X116Y55 (CLEM_X101Y40->CLEL_R_X116Y55)
+	INT_X88Y336->INT_X95Y343 (CLEM_X88Y336->DSP_X95Y340)
+	INT_X104Y48->INT_X111Y55 (CLEM_X104Y48->DSP_X111Y55)
+	INT_X104Y40->INT_X111Y47 (CLEM_X104Y40->DSP_X111Y45)
+	INT_X104Y47->INT_X111Y54 (CLEM_X104Y47->DSP_X111Y50)
+LONG Congestion bounded by tiles (Lower Left Tile -> Upper Right Tile):
+NORTH
+	INT_X42Y330->INT_X73Y361 (CLEM_X42Y330->CLEL_R_X73Y361)
+	INT_X48Y325->INT_X63Y340 (CLEM_X48Y325->CLEL_R_X63Y340)
+	INT_X48Y324->INT_X63Y339 (CLEM_X48Y324->CLEL_R_X63Y339)
+	INT_X55Y336->INT_X70Y351 (CLEM_X55Y336->CLEL_R_X70Y351)
+	INT_X55Y348->INT_X70Y363 (CLEM_X55Y348->CLEL_R_X70Y363)
+SOUTH
+	INT_X32Y352->INT_X63Y415 (CLEM_X32Y352->CLEL_R_X63Y415)
+	INT_X32Y384->INT_X63Y415 (CLEM_X32Y384->CLEL_R_X63Y415)
+	INT_X32Y352->INT_X63Y383 (CLEM_X32Y352->CLEL_R_X63Y383)
+	INT_X32Y383->INT_X63Y414 (CLEM_X32Y383->CLEL_R_X63Y414)
+	INT_X32Y382->INT_X63Y413 (CLEM_X32Y382->CLEL_R_X63Y413)
+EAST
+	INT_X48Y352->INT_X63Y399 (CLEM_X48Y352->CLEL_R_X63Y399)
+	INT_X48Y384->INT_X63Y399 (CLEM_X48Y384->CLEL_R_X63Y399)
+	INT_X48Y368->INT_X63Y383 (CLEM_X48Y368->CLEL_R_X63Y383)
+	INT_X80Y336->INT_X95Y351 (CLEM_X80Y336->DSP_X95Y350)
+	INT_X96Y336->INT_X111Y351 (CLEM_X96Y336->DSP_X111Y350)
+WEST
+	INT_X35Y390->INT_X50Y421 (RCLK_BRAM_INTF_L_X35Y389->CLEL_R_X50Y421)
+	INT_X34Y400->INT_X49Y415 (CLEM_X34Y400->CLEL_R_X49Y415)
+	INT_X34Y399->INT_X49Y414 (CLEM_X34Y399->CLEL_R_X49Y414)
+	INT_X34Y403->INT_X49Y418 (CLEM_X34Y403->CLEL_R_X49Y418)
+	INT_X34Y402->INT_X49Y417 (CLEM_X34Y402->CLEL_R_X49Y417)
+
+INFO: [Route 35-581] Estimated Timing congestion is level 6 (64x64). Congestion levels of 5 and greater may impact timing closure.
+
+Phase 5 Rip-up And Reroute
+
+Phase 5.1 Global Iteration 0
+ Number of Nodes with overlaps = 190629
+ Number of Nodes with overlaps = 14092
+ Number of Nodes with overlaps = 1314
+ Number of Nodes with overlaps = 224
+ Number of Nodes with overlaps = 62
+ Number of Nodes with overlaps = 28
+ Number of Nodes with overlaps = 10
+ Number of Nodes with overlaps = 8
+ Number of Nodes with overlaps = 5
+ Number of Nodes with overlaps = 3
+ Number of Nodes with overlaps = 2
+ Number of Nodes with overlaps = 1
+ Number of Nodes with overlaps = 1
+ Number of Nodes with overlaps = 1
+ Number of Nodes with overlaps = 0
+INFO: [Route 35-416] Intermediate Timing Summary | WNS=1.226  | TNS=0.000  | WHS=0.006  | THS=0.000  |
+
+Phase 5.1 Global Iteration 0 | Checksum: 1a2a28c5c
+
+Time (s): cpu = 00:34:21 ; elapsed = 00:13:57 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 197620 ; free virtual = 728075
+
+Phase 5.2 Additional Iteration for Hold
+Phase 5.2 Additional Iteration for Hold | Checksum: 166e2968e
+
+Time (s): cpu = 00:34:28 ; elapsed = 00:13:59 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 197588 ; free virtual = 728043
+Phase 5 Rip-up And Reroute | Checksum: 166e2968e
+
+Time (s): cpu = 00:34:31 ; elapsed = 00:13:59 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 197588 ; free virtual = 728043
+
+Phase 6 Delay and Skew Optimization
+
+Phase 6.1 Delay CleanUp
+Phase 6.1 Delay CleanUp | Checksum: 166e2968e
+
+Time (s): cpu = 00:34:37 ; elapsed = 00:14:01 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 197601 ; free virtual = 728056
+
+Phase 6.2 Clock Skew Optimization
+Phase 6.2 Clock Skew Optimization | Checksum: 166e2968e
+
+Time (s): cpu = 00:34:39 ; elapsed = 00:14:01 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 197601 ; free virtual = 728056
+Phase 6 Delay and Skew Optimization | Checksum: 166e2968e
+
+Time (s): cpu = 00:34:42 ; elapsed = 00:14:02 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 197592 ; free virtual = 728047
+
+Phase 7 Post Hold Fix
+
+Phase 7.1 Hold Fix Iter
+INFO: [Route 35-416] Intermediate Timing Summary | WNS=1.226  | TNS=0.000  | WHS=0.006  | THS=0.000  |
+
+Phase 7.1 Hold Fix Iter | Checksum: 1b6b7a696
+
+Time (s): cpu = 00:36:20 ; elapsed = 00:14:26 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 197329 ; free virtual = 727778
+Phase 7 Post Hold Fix | Checksum: 1b6b7a696
+
+Time (s): cpu = 00:36:22 ; elapsed = 00:14:26 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 197331 ; free virtual = 727781
+
+Phase 8 Route finalize
+
+Router Utilization Summary
+  Global Vertical Routing Utilization    = 21.6373 %
+  Global Horizontal Routing Utilization  = 23.8572 %
+  Routable Net Status*
+  *Does not include unroutable nets such as driverless and loadless.
+  Run report_route_status for detailed report.
+  Number of Failed Nets               = 0
+    (Failed Nets is the sum of unrouted and partially routed nets)
+  Number of Unrouted Nets             = 0
+  Number of Partially Routed Nets     = 0
+  Number of Node Overlaps             = 0
+
+Phase 8 Route finalize | Checksum: 1b6b7a696
+
+Time (s): cpu = 00:36:34 ; elapsed = 00:14:29 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 197268 ; free virtual = 727717
+
+Phase 9 Verifying routed nets
+
+ Verification completed successfully
+Phase 9 Verifying routed nets | Checksum: 1b6b7a696
+
+Time (s): cpu = 00:36:37 ; elapsed = 00:14:30 . Memory (MB): peak = 10239.316 ; gain = 3630.418 ; free physical = 197256 ; free virtual = 727706
+
+Phase 10 Depositing Routes
+Phase 10 Depositing Routes | Checksum: 1b6b7a696
+
+Time (s): cpu = 00:37:25 ; elapsed = 00:15:01 . Memory (MB): peak = 10271.316 ; gain = 3662.418 ; free physical = 197261 ; free virtual = 727708
+
+Phase 11 Resolve XTalk
+Phase 11 Resolve XTalk | Checksum: 1b6b7a696
+
+Time (s): cpu = 00:37:28 ; elapsed = 00:15:02 . Memory (MB): peak = 10271.316 ; gain = 3662.418 ; free physical = 197252 ; free virtual = 727699
+
+Phase 12 Post Process Routing
+Common:
+   
+SLR0
+
+Initial Estimated Congestion
+ ________________________________________________________________________
+|           | Global Congestion | Long Congestion   | Short Congestion  |
+|           |___________________|___________________|___________________|
+| Direction | Size   | % Tiles  | Size   | % Tiles  | Size   | % Tiles  |
+|___________|________|__________|________|__________|________|__________|
+|      NORTH|     4x4|      0.90|   16x16|      2.72|     8x8|      0.96|
+|___________|________|__________|________|__________|________|__________|
+|      SOUTH|     8x8|      1.46|   32x32|      4.46|     4x4|      0.72|
+|___________|________|__________|________|__________|________|__________|
+|       EAST|   16x16|      0.98|   32x32|      2.54|     8x8|      1.27|
+|___________|________|__________|________|__________|________|__________|
+|       WEST|     2x2|      0.08|     4x4|      0.63|     4x4|      0.30|
+|___________|________|__________|________|__________|________|__________|
+
+SLR1
+
+Initial Estimated Congestion
+ ________________________________________________________________________
+|           | Global Congestion | Long Congestion   | Short Congestion  |
+|           |___________________|___________________|___________________|
+| Direction | Size   | % Tiles  | Size   | % Tiles  | Size   | % Tiles  |
+|___________|________|__________|________|__________|________|__________|
+|      NORTH|     2x2|      0.47|   32x32|      3.76|     4x4|      0.40|
+|___________|________|__________|________|__________|________|__________|
+|      SOUTH|   16x16|      1.86|   64x64|      4.88|     4x4|      1.07|
+|___________|________|__________|________|__________|________|__________|
+|       EAST|   16x16|      1.59|   32x32|      6.76|     4x4|      1.39|
+|___________|________|__________|________|__________|________|__________|
+|       WEST|     4x4|      0.34|   16x16|      2.03|     2x2|      0.37|
+|___________|________|__________|________|__________|________|__________|
+
+
+Phase 12 Post Process Routing | Checksum: 1b6b7a696
+
+Time (s): cpu = 00:37:38 ; elapsed = 00:15:07 . Memory (MB): peak = 10271.316 ; gain = 3662.418 ; free physical = 197221 ; free virtual = 727668
+
+Phase 13 Route finalize
+Phase 13 Route finalize | Checksum: 1b6b7a696
+
+Time (s): cpu = 00:37:40 ; elapsed = 00:15:07 . Memory (MB): peak = 10271.316 ; gain = 3662.418 ; free physical = 197219 ; free virtual = 727667
+
+Phase 14 Post Router Timing
+WARNING: [Timing 38-242] The property HD.CLK_SRC of clock port "ap_clk" is not set. In out-of-context mode, this prevents timing estimation for clock delay/skew
+Resolution: Set the HD.CLK_SRC property of the out-of-context port to the location of the clock buffer instance in the top-level design
+INFO: [Route 35-20] Post Routing Timing Summary | WNS=1.278  | TNS=0.000  | WHS=0.007  | THS=0.000  |
+
+Phase 14 Post Router Timing | Checksum: 14d291e7e
+
+Time (s): cpu = 00:41:22 ; elapsed = 00:16:46 . Memory (MB): peak = 11346.902 ; gain = 4738.004 ; free physical = 196296 ; free virtual = 726700
+INFO: [Route 35-61] The design met the timing requirement.
+Total Elapsed time in route_design: 1006.82 secs
+
+Phase 15 Post-Route Event Processing
+Phase 15 Post-Route Event Processing | Checksum: 215ff29c9
+
+Time (s): cpu = 00:41:27 ; elapsed = 00:16:48 . Memory (MB): peak = 11346.902 ; gain = 4738.004 ; free physical = 196281 ; free virtual = 726678
+INFO: [Route 35-16] Router Completed Successfully
+Ending Routing Task | Checksum: 215ff29c9
+
+Time (s): cpu = 00:41:34 ; elapsed = 00:16:50 . Memory (MB): peak = 11346.902 ; gain = 4738.004 ; free physical = 196248 ; free virtual = 726659
+
+Routing Is Done.
+INFO: [Common 17-83] Releasing license: Implementation
+25 Infos, 102 Warnings, 0 Critical Warnings and 0 Errors encountered.
+route_design completed successfully
+route_design: Time (s): cpu = 00:41:37 ; elapsed = 00:16:53 . Memory (MB): peak = 11346.902 ; gain = 4738.004 ; free physical = 196306 ; free virtual = 726698
+INFO: [Timing 38-480] Writing timing data to binary archive.
+Write ShapeDB Complete: Time (s): cpu = 00:00:03 ; elapsed = 00:00:00.7 . Memory (MB): peak = 11378.918 ; gain = 0.000 ; free physical = 196188 ; free virtual = 726689
+Wrote PlaceDB: Time (s): cpu = 00:00:45 ; elapsed = 00:00:21 . Memory (MB): peak = 11378.918 ; gain = 0.000 ; free physical = 195508 ; free virtual = 726731
+Wrote PulsedLatchDB: Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 11378.918 ; gain = 0.000 ; free physical = 195508 ; free virtual = 726731
+Writing XDEF routing.
+Writing XDEF routing logical nets.
+Writing XDEF routing special nets.
+Wrote RouteStorage: Time (s): cpu = 00:00:09 ; elapsed = 00:00:05 . Memory (MB): peak = 11378.918 ; gain = 0.000 ; free physical = 195358 ; free virtual = 726742
+Wrote Netlist Cache: Time (s): cpu = 00:00:00.7 ; elapsed = 00:00:00.75 . Memory (MB): peak = 11378.918 ; gain = 0.000 ; free physical = 195263 ; free virtual = 726733
+Wrote Device Cache: Time (s): cpu = 00:00:00.02 ; elapsed = 00:00:00.01 . Memory (MB): peak = 11378.918 ; gain = 0.000 ; free physical = 195260 ; free virtual = 726732
+Write Physdb Complete: Time (s): cpu = 00:00:55 ; elapsed = 00:00:26 . Memory (MB): peak = 11378.918 ; gain = 0.000 ; free physical = 195260 ; free virtual = 726733
+INFO: [Common 17-1381] The checkpoint '/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf512/routed.dcp' has been generated.
+write_checkpoint: Time (s): cpu = 00:01:07 ; elapsed = 00:00:39 . Memory (MB): peak = 11378.918 ; gain = 32.016 ; free physical = 196146 ; free virtual = 726778
+# puts "CF_U50_SOC_[string toupper $CF(step)]_DONE"
+CF_U50_SOC_ROUTE_DONE
+INFO: [Common 17-206] Exiting Vivado at Wed Dec 23 05:27:10 2026...

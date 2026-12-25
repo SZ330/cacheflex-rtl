@@ -16,6 +16,7 @@
 #include "cacheflex_rt.h"
 #include "cf_util.h"
 #include "mailbox.h"
+#include "mb_telemetry.h"
 #include "monitor.h"
 #include "perf_counters.h"
 
@@ -24,6 +25,9 @@
 #endif
 #ifndef CF_CONSOLE_UART
 #define CF_CONSOLE_UART 0
+#endif
+#ifndef CF_PLATFORM_DRAM_SIZE
+#define CF_PLATFORM_DRAM_SIZE CF_MM_DRAM_SIZE /* what the platform backs: the bare-metal board build has 256 MiB */
 #endif
 #ifndef CF_TRAP_STACK_BYTES
 #define CF_TRAP_STACK_BYTES 16384u
@@ -111,6 +115,12 @@ void cf_platform_write(const char *s, size_t n) {
   uart_write(s, n);
 }
 
+/* SPM operations this program issued: published before the state word that ends the run */
+static void publish_telemetry(void) {
+  const cf_spm_sw_counters_t *k = &cf_spm_sw_counters;
+  cf_mb_publish_telemetry(k->spm_cp + k->spm_wb, k->spm_ld + k->spm_st);
+}
+
 /* ---- exit ---------------------------------------------------------------------------------------- */
 /* Every halt (CF_MCALL_EXIT, fatal trap, monitor or boot failure) ends here.  SW-010..013 / HREG-01..07:
  * the SPM is drained and released (cf_mon_spm_teardown; a no-op when fatal_trap already did it) before
@@ -121,7 +131,10 @@ void cf_platform_exit(long code) {
   int bad = cf_mon_spm_teardown(&released);
   if (bad && c == 0) c = CF_EXIT_SPM_TEARDOWN;
   cf_mb_write32(CF_MB_EXIT_CODE_OFFSET, c);
-  if (cf_mb_read32(CF_MB_STATE_OFFSET) == CF_MB_STATE_RUNNING) cf_mb_set_state(CF_MB_STATE_DONE);
+  if (cf_mb_read32(CF_MB_STATE_OFFSET) == CF_MB_STATE_RUNNING) {
+    publish_telemetry();
+    cf_mb_set_state(CF_MB_STATE_DONE);
+  }
   cf_mon_printf("[cf-monitor] exit code %u (%s), SPM ways released 0x%02x%s\n", (unsigned)c, c == 0 ? "PASS" : "FAIL",
                 (unsigned)released, bad ? " (SPM teardown FAILED)" : "");
   __asm__ volatile("fence rw, rw" ::: "memory");
@@ -134,7 +147,7 @@ const cf_mon_hwinfo_t *cf_platform_hwinfo(void) { return &g_hw; }
 uintptr_t cf_platform_backing_base(void) { return (uintptr_t)CF_MM_CF_SPILL_BACKING_BASE; }
 
 int cf_platform_user_range_ok(uintptr_t p, size_t n) {
-  return p >= CF_MM_DRAM_BASE && p + n >= p && p + n <= CF_MM_DRAM_BASE + CF_MM_DRAM_SIZE;
+  return p >= CF_MM_DRAM_BASE && p + n >= p && p + n <= CF_MM_DRAM_BASE + CF_PLATFORM_DRAM_SIZE;
 }
 
 long cf_platform_expect_trap(uint64_t cause) {
@@ -211,6 +224,7 @@ static void fatal_trap(cf_trap_frame_t *f) {
   /* SW-010..013: with the trap-time spm_ctl / pending-bridge snapshot recorded, release the SPM
    * before TRAPPED is published */
   (void)cf_mon_spm_teardown(&released);
+  publish_telemetry();
   cf_mb_set_state(CF_MB_STATE_TRAPPED);
   cf_mon_printf("[cf-monitor] TRAP mcause=0x%lx mepc=0x%lx mtval=0x%lx priv=%lu vl=%lu vtype=0x%lx vstart=%lu "
                 "spm_ctl=0x%lx pending_bridges=%lu\n",
@@ -331,7 +345,12 @@ static void hpm_program(void) {
   } while (0);
   CF_HPM_EVENTS(CF_HPM_PROGRAM_)
 #undef CF_HPM_PROGRAM_
-  if (open) __asm__ volatile("csrs mcounteren, %0" ::"r"(open));
+  if (open) {
+    uint64_t misa;
+    __asm__ volatile("csrs mcounteren, %0" ::"r"(open));
+    __asm__ volatile("csrr %0, misa" : "=r"(misa));
+    if ((misa >> ('S' - 'A')) & 1) __asm__ volatile("csrs scounteren, %0" ::"r"(open));
+  }
 }
 
 void cf_fw_main(void) {

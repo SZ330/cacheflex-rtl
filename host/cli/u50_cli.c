@@ -1,9 +1,9 @@
 /*
  * u50_cli.c - non-interactive JSON CLI (HOST-001..004, HOST-009..011): u50-info, u50-load, u50-run,
- * u50-dump, u50-reset, u50-bench.  One multi-call binary; the tool is chosen by argv[0] (or
+ * u50-dump, u50-reset, u50-bench, u50-oracle.  One multi-call binary; the tool is chosen by argv[0] (or
  * "u50 <tool> ...").  Every invocation prints one RESULT_SCHEMA receipt (u50-bench / --repeat: a JSON
- * array of receipts) on stdout and exits 0 PASS, 1 FAIL, 2 BLOCKED / NOT_RUN / UNSUPPORTED,
- * 130 interrupted, 64 usage error.
+ * array of receipts; u50-oracle: its report) on stdout and exits 0 PASS, 1 FAIL, 2 BLOCKED / NOT_RUN /
+ * UNSUPPORTED, 130 interrupted, 64 usage error.
  */
 #include <getopt.h>
 #include <signal.h>
@@ -13,18 +13,23 @@
 #include <unistd.h>
 
 #include "u50_mock_guest.h"
+#include "u50_oracle.h"
 #include "u50_receipt.h"
+#include "u50_result_fmt.h"
 
 #define EXIT_USAGE 64
 
 typedef struct cli {
     const char *tool, *device, *receipt_path, *out_root, *test_id, *log_path, *program;
     const char *elf, *manifest, *image, *input, *expect_sha, *expect_file, *output, *console_out, *oracle_json;
-    const char *dump_out, *reset_mode, *widths, *variants;
+    const char *dump_out, *reset_mode, *widths, *variants, *oracle;
     uint64_t image_gpa, entry, input_gpa, result_gpa, result_size, output_size, timeout_ms, stall_ms;
     uint64_t dump_gpa, dump_size, bench_size;
-    int has_image_gpa, has_input_gpa, has_result, quiet, require_telemetry, halt_after_pid1, debug_no_watchdog;
+    int has_image_gpa, has_input_gpa, has_result, quiet, require_telemetry, halt_after_pid1, debug_no_watchdog, no_spm;
     int repeat, reps, dump_mailbox, dump_registers, dump_console, linux_hint;
+    uint32_t oracle_vlen;
+    u50_pb_param_t param[U50_PB_MAX_PARAMS];
+    unsigned nparam;
     int argc;
     char **argv;
     FILE *log;
@@ -45,10 +50,14 @@ static void usage(const char *tool) {
             "  u50-run: --input FILE --input-gpa HEX --result-gpa HEX --result-size N --expect-sha256 HEX\n"
             "           --expect-file FILE --output FILE --output-size N --timeout-ms N --stall-ms N\n"
             "           --console-out FILE --halt-after-pid1 --repeat N --debug-no-watchdog\n"
+            "           --oracle SECTION[,...]       recompute the raw CFRB result image and require these sections\n"
+            "           --param NAME=VALUE           run parameter of the guest program (repeatable)\n"
+            "           --no-spm                     the program uses no SPM: receipt variant CF-OFF on a CacheFlex card\n"
             "           --oracle-json FILE\n"
             "  u50-dump: --gpa HEX --size N [--out FILE] | --mailbox | --registers | --console\n"
             "  u50-reset: --mode halt|soft|clear|full\n"
-            "  u50-bench: --widths 128,256,... --variants bl,cf --reps N --size BYTES --timeout-ms N\n",
+            "  u50-bench: --widths 128,256,... --variants bl,cf --reps N --size BYTES --timeout-ms N\n"
+            "  u50-oracle: --image FILE --oracle SECTION[,...] [--vlen BITS] [--variants bl|cf]\n",
             tool);
 }
 
@@ -57,6 +66,31 @@ static int parse_num(const char *s, uint64_t *v, const char *what) {
         fprintf(stderr, "invalid %s '%s'\n", what, s);
         return -1;
     }
+    return 0;
+}
+
+/* --param NAME=VALUE; two names are left for the result buffer the tool itself describes to the guest */
+static int add_param(cli_t *c, const char *arg) {
+    const char *eq = strchr(arg, '=');
+    const size_t n = eq ? (size_t)(eq - arg) : 0;
+    uint64_t v;
+    if (!n || n >= U50_PB_NAME_BYTES || c->nparam >= U50_PB_MAX_PARAMS - 2 || parse_num(eq + 1, &v, "--param value")) {
+        fprintf(stderr, "invalid --param '%s' (NAME=VALUE, at most %u, names up to %u characters)\n", arg,
+                U50_PB_MAX_PARAMS - 2, U50_PB_NAME_BYTES - 1);
+        return -1;
+    }
+    memset(&c->param[c->nparam], 0, sizeof(c->param[0]));
+    memcpy(c->param[c->nparam].name, arg, n);
+    for (unsigned i = 0; i < c->nparam; i++)
+        if (!strcmp(c->param[i].name, c->param[c->nparam].name)) {
+            fprintf(stderr, "--param %s given twice\n", c->param[i].name);
+            return -1;
+        }
+    if (!strcmp(c->param[c->nparam].name, U50_PB_RESULT_ADDR) || !strcmp(c->param[c->nparam].name, U50_PB_RESULT_SIZE)) {
+        fprintf(stderr, "set the result buffer with --result-gpa / --result-size\n");
+        return -1;
+    }
+    c->param[c->nparam++].value = v;
     return 0;
 }
 
@@ -206,11 +240,10 @@ static int cmd_load(cli_t *c) {
 }
 
 /* ---------------- u50-run ---------------- */
-static int merge_oracle(cli_t *c, u50_json_t *r, const char **verdict) {
-    char err[160];
-    u50_json_t *j = u50_json_parse_file(c->oracle_json, err, sizeof(err));
-    if (!j) return U50_E_INVAL;
+/* copy correctness / workload of an oracle report into the receipt; the verdict and hashes stay the tool's own */
+static void merge_report(const u50_json_t *j, u50_json_t *r) {
     static const char *const objs[] = {"correctness", "workload"};
+    char err[160];
     for (size_t k = 0; k < 2; k++) {
         u50_json_t *src = u50_jget(j, objs[k]), *dst = u50_jget(r, objs[k]);
         for (size_t i = 0; src && dst && src->type == U50_J_OBJ && i < src->n; i++) {
@@ -222,6 +255,92 @@ static int merge_oracle(cli_t *c, u50_json_t *r, const char **verdict) {
             u50_jset(dst, key, copy);
         }
     }
+}
+
+/* Describe the run to a bare-metal program: the configured result buffer and the --param values, in the CFPB
+ * page (RUN_PARAMS, u50_result_fmt.h).  Written before every START, so a block of an earlier run
+ * never applies.  Raw images and Linux bundles have no reader for it and get none. */
+static int write_run_params(cli_t *c, u50_device_t *d, uint64_t result_gpa, uint64_t result_size, uint64_t inlen,
+                            char *err, size_t errlen) {
+    static uint8_t page[U50_PB_BYTES];
+    const u50_guest_info_t *g = u50_guest(d);
+    if (!g || !g->manifest_validated || g->boot_mode != (int)CF_BOOT_MODE_BARE_METAL) {
+        if (!c->nparam && !c->oracle) return U50_OK;
+        snprintf(err, errlen, "--param / --oracle need a bare-metal guest loaded with --manifest");
+        return U50_E_INVAL;
+    }
+    if ((inlen && c->input_gpa < U50_PB_GPA + U50_PB_BYTES && U50_PB_GPA < c->input_gpa + inlen) ||
+        (result_gpa < U50_PB_GPA + U50_PB_BYTES && U50_PB_GPA < result_gpa + result_size)) {
+        snprintf(err, errlen, "the input or result buffer covers the reserved run-parameter page at 0x%llx",
+                 (unsigned long long)U50_PB_GPA);
+        return U50_E_OVERLAP;
+    }
+    u50_pb_block_t b;
+    memset(&b, 0, sizeof(b));
+    b.magic = U50_PB_MAGIC, b.version = U50_PB_VERSION, b.count = c->nparam + 2;
+    memcpy(b.param, c->param, c->nparam * sizeof(b.param[0]));
+    u50_strlcpy(b.param[c->nparam].name, U50_PB_RESULT_ADDR, U50_PB_NAME_BYTES);
+    b.param[c->nparam].value = result_gpa;
+    u50_strlcpy(b.param[c->nparam + 1].name, U50_PB_RESULT_SIZE, U50_PB_NAME_BYTES);
+    b.param[c->nparam + 1].value = result_size;
+    memset(page, 0, sizeof(page));
+    memcpy(page, &b, sizeof(b));
+    int rc = u50_upload(d, U50_PB_GPA, page, sizeof(page));
+    if (!rc && c->oracle) { /* no header of an earlier run may be read as the result of this one */
+        memset(page, 0, sizeof(page));
+        rc = u50_upload(d, result_gpa, page, sizeof(page));
+    }
+    if (rc) u50_strlcpy(err, u50_last_error(d), errlen);
+    return rc;
+}
+
+/* Download the CFRB image of the finished run and recompute every section (HOST-ORACLE-01). */
+static int run_oracle(cli_t *c, u50_device_t *d, u50_json_t *r, int rep, const char **verdict) {
+    const u50_run_info_t *ri = u50_last_run(d);
+    const u50_guest_info_t *g = u50_guest(d);
+    const u50_profile_t *p = u50_profile_by_id(g->hardware_profile_id);
+    uint8_t *img = (uint8_t *)malloc(U50_RB_PAGE_BYTES);
+    if (!img) return U50_E_NOMEM;
+    int rc = u50_download(d, img, ri->result_gpa, U50_RB_PAGE_BYTES);
+    u50_rb_header_t h;
+    if (!rc) memcpy(&h, img, sizeof(h));
+    size_t n = U50_RB_PAGE_BYTES;
+    if (!rc && h.magic == U50_RB_MAGIC && h.total_bytes > n && h.total_bytes <= ri->result_size) {
+        n = (size_t)h.total_bytes;
+        uint8_t *more = (uint8_t *)realloc(img, n);
+        if (!more) rc = U50_E_NOMEM;
+        else img = more, rc = u50_download(d, img, ri->result_gpa, n);
+    }
+    if (!rc) {
+        u50_oracle_in_t in = {img, n, g->vlen_bits, p ? p->cf : -1, c->oracle};
+        u50_json_t *rep_j;
+        char sha[65], err[160];
+        const int pass = u50_oracle_check(&in, &rep_j);
+        merge_report(rep_j, r);
+        u50_sha256_hex(img, n, sha);
+        u50_jsetpath(r, "workload.output_sha256", u50_jstr(sha));
+        char *s = u50_json_dump(rep_j, 0);
+        u50_jsetpath(r, "host.oracle", u50_json_parse(s, strlen(s), err, sizeof(err)));
+        free(s);
+        u50_json_free(rep_j);
+        *verdict = pass ? "PASS" : "FAIL";
+        if (c->output) {
+            char path[4400];
+            if (c->repeat > 1) snprintf(path, sizeof(path), "%s.%d", c->output, rep);
+            else u50_strlcpy(path, c->output, sizeof(path));
+            if (u50_write_file(path, img, n) == U50_OK)
+                u50_receipt_add_artifact(r, path, "result", "downloaded CFRB result image");
+        }
+    }
+    free(img);
+    return rc;
+}
+
+static int merge_oracle(cli_t *c, u50_json_t *r, const char **verdict) {
+    char err[160];
+    u50_json_t *j = u50_json_parse_file(c->oracle_json, err, sizeof(err));
+    if (!j) return U50_E_INVAL;
+    merge_report(j, r);
     const char *ov = u50_jgetstr(u50_jget(j, "correctness"), "verdict");
     if (!ov || strcmp(ov, "PASS") != 0) *verdict = ov && !strcmp(ov, "FAIL") ? "FAIL" : "NOT_RUN";
     u50_jsetpath(r, "host.external_oracle", u50_jstr(c->oracle_json));
@@ -239,11 +358,17 @@ static int run_once(cli_t *c, u50_device_t *d, int rep, u50_json_t *collect, con
     int rc = open_rc, launched = 0;
     if (open_err) u50_strlcpy(err, open_err, sizeof(err));
     if (d) u50_receipt_set_device(r, d, c->device);
+    if (c->no_spm) u50_receipt_set_spm_unused(r);
     if (!rc) {
         artifact_dir(c, r, dir, sizeof(dir));
         if (c->console_out) u50_strlcpy(console, c->console_out, sizeof(console));
         else if (dir[0]) snprintf(console, sizeof(console), "%s/console.log", dir);
-        if (c->has_result) rc = u50_set_result_buffer(d, c->result_gpa, c->result_size);
+        uint64_t rgpa = c->has_result ? c->result_gpa : CF_MM_HOST_SHARED_BASE;
+        uint64_t rsize = c->has_result ? c->result_size : CF_MM_HOST_SHARED_SIZE;
+        if (c->has_result || c->oracle) rc = u50_set_result_buffer(d, rgpa, rsize);
+        if (rc) u50_strlcpy(err, u50_last_error(d), sizeof(err));
+        else rc = write_run_params(c, d, rgpa, rsize, in ? inlen : 0, err, sizeof(err));
+        const int described = !rc;
         if (!rc && in) rc = u50_upload(d, c->input_gpa, in, inlen);
         if (!rc) {
             u50_run_opts_t o;
@@ -269,10 +394,11 @@ static int run_once(cli_t *c, u50_device_t *d, int rep, u50_json_t *collect, con
             if (console[0] && launched)
                 u50_receipt_add_artifact(r, console, "boot_log", "guest console captured from the HBM log ring");
         }
-        if (rc) u50_strlcpy(err, u50_last_error(d), sizeof(err));
+        if (rc && described) u50_strlcpy(err, u50_last_error(d), sizeof(err));
         if (in_sha) u50_jsetpath(r, "workload.input_sha256", u50_jstr(in_sha));
         /* Independent host oracle on the downloaded result (RESULT_CHECKSUM is diagnostic only). */
-        if (!rc && (c->expect_sha || c->expect_file || c->output)) {
+        if (!rc && c->oracle && (rc = run_oracle(c, d, r, rep, &verdict))) u50_strlcpy(err, u50_last_error(d), sizeof(err));
+        if (!rc && !c->oracle && (c->expect_sha || c->expect_file || c->output)) {
             uint8_t *exp = NULL;
             size_t elen = 0;
             char want[65] = {0}, got[65];
@@ -310,6 +436,7 @@ static int run_once(cli_t *c, u50_device_t *d, int rep, u50_json_t *collect, con
             u50_strlcpy(err, "cannot parse --oracle-json", sizeof(err));
         }
         u50_receipt_set_device(r, d, c->device); /* refresh DMA log / transfer time, oracle download included */
+        if (c->no_spm) u50_receipt_set_spm_unused(r);
     }
     u50_outcome_t o = {rc, launched, 1, verdict, rc ? err : NULL};
     return emit(c, r, &o, collect);
@@ -649,6 +776,29 @@ static int cmd_bench(cli_t *c) {
     return emit_list(c, list, u50_cancel_requested() ? 130 : worst);
 }
 
+/* ---------------- u50-oracle: the same check on a saved result image, without a device ---------------- */
+static int cmd_oracle(cli_t *c) {
+    uint8_t *img = NULL;
+    size_t n = 0;
+    int variant = -1;
+    if (c->variants) {
+        if (strcmp(c->variants, "bl") && strcmp(c->variants, "cf")) {
+            fprintf(stderr, "u50-oracle checks one image: --variants bl or cf\n");
+            return EXIT_USAGE;
+        }
+        variant = !strcmp(c->variants, "cf");
+    }
+    if (u50_read_file(c->image, &img, &n) != U50_OK) {
+        fprintf(stderr, "cannot read %s\n", c->image);
+        return EXIT_USAGE;
+    }
+    u50_oracle_in_t in = {img, n, c->oracle_vlen, variant, c->oracle};
+    u50_json_t *rep;
+    const int pass = u50_oracle_check(&in, &rep);
+    free(img);
+    return emit_list(c, rep, pass ? 0 : 1);
+}
+
 /* ---------------- main ---------------- */
 int main(int argc, char **argv) {
     cli_t c;
@@ -658,7 +808,7 @@ int main(int argc, char **argv) {
     int first = 1;
     if (strcmp(base, "u50") == 0) {
         if (argc < 2) {
-            usage("u50 <info|load|run|dump|reset|bench>");
+            usage("u50 <info|load|run|dump|reset|bench|oracle>");
             return EXIT_USAGE;
         }
         static char tool[32];
@@ -674,7 +824,8 @@ int main(int argc, char **argv) {
     enum {
         O_DEVICE = 256, O_RECEIPT, O_OUTROOT, O_TESTID, O_LOG, O_QUIET, O_PROGRAM, O_TEL, O_ELF, O_MANIFEST, O_LMANIFEST,
         O_IMAGE, O_IMAGE_GPA, O_ENTRY, O_INPUT, O_INPUT_GPA, O_RESULT_GPA, O_RESULT_SIZE, O_EXPECT_SHA, O_EXPECT_FILE,
-        O_OUTPUT, O_OUTPUT_SIZE, O_TIMEOUT, O_STALL, O_CONSOLE, O_HALT_PID1, O_REPEAT, O_NOWD, O_ORACLE,
+        O_OUTPUT, O_OUTPUT_SIZE, O_TIMEOUT, O_STALL, O_CONSOLE, O_HALT_PID1, O_REPEAT, O_NOWD, O_ORACLE_JSON, O_ORACLE,
+        O_PARAM, O_VLEN, O_NO_SPM,
         O_GPA, O_SIZE, O_OUT, O_MAILBOX, O_REGS, O_CONSOLE_DUMP, O_MODE, O_WIDTHS, O_VARIANTS, O_REPS, O_HELP
     };
     static const struct option opts[] = {
@@ -687,10 +838,12 @@ int main(int argc, char **argv) {
         {"expect-file", 1, 0, O_EXPECT_FILE}, {"output", 1, 0, O_OUTPUT}, {"output-size", 1, 0, O_OUTPUT_SIZE},
         {"timeout-ms", 1, 0, O_TIMEOUT}, {"stall-ms", 1, 0, O_STALL}, {"console-out", 1, 0, O_CONSOLE},
         {"halt-after-pid1", 0, 0, O_HALT_PID1}, {"repeat", 1, 0, O_REPEAT},
-        {"debug-no-watchdog", 0, 0, O_NOWD}, {"oracle-json", 1, 0, O_ORACLE}, {"gpa", 1, 0, O_GPA},
+        {"debug-no-watchdog", 0, 0, O_NOWD}, {"oracle-json", 1, 0, O_ORACLE_JSON}, {"gpa", 1, 0, O_GPA},
         {"size", 1, 0, O_SIZE}, {"out", 1, 0, O_OUT}, {"mailbox", 0, 0, O_MAILBOX}, {"registers", 0, 0, O_REGS},
         {"console", 0, 0, O_CONSOLE_DUMP}, {"mode", 1, 0, O_MODE}, {"widths", 1, 0, O_WIDTHS},
-        {"variants", 1, 0, O_VARIANTS}, {"reps", 1, 0, O_REPS}, {"help", 0, 0, O_HELP}, {0, 0, 0, 0}};
+        {"variants", 1, 0, O_VARIANTS}, {"reps", 1, 0, O_REPS},
+        {"oracle", 1, 0, O_ORACLE}, {"param", 1, 0, O_PARAM}, {"vlen", 1, 0, O_VLEN},
+        {"no-spm", 0, 0, O_NO_SPM}, {"help", 0, 0, O_HELP}, {0, 0, 0, 0}};
     int ch;
     uint64_t v;
     optind = first;
@@ -724,7 +877,11 @@ int main(int argc, char **argv) {
         case O_HALT_PID1: c.halt_after_pid1 = 1; break;
         case O_REPEAT: if (parse_num(optarg, &v, "--repeat") || v < 1 || v > 1000) return EXIT_USAGE; c.repeat = (int)v; break;
         case O_NOWD: c.debug_no_watchdog = 1; break;
-        case O_ORACLE: c.oracle_json = optarg; break;
+        case O_ORACLE_JSON: c.oracle_json = optarg; break;
+        case O_ORACLE: c.oracle = optarg; break;
+        case O_NO_SPM: c.no_spm = 1; break;
+        case O_PARAM: if (add_param(&c, optarg)) return EXIT_USAGE; break;
+        case O_VLEN: if (parse_num(optarg, &v, "--vlen") || !u50_profile_for((uint32_t)v, 0)) return EXIT_USAGE; c.oracle_vlen = (uint32_t)v; break;
         case O_GPA: if (parse_num(optarg, &c.dump_gpa, "--gpa")) return EXIT_USAGE; break;
         case O_SIZE: if (parse_num(optarg, &v, "--size")) return EXIT_USAGE; c.dump_size = v, c.bench_size = v; break;
         case O_OUT: c.dump_out = optarg; break;
@@ -746,6 +903,21 @@ int main(int argc, char **argv) {
     if (c.has_result && c.has_result != 3) {
         fprintf(stderr, "--result-gpa and --result-size go together\n");
         return EXIT_USAGE;
+    }
+    if (c.oracle && (!*c.oracle || c.oracle_json || c.expect_sha || c.expect_file || c.output_size)) {
+        fprintf(stderr, "--oracle needs section names and replaces --oracle-json, --expect-* and --output-size\n");
+        return EXIT_USAGE;
+    }
+    if (c.oracle && c.has_result && c.result_size < U50_RB_PAGE_BYTES) {
+        fprintf(stderr, "--oracle needs a result buffer of at least %u bytes\n", U50_RB_PAGE_BYTES);
+        return EXIT_USAGE;
+    }
+    if (!strcmp(c.tool, "u50-oracle")) {
+        if (!c.image || !c.oracle) {
+            fprintf(stderr, "u50-oracle needs --image and --oracle\n");
+            return EXIT_USAGE;
+        }
+        return cmd_oracle(&c);
     }
     if (c.image && !c.has_image_gpa) {
         fprintf(stderr, "--image needs --image-gpa\n");
@@ -787,7 +959,7 @@ int main(int argc, char **argv) {
     } else if (!strcmp(c.tool, "u50-reset")) code = cmd_reset(&c);
     else if (!strcmp(c.tool, "u50-bench")) code = cmd_bench(&c);
     else {
-        usage("u50-<info|load|run|dump|reset|bench>");
+        usage("u50-<info|load|run|dump|reset|bench|oracle>");
         return EXIT_USAGE;
     }
     if (c.log && c.log != stderr) fclose(c.log);

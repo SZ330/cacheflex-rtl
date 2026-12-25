@@ -6,13 +6,15 @@ u50-route-{128..2048}; U50_FPGA_HOST_SPEC.md sections 1-2; VERIFICATION_SPEC.md 
   run_u50_flow.py route   [--vlen W ... | --all]   opt / place / phys_opt / route of the synth checkpoint
   run_u50_flow.py board-xdc                        place the Flow B CATTRIP-safe top with both board XDCs
   run_u50_flow.py preflight                        U50-B01..B08 board preflight (read-only local probes)
-  run_u50_flow.py soc-blocked                      BUILD-06 / BUILD-07 receipts for the full BL/CF SoC
+  run_u50_flow.py soc-blocked [--mode bl|cf]       BLOCKED BUILD-06 / 07a / 07b receipts for BL/CF SoC profiles
+                                                   that were not built (run_u50_soc.py writes the built ones)
   run_u50_flow.py all     [--vlen ... | --all]     board-xdc, synth, route, preflight, soc-blocked
   run_u50_flow.py validate MANIFEST...             RESULT_SCHEMA validation of written receipts
   common: --run-id ID  --out-root DIR (default out/)  --part u50|u50lv  --threads N (<= 8)
-  synth / route --build-gate --vlen W: the per-width BUILD-06 / BUILD-07 gate behind make u50-synth-<w> /
-          u50-route-<w> (scripts/flows/u50_<step>.sh): shell flow + the gate's BLOCKED SoC receipts, exit 2
-          (or 1 when the shell flow FAILED)
+  synth / route --build-gate --vlen W: the per-width BUILD-06 / BUILD-07a, 07b gate behind make u50-synth-<w> /
+          u50-route-<w> (scripts/flows/u50_<step>.sh): shell flow, then the width's BL and CF SoC through
+          run_u50_soc.py when CF_U50_SOC_ROOT names the Chipyard export tree (phase1_bl_qual/, phase2_cf_rtl/);
+          without it the SoC receipts are BLOCKED.  Exit 0 gate PASS, 2 gate BLOCKED, 1 anything FAILED
 
 What the receipts claim (and do not), U50_FPGA_HOST_SPEC.md sections 1-2 shell-only (pre-SoC) receipts:
   * synth / route receipts describe the U50 platform shell (HREG-MAP-1 control block, HBM guard, CATTRIP,
@@ -25,8 +27,9 @@ What the receipts claim (and do not), U50_FPGA_HOST_SPEC.md sections 1-2 shell-o
     boxes, every clock constrained, no unconstrained internal endpoint, report_cdc clean, no DRC error, and
     after routing WNS / TNS / WHS / THS / WPWS / TPWS >= 0 with every net routed.  Anything else is FAIL
     with the reasons recorded.  They never claim U50_SCALAR_READY, U50_RVV_*_READY or BUILD-06 / BUILD-07.
-  * BUILD-06 / BUILD-07 receipts for the real BL / CF profiles stay BLOCKED: the Ocelot SoC export does
-    not exist in this checkout and an .xclbin / bitstream needs the installed U50 platform + XRT.
+  * BUILD-06 / BUILD-07a / BUILD-07b receipts for the real BL / CF profiles come from run_u50_soc.py (GUEST_KIND=1).  For a
+    profile that was not built they are BLOCKED: the SoC export is a multi-hour Chipyard build kept outside git,
+    and an .xclbin / bitstream needs the installed U50 platform + XRT.
   * U50-B01..B08 stay BLOCKED on any host where they were not verified on the card; the probes are local and
     read-only (lspci, xbutil if installed); nothing is run on other hosts.
 Receipts go to <out-root>/<date>/<run_id>/<cell>/<stage>/manifest.json with their reports next to them
@@ -43,6 +46,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -52,7 +56,7 @@ from pathlib import Path
 
 U50 = Path(__file__).resolve().parents[1]
 ROOT = U50.parents[1]
-sys.path.insert(0, str(ROOT / "contracts"))
+sys.path[:0] = [str(ROOT / "contracts"), str(U50 / "scripts")]        # the scripts import each other
 
 from cfcontracts import minischema  # noqa: E402
 from cfcontracts.receipt import validate_receipt  # noqa: E402
@@ -132,6 +136,20 @@ def vivado_env() -> dict:
     return env
 
 
+SHELL = "xilinx_u50_gen3x16_xdma_5_202210_1"
+
+
+def u50_platforms() -> list[Path]:
+    """the .xpfm of every U50 platform in a directory of $PLATFORM_REPO_PATHS (Vitis' own search path) or /opt/xilinx/platforms"""
+    dirs = [Path(d) for d in [*os.environ.get("PLATFORM_REPO_PATHS", "").split(":"), "/opt/xilinx/platforms"] if d]
+    return [x for d in dirs if d.is_dir() for x in sorted(d.glob("*u50*/*u50*.xpfm"))]
+
+
+def u50_platform() -> Path | None:
+    """the installed .xpfm of the shell of this project"""
+    return next((x for x in u50_platforms() if x.stem == SHELL), None)
+
+
 def xdc_clocks() -> dict:
     """{clock name: period ns} declared by u50_kernel_timing.xdc (ap_clk + the async sideband virtual clock)."""
     text = "\n".join(ln.split("#", 1)[0] for ln in (U50 / "xdc/u50_kernel_timing.xdc").read_text().splitlines())
@@ -147,13 +165,25 @@ def run_vivado(tcl: str, tclargs: dict, workdir: Path, log_name: str, timeout_s:
     argv = [vivado_bin(), "-mode", "batch", "-nojournal", "-log", str(workdir / log_name),
             "-source", str(U50 / "tcl" / tcl), "-tclargs"] + [f"{k}={v}" for k, v in tclargs.items()]
     start = now_utc()
+    p = subprocess.Popen(argv, cwd=str(workdir), env=vivado_env(), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     try:
-        r = subprocess.run(argv, cwd=str(workdir), env=vivado_env(), stdout=subprocess.DEVNULL,
-                           stderr=subprocess.STDOUT, timeout=timeout_s)
-        rc = r.returncode
+        rc = p.wait(timeout_s)
     except subprocess.TimeoutExpired:
+        kill_tree(p.pid)   # vivado is a shell wrapper: killing only that would leave the tool running
+        p.wait()
         rc = 124
     return rc, argv, start, now_utc()
+
+
+def kill_tree(pid: int) -> None:
+    """SIGKILL a process and all its descendants, parents first so that nothing is respawned"""
+    kids = subprocess.run(["ps", "-o", "pid=", "--ppid", str(pid)], capture_output=True, text=True).stdout.split()
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    for k in kids:
+        kill_tree(int(k))
 
 
 # ---------------------------------------------------------------------------------------------- report parsing
@@ -200,6 +230,17 @@ def parse_used(text: str) -> dict:
     return out
 
 
+def over_capacity(text: str) -> list[str]:
+    """resources of which report_utilization says the design needs more than the device has"""
+    out = []
+    for head, row in _table_rows(text, "Site Type"):
+        if "Used" in head and "Available" in head and row[0].rstrip("*").strip() in RESOURCES.values():
+            used, have = (_num(row[head.index(c)]) for c in ("Used", "Available"))
+            if used > have:
+                out.append(f"does not fit the device: {used} of {have} {row[0].rstrip('*').strip()}")
+    return list(dict.fromkeys(out))
+
+
 def parse_slr(text: str) -> dict:
     """{SLR: {resource: used}} from report_utilization -slr."""
     per = {s: {} for s in SLRS}
@@ -232,6 +273,9 @@ def parse_check_timing(text: str) -> dict:
     out = {}
     for m in re.finditer(r"checking\s+(\w+)\s+\((\d+)\)", text):
         out[m.group(1)] = int(m.group(2))
+    m = re.search(r"There are (\d+) pins that are not constrained for maximum delay due to constant clock", text)
+    if m and int(m.group(1)):
+        out["constant_clock_endpoints"] = int(m.group(1))
     return out
 
 
@@ -247,13 +291,16 @@ def parse_cdc(text: str) -> dict:
 
 def parse_drc(text: str) -> dict:
     sev: dict = {}
+    size = 0       # of the errors, those of rule UTLZ: more cells than the device has sites
     for head, row in _table_rows(text, "Severity"):
         if "Rule" in head and ("Checks" in head or "Violations" in head):
             col = head.index("Checks") if "Checks" in head else head.index("Violations")
             s = row[head.index("Severity")]
             sev[s] = sev.get(s, 0) + _num(row[col])
+            size += _num(row[col]) if s == "Error" and row[head.index("Rule")].startswith("UTLZ-") else 0
     return {"errors": sev.get("Error", 0), "critical_warnings": sev.get("Critical Warning", 0),
-            "warnings": sev.get("Warning", 0), "advisories": sev.get("Advisory", 0)}
+            "warnings": sev.get("Warning", 0), "advisories": sev.get("Advisory", 0),
+            **({"over_utilization_errors": size} if size else {})}
 
 
 def netlist_sha256(p: Path) -> str:
@@ -332,14 +379,34 @@ def write_receipt(reg: dict, r: dict, out_dir: Path) -> list[str]:
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "manifest.json"
     path.write_text(json.dumps(r, indent=2) + "\n", encoding="utf-8")
-    return validate_file(reg, path)
+    must = ("ooc_clock_xdc", "platform_blocker") if r["environment"] in ENVIRONMENTS.values() else ()   # VERIFICATION_SPEC section 5
+    return validate_file(reg, path) + [f"config.{k} is missing: every new build receipt has it" for k in must if k not in r["config"]]
+
+
+def config_errors(cfg: dict, test_id: str) -> list[str]:
+    """The two config fields that only U50 receipts have (VERIFICATION_SPEC section 5); the shared schema leaves `config` open.
+    Archived and board-test receipts may omit either, see write_receipt() for new build receipts.  Only a build out of context
+    has a clock constraint of its own: not BUILD-07b, and not a profile that was never built, which has no build_scope."""
+    errs, x, b = [], cfg.get("ooc_clock_xdc"), cfg.get("platform_blocker")
+    if x is not None and not (
+            isinstance(x, dict) and set(x) == {"path", "sha256", "clock", "period_ns"}
+            and all(isinstance(x[k], str) and x[k] for k in ("path", "clock"))
+            and isinstance(x["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", x["sha256"])
+            and type(x["period_ns"]) in (int, float) and x["period_ns"] > 0):
+        errs.append(f"config.ooc_clock_xdc is neither null nor {{path, sha256, clock, period_ns}}: {x!r}")
+    elif "ooc_clock_xdc" in cfg and (x is not None) != (cfg.get("build_scope") == "out_of_context_no_shell" and test_id != "BUILD-07b"):
+        errs.append(f"config.ooc_clock_xdc is {'null' if x is None else 'given'} for {test_id} with build_scope {cfg.get('build_scope')}")
+    if b is not None and not (isinstance(b, str) and b):
+        errs.append(f"config.platform_blocker is neither null nor a text: {b!r}")
+    return errs
 
 
 def validate_file(reg: dict, path: Path) -> list[str]:
     schema = json.loads((GENERATED_DIR / "result_receipt.schema.json").read_text())
     r = json.loads(path.read_text())
     return (["schema: " + e for e in minischema.errors(schema, r)]
-            + validate_receipt(r, reg, base_dir=str(path.parent), expected_environment=r.get("environment")))
+            + validate_receipt(r, reg, base_dir=str(path.parent), expected_environment=r.get("environment"))
+            + (config_errors(r["config"], r.get("test_id")) if isinstance(r.get("config"), dict) else []))
 
 
 def add_artifact(r: dict, out_dir: Path, src: Path, kind: str, description: str) -> None:
@@ -353,6 +420,17 @@ def add_artifact(r: dict, out_dir: Path, src: Path, kind: str, description: str)
 
 def run_dir(args, cell: str, stage: str) -> Path:
     return Path(args.out_root) / args.date / args.run_id / cell / stage
+
+
+def new_dir(args, cell: str, stage: str) -> Path:
+    """run_dir() for a receipt this run does not have yet.  A receipt is never replaced in place: a published matrix names it by
+    SHA-256 (VERIFICATION_SPEC section 6), so a rerun gets a run id of its own.  Files left without a receipt are removed."""
+    if old := sorted(Path(args.out_root).glob(f"*/{args.run_id}/{cell}/{stage}/manifest.json")):
+        raise SystemExit(f"{old[0]} exists and is never replaced: rerun with a new --run-id (--supersedes {args.run_id})")
+    d = run_dir(args, cell, stage)
+    if d.exists():
+        shutil.rmtree(d)
+    return d
 
 
 def work_dir(args, vlen: int) -> Path:
@@ -379,20 +457,66 @@ REPORT_KINDS = [
 ]
 
 
-def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd: Path, run: tuple,
-                  audit: Path | None) -> tuple[dict, Path, list[str]]:
+def judge(wd: Path, stage: str, rc: int, facts: dict, want_clocks: dict, have_netlist: bool, capacity: bool = True) -> dict:
+    """parse the Vivado reports of one stage and list every reason why it is not a PASS (fails closed).
+    capacity=False: the caller judges the size (the SoC builds do so after opt_design)."""
     s = "synth" if stage == "synth" else "routed"
-    rc, argv, start, end = run
-    out_dir = run_dir(args, f"u50-shell-stub-vlen{vlen}", stage)
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    facts_p = wd / f"facts_{s}.json"
-    facts = json.loads(facts_p.read_text()) if facts_p.is_file() else {}
     text = lambda name: (wd / name).read_text(errors="replace") if (wd / name).is_file() else ""  # noqa: E731
     ts = parse_timing_summary(text(f"timing_summary_{s}.rpt"))
     ct = parse_check_timing(text(f"check_timing_{s}.rpt"))
     cdc = parse_cdc(text(f"cdc_{s}.rpt"))
     drc = parse_drc(text(f"drc_{s}.rpt"))
+    reasons = []
+    if rc != 0:
+        reasons.append(f"vivado exit code {rc}")
+    if not facts:
+        reasons.append(f"facts_{s}.json missing (Vivado did not finish)")
+    if facts.get("black_boxes", 1) != 0:
+        reasons.append(f"{facts.get('black_boxes')} black boxes {facts.get('black_box_cells')}")
+    got = {}
+    for c in facts.get("clocks") or []:
+        n, _, p = c.partition("=")
+        got[n] = float(p) if p else None
+    if got != want_clocks:
+        reasons.append(f"clocks {facts.get('clocks')} differ from the XDC-declared clocks {want_clocks}")
+    for k in ("no_clock", "unconstrained_internal_endpoints", "multiple_clock", "loops", "latch_loops",
+              "no_input_delay", "no_output_delay", "partial_input_delay", "partial_output_delay"):
+        # before opt_design a register whose clock pin is tied off (the unused JTAG clock) may still be there: it never
+        # toggles and has no path to constrain.  A routed design must have none.
+        n = ct.get(k, 0) - (ct.get("constant_clock_endpoints", 0) if k.startswith("unconstrained") and stage == "synth" else 0)
+        if n != 0:
+            reasons.append(f"check_timing {k} = {n}")
+    if not ct:
+        reasons.append("check_timing report missing or unparsable")
+    cdc_clean = bool(text(f"cdc_{s}.rpt")) and cdc["critical"] == 0 and cdc["warning"] == 0
+    if not cdc_clean:
+        reasons.append(f"report_cdc not clean {cdc}")
+    # before opt_design the over-utilization rule only repeats the size of the raw netlist
+    if drc["errors"] - (0 if capacity or stage != "synth" else drc.get("over_utilization_errors", 0)) or drc["critical_warnings"]:
+        reasons.append(f"DRC {drc}")
+    if capacity:
+        reasons += over_capacity(text(f"utilization_{s}.rpt"))
+    if not have_netlist:
+        reasons.append("netlist missing")
+    if stage == "route":
+        for k in ("wns_ns", "tns_ns", "whs_ns", "ths_ns", "wpws_ns", "tpws_ns"):
+            v = ts.get(k)
+            if not isinstance(v, (int, float)) or v < 0:
+                reasons.append(f"{k} = {v}")
+        if facts.get("unrouted_nets", 1) != 0:
+            reasons.append(f"unrouted / conflicting nets: {facts.get('unrouted_nets')}")
+    return {"ts": ts, "ct": ct, "cdc": cdc, "drc": drc, "cdc_clean": cdc_clean, "reasons": reasons}
+
+
+def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd: Path, run: tuple,
+                  audit: Path | None) -> tuple[dict, Path, list[str]]:
+    import run_u50_soc
+    s = "synth" if stage == "synth" else "routed"
+    rc, argv, start, end = run
+    out_dir = new_dir(args, f"u50-shell-stub-vlen{vlen}", stage)
+    facts_p = wd / f"facts_{s}.json"
+    facts = json.loads(facts_p.read_text()) if facts_p.is_file() else {}
+    text = lambda name: (wd / name).read_text(errors="replace") if (wd / name).is_file() else ""  # noqa: E731
     if stage == "synth":
         per_slr = {"SLR0": parse_used(text("utilization_pblock_slr0_synth.rpt")),
                    "SLR1": parse_used(text("utilization_pblock_slr1_synth.rpt"))}
@@ -404,41 +528,8 @@ def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd
     period = clock_period_ns()
     net_p = wd / f"cf_u50_shell_top_{s}_funcsim.v"
     xsha, xfiles = xdc_sha256()
-
-    reasons = []
-    if rc != 0:
-        reasons.append(f"vivado exit code {rc}")
-    if not facts:
-        reasons.append(f"facts_{s}.json missing (Vivado did not finish)")
-    if facts.get("black_boxes", 1) != 0:
-        reasons.append(f"{facts.get('black_boxes')} black boxes {facts.get('black_box_cells')}")
-    want = {n: p for n, p in xdc_clocks().items()}
-    got = {}
-    for c in facts.get("clocks") or []:
-        n, _, p = c.partition("=")
-        got[n] = float(p) if p else None
-    if got != want:
-        reasons.append(f"clocks {facts.get('clocks')} differ from the XDC-declared clocks {want}")
-    for k in ("no_clock", "unconstrained_internal_endpoints", "multiple_clock", "loops", "latch_loops",
-              "no_input_delay", "no_output_delay", "partial_input_delay", "partial_output_delay"):
-        if ct.get(k, 0) != 0:
-            reasons.append(f"check_timing {k} = {ct[k]}")
-    if not ct:
-        reasons.append("check_timing report missing or unparsable")
-    cdc_clean = bool(text(f"cdc_{s}.rpt")) and cdc["critical"] == 0 and cdc["warning"] == 0
-    if not cdc_clean:
-        reasons.append(f"report_cdc not clean {cdc}")
-    if drc["errors"] or drc["critical_warnings"]:
-        reasons.append(f"DRC {drc}")
-    if not net_p.is_file():
-        reasons.append("netlist missing")
-    if stage == "route":
-        for k in ("wns_ns", "tns_ns", "whs_ns", "ths_ns", "wpws_ns", "tpws_ns"):
-            v = ts.get(k)
-            if not isinstance(v, (int, float)) or v < 0:
-                reasons.append(f"{k} = {v}")
-        if facts.get("unrouted_nets", 1) != 0:
-            reasons.append(f"unrouted / conflicting nets: {facts.get('unrouted_nets')}")
+    j = judge(wd, stage, rc, facts, xdc_clocks(), net_p.is_file())
+    ts, ct, cdc, drc, cdc_clean, reasons = (j[k] for k in ("ts", "ct", "cdc", "drc", "cdc_clean", "reasons"))
     status = "PASS" if not reasons else "FAIL"
 
     r = base_receipt(reg, run_id=args.run_id, test_id=TEST_IDS[stage], cell_id=f"u50-shell-stub/vlen{vlen}",
@@ -447,14 +538,24 @@ def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd
                      variant=VARIANT, vlen=vlen, argv=argv, cwd=str(wd), exit_code=rc, start=start, end=end,
                      timeout_s=args.timeout)
     r["vector"]["bus_width_bits"] = 256
+    timing_xdc = U50 / "xdc/u50_kernel_timing.xdc"
     r["config"]["clock_hz"] = round(1e9 / period)
+    # the shell alone is synthesized and routed out of context too: no platform shell around it, no bitstream
+    r["config"]["build_scope"] = "out_of_context_no_shell"
+    r["config"]["shell"] = "none_ooc"
+    r["config"]["ooc_clock_xdc"] = OrderedDict([("path", str(timing_xdc.relative_to(ROOT))),
+                                                ("sha256", sha256_file(timing_xdc)), ("clock", "ap_clk"),
+                                                ("period_ns", period)])
+    r["config"]["platform_blocker"] = lacking = run_u50_soc.link_prerequisite()
+    if getattr(args, "supersedes", None):
+        r["config"]["supersedes_run_id"] = args.supersedes
     r["config"]["fpga"] = OrderedDict([
         ("part", part.upper()), ("sku", [sku for p, sku in PARTS.values() if p == part][0]),
         ("shell", SHELL_FLOW), ("top", "cf_u50_shell_top"),
         ("generics", OrderedDict([("VLEN_BITS", vlen), ("CF_ENABLE", cf), ("GUEST_KIND", 0), ("HAS_HBM_IP", 0),
                                   ("C_M_AXI_HBM_DATA_WIDTH", 256), ("HOST_REG_BASE", 0)])),
         ("guest_core", "cf_u50_guest_stub (CFMG scripted guest; no RISC-V core, no RVV / CacheFlex SPM): "
-                       "the Ocelot BL/CF SoC export is not available (see BUILD-06/07 receipts)"),
+                       "the Ocelot BL/CF SoC is built by run_u50_soc.py (BUILD-06/07 receipts)"),
         ("capabilities", "0x0000001C (HBM, COUNTERS, GUEST_RESET)"),
         ("xdc_sha256", xsha), ("xdc_files", xfiles),
         ("netlist_sha256", netlist_sha256(net_p) if net_p.is_file() else None),
@@ -500,8 +601,7 @@ def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd
                      "guarantee; per-width Ocelot SoC clocks come with BUILD-07)")])
         fp["achieved_fmax_mhz"] = round(1000.0 / (period - wns), 1) if isinstance(wns, (int, float)) else None
         fp["unrouted_nets"] = facts.get("unrouted_nets")
-    fp["bitstream"] = ("BLOCKED: out-of-context kernel; .xclbin needs the installed U50 platform (xpfm/xsa) and "
-                       "v++ --link, absent on this host")
+    fp["bitstream"] = f"BLOCKED: {lacking}" if lacking else "none: the shell with the stub guest is not linked into the platform"
     fp["status_reasons"] = reasons
     r["measurements"]["fpga"] = fp
     r["measurements"]["clock_hz"] = r["config"]["clock_hz"]
@@ -533,6 +633,8 @@ def static_audit(args) -> Path:
 
 def cmd_synth(args, reg: dict) -> int:
     rc_all = 0
+    for vlen in args.vlens:     # before hours of Vivado
+        new_dir(args, f"u50-shell-stub-vlen{vlen}", "synth")
     part = PARTS[args.part][0]
     audit = static_audit(args)
     for vlen in args.vlens:
@@ -550,6 +652,8 @@ def cmd_synth(args, reg: dict) -> int:
 
 def cmd_route(args, reg: dict) -> int:
     rc_all = 0
+    for vlen in args.vlens:     # before hours of Vivado
+        new_dir(args, f"u50-shell-stub-vlen{vlen}", "route")
     part = PARTS[args.part][0]
     audit = static_audit(args)
     for vlen in args.vlens:
@@ -580,7 +684,7 @@ def report(r: dict, out_dir: Path, errs: list[str]) -> int:
         for e in errs:
             print(f"  INVALID receipt: {e}")
         return 1
-    return 0 if r["status"] in ("PASS", "BLOCKED") else 1
+    return 0 if r["status"] in ("PASS", "BLOCKED", "UNSUPPORTED") else 1
 
 
 # ---------------------------------------------------------------------------------------------- board XDC audit
@@ -626,7 +730,7 @@ def probe_board() -> dict:
     xb = shutil.which("xbutil") or ("/opt/xilinx/xrt/bin/xbutil" if Path("/opt/xilinx/xrt/bin/xbutil").exists() else None)
     p["xbutil"] = xb
     p["xrt_installed"] = Path("/opt/xilinx/xrt").is_dir()
-    p["u50_platforms"] = sorted(str(x) for x in Path("/opt/xilinx/platforms").glob("*u50*")) if Path("/opt/xilinx/platforms").is_dir() else []
+    p["u50_platforms"] = [str(x) for x in u50_platforms()]
     p["card_detected"] = bool(p["lspci_xilinx"])
     return p
 
@@ -667,19 +771,21 @@ def cmd_preflight(args, reg: dict) -> int:
             f"on the U50 host run `python3 fpga/u50/scripts/run_u50_flow.py preflight` after XRT / xbutil are "
             f"available, then implement the on-card {tid} check against `xbutil examine` before any board claim")]
         r["config"]["board"] = OrderedDict([("probe", probe)])
-        out_dir = run_dir(args, "u50-board-preflight", tid)
-        if out_dir.exists():
-            shutil.rmtree(out_dir)
+        if getattr(args, "supersedes", None):
+            r["config"]["supersedes_run_id"] = args.supersedes
+        out_dir = new_dir(args, "u50-board-preflight", tid)
         errs = write_receipt(reg, r, out_dir)
         rc |= report(r, out_dir, errs)
     return rc
 
 
 def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
-    rc = 0
-    profiles = [p for p in profile_by_id(reg).values() if p["vlen_bits"] in args.vlens]
+    import run_u50_soc
+    rc, lacking = 0, run_u50_soc.link_prerequisite()     # what v++ --link lacks on this host, e.g. scripts/xsd/k2f.xsl
+    profiles = [p for p in profile_by_id(reg).values() if p["vlen_bits"] in args.vlens
+                and p["mode"].lower() in (getattr(args, "mode", None) or ("bl", "cf"))]
     profiles.sort(key=lambda p: (p["vlen_bits"], p["mode"]))
-    for step, test_id in (("synth", "BUILD-06"), ("route", "BUILD-07")):
+    for step, test_id in (("synth", "BUILD-06"), ("route", "BUILD-07a"), ("route", "BUILD-07b")):
         if step not in steps:
             continue
         for prof in profiles:
@@ -696,24 +802,42 @@ def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
             r["vector"]["isa_flags"] = reg["guest_abi"]["march"]
             shell_ev = Path(args.out_root) / args.date / args.run_id / f"u50-shell-stub-vlen{vlen}" / step / "manifest.json"
             r["blockers"] = [blocker(
-                f"u50-{step}-{vlen} for {prof['id']} needs the Ocelot {prof['mode']} SoC (Chipyard "
-                f"{prof.get('supplied_reference_config')} + CacheFlex) as synthesizable Verilog at the cf_u50_shell_top "
-                "guest port (GUEST_KIND=1); 3rdparty/chipyard is not checked out and no SoC export exists, so the "
-                "flow refuses to elaborate instead of synthesizing a black box"
-                + ("; a bitstream additionally needs the installed U50 Vitis platform (xpfm/xsa) + XRT, absent here"
-                   if step == "route" else ""),
-                "Phase 1-2 Ocelot BL/CF SoC Verilog export (Chipyard, pinned in contracts/source_lock.json) wired to the "
-                "guest port" + ("; U50 platform xilinx_u50_gen3x16_xdma_* for v++ --link" if step == "route" else ""),
+                f"u50-{step}-{vlen} for {prof['id']} was not built in this run: it needs the {prof['mode']} SoC export "
+                f"(Chipyard {prof.get('supplied_reference_config')}), a multi-hour build kept outside git, at the "
+                "cf_u50_shell_top guest port (GUEST_KIND=1), and the shell-only result is never substituted for it"
+                + (f"; {lacking or 'a bitstream additionally needs v++ --link against the U50 Vitis platform (link_u50.py)'}"
+                   if test_id == "BUILD-07b" else ""),
+                "the Phase 1-2 SoC export tree named by CF_U50_SOC_ROOT"
+                + (f"; U50 platform {SHELL} and a complete Vitis 2025.1 (scripts/xsd/k2f.xsl) for v++ --link"
+                   if test_id == "BUILD-07b" else ""),
                 f"shell-only Vivado {step} of the same platform at VLEN {vlen} with the CFMG guest stub: "
                 f"{shell_ev} (DIAGNOSTIC_BRINGUP, not this profile)",
-                f"attach the exported SoC at GUEST_KIND=1 and rerun `python3 fpga/u50/scripts/run_u50_flow.py "
-                f"{step} --vlen {vlen}` (ascending 128 -> 2048)")]
-            out_dir = run_dir(args, prof["id"], test_id)
-            if out_dir.exists():
-                shutil.rmtree(out_dir)
+                f"`CF_U50_SOC_ROOT=<export tree> make u50-{step}-{vlen}`, or stage the export with soc_filelist.py and "
+                f"run `python3 fpga/u50/scripts/run_u50_soc.py build --mode {prof['mode'].lower()} --vlen {vlen}`")]
+            r["config"].update(ooc_clock_xdc=None, platform_blocker=lacking)     # nothing was built, so no constraint was used
+            out_dir = new_dir(args, prof["id"], test_id)
             errs = write_receipt(reg, r, out_dir)
             rc |= report(r, out_dir, errs)
     return rc
+
+
+def cmd_soc_gate(args, reg: dict, step: str, root: Path) -> int:
+    """BUILD-06 (synth) or BUILD-07a / 07b (route) of this width's BL and CF SoC from the export tree; BL first."""
+    import run_u50_soc
+    import soc_filelist
+    worst = 0
+    for vlen in args.vlens:
+        for mode in ("bl", "cf"):
+            soc = tmpdir() / "cf_u50_soc_stage" / f"{mode}{vlen}"
+            try:
+                soc_filelist.stage(root, mode, vlen, soc)
+            except soc_filelist.ExportError as e:
+                print(f"run_u50_flow: {mode.upper()} VLEN {vlen}: {e}", file=sys.stderr)
+                return 2
+            status = run_u50_soc.gate(args, reg, step, mode, vlen, soc)
+            print(f"[{'BUILD-06' if step == 'synth' else 'BUILD-07'}] {mode.upper()} VLEN {vlen}: {status}", flush=True)
+            worst = max(worst, {"PASS": 0, "BLOCKED": 1, "UNSUPPORTED": 1}.get(status, 2))
+    return (0, 2, 1)[worst]
 
 
 def cmd_validate(args, reg: dict) -> int:
@@ -733,16 +857,18 @@ def main() -> int:
     ap.add_argument("manifests", nargs="*", help="receipts for 'validate'")
     ap.add_argument("--vlen", type=int, action="append", choices=VLENS)
     ap.add_argument("--all", action="store_true", help="every VLEN, ascending 128 -> 2048")
+    ap.add_argument("--mode", action="append", choices=("bl", "cf"), help="soc-blocked: only these profiles")
     ap.add_argument("--part", choices=sorted(PARTS), default="u50")
     ap.add_argument("--run-id")
+    ap.add_argument("--supersedes", help="run id of the earlier run these receipts replace (SCHEMA-IMMUT-01)")
     ap.add_argument("--out-root", default=str(ROOT / "out"))
     ap.add_argument("--threads", type=int, default=int(os.environ.get("OCELOT_JOBS", "8") or 8))
     ap.add_argument("--timeout", type=int, default=7200, help="seconds per Vivado invocation")
     ap.add_argument("--keep", action="store_true", help="reuse an existing work directory")
     ap.add_argument("--build-gate", action="store_true",
                     help="synth / route as the per-width BUILD-06 / BUILD-07 gate (make u50-synth-<w> / u50-route-<w> "
-                         "via scripts/flows/u50_<step>.sh): run the shell flow, then write the gate's BLOCKED "
-                         "receipts for the width's BL / CF SoC profiles; exit 2 (gate BLOCKED) or 1 (shell FAIL)")
+                         "via scripts/flows/u50_<step>.sh): run the shell flow, then build the width's BL / CF SoC "
+                         "from CF_U50_SOC_ROOT or write its BLOCKED receipts; exit 0 PASS, 2 BLOCKED, 1 FAIL")
     args = ap.parse_args()
     if args.build_gate and args.cmd not in ("synth", "route"):
         ap.error("--build-gate applies to synth and route only")
@@ -758,8 +884,9 @@ def main() -> int:
         rc = cmd_synth(args, reg) if args.cmd == "synth" else cmd_route(args, reg)
         if not args.build_gate:
             return rc
-        # the full-SoC gate stays BLOCKED whatever the shell did: the shell receipts are cited as evidence,
-        # never substituted for BUILD-06 / BUILD-07
+        # the shell receipts are cited as evidence, never substituted for BUILD-06 / BUILD-07
+        if os.environ.get("CF_U50_SOC_ROOT"):
+            return cmd_soc_gate(args, reg, args.cmd, Path(os.environ["CF_U50_SOC_ROOT"])) if rc == 0 else 1
         rc |= cmd_soc_blocked(args, reg, steps=(args.cmd,))
         print(f"[{'BUILD-06' if args.cmd == 'synth' else 'BUILD-07'}] BLOCKED for the BL / CF SoC profiles at VLEN "
               f"{', '.join(map(str, args.vlens))}" + ("; the shell flow or a receipt FAILED" if rc else ""))

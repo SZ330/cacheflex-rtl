@@ -1,0 +1,255 @@
+#-----------------------------------------------------------
+# Vivado v2025.1 (64-bit)
+# SW Build 6140274 on Wed May 21 22:58:25 MDT 2025
+# IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+# SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+# Start of session at: Wed Dec 23 01:55:01 2026
+# Process ID         : 1907561
+# Current directory  : /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf256
+# Command line       : vivado -mode batch -nojournal -log /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf256/vivado_report.log -source /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/fpga/u50/tcl/impl_soc.tcl -tclargs out=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf256 step=report root=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22 span=0 threads=5
+# Log file           : /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf256/vivado_report.log
+# Journal file       : 
+# Running On         : build-host.local
+# Platform           : AlmaLinux
+# Operating System   : AlmaLinux release 8.10 (Cerulean Leopard)
+# Processor Detail   : AMD EPYC 9374F 32-Core Processor
+# CPU Frequency      : 3849.993 MHz
+# CPU Physical cores : 64
+# CPU Logical cores  : 128
+# Host memory        : 810606 MB
+# Swap memory        : 206997 MB
+# Total Virtual      : 1017603 MB
+# Available Virtual  : 755704 MB
+#-----------------------------------------------------------
+INFO: [Common 17-1239] XILINX_LOCAL_USER_DATA is set to 'no'.
+source /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/fpga/u50/tcl/impl_soc.tcl
+# set script_dir [file dirname [file normalize [info script]]]
+# source "$script_dir/u50_common.tcl"
+## proc cf_parse_args {argv defaults} {
+##   global CF
+##   array set CF $defaults
+##   foreach a $argv {
+##     set i [string first "=" $a]
+##     if {$i < 1} { error "argument '$a' is not key=value" }
+##     set CF([string range $a 0 [expr {$i - 1}]]) [string range $a [expr {$i + 1}] end]
+##   }
+##   foreach {k v} $defaults {
+##     if {$CF($k) eq ""} { error "missing required argument $k=" }
+##   }
+## }
+## proc cf_rtl_files {root} {
+##   set fh [open "$root/fpga/u50/rtl/cf_u50_files.f" r]
+##   set files {}
+##   foreach line [split [read $fh] "\n"] {
+##     set line [string trim $line]
+##     if {$line ne "" && [string index $line 0] ne "#"} { lappend files "$root/fpga/u50/rtl/$line" }
+##   }
+##   close $fh
+##   return $files
+## }
+## proc cf_json_str {s} {
+##   return "\"[string map {"\\" "\\\\" "\"" "\\\"" "\n" "\\n"} $s]\""
+## }
+## proc cf_write_json {path items} {
+##   set fh [open $path w]
+##   puts $fh "\{"
+##   set n [llength $items]
+##   set i 0
+##   foreach it $items {
+##     lassign $it k v kind
+##     incr i
+##     switch -- $kind {
+##       str     { set val [cf_json_str $v] }
+##       default { set val $v }
+##     }
+##     puts -nonewline $fh "  [cf_json_str $k]: $val"
+##     if {$i < $n} { puts $fh "," } else { puts $fh "" }
+##   }
+##   puts $fh "\}"
+##   close $fh
+## }
+## proc cf_json_list {items} {
+##   set out {}
+##   foreach it $items { lappend out [cf_json_str $it] }
+##   return "\[[join $out ", "]\]"
+## }
+## proc cf_reports {out stage} {
+##   report_utilization -file "$out/utilization_${stage}.rpt"
+##   foreach pb [get_pblocks -quiet] {
+##     report_utilization -pblocks $pb -file "$out/utilization_[get_property NAME $pb]_${stage}.rpt"
+##   }
+##   report_utilization -hierarchical -file "$out/utilization_hier_${stage}.rpt"
+##   report_timing_summary -max_paths 10 -report_unconstrained -file "$out/timing_summary_${stage}.rpt"
+##   check_timing -verbose -file "$out/check_timing_${stage}.rpt"
+##   report_clocks -file "$out/clocks_${stage}.rpt"
+##   report_clock_interaction -file "$out/clock_interaction_${stage}.rpt"
+##   report_cdc -details -file "$out/cdc_${stage}.rpt"
+##   report_drc -file "$out/drc_${stage}.rpt"
+## }
+## proc cf_facts {} {
+##   set bb [get_cells -hierarchical -quiet -filter {IS_BLACKBOX == 1}]
+##   set clocks [get_clocks -quiet]
+##   set setup [get_timing_paths -quiet -max_paths 1 -nworst 1 -setup]
+##   set hold  [get_timing_paths -quiet -max_paths 1 -nworst 1 -hold]
+##   set wns [expr {[llength $setup] ? [get_property SLACK $setup] : "null"}]
+##   set whs [expr {[llength $hold] ? [get_property SLACK $hold] : "null"}]
+##   if {$wns eq ""} { set wns null }
+##   if {$whs eq ""} { set whs null }
+##   set periods {}
+##   foreach c $clocks { lappend periods "[get_property NAME $c]=[get_property PERIOD $c]" }
+##   set pb {}
+##   foreach p [get_pblocks -quiet] { lappend pb "[get_property NAME $p]:[llength [get_cells -quiet -of_objects $p]]" }
+##   return [list \
+##     [list black_boxes [llength $bb] num] \
+##     [list black_box_cells [cf_json_list $bb] raw] \
+##     [list clocks [cf_json_list $periods] raw] \
+##     [list pblock_cells [cf_json_list $pb] raw] \
+##     [list wns_ns $wns num] \
+##     [list whs_ns $whs num] \
+##     [list leaf_cells [llength [get_cells -hierarchical -quiet -filter {IS_PRIMITIVE == 1}]] num]]
+## }
+# cf_parse_args $argv {out "" step "" root "" span 0 threads 8}
+# set_param general.maxThreads $CF(threads)
+# set out $CF(out)
+# proc cf_soc_floorplan {span} {
+#   create_pblock pblock_slr0
+#   resize_pblock [get_pblocks pblock_slr0] -add SLR0
+#   add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells {u_hreg u_guard u_slr_hbm u_xreg_from_guest u_sync_cal u_sync_cattrip}]
+#   add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells -quiet {rst_n_q_reg hbm_ready_q_reg}]
+#   if {!$span} {
+#     create_pblock pblock_slr1
+#     resize_pblock [get_pblocks pblock_slr1] -add SLR1
+#     add_cells_to_pblock [get_pblocks pblock_slr1] [get_cells {u_slr_guest u_xreg_to_guest g_guest_soc.u_guest}]
+#   }
+# }
+# switch -- $CF(step) {
+#   floorplan {
+#     open_checkpoint "$out/synth.dcp"
+#     cf_soc_floorplan $CF(span)
+#     foreach pb [get_pblocks] {
+#       report_utilization -pblocks $pb -file "$out/utilization_[get_property NAME $pb]_synth.rpt"
+#     }
+#     write_verilog -mode funcsim -force "$out/cf_u50_shell_top_synth_funcsim.v"
+#     set facts [cf_facts]
+#     lappend facts [list span_slrs $CF(span) num] [list vivado_version [version -short] str]
+#     cf_write_json "$out/facts_floorplan.json" $facts
+#   }
+#   place {
+#     open_checkpoint "$out/synth.dcp"
+#     cf_soc_floorplan $CF(span)
+#     opt_design
+#     place_design
+#     phys_opt_design
+#     write_checkpoint -force "$out/placed.dcp"
+#     report_timing_summary -max_paths 10 -file "$out/timing_summary_placed.rpt"
+#   }
+#   route {
+#     open_checkpoint "$out/placed.dcp"
+#     route_design
+#     set p [get_timing_paths -quiet -max_paths 1 -nworst 1 -setup]
+#     if {[llength $p] && [get_property SLACK $p] < 0} { phys_opt_design }
+#     write_checkpoint -force "$out/routed.dcp"
+#   }
+#   report {
+#     open_checkpoint "$out/routed.dcp"
+#     cf_reports $out routed
+#     report_utilization -slr -file "$out/utilization_slr_routed.rpt"
+#     report_route_status -file "$out/route_status_routed.rpt"
+#     report_design_analysis -congestion -file "$out/congestion_routed.rpt"
+#     report_design_analysis -logic_level_distribution -file "$out/logic_levels_routed.rpt"
+#     report_power -file "$out/power_routed.rpt"
+#     set facts [cf_facts]
+#     set unrouted [llength [get_nets -quiet -hierarchical -filter {ROUTE_STATUS == UNROUTED || ROUTE_STATUS == CONFLICTS}]]
+#     lappend facts [list stage routed str] [list part [get_property PART [current_design]] str] \
+#       [list unrouted_nets $unrouted num] [list span_slrs $CF(span) num] [list vivado_version [version -short] str]
+#     write_verilog -mode funcsim -force "$out/cf_u50_shell_top_routed_funcsim.v"
+#     cf_write_json "$out/facts_routed.json" $facts
+#   }
+#   default { error "unknown step $CF(step)" }
+# }
+Command: open_checkpoint /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf256/routed.dcp
+
+Starting open_checkpoint Task
+
+Time (s): cpu = 00:00:00.02 ; elapsed = 00:00:00.03 . Memory (MB): peak = 1756.941 ; gain = 0.000 ; free physical = 200437 ; free virtual = 720153
+INFO: [Device 21-403] Loading part xcu50-fsvh2104-2-e
+Netlist sorting complete. Time (s): cpu = 00:00:02 ; elapsed = 00:00:02 . Memory (MB): peak = 3569.793 ; gain = 3.000 ; free physical = 198822 ; free virtual = 718524
+INFO: [Netlist 29-17] Analyzing 24464 Unisim elements for replacement
+INFO: [Netlist 29-28] Unisim Transformation completed in 1 CPU seconds
+INFO: [Project 1-479] Netlist was created with Vivado 2025.1
+INFO: [Project 1-570] Preparing netlist for logic optimization
+Read ShapeDB Complete: Time (s): cpu = 00:00:00.43 ; elapsed = 00:00:00.46 . Memory (MB): peak = 4036.605 ; gain = 86.641 ; free physical = 199112 ; free virtual = 718813
+INFO: [Timing 38-478] Restoring timing data from binary archive.
+INFO: [Timing 38-479] Binary timing data restore complete.
+INFO: [Project 1-856] Restoring constraints from binary archive.
+INFO: [Project 1-853] Binary constraint restore complete.
+INFO: [Designutils 20-5722] Start Reading Physical Databases.
+Reading placement.
+Read Netlist Cache: Time (s): cpu = 00:00:00.35 ; elapsed = 00:00:00.37 . Memory (MB): peak = 5211.828 ; gain = 23.273 ; free physical = 197670 ; free virtual = 717828
+Reading placer database...
+Read Device Cache: Time (s): cpu = 00:00:00.01 ; elapsed = 00:00:00.02 . Memory (MB): peak = 5219.828 ; gain = 8.000 ; free physical = 197655 ; free virtual = 717813
+Read PlaceDB: Time (s): cpu = 00:00:08 ; elapsed = 00:00:09 . Memory (MB): peak = 5609.812 ; gain = 387.602 ; free physical = 196977 ; free virtual = 717415
+Read PulsedLatchDB: Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 5609.812 ; gain = 0.000 ; free physical = 196977 ; free virtual = 717415
+Reading routing.
+Read RouteStorage: Time (s): cpu = 00:00:08 ; elapsed = 00:00:03 . Memory (MB): peak = 5973.242 ; gain = 363.430 ; free physical = 196790 ; free virtual = 717225
+Read Physdb Files: Time (s): cpu = 00:00:17 ; elapsed = 00:00:13 . Memory (MB): peak = 5973.242 ; gain = 784.688 ; free physical = 196777 ; free virtual = 717212
+Restored from archive | CPU: 18.040000 secs | Memory: 580.087631 MB |
+Finished XDEF File Restore: Time (s): cpu = 00:00:17 ; elapsed = 00:00:13 . Memory (MB): peak = 5973.242 ; gain = 784.688 ; free physical = 196715 ; free virtual = 717150
+Netlist sorting complete. Time (s): cpu = 00:00:00.06 ; elapsed = 00:00:00.06 . Memory (MB): peak = 5980.180 ; gain = 0.000 ; free physical = 196836 ; free virtual = 717270
+INFO: [Project 1-111] Unisim Transformation Summary:
+  A total of 1025 instances were transformed.
+  DSP48E2 => DSP48E2 (DSP_ALU, DSP_A_B_DATA, DSP_C_DATA, DSP_MULTIPLIER, DSP_M_DATA, DSP_OUTPUT, DSP_PREADD, DSP_PREADD_DATA): 277 instances
+  RAM128X1D => RAM128X1D (MUXF7(x2), RAMD64E(x4)): 32 instances
+  RAM16X1D => RAM32X1D (RAMD32(x2)): 79 instances
+  RAM256X1D => RAM256X1D (MUXF7(x4), MUXF8(x2), RAMD64E(x8)): 16 instances
+  RAM32M => RAM32M (RAMD32(x6), RAMS32(x2)): 16 instances
+  RAM32M16 => RAM32M16 (RAMD32(x14), RAMS32(x2)): 298 instances
+  RAM32X1D => RAM32X1D (RAMD32(x2)): 8 instances
+  RAM64M => RAM64M (RAMD64E(x4)): 17 instances
+  RAM64M8 => RAM64M8 (RAMD64E(x8)): 278 instances
+  RAM64X1D => RAM64X1D (RAMD64E(x2)): 4 instances
+
+INFO: [Project 1-604] Checkpoint was created with Vivado v2025.1 (64-bit) build 6140274
+open_checkpoint: Time (s): cpu = 00:01:04 ; elapsed = 00:00:55 . Memory (MB): peak = 5980.215 ; gain = 4223.273 ; free physical = 196771 ; free virtual = 717203
+report_utilization: Time (s): cpu = 00:00:13 ; elapsed = 00:00:13 . Memory (MB): peak = 5988.242 ; gain = 8.027 ; free physical = 196627 ; free virtual = 717049
+report_utilization: Time (s): cpu = 00:00:09 ; elapsed = 00:00:10 . Memory (MB): peak = 5988.242 ; gain = 0.000 ; free physical = 196686 ; free virtual = 717097
+report_utilization: Time (s): cpu = 00:00:15 ; elapsed = 00:00:15 . Memory (MB): peak = 5997.891 ; gain = 9.648 ; free physical = 196506 ; free virtual = 716895
+report_utilization: Time (s): cpu = 00:00:26 ; elapsed = 00:00:26 . Memory (MB): peak = 5997.891 ; gain = 0.000 ; free physical = 195721 ; free virtual = 715441
+INFO: [Timing 38-91] UpdateTimingParams: Speed grade: -2, Temperature grade: E, Delay Type: min_max.
+INFO: [Timing 38-191] Multithreading enabled for timing update using a maximum of 5 CPUs
+WARNING: [Timing 38-242] The property HD.CLK_SRC of clock port "ap_clk" is not set. In out-of-context mode, this prevents timing estimation for clock delay/skew
+Resolution: Set the HD.CLK_SRC property of the out-of-context port to the location of the clock buffer instance in the top-level design
+report_timing_summary: Time (s): cpu = 00:02:16 ; elapsed = 00:01:09 . Memory (MB): peak = 7182.883 ; gain = 1184.992 ; free physical = 194116 ; free virtual = 713819
+INFO: [Timing 38-91] UpdateTimingParams: Speed grade: -2, Temperature grade: E, Delay Type: max.
+INFO: [Timing 38-191] Multithreading enabled for timing update using a maximum of 5 CPUs
+WARNING: [Timing 38-164] This design has multiple clocks. Inter clock paths are considered valid unless explicitly excluded by timing constraints such as set_clock_groups or set_false_path.
+INFO: [Timing 38-91] UpdateTimingParams: No interconnect No Cell Dly, Speed grade: -2, Temperature grade: E, Delay Type: max.
+INFO: [Timing 38-191] Multithreading enabled for timing update using a maximum of 5 CPUs
+INFO: [Timing 38-314] The report_cdc command only analyzes and reports clock domain crossing paths where clocks have been defined on both source and destination sides. Ports with no input delay constraint are skipped. Please run check_timing to verify there are no missing clock definitions in your design, nor any unconstrained input port.
+Command: report_drc -file /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf256/drc_routed.rpt
+INFO: [IP_Flow 19-234] Refreshing IP repositories
+INFO: [IP_Flow 19-1704] No user IP repositories specified
+INFO: [IP_Flow 19-2313] Loaded Vivado IP repository '/opt/eda_tools/AMD/2025.1/Vivado/data/ip'.
+INFO: [DRC 23-27] Running DRC with 5 threads
+WARNING: [DRC 23-814] Not all possible (connectivity based) DRCs may have been run because this design is seen as Out of Context.
+INFO: [Vivado_Tcl 2-168] The results of DRC are in file /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf256/drc_routed.rpt.
+report_drc completed successfully
+report_drc: Time (s): cpu = 00:01:00 ; elapsed = 00:00:26 . Memory (MB): peak = 7182.883 ; gain = 0.000 ; free physical = 195912 ; free virtual = 715612
+report_utilization: Time (s): cpu = 00:00:24 ; elapsed = 00:00:25 . Memory (MB): peak = 7182.883 ; gain = 0.000 ; free physical = 196607 ; free virtual = 716309
+report_design_analysis: Time (s): cpu = 00:00:05 ; elapsed = 00:00:06 . Memory (MB): peak = 7214.898 ; gain = 32.016 ; free physical = 196233 ; free virtual = 715935
+WARNING: [Timing 38-242] The property HD.CLK_SRC of clock port "ap_clk" is not set. In out-of-context mode, this prevents timing estimation for clock delay/skew
+Resolution: Set the HD.CLK_SRC property of the out-of-context port to the location of the clock buffer instance in the top-level design
+report_design_analysis: Time (s): cpu = 00:01:27 ; elapsed = 00:00:23 . Memory (MB): peak = 7214.898 ; gain = 0.000 ; free physical = 193917 ; free virtual = 713609
+Command: report_power -file /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf256/power_routed.rpt
+Running Vector-less Activity Propagation...
+
+Finished Running Vector-less Activity Propagation
+WARNING: [Power 33-332] Found switching activity that implies high-fanout reset nets being asserted for excessive periods of time which may result in inaccurate power analysis.
+Resolution: To review and fix problems, please run Power Constraints Advisor in the GUI from Tools > Power Constraints Advisor or run report_power with the -advisory option to generate a text report.
+24 Infos, 5 Warnings, 0 Critical Warnings and 0 Errors encountered.
+report_power completed successfully
+report_power: Time (s): cpu = 00:02:36 ; elapsed = 00:01:28 . Memory (MB): peak = 7734.062 ; gain = 519.164 ; free physical = 198092 ; free virtual = 717824
+write_verilog: Time (s): cpu = 00:00:07 ; elapsed = 00:00:08 . Memory (MB): peak = 7734.062 ; gain = 0.000 ; free physical = 197914 ; free virtual = 717842
+# puts "CF_U50_SOC_[string toupper $CF(step)]_DONE"
+CF_U50_SOC_REPORT_DONE
+INFO: [Common 17-206] Exiting Vivado at Wed Dec 23 02:01:22 2026...

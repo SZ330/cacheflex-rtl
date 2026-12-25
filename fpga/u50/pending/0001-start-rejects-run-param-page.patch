@@ -1,0 +1,97 @@
+diff -ruN a/fpga/u50/rtl/cf_u50_hreg_ctrl.sv b/fpga/u50/rtl/cf_u50_hreg_ctrl.sv
+--- a/fpga/u50/rtl/cf_u50_hreg_ctrl.sv
++++ b/fpga/u50/rtl/cf_u50_hreg_ctrl.sv
+@@ -231,6 +231,8 @@
+   logic        v1_mis, v1_zero, v1_img_ge, v1_img_szok, v1_res_ge, v1_res_szok, v1_ent_ge;
+   logic [63:0] v1_img_off, v1_img_lim, v1_res_off, v1_res_lim, v1_ent_off, v1_img_sz;
+   logic [64:0] v1_img_lo, v1_img_end, v1_res_lo, v1_res_end;
++  localparam logic [64:0] PB_LO  = {1'b0, MM_RUN_PARAMS_BASE};              // reserved run-parameter page (CFPB)
++  localparam logic [64:0] PB_END = {1'b0, MM_RUN_PARAMS_BASE + MM_RUN_PARAMS_SIZE};
+   logic        bounds_bad_q;
+   wire  [63:0] res_size64 = {32'b0, result_size_q};
+   always_ff @(posedge clk) begin
+@@ -256,7 +258,9 @@
+                     || !(v1_img_ge && v1_img_szok && (v1_img_off <= v1_img_lim))
+                     || !(v1_res_ge && v1_res_szok && (v1_res_off <= v1_res_lim))
+                     || !(v1_ent_ge && (v1_ent_off < v1_img_sz))
+-                    || ((v1_img_lo < v1_res_end) && (v1_res_lo < v1_img_end));
++                    || ((v1_img_lo < v1_res_end) && (v1_res_lo < v1_img_end))
++                    || ((v1_img_lo < PB_END) && (PB_LO < v1_img_end))
++                    || ((v1_res_lo < PB_END) && (PB_LO < v1_res_end));
+   end
+ 
+   // ---------------------------------------------------------------- command decode
+diff -ruN a/fpga/u50/rtl/cf_u50_hreg_pkg.sv b/fpga/u50/rtl/cf_u50_hreg_pkg.sv
+--- a/fpga/u50/rtl/cf_u50_hreg_pkg.sv
++++ b/fpga/u50/rtl/cf_u50_hreg_pkg.sv
+@@ -103,6 +103,8 @@
+   localparam logic [63:0] MM_MMIO_LIMIT = 64'h000000005FFFFFFF;
+   localparam logic [63:0] MM_MAILBOX_BASE = 64'h000000008FF00000;
+   localparam logic [63:0] MM_MAILBOX_SIZE = 64'h0000000000100000;
++  localparam logic [63:0] MM_RUN_PARAMS_BASE = 64'h000000008FEFF000;
++  localparam logic [63:0] MM_RUN_PARAMS_SIZE = 64'h0000000000001000;
+ 
+   // Mailbox layout (byte offsets from MM_MAILBOX_BASE)
+   localparam int unsigned MB_MAGIC_OFFSET = 'h00; // u32
+diff -ruN a/fpga/u50/scripts/gen_hreg_pkg.py b/fpga/u50/scripts/gen_hreg_pkg.py
+--- a/fpga/u50/scripts/gen_hreg_pkg.py
++++ b/fpga/u50/scripts/gen_hreg_pkg.py
+@@ -100,6 +100,9 @@
+     mailbox = [r for r in mm["dram_layout"] if r["name"] == "MAILBOX"][0]
+     lines.append("  localparam logic [63:0] MM_MAILBOX_BASE = 64'h%016X;" % _int(mailbox["base"]))
+     lines.append("  localparam logic [63:0] MM_MAILBOX_SIZE = 64'h%016X;" % _int(mailbox["size"]))
++    params = [r for r in mm["dram_layout"] if r["name"] == "RUN_PARAMS"][0]
++    lines.append("  localparam logic [63:0] MM_RUN_PARAMS_BASE = 64'h%016X;" % _int(params["base"]))
++    lines.append("  localparam logic [63:0] MM_RUN_PARAMS_SIZE = 64'h%016X;" % _int(params["size"]))
+     lines.append("")
+     lines.append("  // Mailbox layout (byte offsets from MM_MAILBOX_BASE)")
+     for f in mm["mailbox_layout"]:
+diff -ruN a/fpga/u50/tb/tb_hreg.cpp b/fpga/u50/tb/tb_hreg.cpp
+--- a/fpga/u50/tb/tb_hreg.cpp
++++ b/fpga/u50/tb/tb_hreg.cpp
+@@ -191,6 +191,22 @@
+ 
+ struct Cfg { const char *what; uint64_t entry, img, isz, res; uint32_t rsz; };
+ 
++static const uint64_t PB = 0x8FEFF000ull;           // RUN_PARAMS: [0x8FEFF000, 0x8FF00000) is reserved
++
++TB_TEST(start_looks_at_the_state_first) {
++    H h;
++    h.program_ok();
++    h.start_ok();
++    h.program(DRAM, DRAM, 0x1000, PB, 0x1000);
++    h.wr_ok(CONTROL, C_START);
++    TB_EQ(h.err(), E_STATE, "0x01 while BUSY, although the ranges are bad too");
++    h.wr_ok(CONTROL, C_HALT);
++    h.wait_idle();
++    h.wr_ok(CONTROL, C_CLEAR);
++    h.wr_ok(CONTROL, C_START);
++    TB_EQ(h.err(), E_BOUNDS, "0x02 in a legal state");
++}
++
+ TB_TEST(start_bounds_rejections) {
+     H h;
+     const uint64_t top = DRAM + TB_DRAM_SIZE;
+@@ -217,6 +233,11 @@
+         {"result overlaps image tail", DRAM, DRAM, 0x2000, DRAM + 0x1000, 0x1000},
+         {"result contains image", DRAM + 0x4000, DRAM + 0x4000, 0x1000, DRAM, 0x10000},
+         {"image contains result", DRAM, DRAM, 0x10000, DRAM + 0x4000, 0x100},
++        {"result == run-parameter page", DRAM, DRAM, 0x1000, PB, 0x1000},
++        {"result ends inside the run-parameter page", DRAM, DRAM, 0x1000, 0x8F000000ull, 0x00EFF001},
++        {"result contains the run-parameter page", DRAM, DRAM, 0x1000, 0x8F000000ull, 0x01000000},
++        {"image == run-parameter page", PB, PB, 4, DRAM, 0x1000},
++        {"image ends inside the run-parameter page", PB - 0x1000, PB - 0x1000, 0x1001, DRAM, 0x1000},
+     };
+     for (const Cfg &c : bad) {
+         h.wr_ok(CONTROL, C_CLEAR);
+@@ -236,7 +257,9 @@
+         {"adjacent image / result", DRAM, DRAM, 0x1000, DRAM + 0x1000, 0x1000},
+         {"result before image", DRAM + 0x2000, DRAM + 0x2000, 0x1000, DRAM, 0x2000},
+         {"image ends at the window top, entry on its last word", top - 4, top - 0x1000, 0x1000, DRAM, 0x1000},
+-        {"result ends at the window top", DRAM, DRAM, 0x1000, DRAM + 0x1000, TB_DRAM_SIZE - 0x1000},
++        {"result ends at the run-parameter page", DRAM, DRAM, 0x1000, DRAM + 0x1000, uint32_t(PB - DRAM - 0x1000)},
++        {"result starts behind the run-parameter page", DRAM, DRAM, 0x1000, PB + 0x1000, uint32_t(top - PB - 0x1000)},
++        {"image ends at the run-parameter page", PB - 4, PB - 0x1000, 0x1000, DRAM, 0x1000},
+         {"odd sizes", DRAM + 0x10, DRAM, 0x11, DRAM + 0x3000, 0x123},
+     };
+     for (const Cfg &c : good) {

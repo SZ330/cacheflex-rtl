@@ -1,0 +1,601 @@
+#-----------------------------------------------------------
+# Vivado v2025.1 (64-bit)
+# SW Build 6140274 on Wed May 21 22:58:25 MDT 2025
+# IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+# SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+# Start of session at: Wed Dec 23 10:33:45 2026
+# Process ID         : 2696917
+# Current directory  : /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf2048
+# Command line       : vivado -mode batch -nojournal -log /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf2048/vivado_place.log -source /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/fpga/u50/tcl/impl_soc.tcl -tclargs out=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf2048 step=place root=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22 span=1 threads=1
+# Log file           : /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf2048/vivado_place.log
+# Journal file       : 
+# Running On         : build-host.local
+# Platform           : AlmaLinux
+# Operating System   : AlmaLinux release 8.10 (Cerulean Leopard)
+# Processor Detail   : AMD EPYC 9374F 32-Core Processor
+# CPU Frequency      : 3849.993 MHz
+# CPU Physical cores : 64
+# CPU Logical cores  : 128
+# Host memory        : 810606 MB
+# Swap memory        : 206997 MB
+# Total Virtual      : 1017603 MB
+# Available Virtual  : 744759 MB
+#-----------------------------------------------------------
+INFO: [Common 17-1239] XILINX_LOCAL_USER_DATA is set to 'no'.
+source /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/fpga/u50/tcl/impl_soc.tcl
+# set script_dir [file dirname [file normalize [info script]]]
+# source "$script_dir/u50_common.tcl"
+## proc cf_parse_args {argv defaults} {
+##   global CF
+##   array set CF $defaults
+##   foreach a $argv {
+##     set i [string first "=" $a]
+##     if {$i < 1} { error "argument '$a' is not key=value" }
+##     set CF([string range $a 0 [expr {$i - 1}]]) [string range $a [expr {$i + 1}] end]
+##   }
+##   foreach {k v} $defaults {
+##     if {$CF($k) eq ""} { error "missing required argument $k=" }
+##   }
+## }
+## proc cf_rtl_files {root} {
+##   set fh [open "$root/fpga/u50/rtl/cf_u50_files.f" r]
+##   set files {}
+##   foreach line [split [read $fh] "\n"] {
+##     set line [string trim $line]
+##     if {$line ne "" && [string index $line 0] ne "#"} { lappend files "$root/fpga/u50/rtl/$line" }
+##   }
+##   close $fh
+##   return $files
+## }
+## proc cf_json_str {s} {
+##   return "\"[string map {"\\" "\\\\" "\"" "\\\"" "\n" "\\n"} $s]\""
+## }
+## proc cf_write_json {path items} {
+##   set fh [open $path w]
+##   puts $fh "\{"
+##   set n [llength $items]
+##   set i 0
+##   foreach it $items {
+##     lassign $it k v kind
+##     incr i
+##     switch -- $kind {
+##       str     { set val [cf_json_str $v] }
+##       default { set val $v }
+##     }
+##     puts -nonewline $fh "  [cf_json_str $k]: $val"
+##     if {$i < $n} { puts $fh "," } else { puts $fh "" }
+##   }
+##   puts $fh "\}"
+##   close $fh
+## }
+## proc cf_json_list {items} {
+##   set out {}
+##   foreach it $items { lappend out [cf_json_str $it] }
+##   return "\[[join $out ", "]\]"
+## }
+## proc cf_reports {out stage} {
+##   report_utilization -file "$out/utilization_${stage}.rpt"
+##   foreach pb [get_pblocks -quiet] {
+##     report_utilization -pblocks $pb -file "$out/utilization_[get_property NAME $pb]_${stage}.rpt"
+##   }
+##   report_utilization -hierarchical -file "$out/utilization_hier_${stage}.rpt"
+##   report_timing_summary -max_paths 10 -report_unconstrained -file "$out/timing_summary_${stage}.rpt"
+##   check_timing -verbose -file "$out/check_timing_${stage}.rpt"
+##   report_clocks -file "$out/clocks_${stage}.rpt"
+##   report_clock_interaction -file "$out/clock_interaction_${stage}.rpt"
+##   report_cdc -details -file "$out/cdc_${stage}.rpt"
+##   report_drc -file "$out/drc_${stage}.rpt"
+## }
+## proc cf_facts {} {
+##   set bb [get_cells -hierarchical -quiet -filter {IS_BLACKBOX == 1}]
+##   set clocks [get_clocks -quiet]
+##   set setup [get_timing_paths -quiet -max_paths 1 -nworst 1 -setup]
+##   set hold  [get_timing_paths -quiet -max_paths 1 -nworst 1 -hold]
+##   set wns [expr {[llength $setup] ? [get_property SLACK $setup] : "null"}]
+##   set whs [expr {[llength $hold] ? [get_property SLACK $hold] : "null"}]
+##   if {$wns eq ""} { set wns null }
+##   if {$whs eq ""} { set whs null }
+##   set periods {}
+##   foreach c $clocks { lappend periods "[get_property NAME $c]=[get_property PERIOD $c]" }
+##   set pb {}
+##   foreach p [get_pblocks -quiet] { lappend pb "[get_property NAME $p]:[llength [get_cells -quiet -of_objects $p]]" }
+##   return [list \
+##     [list black_boxes [llength $bb] num] \
+##     [list black_box_cells [cf_json_list $bb] raw] \
+##     [list clocks [cf_json_list $periods] raw] \
+##     [list pblock_cells [cf_json_list $pb] raw] \
+##     [list wns_ns $wns num] \
+##     [list whs_ns $whs num] \
+##     [list leaf_cells [llength [get_cells -hierarchical -quiet -filter {IS_PRIMITIVE == 1}]] num]]
+## }
+# cf_parse_args $argv {out "" step "" root "" span 0 threads 8}
+# set_param general.maxThreads $CF(threads)
+# set out $CF(out)
+# proc cf_soc_floorplan {span} {
+#   create_pblock pblock_slr0
+#   resize_pblock [get_pblocks pblock_slr0] -add SLR0
+#   add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells {u_hreg u_guard u_slr_hbm u_xreg_from_guest u_sync_cal u_sync_cattrip}]
+#   add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells -quiet {rst_n_q_reg hbm_ready_q_reg}]
+#   if {!$span} {
+#     create_pblock pblock_slr1
+#     resize_pblock [get_pblocks pblock_slr1] -add SLR1
+#     add_cells_to_pblock [get_pblocks pblock_slr1] [get_cells {u_slr_guest u_xreg_to_guest g_guest_soc.u_guest}]
+#   }
+# }
+# switch -- $CF(step) {
+#   floorplan {
+#     open_checkpoint "$out/synth.dcp"
+#     cf_soc_floorplan $CF(span)
+#     foreach pb [get_pblocks] {
+#       report_utilization -pblocks $pb -file "$out/utilization_[get_property NAME $pb]_synth.rpt"
+#     }
+#     write_verilog -mode funcsim -force "$out/cf_u50_shell_top_synth_funcsim.v"
+#     set facts [cf_facts]
+#     lappend facts [list span_slrs $CF(span) num] [list vivado_version [version -short] str]
+#     cf_write_json "$out/facts_floorplan.json" $facts
+#   }
+#   place {
+#     open_checkpoint "$out/synth.dcp"
+#     cf_soc_floorplan $CF(span)
+#     # over 85% of the LUTs: trade logic depth for area before placement
+#     set luts [llength [get_cells -quiet -hierarchical -filter {REF_NAME =~ LUT* && IS_PRIMITIVE}]]
+#     set have [llength [get_bels -quiet -filter {TYPE =~ *6LUT}]]
+#     puts "CF_U50_SOC_LUT cells=$luts sites=$have"
+#     if {$luts > 0.85 * $have} { opt_design -directive ExploreArea } else { opt_design }
+#     report_utilization -file "$out/utilization_placed.rpt"
+#     if {$CF(span)} {
+#       place_design -directive SSI_SpreadLogic_high
+#       phys_opt_design -directive AggressiveExplore
+#     } else {
+#       place_design
+#       phys_opt_design
+#     }
+#     write_checkpoint -force "$out/placed.dcp"
+#     report_timing_summary -max_paths 10 -file "$out/timing_summary_placed.rpt"
+#   }
+#   route {
+#     open_checkpoint "$out/placed.dcp"
+#     if {$CF(span)} { route_design -directive AlternateCLBRouting } else { route_design }
+#     set p [get_timing_paths -quiet -max_paths 1 -nworst 1 -setup]
+#     if {[llength $p] && [get_property SLACK $p] < 0} { phys_opt_design }
+#     write_checkpoint -force "$out/routed.dcp"
+#   }
+#   report {
+#     open_checkpoint "$out/routed.dcp"
+#     cf_reports $out routed
+#     report_utilization -slr -file "$out/utilization_slr_routed.rpt"
+#     report_route_status -file "$out/route_status_routed.rpt"
+#     report_design_analysis -congestion -file "$out/congestion_routed.rpt"
+#     report_design_analysis -logic_level_distribution -file "$out/logic_levels_routed.rpt"
+#     report_power -file "$out/power_routed.rpt"
+#     set facts [cf_facts]
+#     set unrouted [llength [get_nets -quiet -hierarchical -filter {ROUTE_STATUS == UNROUTED || ROUTE_STATUS == CONFLICTS}]]
+#     lappend facts [list stage routed str] [list part [get_property PART [current_design]] str] \
+#       [list unrouted_nets $unrouted num] [list span_slrs $CF(span) num] [list vivado_version [version -short] str]
+#     write_verilog -mode funcsim -force "$out/cf_u50_shell_top_routed_funcsim.v"
+#     cf_write_json "$out/facts_routed.json" $facts
+#   }
+#   default { error "unknown step $CF(step)" }
+# }
+Command: open_checkpoint /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf2048/synth.dcp
+
+Starting open_checkpoint Task
+
+Time (s): cpu = 00:00:00.03 ; elapsed = 00:00:00.03 . Memory (MB): peak = 1704.281 ; gain = 0.000 ; free physical = 188387 ; free virtual = 709837
+INFO: [Device 21-403] Loading part xcu50-fsvh2104-2-e
+Netlist sorting complete. Time (s): cpu = 00:00:11 ; elapsed = 00:00:11 . Memory (MB): peak = 5725.832 ; gain = 17.938 ; free physical = 184155 ; free virtual = 705614
+INFO: [Netlist 29-17] Analyzing 153379 Unisim elements for replacement
+INFO: [Netlist 29-28] Unisim Transformation completed in 10 CPU seconds
+INFO: [Project 1-479] Netlist was created with Vivado 2025.1
+INFO: [Project 1-570] Preparing netlist for logic optimization
+Read ShapeDB Complete: Time (s): cpu = 00:00:10 ; elapsed = 00:00:10 . Memory (MB): peak = 7459.160 ; gain = 344.422 ; free physical = 182137 ; free virtual = 703603
+INFO: [Timing 38-478] Restoring timing data from binary archive.
+INFO: [Timing 38-479] Binary timing data restore complete.
+INFO: [Project 1-856] Restoring constraints from binary archive.
+INFO: [Constraints 18-5170] The checkpoint was created with non-default parameter values which do not match the current Vivado settings.  Mismatching parameters are:
+  general.maxThreads
+INFO: [Project 1-853] Binary constraint restore complete.
+Netlist sorting complete. Time (s): cpu = 00:00:00.29 ; elapsed = 00:00:00.3 . Memory (MB): peak = 12163.164 ; gain = 0.000 ; free physical = 176759 ; free virtual = 698237
+INFO: [Project 1-111] Unisim Transformation Summary:
+  A total of 3168 instances were transformed.
+  DSP48E2 => DSP48E2 (DSP_ALU, DSP_A_B_DATA, DSP_C_DATA, DSP_MULTIPLIER, DSP_M_DATA, DSP_OUTPUT, DSP_PREADD, DSP_PREADD_DATA): 2400 instances
+  RAM128X1D => RAM128X1D (MUXF7(x2), RAMD64E(x4)): 32 instances
+  RAM16X1D => RAM32X1D (RAMD32(x2)): 83 instances
+  RAM256X1D => RAM256X1D (MUXF7(x4), MUXF8(x2), RAMD64E(x8)): 16 instances
+  RAM32M => RAM32M (RAMD32(x6), RAMS32(x2)): 12 instances
+  RAM32M16 => RAM32M16 (RAMD32(x14), RAMS32(x2)): 310 instances
+  RAM32X1D => RAM32X1D (RAMD32(x2)): 8 instances
+  RAM64M => RAM64M (RAMD64E(x4)): 17 instances
+  RAM64M8 => RAM64M8 (RAMD64E(x8)): 282 instances
+  RAM64X1D => RAM64X1D (RAMD64E(x2)): 8 instances
+
+INFO: [Project 1-604] Checkpoint was created with Vivado v2025.1 (64-bit) build 6140274
+open_checkpoint: Time (s): cpu = 00:02:51 ; elapsed = 00:02:58 . Memory (MB): peak = 12163.199 ; gain = 10458.918 ; free physical = 176751 ; free virtual = 698229
+CF_U50_SOC_LUT cells=2074528 sites=871680
+Command: opt_design -directive ExploreArea
+INFO: [Vivado_Tcl 4-136] Directive used for opt_design is: ExploreArea
+Attempting to get a license for feature 'Implementation' and/or device 'xcu50'
+INFO: [Common 17-349] Got license for feature 'Implementation' and/or device 'xcu50'
+Running DRC as a precondition to command opt_design
+
+Starting DRC Task
+WARNING: [DRC 23-814] Not all possible (connectivity based) DRCs may have been run because this design is seen as Out of Context.
+INFO: [Project 1-461] DRC finished with 0 Errors
+INFO: [Project 1-462] Please refer to the DRC report (report_drc) for more information.
+
+Time (s): cpu = 00:00:08 ; elapsed = 00:00:08 . Memory (MB): peak = 12163.199 ; gain = 0.000 ; free physical = 176703 ; free virtual = 698184
+
+Starting Logic Optimization Task
+
+Phase 1 Initialization
+
+Phase 1.1 Core Generation And Design Setup
+Phase 1.1 Core Generation And Design Setup | Checksum: 2459e075e
+
+Time (s): cpu = 00:00:01 ; elapsed = 00:00:01 . Memory (MB): peak = 12163.199 ; gain = 0.000 ; free physical = 176710 ; free virtual = 698192
+
+Phase 1.2 Setup Constraints And Sort Netlist
+Phase 1.2 Setup Constraints And Sort Netlist | Checksum: 2459e075e
+
+Time (s): cpu = 00:00:02 ; elapsed = 00:00:02 . Memory (MB): peak = 12163.199 ; gain = 0.000 ; free physical = 176745 ; free virtual = 698227
+Phase 1 Initialization | Checksum: 2459e075e
+
+Time (s): cpu = 00:00:02 ; elapsed = 00:00:02 . Memory (MB): peak = 12163.199 ; gain = 0.000 ; free physical = 176745 ; free virtual = 698227
+
+Phase 2 Timer Update And Timing Data Collection
+
+Phase 2.1 Timer Update
+Phase 2.1 Timer Update | Checksum: 2459e075e
+
+Time (s): cpu = 00:01:15 ; elapsed = 00:01:16 . Memory (MB): peak = 12163.199 ; gain = 0.000 ; free physical = 176580 ; free virtual = 698073
+
+Phase 2.2 Timing Data Collection
+Phase 2.2 Timing Data Collection | Checksum: 2459e075e
+
+Time (s): cpu = 00:01:17 ; elapsed = 00:01:19 . Memory (MB): peak = 12163.199 ; gain = 0.000 ; free physical = 176597 ; free virtual = 698090
+Phase 2 Timer Update And Timing Data Collection | Checksum: 2459e075e
+
+Time (s): cpu = 00:01:17 ; elapsed = 00:01:19 . Memory (MB): peak = 12163.199 ; gain = 0.000 ; free physical = 176597 ; free virtual = 698090
+
+Phase 3 Retarget
+INFO: [Opt 31-1851] Number of loadless carry chains removed were: 0
+INFO: [Opt 31-1834] Total Chains To Be Transformed Were: 0 AND Number of Transformed insts Created are: 0
+INFO: [Opt 31-1566] Pulled 6230 inverters resulting in an inversion of 119327 pins
+INFO: [Opt 31-138] Pushed 69 inverter(s) to 166292 load pin(s).
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/div/div/_prod_T_40__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/div/div/_prod_T_40__2
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/div/div/_prod_T_40__4
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/div/div/_prod_T_40__7
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__11
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__12
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__14
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__15
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__16
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__18
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__19
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__2
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__22
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__24
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__26
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__28
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__31
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__4
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__7
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/csr_exe_unit/imul/imul/prod__8
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/fp_pipeline/fpiu_unit/fdivsqrt/divsqrt/mul/reg_result_s31__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/fp_pipeline/fpiu_unit/fdivsqrt/divsqrt/mul/reg_result_s31__3
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/fp_pipeline/fpiu_unit/fdivsqrt/divsqrt/mul/reg_result_s31__4
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/fp_pipeline/fpiu_unit/fdivsqrt/divsqrt/mul/reg_result_s31__7
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/fp_pipeline/fpiu_unit/fpu/fpu/dfma/fma/mulAddRecFNToRaw_postMul_io_mulAddResult_b1__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/fp_pipeline/fpiu_unit/fpu/fpu/dfma/fma/mulAddRecFNToRaw_postMul_io_mulAddResult_b1__3
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/fp_pipeline/fpiu_unit/fpu/fpu/dfma/fma/mulAddRecFNToRaw_postMul_io_mulAddResult_b1__4
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/fp_pipeline/fpiu_unit/fpu/fpu/dfma/fma/mulAddRecFNToRaw_postMul_io_mulAddResult_b1__7
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__0__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__0__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__0__4
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__0__5
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__0__7
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__100
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__100__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__101__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__101__2
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__101__3
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__102__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__103__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__104
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__104__2
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__104__3
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__105__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__105__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__105__2
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__106
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__106__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__107__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__108
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__108__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__108__2
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__109__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__10__4
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__10__7
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__11
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__110
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__110__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__111__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__111__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__111__2
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__112
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__112__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__113
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__114__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__114__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__114__2
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__115
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__115__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__116__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__117__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__117__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__118
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__119__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__119__2
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__11__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__11__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__11__2
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__11__5
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__11__6
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__11__8
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__12
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__120
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__120__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__120__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__121
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__122
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__122__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__123
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__123__2
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__124__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__125
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__125__0
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__125__1
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__126
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__126__2
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__128
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__129
+INFO: [Opt 31-925] Fixed cascade connection for DSP: g_guest_soc.u_guest/u_chip/system/tile_prci_domain/tile_reset_domain_boom_tile/core/vec_exe_unit/iresp_fu_units_0/sv_pipeline/ovi_wrapper/vpu/vecu/mul_dp/unamedDSP__129__0
+INFO: [Common 17-14] Message 'Opt 31-925' appears 100 times and further instances of the messages will be disabled. Use the Tcl command set_msg_config to change the current settings.
+INFO: [Opt 31-49] Retargeted 0 cell(s).
+Phase 3 Retarget | Checksum: 16b91116c
+
+Time (s): cpu = 00:02:10 ; elapsed = 00:02:13 . Memory (MB): peak = 12163.199 ; gain = 0.000 ; free physical = 176495 ; free virtual = 698040
+Retarget | Checksum: 16b91116c
+INFO: [Opt 31-389] Phase Retarget created 66527 cells and removed 95023 cells
+
+Phase 4 Constant propagation
+INFO: [Opt 31-138] Pushed 15 inverter(s) to 19 load pin(s).
+Phase 4 Constant propagation | Checksum: 1f7bbfc15
+
+Time (s): cpu = 00:02:28 ; elapsed = 00:02:31 . Memory (MB): peak = 12163.199 ; gain = 0.000 ; free physical = 176444 ; free virtual = 697990
+Constant propagation | Checksum: 1f7bbfc15
+INFO: [Opt 31-389] Phase Constant propagation created 17724 cells and removed 37701 cells
+
+Phase 5 Sweep
+INFO: [Constraints 18-11670] Building netlist checker database with flags, 0x8
+Done building netlist checker database: Time (s): cpu = 00:00:00.31 ; elapsed = 00:00:00.33 . Memory (MB): peak = 12163.199 ; gain = 0.000 ; free physical = 176458 ; free virtual = 698005
+INFO: [Constraints 18-11670] Building netlist checker database with flags, 0x8
+Done building netlist checker database: Time (s): cpu = 00:00:00.32 ; elapsed = 00:00:00.35 . Memory (MB): peak = 12163.199 ; gain = 0.000 ; free physical = 176472 ; free virtual = 698022
+Phase 5 Sweep | Checksum: 1b764e30d
+
+Time (s): cpu = 00:02:57 ; elapsed = 00:03:00 . Memory (MB): peak = 12163.199 ; gain = 0.000 ; free physical = 176460 ; free virtual = 698011
+Sweep | Checksum: 1b764e30d
+INFO: [Opt 31-389] Phase Sweep created 0 cells and removed 19114 cells
+
+Phase 6 BUFG optimization
+INFO: [Opt 31-1077] Phase BUFG optimization inserted 0 global clock buffer(s) for CLOCK_LOW_FANOUT.
+INFO: [Opt 31-129] Inserted BUFG to drive high-fanout reset|set|enable net. BUFG cell: g_guest_soc.u_guest/u_chip/system/resetSynchronizer/x1_member_allClocks_subsystem_sbus_0_reset_catcher/io_sync_reset_chain/output_chain/sync_0_reg_rep_1_BUFG_inst, Net: g_guest_soc.u_guest/u_chip/system/resetSynchronizer/x1_member_allClocks_subsystem_sbus_0_reset_catcher/io_sync_reset_chain/output_chain/sync_0_reg_rep_1
+Phase 6 BUFG optimization | Checksum: 151970aae
+
+Time (s): cpu = 00:03:06 ; elapsed = 00:03:09 . Memory (MB): peak = 12187.176 ; gain = 23.977 ; free physical = 176405 ; free virtual = 697957
+BUFG optimization | Checksum: 151970aae
+INFO: [Opt 31-662] Phase BUFG optimization created 2 cells of which 1 are BUFGs and removed 0 cells.
+
+Phase 7 Shift Register Optimization
+INFO: [Opt 31-1064] SRL Remap converted 0 SRLs to 0 registers and converted 0 registers of register chains to 0 SRLs
+Phase 7 Shift Register Optimization | Checksum: 151970aae
+
+Time (s): cpu = 00:03:07 ; elapsed = 00:03:11 . Memory (MB): peak = 12187.176 ; gain = 23.977 ; free physical = 176389 ; free virtual = 697941
+Shift Register Optimization | Checksum: 151970aae
+INFO: [Opt 31-389] Phase Shift Register Optimization created 0 cells and removed 0 cells
+INFO: [Opt 31-1555] control_set_opt supports Versal devices only, and device xcu50 is unsupported
+
+Phase 8 Resynthesis
+INFO: [Constraints 18-483] create_clock: no pin(s)/port(s)/net(s) specified as objects, only virtual clock 'hbm_status_vclk' will be created. If you don't want this, please specify pin(s)/ports(s)/net(s) as objects to the command. [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp/cf_u50_soc/cf2048/soc_timing.xdc:21]
+INFO: [Timing 38-35] Done setting XDC timing constraints.
+WARNING: [Timing 38-242] The property HD.CLK_SRC of clock port "ap_clk" is not set. In out-of-context mode, this prevents timing estimation for clock delay/skew
+Resolution: Set the HD.CLK_SRC property of the out-of-context port to the location of the clock buffer instance in the top-level design
+INFO: [Opt 31-74] Optimized 75 modules.
+INFO: [Opt 31-75] Optimized module 'ALUUnit'.
+INFO: [Opt 31-75] Optimized module 'BoomCore'.
+INFO: [Opt 31-75] Optimized module 'BoomTile'.
+INFO: [Opt 31-75] Optimized module 'BranchKillableQueue_3'.
+INFO: [Opt 31-75] Optimized module 'BranchKillableQueue_4'.
+INFO: [Opt 31-75] Optimized module 'BranchKillableQueue_5'.
+INFO: [Opt 31-75] Optimized module 'CSRFile'.
+INFO: [Opt 31-75] Optimized module 'CfUnit'.
+INFO: [Opt 31-75] Optimized module 'FDivSqrtUnit'.
+INFO: [Opt 31-75] Optimized module 'FPToInt'.
+INFO: [Opt 31-75] Optimized module 'FPUUnit'.
+INFO: [Opt 31-75] Optimized module 'GenericSerializer'.
+INFO: [Opt 31-75] Optimized module 'InclusiveCacheBankScheduler'.
+INFO: [Opt 31-75] Optimized module 'IntToFP'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_2222'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_2223'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_2225'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_8_2209'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_8_2213'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_8_2214'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_8_2215'.
+INFO: [Opt 31-75] Optimized module 'ListBuffer_1'.
+INFO: [Opt 31-75] Optimized module 'LoadGen'.
+INFO: [Opt 31-75] Optimized module 'LoadPacker'.
+INFO: [Opt 31-75] Optimized module 'LoadSkipper'.
+INFO: [Opt 31-75] Optimized module 'LoadWalker'.
+INFO: [Opt 31-75] Optimized module 'Mul54'.
+INFO: [Opt 31-75] Optimized module 'OviScoreboard'.
+INFO: [Opt 31-75] Optimized module 'PipelinedMultiplier'.
+INFO: [Opt 31-75] Optimized module 'Queue_48'.
+INFO: [Opt 31-75] Optimized module 'Queue_52'.
+INFO: [Opt 31-75] Optimized module 'Queue_54'.
+INFO: [Opt 31-75] Optimized module 'Queue_68'.
+INFO: [Opt 31-75] Optimized module 'Queue_77'.
+INFO: [Opt 31-75] Optimized module 'Queue_8'.
+INFO: [Opt 31-75] Optimized module 'RegisterRead'.
+INFO: [Opt 31-75] Optimized module 'RegisterRead_1'.
+INFO: [Opt 31-75] Optimized module 'RenameBusyTable'.
+INFO: [Opt 31-75] Optimized module 'RenameBusyTable_1'.
+INFO: [Opt 31-75] Optimized module 'RenameFreeList'.
+INFO: [Opt 31-75] Optimized module 'RenameFreeList_1'.
+INFO: [Opt 31-75] Optimized module 'Repeater_1'.
+INFO: [Opt 31-75] Optimized module 'Repeater_5'.
+INFO: [Opt 31-75] Optimized module 'Repeater_6'.
+INFO: [Opt 31-75] Optimized module 'SpmEngine'.
+INFO: [Opt 31-75] Optimized module 'StoreGen'.
+INFO: [Opt 31-75] Optimized module 'StorePacker'.
+INFO: [Opt 31-75] Optimized module 'StoreSkipper'.
+INFO: [Opt 31-75] Optimized module 'StoreWalker'.
+INFO: [Opt 31-75] Optimized module 'TLAtomicAutomata'.
+INFO: [Opt 31-75] Optimized module 'TLAtomicAutomata_1'.
+INFO: [Opt 31-75] Optimized module 'divSqrtRecFNToRaw_small__parameterized0'.
+INFO: [Opt 31-75] Optimized module 'head_21x6'.
+INFO: [Opt 31-75] Optimized module 'lowMaskLoHi__parameterized2_1963'.
+INFO: [Opt 31-75] Optimized module 'ram_address_2x31_2246'.
+INFO: [Opt 31-75] Optimized module 'ram_req_data_3x12'.
+INFO: [Opt 31-75] Optimized module 'ram_req_data_req_uop_3x32'.
+INFO: [Opt 31-75] Optimized module 'ram_req_data_req_uop_3x6'.
+INFO: [Opt 31-75] Optimized module 'roundAnyRawFNToRecFN__parameterized2_1979'.
+INFO: [Opt 31-75] Optimized module 'roundAnyRawFNToRecFN__parameterized2_1984'.
+INFO: [Opt 31-75] Optimized module 'roundAnyRawFNToRecFN__parameterized4_1983'.
+INFO: [Opt 31-75] Optimized module 'split_cc_dir_x_0_ext_2300'.
+INFO: [Opt 31-75] Optimized module 'tt_decoded_mux__parameterized2'.
+INFO: [Opt 31-75] Optimized module 'tt_decoded_mux__parameterized2_2170'.
+INFO: [Opt 31-75] Optimized module 'tt_fifo'.
+INFO: [Opt 31-75] Optimized module 'tt_lq'.
+INFO: [Opt 31-75] Optimized module 'tt_pipe_stage__parameterized2_2155'.
+INFO: [Opt 31-75] Optimized module 'tt_pipe_stage__parameterized3'.
+INFO: [Opt 31-75] Optimized module 'tt_pipe_stage__parameterized3_2154'.
+INFO: [Opt 31-75] Optimized module 'tt_rts_rtr_pipe_stage'.
+INFO: [Opt 31-75] Optimized module 'tt_vec'.
+INFO: [Opt 31-75] Optimized module 'tt_vfp_fma_1976'.
+INFO: [Opt 31-75] Optimized module 'tt_vfp_fma_1981'.
+INFO: [Opt 31-75] Optimized module 'tt_vfp_fma_1986'.
+INFO: [Opt 31-75] Optimized module 'tt_vpu_ovi'.
+INFO: [Opt 31-1566] Pulled 3610 inverters resulting in an inversion of 28883 pins
+INFO: [Opt 31-138] Pushed 31 inverter(s) to 260 load pin(s).
+INFO: [Constraints 18-11670] Building netlist checker database with flags, 0x8
+Done building netlist checker database: Time (s): cpu = 00:00:00.32 ; elapsed = 00:00:00.39 . Memory (MB): peak = 13440.988 ; gain = 0.000 ; free physical = 211582 ; free virtual = 733275
+INFO: [Constraints 18-11670] Building netlist checker database with flags, 0x8
+Done building netlist checker database: Time (s): cpu = 00:00:00.33 ; elapsed = 00:00:00.37 . Memory (MB): peak = 13440.988 ; gain = 0.000 ; free physical = 211609 ; free virtual = 733337
+INFO: [Opt 31-138] Pushed 0 inverter(s) to 0 load pin(s).
+INFO: [Constraints 18-11670] Building netlist checker database with flags, 0x8
+Done building netlist checker database: Time (s): cpu = 00:00:00.32 ; elapsed = 00:00:00.35 . Memory (MB): peak = 13440.988 ; gain = 0.000 ; free physical = 211500 ; free virtual = 733242
+INFO: [Constraints 18-11670] Building netlist checker database with flags, 0x8
+Done building netlist checker database: Time (s): cpu = 00:00:00.31 ; elapsed = 00:00:00.34 . Memory (MB): peak = 13440.988 ; gain = 0.000 ; free physical = 211026 ; free virtual = 732781
+Phase 8 Resynthesis | Checksum: 2168f43c8
+
+Time (s): cpu = 00:17:19 ; elapsed = 00:17:48 . Memory (MB): peak = 13440.988 ; gain = 1277.789 ; free physical = 210920 ; free virtual = 732675
+Resynthesis | Checksum: 2168f43c8
+INFO: [Opt 31-389] Phase Resynthesis created 97795 cells and removed 105708 cells
+
+Phase 9 Post Processing Netlist
+Phase 9 Post Processing Netlist | Checksum: 2168f43c8
+
+Time (s): cpu = 00:17:23 ; elapsed = 00:17:52 . Memory (MB): peak = 13440.988 ; gain = 1277.789 ; free physical = 210935 ; free virtual = 732691
+Post Processing Netlist | Checksum: 2168f43c8
+INFO: [Opt 31-389] Phase Post Processing Netlist created 0 cells and removed 0 cells
+
+Phase 10 Finalization
+
+Phase 10.1 Finalizing Design Cores and Updating Shapes
+Phase 10.1 Finalizing Design Cores and Updating Shapes | Checksum: 1f479ebce
+
+Time (s): cpu = 00:17:34 ; elapsed = 00:18:03 . Memory (MB): peak = 13440.988 ; gain = 1277.789 ; free physical = 211028 ; free virtual = 732785
+
+Phase 10.2 Verifying Netlist Connectivity
+
+Starting Connectivity Check Task
+
+Time (s): cpu = 00:00:04 ; elapsed = 00:00:04 . Memory (MB): peak = 13440.988 ; gain = 0.000 ; free physical = 211021 ; free virtual = 732778
+Phase 10.2 Verifying Netlist Connectivity | Checksum: 1f479ebce
+
+Time (s): cpu = 00:17:38 ; elapsed = 00:18:07 . Memory (MB): peak = 13440.988 ; gain = 1277.789 ; free physical = 211013 ; free virtual = 732770
+Phase 10 Finalization | Checksum: 1f479ebce
+
+Time (s): cpu = 00:17:38 ; elapsed = 00:18:07 . Memory (MB): peak = 13440.988 ; gain = 1277.789 ; free physical = 211013 ; free virtual = 732770
+Opt_design Change Summary
+=========================
+
+
+-------------------------------------------------------------------------------------------------------------------------
+|  Phase                        |  #Cells created  |  #Cells Removed  |  #Constrained objects preventing optimizations  |
+-------------------------------------------------------------------------------------------------------------------------
+|  Retarget                     |           66527  |           95023  |                                              0  |
+|  Constant propagation         |           17724  |           37701  |                                              0  |
+|  Sweep                        |               0  |           19114  |                                              0  |
+|  BUFG optimization            |               2  |               0  |                                              0  |
+|  Shift Register Optimization  |               0  |               0  |                                              0  |
+|  Resynthesis                  |           97795  |          105708  |                                              0  |
+|  Post Processing Netlist      |               0  |               0  |                                              0  |
+-------------------------------------------------------------------------------------------------------------------------
+
+
+Ending Logic Optimization Task | Checksum: 1f479ebce
+
+Time (s): cpu = 00:17:38 ; elapsed = 00:18:07 . Memory (MB): peak = 13440.988 ; gain = 1277.789 ; free physical = 211051 ; free virtual = 732808
+
+Starting Netlist Obfuscation Task
+Netlist sorting complete. Time (s): cpu = 00:00:00.34 ; elapsed = 00:00:00.34 . Memory (MB): peak = 13440.988 ; gain = 0.000 ; free physical = 211042 ; free virtual = 732799
+Ending Netlist Obfuscation Task | Checksum: 1f479ebce
+
+Time (s): cpu = 00:00:00.51 ; elapsed = 00:00:00.51 . Memory (MB): peak = 13440.988 ; gain = 0.000 ; free physical = 211042 ; free virtual = 732799
+INFO: [Common 17-83] Releasing license: Implementation
+222 Infos, 2 Warnings, 0 Critical Warnings and 0 Errors encountered.
+opt_design completed successfully
+opt_design: Time (s): cpu = 00:17:50 ; elapsed = 00:18:20 . Memory (MB): peak = 13440.988 ; gain = 1277.789 ; free physical = 211079 ; free virtual = 732837
+report_utilization: Time (s): cpu = 00:00:05 ; elapsed = 00:00:05 . Memory (MB): peak = 13440.988 ; gain = 0.000 ; free physical = 211304 ; free virtual = 733062
+Command: place_design -directive SSI_SpreadLogic_high
+Attempting to get a license for feature 'Implementation' and/or device 'xcu50'
+INFO: [Common 17-349] Got license for feature 'Implementation' and/or device 'xcu50'
+INFO: [Common 17-83] Releasing license: Implementation
+WARNING: [DRC 23-814] Not all possible (connectivity based) DRCs may have been run because this design is seen as Out of Context.
+INFO: [Vivado_Tcl 4-198] DRC finished with 0 Errors
+INFO: [Vivado_Tcl 4-199] Please refer to the DRC report (report_drc) for more information.
+INFO: [Vivado_Tcl 4-2302] The placer was invoked with the 'SSI_SpreadLogic_high' directive.
+Running DRC as a precondition to command place_design
+WARNING: [DRC 23-814] Not all possible (connectivity based) DRCs may have been run because this design is seen as Out of Context.
+ERROR: [DRC UTLZ-1] Resource utilization: LUT as Logic over-utilized in Top Level Design (This design requires more LUT as Logic cells than are available in the target device. This design requires 1821928 of such cell types but only 871680 compatible sites are available in the target device. Please analyze your synthesis results and constraints to ensure the design is mapped to Xilinx primitives as expected. If so, please consider targeting a larger device. Please set tcl parameter "drc.disableLUTOverUtilError" to 1 to change this error to warning.)
+ERROR: [DRC UTLZ-1] Resource utilization: LUT6 over-utilized in Top Level Design (This design requires more LUT6 cells than are available in the target device. This design requires 1025123 of such cell types but only 871680 compatible sites are available in the target device. Please analyze your synthesis results and constraints to ensure the design is mapped to Xilinx primitives as expected. If so, please consider targeting a larger device.)
+INFO: [Vivado_Tcl 4-198] DRC finished with 2 Errors
+INFO: [Vivado_Tcl 4-199] Please refer to the DRC report (report_drc) for more information.
+ERROR: [Vivado_Tcl 4-23] Error(s) found during DRC. Placer not run.
+229 Infos, 4 Warnings, 0 Critical Warnings and 3 Errors encountered.
+place_design failed
+place_design: Time (s): cpu = 00:00:54 ; elapsed = 00:00:59 . Memory (MB): peak = 13440.988 ; gain = 0.000 ; free physical = 211773 ; free virtual = 733521
+ERROR: [Common 17-39] 'place_design' failed due to earlier errors.
+
+    while executing
+"place_design -directive SSI_SpreadLogic_high"
+    invoked from within
+"if {$CF(span)} {
+      place_design -directive SSI_SpreadLogic_high
+      phys_opt_design -directive AggressiveExplore
+    } else {
+      place_design..."
+    ("place" arm line 10)
+    invoked from within
+"switch -- $CF(step) {
+  floorplan {
+    open_checkpoint "$out/synth.dcp"
+    cf_soc_floorplan $CF(span)
+    foreach pb [get_pblocks] {
+      report_ut..."
+    (file "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/fpga/u50/tcl/impl_soc.tcl" line 35)
+INFO: [Common 17-206] Exiting Vivado at Wed Dec 23 10:56:20 2026...

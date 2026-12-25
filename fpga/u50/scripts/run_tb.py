@@ -41,8 +41,10 @@ def _builds() -> dict[str, dict]:
     for name, vlen, caps, base in (("hreg_bl128", 128, CAPS_BL, 0), ("hreg_cf512", 512, CAPS_CF, 0),
                                    ("hreg_cf2048_base100", 2048, CAPS_CF, 0x100)):
         b[name] = dict(top="cf_u50_hreg_ctrl", tb="tb_hreg.cpp", data_w=32,
-                       params=dict(VLEN_BITS=vlen, CAPABILITIES=f"32'h{caps:08X}", HOST_REG_BASE=base),
-                       defines=dict(TB_VLEN=vlen, TB_CAPS=hex(caps), TB_BASE=hex(base)))
+                       params=dict(VLEN_BITS=vlen, CAPABILITIES=f"32'h{caps:08X}", HOST_REG_BASE=base, DRAIN_CYCLES=1000,
+                                   DRAM_SIZE=f"64'h{DRAM_SIM:X}"),
+                       defines=dict(TB_VLEN=vlen, TB_CAPS=hex(caps), TB_BASE=hex(base), TB_DRAIN=1000,
+                                    TB_DRAM_SIZE=hex(DRAM_SIM)))
     for dw in (256, 512):
         b[f"guard_dw{dw}"] = dict(top="cf_u50_hbm_guard", tb="tb_guard.cpp", data_w=dw,
                                   params=dict(DATA_W=dw, DRAM_SIZE=f"64'h{DRAM_SIM:X}", HBM_BASE="64'h0",
@@ -64,6 +66,10 @@ def _builds() -> dict[str, dict]:
                     C_M_AXI_HBM_DATA_WIDTH=512, DRAM_SIZE=f"64'h{DRAM_SIM:X}", HBM_RESP_TIMEOUT=4096),
         defines=dict(TB_VLEN=512, TB_BASE=0x100, TB_HAS_HBM_IP=1, TB_DRAM_SIZE=hex(DRAM_SIM),
                      TB_CAPS=hex(CAP_HBM | CAP_CNT | CAP_GRST)))
+    b["tsi_host"] = dict(top="cf_u50_tsi_host", tb="tb_tsi.cpp", data_w=32, extra=["rtl/soc/cf_u50_tsi_host.sv"],
+                         params=dict(POLL_CYCLES=32, SETTLE_CYCLES=64, BOOT_WAIT=8, FAULT_FLUSH_CYCLES=20000,
+                                     DONE_FLUSH_CYCLES=2000000),
+                         defines=dict(TB_FAULT_FLUSH=20000, TB_DONE_FLUSH=2000000))
     return b
 
 
@@ -72,6 +78,17 @@ BUILDS = _builds()
 # extra lint-only parameter sets (synthesis configurations of the shell top)
 LINT_SETS = [("cf_u50_shell_top", dict(VLEN_BITS=v, CF_ENABLE=f"1'b{cf}", HAS_HBM_IP=f"1'b{h}"))
              for v in VLENS for cf in (0, 1) for h in (0, 1)]
+# the shell with the SoC adapter (GUEST_KIND=1); ChipTop / SerialRAM are port-accurate shells here
+SOC_ADAPTER = ["rtl/soc/cf_u50_tsi_host.sv", "rtl/soc/cf_u50_soc_cells.sv", "rtl/soc/cf_u50_ocelot_guest.sv",
+               "tb/soc_port_shells.sv", "tb/soc_lint.vlt"]
+SOC_LINT_SETS = [dict(top="cf_u50_shell_top", extra=SOC_ADAPTER,
+                      macros=["CF_U50_SOC_GUEST"] + (["CF_U50_SOC_CF"] if cf else []),
+                      params=dict(VLEN_BITS=v, CF_ENABLE=f"1'b{cf}", GUEST_KIND=1, C_M_AXI_HBM_DATA_WIDTH=64,
+                                  C_M_AXI_HBM_ID_WIDTH=4, DRAM_SIZE=f"64'h{DRAM_SIM:X}"))
+                 for v in VLENS for cf in (0, 1)]
+SOC_LINT_SETS += [dict(top="cacheflex_top", extra=SOC_ADAPTER + ["rtl/cacheflex_top.sv"],
+                       macros=["CF_U50_SOC_GUEST"] + (["CF_U50_SOC_CF"] if cf else []),
+                       params=dict(VLEN_BITS=128, CF_ENABLE=f"1'b{cf}")) for cf in (0, 1)]
 
 
 def jobs() -> int:
@@ -110,6 +127,11 @@ def rtl_files() -> list[Path]:
     return [RTL / ln.strip() for ln in FILES_F.read_text().splitlines() if ln.strip() and not ln.startswith("#")]
 
 
+def cfg_files(cfg: dict) -> list[Path]:
+    extra = [U50 / f for f in cfg.get("extra", [])]     # Verilator reads waivers (.vlt) before the sources
+    return [f for f in extra if f.suffix == ".vlt"] + rtl_files() + [f for f in extra if f.suffix != ".vlt"]
+
+
 def _pval(v) -> str:
     return str(v)
 
@@ -117,20 +139,21 @@ def _pval(v) -> str:
 def verilator_cmd(cfg: dict, mdir: Path, lint_only: bool = False) -> list[str]:
     cmd = [tool("verilator"), "-Wall", "--top-module", cfg["top"]]
     cmd += [f"-G{k}={_pval(v)}" for k, v in cfg["params"].items()]
+    cmd += [f"-D{m}" for m in cfg.get("macros", [])]
     if lint_only:
-        return cmd + ["--lint-only"] + [str(f) for f in rtl_files()]
+        return cmd + ["--lint-only"] + [str(f) for f in cfg_files(cfg)]
     defs = " ".join(f"-D{k}={v}" for k, v in {"TB_DATA_W": cfg["data_w"], **cfg["defines"]}.items())
     # verilated.mk hard-codes the compiler Verilator was configured with; use gcc-toolset-14 instead
     gxx = str(Path(tool("gcc14")).parent / "g++")
     cmd += ["--cc", "--exe", "--build", "--build-jobs", "2", "-Mdir", str(mdir), "-o", "Vtb",
             "-MAKEFLAGS", f"CXX={gxx}", "-MAKEFLAGS", f"LINK={gxx}",
             "-CFLAGS", f"-std=c++17 -O1 -I{TB} {defs}", "--x-assign", "unique", "--x-initial", "unique"]
-    return cmd + [str(f) for f in rtl_files()] + [str(TB / cfg["tb"])]
+    return cmd + [str(f) for f in cfg_files(cfg)] + [str(TB / cfg["tb"])]
 
 
 def build_hash(name: str, cfg: dict) -> str:
     h = hashlib.sha256(json.dumps(cfg, sort_keys=True).encode())
-    for f in rtl_files() + sorted(TB.glob("*.h")) + [TB / cfg["tb"], Path(__file__)]:
+    for f in cfg_files(cfg) + sorted(TB.glob("*.h")) + [TB / cfg["tb"], Path(__file__)]:
         h.update(f.name.encode())
         h.update(f.read_bytes())
     h.update(tool("verilator").encode())
@@ -189,14 +212,16 @@ def run(name: str, test: str = "all", timeout: int = 600) -> subprocess.Complete
 
 
 def lint() -> int:
-    sets = [(c["top"], c["params"]) for c in BUILDS.values()] + LINT_SETS
+    sets = [{k: c[k] for k in ("top", "params", "extra") if k in c} for c in BUILDS.values()]
+    sets += [dict(top=t, params=p) for t, p in LINT_SETS] + SOC_LINT_SETS
     seen, rc = set(), 0
-    for top, params in sets:
+    for cfg in sets:
+        top, params = cfg["top"], cfg["params"]
         key = (top, json.dumps(params, sort_keys=True))
         if key in seen:
             continue
         seen.add(key)
-        cmd = verilator_cmd(dict(top=top, params=params), Path("."), lint_only=True)
+        cmd = verilator_cmd(cfg, Path("."), lint_only=True)
         r = subprocess.run(cmd, cwd=RTL, env=env(), capture_output=True, text=True)
         status = "PASS" if r.returncode == 0 and "%Warning" not in r.stderr else "FAIL"
         print(f"{status} lint {top} {params}")

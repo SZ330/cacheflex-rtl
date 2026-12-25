@@ -35,6 +35,7 @@ u50_json_t *u50_receipt_new(const u50_receipt_in_t *in);
 void u50_receipt_set_device(u50_json_t *r, u50_device_t *d, const char *selector);
 /* Run results: counters, mailbox, console, DMA log, durations, Linux bundle hashes. */
 void u50_receipt_set_run(u50_json_t *r, u50_device_t *d, const u50_run_info_t *ri);
+void u50_receipt_set_spm_unused(u50_json_t *r); /* CF-ON -> CF-OFF: the caller declares a run without SPM use */
 void u50_receipt_set_telemetry(u50_json_t *r, const u50_telemetry_t *t, int rc);
 void u50_receipt_add_blocker(u50_json_t *r, const char *reason, const char *prereq, const char *evidence,
                              const char *next_action);

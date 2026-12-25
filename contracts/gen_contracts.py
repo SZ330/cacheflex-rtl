@@ -323,6 +323,20 @@ def gen_memmap_h(ctx: Ctx) -> str:
     out.append("")
     for b in mm["boot_modes"]:
         out.append("#define CF_BOOT_MODE_%s %du" % (cname(b["name"]), b["value"]))
+    pb = mm["run_param_layout"]
+    out += ["", "/* Run-parameter block %s (byte offsets from CF_MM_%s_BASE) */" % (pb["id"], cname(pb["region"]))]
+    for f in pb["header"]:
+        out.append("#define CF_PB_%s_OFFSET %su /* %s */" % (cname(f["name"]), f["offset"], f["type"]))
+        if "value" in f:
+            out.append("#define CF_PB_%s_VALUE %su" % (cname(f["name"]), f["value"]))
+    out += ["#define CF_PB_PARAMS_OFFSET %su" % pb["params_offset"], "#define CF_PB_PARAM_STRIDE %su" % pb["param_stride"],
+            "#define CF_PB_MAX_PARAMS %du" % pb["max_params"]]
+    for f in pb["param"]:
+        out.append("#define CF_PB_PARAM_%s_OFFSET %su /* %s */" % (
+            cname(f["name"]), f["offset"], "%s[%d]" % (f["type"], f["bytes"]) if "bytes" in f else f["type"]))
+        if "bytes" in f:
+            out.append("#define CF_PB_PARAM_%s_BYTES %du" % (cname(f["name"]), f["bytes"]))
+    out += ["#define CF_PB_NAME_%s \"%s\"" % (cname(n), n) for n in pb["reserved_names"]]
     out += ["", "#endif /* CACHEFLEX_MEMMAP_H */", ""]
     return "\n".join(out)
 

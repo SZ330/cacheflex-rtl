@@ -1,0 +1,139 @@
+"""On-card U50 receipts without a card, and the readiness matrix (board_receipts.py): every required on-card test
+has a valid BLOCKED receipt that carries no measurement, and the aggregate refuses gaps and invalid receipts."""
+
+import json
+import re
+import sys
+
+import pytest
+
+import fpga_harness as h
+
+from cfcontracts.registry import load_registry, profile_by_id
+
+sys.path.insert(0, str(h.SCRIPTS))
+import board_receipts as br  # noqa: E402
+import make_bundle  # noqa: E402
+
+plan = br.plan
+
+REG = load_registry()
+
+
+def _run(monkeypatch, *argv):
+    monkeypatch.setattr(sys, "argv", ["board_receipts.py", *map(str, argv)])
+    return br.main()
+
+
+@pytest.fixture()
+def bundle(tmp_path):
+    p = tmp_path / "INDEX.json"
+    p.write_text(json.dumps({"bundle_id": "b", "source_revisions": {"chipyard": "a" * 40, "ocelot": "b" * 40},
+                             "profiles": [{"id": i, "xclbin": None} for _, _, i in plan.order()], "on_card_tests": make_bundle.on_card_tests()}))
+    return p
+
+
+@pytest.fixture()
+def blocked(tmp_path, monkeypatch, bundle):
+    assert _run(monkeypatch, "blocked", "--run-id", "t", "--out-root", tmp_path / "out", "--bundle", bundle) == 0
+    return sorted((tmp_path / "out").rglob("manifest.json"))
+
+
+def test_every_on_card_test_has_a_blocked_receipt(blocked, bundle):
+    got = {r["test_id"]: r for r in map(h.load, blocked)}
+    want = {"U50-C%02d" % i for i in range(5)} | {"U50-V%02d" % i for i in (2, 3, 4, 5, 6, 9)} \
+        | {"FPGA-HW-%02d" % i for i in range(1, 13)} | {"U50-S%02d" % i for i in range(1, 16)} \
+        | {"U50-LNX-%02d" % i for i in range(1, 6)} | {"U50-W%02d" % i for i in range(1, 7)} \
+        | {"U50-P%02d" % i for i in (5, 6, 7)} | {"HOST-T%02d" % i for i in range(1, 13)}
+    assert set(got) == want
+    for tid, r in got.items():
+        assert (r["status"], r["environment"], r["correctness"]["verdict"]) == ("BLOCKED", "u50_board", "NOT_RUN")
+        assert (r["source_revisions"]["chipyard"], r["source_revisions"]["ocelot"]) == ("a" * 40, "b" * 40)     # of the bundle
+        assert r["runtime_mode"] == "linux_guest" if "LNX" in tid else r["runtime_mode"] in ("bare_metal", "none")
+        assert all(v is None for v in r["measurements"].values()), tid
+        b = r["config"]["board"]
+        assert b["profiles_not_run"] == [p for v, m, p in plan.order() if plan.applies(tid, v, m)]
+        assert b["bundle"] == {"bundle_id": "b", "index_sha256": h.flow.sha256_file(bundle)}
+        (art,) = r["artifacts"]
+        assert art["sha256"] == b["bundle"]["index_sha256"] and art["kind"] == "deployment_bundle_index"
+        assert len(b["commands"]) == len(plan.T[tid]["steps"]) and tid in b["runner"]
+        why = [x["reason"] for x in r["blockers"]]
+        assert "no Alveo U50" in why[0] and ".xclbin" in why[1] and all(x["next_action"] for x in r["blockers"])
+        t = plan.T[tid]
+        assert len(why) == 2 + bool(t["missing"]) + t["rvv_paging"], (tid, why)      # a test without commands says so
+        assert "scripts/xsd/k2f.xsl" in r["blockers"][1]["prerequisite"] and b["note"] == t["note"]
+
+
+def test_the_store_buffer_hang_blocks_rvv_demand_paging_only(blocked):
+    """tt_store_buffer.sv (HW-SAFE-01 item 3, V-022): a prerequisite of Linux tests that run RVV code, not of scalar Linux; and
+    no test that runs vstart_store claims the restarts it leaves out"""
+    got = {r["test_id"]: r for r in map(h.load, blocked)}
+    hit = {t: [b for b in r["blockers"] if "tt_store_buffer.sv" in json.dumps(b)] for t, r in got.items()}
+    assert {t for t, b in hit.items() if b} == {"U50-LNX-04", "U50-LNX-05"}
+    for t in ("U50-LNX-04", "U50-LNX-05"):
+        (b,) = hit[t]
+        assert "demand paging" in b["reason"] and "LINUX_SCALAR_ONLY" in b["reason"]
+        for x in ("Phase2-Ocelot-Vstart-Fix", "BL and CF bitstreams rebuilt", "masked and unmasked", "at VLEN 128 and at VLEN 256", "vstart=32"):
+            assert x in b["prerequisite"]
+    noted = {t for t, r in got.items() if "certifies neither those restarts nor RVV demand paging" in (r["config"]["board"]["note"] or "")}
+    assert noted == {"FPGA-HW-06", "U50-C00", "U50-V05", "U50-V09", "HOST-T12"}
+
+
+def test_fpga_hw_pass_is_never_credited_to_another_gate(tmp_path, monkeypatch, blocked):
+    """a PASS of all of FPGA-HW-01..12 leaves the preflight (U50-B) and the SPM gates (U50-S) as their own receipts say"""
+    monkeypatch.setattr(br.flow, "validate_file", lambda *_: [])      # the edited receipts only have to reach the matrix
+    for p in blocked:
+        r = h.load(p)
+        if r["test_id"].startswith("FPGA-HW-"):
+            p.write_text(json.dumps(dict(r, status="PASS", blockers=[])))
+    out = tmp_path / "matrix.json"
+    _run(monkeypatch, "matrix", tmp_path / "out", max(h.EVIDENCE.glob("*/*-u50-board-r*")), "--out", out)
+    m = json.loads(out.read_text())
+    status = {t: (e or {}).get("status") for t, e in m["board"].items()}
+    assert {t for t, s in status.items() if s == "PASS"} == {"FPGA-HW-%02d" % i for i in range(1, 13)}
+    assert all(status["U50-S%02d" % i] == "BLOCKED" for i in range(1, 16))
+    assert {status["U50-B%02d" % i] for i in range(1, 9)} <= {"BLOCKED", None}
+    assert not [s for s, _ in br.PER_WIDTH.values() if s.startswith("FPGA-HW")] and "not counted for U50-B or U50-S" in m["scope"]
+
+
+def test_receipts_of_a_run_are_never_replaced(tmp_path, monkeypatch, blocked, bundle):
+    before = {p: p.read_bytes() for p in blocked}
+    with pytest.raises(SystemExit, match="new --run-id"):
+        _run(monkeypatch, "blocked", "--run-id", "t", "--out-root", tmp_path / "out", "--bundle", bundle)
+    assert {p: p.read_bytes() for p in (tmp_path / "out").rglob("manifest.json")} == before
+
+
+def test_blocked_receipts_need_the_current_plan(tmp_path, monkeypatch, bundle):
+    j = json.loads(bundle.read_text())
+    del j["on_card_tests"]["HOST-T04"]
+    bundle.write_text(json.dumps(j))
+    with pytest.raises(SystemExit, match="another test plan"):
+        _run(monkeypatch, "blocked", "--run-id", "t", "--out-root", tmp_path / "out", "--bundle", bundle)
+
+
+def test_matrix_is_complete_only_with_every_receipt(tmp_path, monkeypatch, blocked):
+    root = tmp_path / "out"
+    assert h.run_py([h.SCRIPTS / "run_u50_flow.py", "preflight", "--run-id", "p", "--out-root", root], timeout=600).returncode == 0
+    out = tmp_path / "matrix.json"
+    assert _run(monkeypatch, "matrix", root, "--out", out) == 1   # no build receipts yet
+    assert len({x for x in json.loads(out.read_text())["missing"] if x.split()[0] in br.BUILD_TESTS}) == 3 * len(profile_by_id(REG))
+    assert h.run_py([h.SCRIPTS / "run_u50_flow.py", "soc-blocked", "--all", "--run-id", "s", "--out-root", root],
+                    timeout=600).returncode == 0
+    assert _run(monkeypatch, "matrix", root, "--out", out) == 1   # U50-P04 also needs the shell receipts with the audit
+    m = json.loads(out.read_text())
+    assert {x.split()[0] for x in m["missing"]} == {"U50-P04"}
+    assert _run(monkeypatch, "matrix", root, next(h.EVIDENCE.glob("*/*-u50-stub")), "--out", out) == 0
+    m = json.loads(out.read_text())
+    for prof, row in m["per_width_gates"].items():
+        assert list(row) == list(br.PER_WIDTH)
+        assert {t: e["status"] for t, e in row.items()} == dict.fromkeys(row, "BLOCKED") | {"U50-P04": "PASS"}, prof
+    assert m["complete"] and list(m["builds"]) == sorted(m["builds"], key=lambda p: (
+        profile_by_id(REG)[p]["vlen_bits"], profile_by_id(REG)[p]["mode"]))
+    for e in list(m["board"].values()) + [x for row in m["builds"].values() for x in row.values()]:
+        assert e["status"] == "BLOCKED" and re.fullmatch("[0-9a-f]{64}", e["sha256"])
+        assert h.flow.sha256_file(tmp_path / e["receipt"]) == e["sha256"]
+    r = h.load(blocked[0])
+    r["status"] = "PASS"
+    blocked[0].write_text(json.dumps(r))
+    assert _run(monkeypatch, "matrix", root, "--out", out) == 1   # an invalid receipt is refused
+    assert not out.exists()                                       # and the matrix that cites its earlier content is gone

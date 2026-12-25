@@ -1,0 +1,273 @@
+"""On-card tests of Gate G5 and the exact commands that run them (standard library only, Python 3.6 or later).
+
+One table for two users: board_session.py runs it on the board host, board_receipts.py quotes it in the BLOCKED
+receipts.  FPGA-HW-01..12 below, with their commands and `expect`, are the accepted catalogue of the FPGA-HW gate
+(VERIFICATION_SPEC section 5) under U50-V09.  A receipt counts for its own test ID only: a PASS of FPGA-HW-* is never
+credited to the preflight (U50-B*) or to the SPM conversion, bridge and coherence gates (U50-S*).
+
+Every command is a list of words; `{...}` words are filled in per profile:
+
+  {dev}      --device argument (xrt:<BDF>)             {xclbin}  the profile's .xclbin
+  {guest}    guest/<profile id>                        {other}   guest/<id of another width of the same variant>
+  {otherx}   the .xclbin of that other width           {out}     output directory of the step
+  {vlen}     VLEN of the profile                       {prev}    output directory of the step before
+
+What a step must show is `expect`:
+  pass       receipt status PASS: the host oracle recomputed the raw result buffer
+  control    the guest ran to DONE with exit code 0 and every self-check of its log passed (no numerical claim)
+  trap       STATUS.FAULT / GUEST_TRAP with mcause == `mcause`, receipt status FAIL
+  timeout    device or host watchdog ended the run, receipt status FAIL
+  exit       the guest ended with exit code `exit_code`, receipt status FAIL
+  reject     the host refused before START
+  interrupt  SIGINT after `after_s` seconds: exit code 130 and never PASS
+  tool       the command exits 0, or 2 with a receipt that has no error (information tools report NOT_RUN)
+  replay     every logged instruction of the run before agrees with the ISA model (replay.py exits 0 and says PASS)
+"""
+from collections import OrderedDict
+
+VLENS = (128, 256, 512, 1024, 2048)
+PROFILES = OrderedDict([
+    (128, (("bl", "OcelotReference128"), ("cf", "U50CacheFlexVLEN128"))),
+    (256, (("bl", "OcelotReference256"), ("cf", "U50CacheFlexVLEN256"))),
+    (512, (("bl", "U50CacheBaselineVLEN512"), ("cf", "U50CacheFlexVLEN512"))),
+    (1024, (("bl", "U50CacheBaselineVLEN1024"), ("cf", "U50CacheFlexVLEN1024"))),
+    (2048, (("bl", "U50CacheBaselineVLEN2048"), ("cf", "U50CacheFlexVLEN2048")))])
+SHELL = "xilinx_u50_gen3x16_xdma_5_202210_1"
+
+ACCEPT = {"scalar": 0x01, "fp16_fma": 0x02, "vector_registers": 0x04, "vector_ops": 0x08, "load_store_stream": 0x10,
+          "vstart_store": 0x20, "layer": 0x40}
+GEMM = ("W1", "W2", "W3", "W4", "W5", "W6", "W7")
+
+
+# HW-SAFE-01 item 3 / V-022.  Goes into every test that runs `vstart_store`, and U50-LNX-* with RVV wait for the fix
+VSTART_NOTE = ("vstart_store leaves out restarts in a register after the first one of its 64-byte store beat (possible at VLEN 128 and "
+               "256), because tt_store_buffer.sv hangs on them: a PASS certifies neither those restarts nor RVV demand paging")
+VSTART_FIX = ("Phase2-Ocelot-Vstart-Fix landed (tt_store_buffer.sv rounds the first register group down to the 64-byte beat), the U50 "
+              "BL and CF bitstreams rebuilt with it, and masked and unmasked regular RVV stores passing on both at VLEN 128 and at "
+              "VLEN 256 with vstart in a register after the first one of its 64-byte beat, such as e8/m8 with vstart=32 and vl>32")
+
+NO_SPM = ["--no-spm"]     # only `layer` uses the SPM: the other sections run as CF-OFF on a CacheFlex card
+
+
+def order(vlens=VLENS, modes=("bl", "cf")):
+    """(vlen, mode, profile id) in the only permitted order: ascending VLEN, BL before CF."""
+    return [(v, m, p) for v in VLENS if v in vlens for m, p in PROFILES[v] if m in modes]
+
+
+def run(prog, expect, oracle=(), params=(), timeout_s=600, only=None, xclbin="{xclbin}", guest="{guest}", extra=(), **kw):
+    cmd = ["u50-run", "--device", "{dev}", "--program", xclbin, "--elf", guest + "/" + prog + ".elf",
+           "--manifest", guest + "/" + prog + ".manifest.json", "--require-telemetry",
+           "--timeout-ms", str(timeout_s * 1000), "--console-out", "{out}/console.txt"]
+    if oracle:
+        cmd += ["--oracle", ",".join(oracle)]
+    for name, value in params:
+        cmd += ["--param", "%s=%s" % (name, value)]
+    return dict(cmd=cmd + list(extra), expect=expect, only=only, timeout_s=timeout_s + 120, **kw)
+
+
+def accept(*sections, **kw):
+    params = [("CF_ACCEPT_TESTS", hex(sum(ACCEPT[s] for s in sections)))] + list(kw.pop("params", ()))
+    extra = list(kw.pop("extra", ())) + ([] if "layer" in sections else NO_SPM)
+    return run("u50_accept", "pass", sections, params, extra=extra, **kw)
+
+
+def fault(kind, expect, **kw):
+    return run("u50_accept", expect, (), [("CF_ACCEPT_TESTS", "0x1"), ("CF_ACCEPT_FAULT", kind)], extra=NO_SPM, **kw)
+
+
+def tool(*cmd, **kw):
+    return dict(cmd=list(cmd), expect=kw.pop("expect", "tool"), only=kw.pop("only", None), timeout_s=300, **kw)
+
+
+def info(**kw):
+    return tool("u50-info", "--device", "{dev}", "--program", "{xclbin}", "--require-telemetry", **kw)
+
+
+def reset(mode):
+    return tool("u50-reset", "--device", "{dev}", "--mode", mode)
+
+
+def gemm(names, **kw):
+    return run("gemm_bench", "pass", ["gemm_" + n for n in names], [("CF_GEMM_CASES", hex(sum(1 << GEMM.index(n) for n in names)))],
+               timeout_s=7200, **kw)
+
+
+SELFTEST = run("cf_selftest", "control", timeout_s=900)
+STREAM = [("CF_ACCEPT_COPY_N", 1048576)]
+STREAM_BUF = ["--result-gpa", "0x8f000000", "--result-size", "0x900000"]
+EDGES = ("E-M1", "E-N1", "E-K1", "E-odd", "E-ntail", "E-ktail", "E-stride", "E-1x1x1", "E-misalign")
+# case number of each edge case in sw/apps/gemm_bench.c (tests/fpga checks it)
+EDGE_BITS = {"E-M1": 7, "E-N1": 8, "E-K1": 9, "E-1x1x1": 10, "E-odd": 11, "E-ntail": 12, "E-ktail": 13, "E-stride": 14,
+             "E-misalign": 15}
+PER_WIDTH = "every profile"
+ONCE = "first profile"
+CF = "cf"
+BASIC = (128, 256)
+
+T = OrderedDict()
+
+
+def test(tid, what, *steps, **kw):
+    """`scope`: PER_WIDTH or ONCE; `mode`: runtime_mode of its receipts; `missing`: why nothing can be run yet;
+    `rvv_paging`: runs RVV code on demand-paged memory, so any store can be restarted at any vstart."""
+    T[tid] = dict(what=what, steps=list(steps), scope=kw.pop("scope", PER_WIDTH), mode=kw.pop("mode", "bare_metal"),
+                  vlens=kw.pop("vlens", VLENS), variant=kw.pop("variant", None), missing=kw.pop("missing", None),
+                  note=kw.pop("note", None), rvv_paging=kw.pop("rvv_paging", False))
+    if any("vstart_store" in w.split(",") for s in steps for w in s["cmd"]):
+        T[tid]["note"] = "; ".join(x for x in (T[tid]["note"], VSTART_NOTE) if x)
+    assert not kw, kw
+
+
+# ---- preflight: a hard gate, nothing below runs before all of it has passed -----------------------------------------
+XBUTIL = ("xbutil", "examine", "--device", "{bdf}", "--report")
+test("U50-B01", "SKU, serial number and PCIe ID", tool(*XBUTIL + ("platform",)), info(), scope=ONCE, mode="none")
+test("U50-B02", "installed shell is the platform the .xclbin was linked for",
+     tool(*XBUTIL + ("platform",), stdout_has=SHELL), scope=ONCE, mode="none")
+test("U50-B03", "HBM_CATTRIP_LS is owned by the static shell (Flow A)", scope=ONCE, mode="none",
+     missing="a person compares pin J18 of the installed UG1371 master XDC with fpga/u50/xdc/board; the kernel has no "
+             "CATTRIP port, so it cannot drive the pin")
+test("U50-B04", "airflow, power limit and telemetry", tool(*XBUTIL + ("electrical", "thermal", "mechanical")), info(),
+     scope=ONCE, mode="none")
+test("U50-B05", "PCIe / XRT link", tool(*XBUTIL + ("pcie-info",)), tool("xbutil", "validate", "--device", "{bdf}", "--run", "quick"),
+     scope=ONCE, mode="none")
+test("U50-B06", "volatile, golden-safe load", tool("xbmgmt", "examine", "--device", "{mgmt}", "--report", "platform", keep="flash"),
+     tool("u50-load", "--device", "{dev}", "--program", "{xclbin}", "--elf", "{guest}/u50_accept.elf", "--manifest",
+          "{guest}/u50_accept.manifest.json"),
+     tool("xbmgmt", "examine", "--device", "{mgmt}", "--report", "platform", same_as="flash"), scope=ONCE)
+test("U50-B07", "HBM calibration and 4 KiB AXI stress", info(),
+     accept("load_store_stream", params=STREAM, extra=STREAM_BUF + ["--repeat", "8"]), scope=ONCE)
+test("U50-B08", "host reset and recovery", reset("halt"), reset("soft"), reset("clear"), reset("full"), info(),
+     accept("scalar"), scope=ONCE)
+
+# ---- core baseline --------------------------------------------------------------------------------------------------
+test("U50-C00", "supplied-fork RVV bring-up at VLEN 128, then 256", accept("vector_registers", "vector_ops", "vstart_store"),
+     vlens=BASIC)
+test("U50-C01", "scalar SoC, clock, HBM and host ABI", info(), accept("scalar"))
+test("U50-C02", "PCIe-loaded scalar run against the host oracle", accept("scalar"))
+test("U50-C03", "warm-cache HBM host / guest handoff", accept("scalar", "load_store_stream", extra=["--repeat", "5"]),
+     accept("scalar", params=[("CF_ACCEPT_N", 333)]), accept("scalar", "load_store_stream"),
+     note="the second run writes another image into the lines the first left in the L2; the host reads HBM only")
+test("U50-C04", "trap and privilege receipts", fault(1, "trap", mcause=2), fault(2, "trap", mcause=5), fault(3, "trap", mcause=2),
+     accept("scalar"))
+
+# ---- vector gate of every width -------------------------------------------------------------------------------------
+test("U50-V02", "runtime vlenb", accept("vector_registers"),
+     note="the mailbox reports the vlenb the guest read; u50-run refuses a value other than the profile's")
+test("U50-V03", "full-register roundtrip", accept("vector_registers"))
+test("U50-V04", "FP16 FMA against the host oracle", accept("fp16_fma"))
+test("U50-V05", "mask, tail, LMUL and stripmining", accept("vector_ops", "vstart_store"))
+test("U50-V06", "vector load / store backpressure", accept("load_store_stream", params=STREAM, extra=STREAM_BUF))
+test("U50-V09", "V02..V06 in one run", accept("scalar", "fp16_fma", "vector_registers", "vector_ops", "load_store_stream",
+                                                "vstart_store"))
+HW = (("scalar", accept("scalar")), ("full registers and vlenb", accept("vector_registers")),
+      ("FP16 FMA", accept("fp16_fma")), ("masks, tails, LMUL, strides, indices", accept("vector_ops")),
+      ("load / store stream", accept("load_store_stream", params=STREAM, extra=STREAM_BUF)),
+      ("stores that start at vstart != 0", accept("vstart_store")), ("GEMM W1..W3", gemm(GEMM[:3])),
+      ("GEMM W4 and W5", gemm(GEMM[3:5])), ("GEMM W6 and W7", gemm(GEMM[5:])),
+      ("odd-edge GEMM", run("gemm_bench", "pass", ["gemm_" + e for e in EDGES],
+                            [("CF_GEMM_CASES", hex(sum(1 << EDGE_BITS[e] for e in EDGES)))], timeout_s=1800)),
+      ("unfused and fused attention", run("attn_bench", "pass", ["attn"], timeout_s=7200)),
+      ("attention followed by a dense layer", accept("layer")))
+for _i, (_w, _s) in enumerate(HW, 1):
+    test("FPGA-HW-%02d" % _i, "directed on-board check: " + _w, _s)
+
+# ---- CacheFlex ------------------------------------------------------------------------------------------------------
+REPLAY = ("python3", "src/experiments/u50_rvv/replay.py")
+OPS_GPA, OPS_BYTES = "0x8f000000", "0x80000"     # p1_outbuf of experiments/u50_rvv/board.ld
+
+
+def directed(prog, *cases):
+    """A directed Phase 2 program (experiments/u50_rvv), then the replay of its instruction log on the ISA model."""
+    return [run(prog, "control", timeout_s=900, extra=["--result-gpa", OPS_GPA, "--result-size", OPS_BYTES, "--output", "{out}/ops.bin",
+                                                       "--output-size", OPS_BYTES]),
+            tool(*REPLAY + ("--program", prog, "--vlen", "{vlen}", "--ops", "{prev}/ops.bin", "--console", "{prev}/console.txt",
+                            "--cases", ",".join(cases), "--json", "{out}/replay.json"), expect="replay")]
+
+
+CF_GEMM = gemm(GEMM[3:4])
+test("U50-S01", "way allocation and release", SELFTEST, variant=CF)
+test("U50-S02", "clean 64 B conversion", *directed("cf_vec", "V-005/"), variant=CF)
+test("U50-S03", "dirty 64 B conversion", *directed("cf_vec", "V-006/"), variant=CF)
+test("U50-S04", "spm_st / spm_ld", SELFTEST, CF_GEMM, variant=CF)
+test("U50-S05", "coherent spm_cp", CF_GEMM, variant=CF)
+test("U50-S06", "coherent spm_wb", *directed("cf_bridge", "V-009/"), variant=CF)
+test("U50-S07", "concurrent normal and SPM accesses", CF_GEMM, variant=CF)
+test("U50-S08", "branch squash", *directed("cf_bridge", "V-012/"), variant=CF)
+test("U50-S09", "faulting bridge", *directed("cf_bridge", "V-011/", "O-11/"), variant=CF,
+     note="physical addresses outside the DRAM; translation faults are in cf_vm.c, which is not packaged")
+test("U50-S10", "O-01..12 ordering hazards", *directed("cf_bridge", *["O-%02d/" % i for i in range(1, 13)]), variant=CF)
+test("U50-S11", "HBM backpressure", gemm(GEMM[4:5]), variant=CF)
+test("U50-S12", "owner reuse", SELFTEST, variant=CF)
+test("U50-S13", "context switch with live SPM state", SELFTEST, variant=CF,
+     note="the monitor's context-switch checks; the OS half is U50-LNX-05")
+test("U50-S14", "reset in the middle of a bridge transfer", dict(CF_GEMM, expect="interrupt", after_s=5), reset("soft"),
+     SELFTEST, variant=CF)
+test("U50-S15", "SPM counters: BL zero, CF non-zero", dict(CF_GEMM, spm="by variant"))
+
+# ---- Linux ----------------------------------------------------------------------------------------------------------
+# 01 and 02 are scalar (LINUX_SCALAR_ONLY) and 03 tests the driver interface; 04 and 05 run RVV user code under demand paging
+LINUX = "the guest Linux images come from the Linux boot stack task (TASK-19)"
+for _i, _w in enumerate(("normal-L2 Linux to PID 1", "VM, timers, scheduler, fork / exec, reboot",
+                         "CacheFlex driver, UAPI, privilege", "guest Linux BL / CF GEMM and attention",
+                         "forced preemption and exit in the middle of a bridge transfer"), 1):
+    test("U50-LNX-%02d" % _i, _w, mode="linux_guest", missing=LINUX, rvv_paging=_i in (4, 5))
+
+# ---- workloads and physical sign-off --------------------------------------------------------------------------------
+test("U50-W01", "scalar and FP16", accept("scalar", "fp16_fma"))
+test("U50-W02", "GEMM W1..W7, BL and CF", *[gemm((n,)) for n in GEMM])
+test("U50-W03", "odd-edge GEMM", HW[9][1])
+test("U50-W04", "FlashAttention", HW[10][1])
+test("U50-W05", "layer composition", accept("layer"))
+test("U50-W06", "optional port sweeps", missing="optional: every profile has one 64-bit HBM port, a sweep needs other builds")
+test("U50-P05", "temperature and power <= 75 W", dict(gemm(GEMM[4:5]), telemetry=True), info(), mode="none")
+test("U50-P06", "stress and recovery", accept("scalar", "fp16_fma", "vector_registers", "vector_ops", "load_store_stream",
+                                               extra=["--repeat", "50"], timeout_s=1200),
+     fault(1, "trap", mcause=2), fault(4, "timeout", timeout_s=20), accept("scalar", "fp16_fma"))
+test("U50-P07", "golden QSPI image protection", *T["U50-B06"]["steps"], scope=ONCE, mode="none")
+
+# ---- host integration -----------------------------------------------------------------------------------------------
+test("HOST-T01", "board and shell enumeration", info(), scope=ONCE, mode="none")
+test("HOST-T02", "wrong image rejection", run("u50_accept", "reject", xclbin="{otherx}"), mode="none")
+test("HOST-T03", "HBM buffer alignment, upload, download",
+     tool("u50-load", "--device", "{dev}", "--program", "{xclbin}", "--elf", "{guest}/gemm_bench.elf", "--manifest",
+          "{guest}/gemm_bench.manifest.json"), accept("load_store_stream", params=STREAM, extra=STREAM_BUF), mode="none")
+test("HOST-T04", "scalar boot, run, readback", accept("scalar"))
+test("HOST-T05", "guest ABI / vlenb mismatch rejection", run("u50_accept", "reject", guest="{other}"))
+test("HOST-T06", "warm-cache DMA handoff", *T["U50-C03"]["steps"])
+test("HOST-T07", "repeated launch and reset", accept("scalar", extra=["--repeat", "20"]), reset("soft"), accept("scalar"),
+     reset("full"), accept("scalar"))
+test("HOST-T08", "trap and timeout receipts", fault(1, "trap", mcause=2), fault(5, "exit", exit_code=7),
+     fault(4, "timeout", timeout_s=20), accept("scalar"))
+test("HOST-T09", "host SIGINT gives no false PASS", fault(4, "interrupt", timeout_s=120, after_s=5), reset("soft"), accept("scalar"))
+test("HOST-T10", "bad address rejection",
+     run("u50_accept", "reject", extra=["--result-gpa", "0x90000000", "--result-size", "0x1000"]),
+     run("u50_accept", "reject", extra=["--result-gpa", "0x80000000", "--result-size", "0x1000"]), mode="none")
+test("HOST-T11", "power and thermal telemetry", dict(info(), telemetry=True), scope=ONCE, mode="none")
+test("HOST-T12", "BL / CF receipts of every width", accept("scalar", "fp16_fma", "vector_registers", "vector_ops",
+                                                             "load_store_stream", "vstart_store", "layer"))
+
+PREFLIGHT = tuple(t for t in T if t.startswith("U50-B"))
+
+
+def applies(tid, vlen, mode):
+    t = T[tid]
+    return vlen in t["vlens"] and t["variant"] in (None, mode)
+
+
+def fill(cmd, **kw):
+    out = []
+    for w in cmd:
+        for k, v in kw.items():
+            w = w.replace("{%s}" % k, str(v))
+        out.append(w)
+    return out
+
+
+def example(tid):
+    """The commands of a test for its first profile, with the placeholders the board host fills in."""
+    v, m, p = next(x for x in order() if applies(tid, x[0], x[1]))
+    other = 256 if v == 128 else 128
+    oid = dict(PROFILES[other])[m]
+    kw = dict(dev="xrt:$U50_BDF", bdf="$U50_BDF", mgmt="$U50_MGMT_BDF", xclbin="xclbin/%s.xclbin" % p, guest="guest/" + p,
+              other="guest/" + oid, otherx="xclbin/%s.xclbin" % oid, out="$OUT", prev="$OUT", vlen=v)
+    return [" ".join(fill(s["cmd"], **kw)) for s in T[tid]["steps"]]
