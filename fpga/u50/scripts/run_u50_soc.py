@@ -667,6 +667,10 @@ def gate(args, reg: dict, step: str, mode: str, vlen: int, soc: Path) -> str:
 def receipts(a) -> int:
     wd = work_dir(a.mode, a.vlen)
     man = json.loads((wd / "soc_manifest.json").read_text())
+    try:
+        soc_filelist.require_pinned(man, f"{a.mode.upper()} VLEN {a.vlen} in {wd}")
+    except soc_filelist.ExportError as e:
+        raise SystemExit(f"run_u50_soc: no receipts: {e}") from None
     stamp = datetime.datetime.now(datetime.timezone.utc)
     a.run_id = a.run_id or f"{stamp.strftime('%Y%m%dT%H%M%SZ')}-u50soc-{uuid.uuid4().hex[:6]}"
     a.date = f"{a.run_id[:4]}-{a.run_id[4:6]}-{a.run_id[6:8]}" if re.match(r"\d{8}T", a.run_id) else stamp.strftime("%Y-%m-%d")

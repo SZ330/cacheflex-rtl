@@ -802,7 +802,11 @@ def cmd_soc_gate(args, reg: dict, step: str, root: Path) -> int:
     for vlen in args.vlens:
         for mode in ("bl", "cf"):
             soc = tmpdir() / "cf_u50_soc_stage" / f"{mode}{vlen}"
-            soc_filelist.stage(root, mode, vlen, soc)
+            try:
+                soc_filelist.stage(root, mode, vlen, soc)
+            except soc_filelist.ExportError as e:
+                print(f"run_u50_flow: {mode.upper()} VLEN {vlen}: {e}", file=sys.stderr)
+                return 2
             status = run_u50_soc.gate(args, reg, step, mode, vlen, soc)
             print(f"[{'BUILD-06' if step == 'synth' else 'BUILD-07'}] {mode.upper()} VLEN {vlen}: {status}", flush=True)
             worst = max(worst, {"PASS": 0, "BLOCKED": 1, "UNSUPPORTED": 1}.get(status, 2))

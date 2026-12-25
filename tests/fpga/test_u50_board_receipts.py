@@ -28,8 +28,8 @@ def _run(monkeypatch, *argv):
 @pytest.fixture()
 def bundle(tmp_path):
     p = tmp_path / "INDEX.json"
-    p.write_text(json.dumps({"bundle_id": "b", "profiles": [{"id": i, "xclbin": None} for _, _, i in plan.order()],
-                             "on_card_tests": make_bundle.on_card_tests()}))
+    p.write_text(json.dumps({"bundle_id": "b", "source_revisions": {"chipyard": "a" * 40, "ocelot": "b" * 40},
+                             "profiles": [{"id": i, "xclbin": None} for _, _, i in plan.order()], "on_card_tests": make_bundle.on_card_tests()}))
     return p
 
 
@@ -48,6 +48,7 @@ def test_every_on_card_test_has_a_blocked_receipt(blocked, bundle):
     assert set(got) == want
     for tid, r in got.items():
         assert (r["status"], r["environment"], r["correctness"]["verdict"]) == ("BLOCKED", "u50_board", "NOT_RUN")
+        assert (r["source_revisions"]["chipyard"], r["source_revisions"]["ocelot"]) == ("a" * 40, "b" * 40)     # of the bundle
         assert r["runtime_mode"] == "linux_guest" if "LNX" in tid else r["runtime_mode"] in ("bare_metal", "none")
         assert all(v is None for v in r["measurements"].values()), tid
         b = r["config"]["board"]

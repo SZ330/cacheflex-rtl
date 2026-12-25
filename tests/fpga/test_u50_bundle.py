@@ -325,6 +325,12 @@ def test_bundle_is_complete_and_indexed(tmp_path, monkeypatch):
     out, idx = tmp_path / "b", tmp_path / "INDEX.json"
     argv = ["make", "--images", str(tmp_path / "img"), "--soc-work", str(tmp_path / "soc"), "--out", str(out),
             "--bundle-id", "t", "--index", str(idx)]
+    refused = [str(tmp_path / "refused") if w == str(out) else w for w in argv]
+    (wd / "soc_manifest.json").write_text(json.dumps({"ocelot": "0" * 40}))
+    with pytest.raises(SystemExit, match="the kernel of OcelotReference128 .* was not built from the pinned Ocelot commit"):
+        make_bundle.main(refused)
+    assert not idx.exists()
+    (wd / "soc_manifest.json").write_text(json.dumps({"ocelot": make_bundle.soc_filelist.ocelot_pin()}))
     assert make_bundle.main(argv) == 0
     j = json.loads(idx.read_text())
     assert idx.read_bytes() == (out / "INDEX.json").read_bytes() and set(j["on_card_tests"]) == set(plan.T)

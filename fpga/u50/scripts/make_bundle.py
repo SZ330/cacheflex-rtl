@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "board"))
 import board_plan as plan  # noqa: E402
 import run_u50_flow as flow  # noqa: E402
+import soc_filelist  # noqa: E402
 
 BOARD = flow.U50 / "board"
 PROGRAMS = ("u50_accept", "gemm_bench", "attn_bench", "cf_selftest")
@@ -137,6 +138,10 @@ def make(a) -> int:
             e["xclbin"] = f"xclbin/{x.name}"
         wd = a.soc_work / f"{mode}{vlen}" if a.soc_work else None
         if wd and (wd / "xo" / "cacheflex_top.xo").is_file() and (wd / "routed.dcp").is_file():
+            try:
+                soc_filelist.require_pinned(json.loads((wd / "soc_manifest.json").read_text()), f"the kernel of {pid} in {wd}")
+            except (OSError, soc_filelist.ExportError) as err:
+                raise SystemExit(f"make_bundle: {err}") from None
             k = out / "kernels" / pid
             for p in (wd / "xo" / "cacheflex_top.xo", wd / "xo" / "link.cfg", wd / "routed.dcp", *(wd / r for r in REPORTS)):
                 put(p, k / p.name)

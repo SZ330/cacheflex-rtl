@@ -62,6 +62,8 @@ def cmd_blocked(a, reg: dict) -> int:
                               runtime_mode=mode, status="BLOCKED", classification="DIAGNOSTIC_BRINGUP",
                               backend_id="none", build_profile="none", variant="U50-BOARD", vlen=0, argv=sys.argv,
                               cwd=str(flow.ROOT), exit_code=2, start=now, end=now)
+        for k in ("chipyard", "ocelot"):       # of the kernels in the bundle; the pins of HEAD may be newer
+            r["source_revisions"][k] = index["source_revisions"][k]
         r["correctness"]["verdict"] = "NOT_RUN"
         r["config"]["board"] = OrderedDict([
             ("probe", probe), ("profiles_not_run", [p["id"] for p in profiles if plan.applies(tid, p["vlen_bits"], p["mode"].lower())]),
@@ -104,7 +106,8 @@ def cmd_blocked(a, reg: dict) -> int:
                 "V-022).  Scalar Linux (LINUX_SCALAR_ONLY) is not affected", plan.VSTART_FIX,
                 "fpga/u50/README.md, limits of the vector unit; vstart_store of sw/apps/u50_accept.c leaves these restarts out, so a "
                 "PASS of FPGA-HW-06 does not cover them",
-                "land the RTL fix, rebuild BUILD-06 / BUILD-07 of every profile, run the store regression on the card, then this test"))
+                "rebuild BUILD-06 / BUILD-07 of every profile from an Ocelot commit with the RTL fix (generators/boom feb6947c has it), "
+                "run the store regression on the card, then this test"))
         if a.supersedes:
             r["config"]["supersedes_run_id"] = a.supersedes
         out = Path(a.out_root) / a.date / a.run_id / "u50-board" / tid

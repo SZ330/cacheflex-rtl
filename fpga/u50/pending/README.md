@@ -1,6 +1,6 @@
 # RTL changes that wait for the next bitstream rebuild
 
-The shell RTL in `fpga/u50/rtl` is the RTL of the current build receipts (BUILD-06, BUILD-07a) and of the packaged kernels. Every receipt records its SHA-256, so any edit makes all of them stale. A rebuild of all ten profiles takes about 23 hours of Vivado time. Changes that are finished but not worth a rebuild of their own are kept here as patches. They go in together with the fix of `tt_store_buffer.sv` (HW-SAFE-01 item 3), which needs new bitstreams anyway.
+The shell RTL in `fpga/u50/rtl` is the RTL of the current build receipts (BUILD-06, BUILD-07a) and of the packaged kernels. Every receipt records its SHA-256, so any edit makes all of them stale. A rebuild of all ten profiles takes about 23 hours of Vivado time. Changes that are finished but not worth a rebuild of their own are kept here as patches. They go in with the rebuild on the current Ocelot pin, whose fix of `tt_store_buffer.sv` (HW-SAFE-01 item 3) needs new bitstreams anyway.
 
 | Patch | Change | Until then |
 |---|---|---|

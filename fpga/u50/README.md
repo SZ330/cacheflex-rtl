@@ -177,27 +177,48 @@ in SLR0 + SLR1, so the base_5 budgets used here (351K + 353K) are right.
 * Capacity is judged after `opt_design`, and the receipt holds the utilization before and after it.  A width that does not
   fit the chip (BUILD-06, BUILD-07a) or the base_5 dynamic region (BUILD-07a) is UNSUPPORTED for exactly that part,
   variant, VLEN and DLEN.  [HW015_LANE_DECOUPLING.md](HW015_LANE_DECOUPLING.md) estimates what narrower lanes would save.
-* `soc_filelist.py` edits a few exported files; each edit is recorded with its reason in `soc.json` and in the receipts.
-  Most make Vivado accept the file without latches.  One changes behaviour: the BL export gets the VLEN-parameterized
-  `vstart` register-group decode in `tt_store_buffer.sv` that the CF export already has.  So a U50 BL build is not the
-  Phase 1 BL netlist: without that edit the BL core restarts a multi-register store at the wrong register when VLEN is
-  not 256.  The Phase 1 results are unchanged and say nothing about the edited file.
+* `soc_filelist.py stage` refuses an export whose Ocelot SystemVerilog is not that of the `generators/boom` commit pinned in
+  `contracts/source_lock.json`, and `run_u50_soc.py receipts` and `make_bundle.py` refuse kernels that were not staged from
+  it, because receipts and bundles name the pins.  Changes in Ocelot's Chisel sources cannot be seen this way: export from a
+  clean checkout of the pins.
+* `soc_filelist.py` edits two exported files (`tt_id.sv`, `tt_mask_fsm.sv`) so that Vivado accepts them without latches; no
+  reachable state behaves differently.  Each edit is recorded with its reason in `soc.json` and in the receipts.  The kernels
+  in the results below were staged with a third edit, for BL only: see the next section.
 * The host is not coherent with the SoC's L2, so `cf_u50_tsi_host` flushes the mailbox, the used part of the log
   ring and the result window with the L2 `Flush64` register before it raises DONE.  On a fault, a timeout or an HBM error
   the flush is bounded, and skipped when HBM is not usable, so it never holds back FAULT, ERROR_CODE or FAULT_PC.
 * The exported SoC decodes 256 MiB of DRAM at `0x8000_0000` (HBM PC0), not the registry's 2 GiB `u50_board` window.  The
   guest images are linked for it, and the monitor rejects pointers above it.
 
-### Limits of the vector unit that these builds inherit
+### These kernels predate the current Ocelot pin
 
-* **A vector store restarted with `vstart != 0` can hang**, on BL and on CF.  The store buffer sends 64-byte beats and
+The tree pins `generators/boom` `feb6947c`.  **Every SoC kernel, build receipt, co-simulation and bundle recorded here was made
+from `419cb949`** (Chipyard `0e7b0247`), as the `source_revisions` of the receipts say.  The four commits in between are not in
+them: the store buffer of restarted vector stores, the owner of the D-cache port for page-table walks and scalar loads, segment
+stores of more than 256 fields, and descending store strides.  The exports in the build cache are of the old commit too and are
+now refused.  To get kernels of the current pin, export all ten SoCs again (`experiments/phase1_bl_qual/scripts/build_sim.sh`,
+`experiments/phase2_cf_rtl/scripts/build_sim.sh`), then repeat the staging, co-simulation, build, packaging and receipts.  The
+Vivado steps of the recorded kernels took about 23 hours in total.
+
+What this means for the recorded kernels:
+
+* **A vector store restarted with `vstart != 0` can hang**, on BL and on CF.  Their store buffer sends 64-byte beats and
   drops the registers below `vstart` instead of padding the beat.  At VLEN 128 and 256 a store that restarts at a register
   which does not begin a 64-byte beat waits forever; the host sees a timeout.  `u50_accept` tests restarts only at
   registers that do begin a beat (at an unaligned element, such as byte 65 for `e8`), so a PASS of FPGA-HW-06 does not certify
-  RVV demand paging.  The `vstart` decode edit above does not remove this limit.  RVV code under demand paging needs the fix
-  (`Phase2-Ocelot-Vstart-Fix`), BL and CF bitstreams rebuilt with it, and masked and unmasked regular stores that pass on both
-  at VLEN 128 and 256 with `vstart` in a register after the first of its beat (`e8`/`m8`, `vstart=32`, `vl>32`); scalar Linux
-  does not.
+  RVV demand paging.  The pinned Ocelot has the fix (HW-SAFE-01 item 3; RTL simulation results in `results/phase2/vstart_rvv/`).
+  RVV code under demand paging on the card needs BL and CF bitstreams rebuilt with it, and masked and unmasked regular stores
+  that pass on both at VLEN 128 and 256 with `vstart` in a register after the first of its beat (`e8`/`m8`, `vstart=32`,
+  `vl>32`); scalar Linux does not.
+* The BL kernels are not the Phase 1 BL netlist: their staged `tt_store_buffer.sv` has the VLEN-parameterized `vstart`
+  register-group decode that the CacheFlex overlay had at the time.  Without it the BL core restarted a multi-register store at the
+  wrong register when VLEN was not 256.  Now both variants take that file from the pinned Ocelot.
+
+### Limits of the vector unit
+
+* Guest code must not use `vlseg` / `vlsseg` at VLEN 512 and above, nor indexed loads and stores whose index is narrower than
+  the data with more than one index register (HW-SAFE-01, upstream errata).  The guest images here do neither;
+  `tests/sw/test_sw_compiler.py` checks the ones that `sw/` builds.
 * The other known gaps of the Ocelot vector unit are listed in `results/phase1/bl_qualification_report.md`.
 
 ### On-card tests
@@ -225,7 +246,7 @@ U50-S02, S03, S06, S08, S09 and S10 run directed Phase 2 programs and replay the
 
 The device has 871,680 LUTs.  The base_5 dynamic region, where the kernel must fit once it is linked into the platform, has
 704,000 (SLR0 351,000, SLR1 353,000).  Fmax is `1 / (period - WNS)` of the routed design, not a frequency that was run.
-The table is made from the receipts in `evidence/2026-12-24/20261224T132052Z-u50-soc-r5/`.
+The table is made from the receipts in `evidence/2026-12-24/20261224T132052Z-u50-soc-r5/`, which are of Ocelot `419cb949`.
 The kernels, checkpoints, logs and guest images of these builds are kept on the build host in
 `/workspace/cacheflex_u50_artifacts/u50-g5-20261224-r3/`, with a README and `SHA256SUMS`.
 
