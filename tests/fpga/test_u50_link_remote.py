@@ -60,6 +60,17 @@ def test_link_uses_the_platform_and_at_most_eight_threads(site):
     assert jobs * int(params["general.maxThreads"]) <= 8 and c[c.index("--vivado.impl.jobs") + 1] == "1"
 
 
+def test_link_implements_the_kernel_at_the_stated_clock(site, capsys):
+    """[clock] freqHz alone leaves a scalable platform clock at its default, and the kernel is implemented at 300 MHz"""
+    assert link(site) == 0
+    assert {c[c.index("--kernel_frequency") + 1] for c in calls(site)} == {"50"}
+    n = len(calls(site))
+    for text in ("[connectivity]\nnk=cacheflex_top:1:cacheflex_top\n", link_standins.CONFIG.replace("50000000", "33333333")):
+        (site / "kernels" / ORDER[0] / "link.cfg").write_text(text)
+        assert link(site) == 1 and "whole number of MHz" in capsys.readouterr().out
+    assert len(calls(site)) == n
+
+
 def test_link_stops_at_the_first_failure_and_never_keeps_an_old_xclbin(site):
     assert link(site) == 0
     (site / "kernels" / ORDER[2] / "cacheflex_top.xo").write_text("BROKEN")

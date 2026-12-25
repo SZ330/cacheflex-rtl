@@ -23,6 +23,10 @@ The hw.xsa of the platform holds the IP clk_metadata_adapter 1.0 (a wire from cl
 2019, and as plain Verilog of 2022.  Vivado 2025.1 prefers the first and cannot read it (Synth 8-5809).  The plain copy is taken
 out of that hw.xsa into OUT/platform_ip, which v++ searches first (--user_ip_repo_paths); link.json has its digests.
 
+The kernel clocks of this platform are scalable.  [clock] freqHz in link.cfg does not change them: v++ would implement the
+kernel at their default, 300 MHz.  Only --kernel_frequency constrains the implementation, so it is always given, with the clock
+that link.cfg states.
+
 A finished link is not a sign-off: v++ lowers a clock that does not meet timing instead of failing.  link_signoff.py therefore
 runs after each finished link (reports in OUT/<profile id>.link/signoff) and judges timing, CDC, clocks and digests; the
 BUILD-07b receipt (run_u50_soc.py receipts --link-dir OUT) judges the same files again.
@@ -77,13 +81,13 @@ def readable_adapter(xsa: Path) -> OrderedDict:
     return next((c for c in copies.values() if not any(b"begin_protected" in x for x in c.values())), OrderedDict())
 
 
-def command(vitis: Path, kernel: Path, out: Path, pid: str, xpfm: Path, threads: int, from_step=None, to_step=None,
+def command(vitis: Path, kernel: Path, out: Path, pid: str, xpfm: Path, threads: int, mhz: int, from_step=None, to_step=None,
             platform_ip: bool = False) -> list[str]:
     n = flow.threads(threads)
     jobs = 2 if n >= 4 else 1       # synthesis runs in parallel, each with its share of the threads
     wd = out / f"{pid}.link"
     return [str(vitis / "bin/v++"), "--link", "--target", "hw", "--platform", str(xpfm), "--config", str(kernel / "link.cfg"),
-            "--vivado.synth.jobs", str(jobs), "--vivado.impl.jobs", "1",
+            "--kernel_frequency", str(mhz), "--vivado.synth.jobs", str(jobs), "--vivado.impl.jobs", "1",
             "--vivado.param", f"general.maxThreads={n // jobs}", "--remote_ip_cache", str(out / "ip_cache"),
             *(["--user_ip_repo_paths", str(out / "platform_ip")] if platform_ip else []),
             "--temp_dir", str(wd / "tmp"), "--log_dir", str(wd / "logs"), "--report_dir", str(wd / "reports"), "--save-temps",
@@ -116,8 +120,12 @@ def link_one(kernel: Path, out: Path, pid: str, platform: Path | None = None, th
     if gone := [str(p) for p in files.values() if not p.is_file()]:
         print(f"[link] BLOCKED {pid}: {' and '.join(gone)} missing")
         return 2
+    mhz = link_signoff.stated_mhz(files["link.cfg"])
+    if not mhz or mhz != int(mhz):
+        print(f"[link] FAILED {pid}: {files['link.cfg']} does not state the clock of cacheflex_top.ap_clk as a whole number of MHz")
+        return 1
     adapter = readable_adapter(files["hw.xsa"])
-    argv = command(vitis, kernel, out, pid, xpfm, threads, from_step, to_step, bool(adapter))
+    argv = command(vitis, kernel, out, pid, xpfm, threads, int(mhz), from_step, to_step, bool(adapter))
     if dry_run:
         print(" ".join(map(shlex.quote, argv)))
         return 0
