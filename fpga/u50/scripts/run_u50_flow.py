@@ -383,12 +383,10 @@ def write_receipt(reg: dict, r: dict, out_dir: Path) -> list[str]:
     return validate_file(reg, path) + [f"config.{k} is missing: every new build receipt has it" for k in must if k not in r["config"]]
 
 
-SCOPES = {"out_of_context_no_shell": True, "platform_linked": False}      # config.build_scope: is there an ooc_clock_xdc
-
-
-def config_errors(cfg: dict) -> list[str]:
+def config_errors(cfg: dict, test_id: str) -> list[str]:
     """The two config fields that only U50 receipts have (VERIFICATION_SPEC section 5); the shared schema leaves `config` open.
-    Archived and board-test receipts may omit either, see write_receipt() for new build receipts."""
+    Archived and board-test receipts may omit either, see write_receipt() for new build receipts.  Only a build out of context
+    has a clock constraint of its own: not BUILD-07b, and not a profile that was never built, which has no build_scope."""
     errs, x, b = [], cfg.get("ooc_clock_xdc"), cfg.get("platform_blocker")
     if x is not None and not (
             isinstance(x, dict) and set(x) == {"path", "sha256", "clock", "period_ns"}
@@ -396,8 +394,8 @@ def config_errors(cfg: dict) -> list[str]:
             and isinstance(x["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", x["sha256"])
             and type(x["period_ns"]) in (int, float) and x["period_ns"] > 0):
         errs.append(f"config.ooc_clock_xdc is neither null nor {{path, sha256, clock, period_ns}}: {x!r}")
-    elif "ooc_clock_xdc" in cfg and cfg.get("build_scope") in SCOPES and (x is not None) != SCOPES[cfg["build_scope"]]:
-        errs.append(f"config.ooc_clock_xdc is {'null' if x is None else 'given'} for build_scope {cfg['build_scope']}")
+    elif "ooc_clock_xdc" in cfg and (x is not None) != (cfg.get("build_scope") == "out_of_context_no_shell" and test_id != "BUILD-07b"):
+        errs.append(f"config.ooc_clock_xdc is {'null' if x is None else 'given'} for {test_id} with build_scope {cfg.get('build_scope')}")
     if b is not None and not (isinstance(b, str) and b):
         errs.append(f"config.platform_blocker is neither null nor a text: {b!r}")
     return errs
@@ -408,7 +406,7 @@ def validate_file(reg: dict, path: Path) -> list[str]:
     r = json.loads(path.read_text())
     return (["schema: " + e for e in minischema.errors(schema, r)]
             + validate_receipt(r, reg, base_dir=str(path.parent), expected_environment=r.get("environment"))
-            + (config_errors(r["config"]) if isinstance(r.get("config"), dict) else []))
+            + (config_errors(r["config"], r.get("test_id")) if isinstance(r.get("config"), dict) else []))
 
 
 def add_artifact(r: dict, out_dir: Path, src: Path, kind: str, description: str) -> None:

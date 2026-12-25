@@ -7,7 +7,7 @@
 # and the check exits 0.  A failing preflight or domain test exits 1.
 set -uo pipefail
 CF_CHECK_NAME=check_linux
-# fresh-check: Phase4-U50-Deploy-G5 (TASK-22) r4
+# fresh-check: Phase4-U50-Deploy-G5 (TASK-22) r5
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 # shellcheck source=lib/domain_check.sh

@@ -578,6 +578,9 @@ def test_soc_receipts_of_a_failed_synthesis(tmp_path, monkeypatch):
     fp = got["BUILD-07a"]["measurements"]["fpga"]
     assert "synthesis failed" in got["BUILD-07a"]["blockers"][0]["reason"] and "xclbin" in json.dumps(got["BUILD-07b"])
     assert fp["wns_ns"] is fp["total"] is fp["per_slr"] is fp["cdc"] is fp["fpga_category"] is None
+    synth, place, linked = (got[t]["config"] for t in ("BUILD-06", "BUILD-07a", "BUILD-07b"))
+    assert place["build_scope"] == "out_of_context_no_shell" and place["ooc_clock_xdc"] == synth["ooc_clock_xdc"] is not None
+    assert (linked["build_scope"], linked["ooc_clock_xdc"]) == ("platform_linked", None)
 
 
 def test_soc_receipt_of_a_route_that_did_not_converge(tmp_path, monkeypatch):

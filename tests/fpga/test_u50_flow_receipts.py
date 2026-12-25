@@ -172,7 +172,8 @@ def test_soc_builds_are_complete_and_honest():
         elif r["status"] == "FAIL":
             assert r["measurements"]["fpga"]["status_reasons"], p
         if tid == "BUILD-07b" and r["status"] == "BLOCKED":
-            assert cfg["platform_blocker"] in r["blockers"][0]["reason"] and "k2f.xsl" in cfg["platform_blocker"], p
+            lacking = cfg["platform_blocker"]     # null on a host that has all that a link needs but did not finish one
+            assert (lacking or "no finished v++ --link") in r["blockers"][0]["reason"] and "k2f.xsl" in (lacking or "k2f.xsl"), p
         elif tid == "BUILD-07b":
             assert re.fullmatch("[0-9a-f]{64}", r["measurements"]["fpga"]["bitstream"]["sha256"]), p
 
@@ -307,6 +308,7 @@ def test_preflight_and_soc_blocked_emit_valid_receipts(tmp_path):
         assert not h.flow.validate_file(REG, p)
         if rec["test_id"].startswith("BUILD-"):
             assert rec["config"]["ooc_clock_xdc"] is None and "platform_blocker" in rec["config"], p
+            assert "build_scope" not in rec["config"], p
 
 
 def _fake_workdir(tmp_path, stage):
@@ -368,18 +370,25 @@ def test_a_new_build_receipt_must_have_both_fields(tmp_path, field):
     assert h.flow.validate_file(REG, tmp_path / "BUILD-06/manifest.json") == []
 
 
-@pytest.mark.parametrize("test_id,field", [("BUILD-06", None), ("BUILD-07a", None), ("BUILD-07b", "xdc")])
-def test_clock_constraint_must_match_the_build_scope(tmp_path, test_id, field):
-    """out of context: the constraint of the build; inside the shell: null, because the platform gives the clock"""
+@pytest.mark.parametrize("test_id,scope,given,ok", [
+    ("BUILD-06", "out_of_context_no_shell", False, False), ("BUILD-07a", "out_of_context_no_shell", False, False),
+    ("BUILD-07b", "platform_linked", True, False), ("BUILD-07b", "out_of_context_no_shell", True, False),
+    ("BUILD-06", None, True, False), ("BUILD-07a", None, True, False), ("BUILD-07b", None, True, False),
+    ("BUILD-06", None, False, True), ("BUILD-07a", None, False, True), ("BUILD-07b", None, False, True)])
+def test_clock_constraint_must_match_the_build_scope(tmp_path, test_id, scope, given, ok):
+    """out of context: the constraint of the build; inside the shell: null, because the platform gives the clock; without a
+    build_scope nothing was built, so there is no constraint either"""
     src = sorted((h.U50 / "evidence").glob("*/*-u50-soc-r*/OcelotReference128/%s/manifest.json" % test_id))[-1]
     shutil.copytree(src.parent, tmp_path / test_id)
     p = tmp_path / test_id / "manifest.json"
     r = h.load(p)
     assert h.flow.validate_file(REG, p) == []
-    r["config"]["ooc_clock_xdc"] = OOC_XDC if field else None
+    r["config"].update(ooc_clock_xdc=OOC_XDC if given else None, build_scope=scope)
+    if scope is None:
+        del r["config"]["build_scope"]
     p.write_text(json.dumps(r))
     errs = h.flow.validate_file(REG, p)
-    assert len(errs) == 1 and "ooc_clock_xdc" in errs[0] and r["config"]["build_scope"] in errs[0], errs
+    assert (errs == []) if ok else (len(errs) == 1 and "ooc_clock_xdc" in errs[0] and str(scope) in errs[0]), errs
 
 
 @pytest.mark.parametrize("what", ["negative_wns", "negative_whs", "black_box", "cdc_warning", "unconstrained",

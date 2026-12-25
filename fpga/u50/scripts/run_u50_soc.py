@@ -453,11 +453,12 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
     xpfm, vitis = flow.u50_platform(), link_u50.vitis_problem(link_u50.vitis_root())
     tried = link_attempt(args, prof["id"], wd) if linked else None
     link = link_signoff.judge(tried[0]) if tried and link_ended(tried[0]) else None
-    lacking = None if link else link_prerequisite()
+    lacking = None if link else link_prerequisite()     # what this host lacks; a link that nobody finished is in `unlinked` only
+    unlinked = lacking
     if linked and not (link or lacking):
-        lacking = f"no .xclbin and no in-shell timing: no finished v++ --link of this kernel against the U50 platform {PLATFORM} is recorded"
-    platform_blocker = flow.blocker(
-        f"no bitstream for {prof['id']}: {lacking}",
+        unlinked = f"no .xclbin and no in-shell timing: no finished v++ --link of this kernel against the U50 platform {PLATFORM} is recorded"
+    link_blocker = flow.blocker(
+        f"no bitstream for {prof['id']}: {unlinked}",
         f"a finished v++ --link of this kernel against {PLATFORM}",
         "; ".join(([f"platform {xpfm}, SHA-256 of the .xpfm {flow.sha256_file(xpfm)}"] if xpfm else
                    ["no U50 platform in PLATFORM_REPO_PATHS or /opt/xilinx/platforms"]) + ([vitis] if vitis else [])
@@ -475,7 +476,7 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
         status, blockers = "FAIL" if reasons else "PASS", []
     elif linked:
         ooc = "PASS" if status == "PASS" else status
-        blockers = [platform_blocker] + ([] if ooc == "PASS" else [flow.blocker(
+        blockers = [link_blocker] + ([] if ooc == "PASS" else [flow.blocker(
             f"the out-of-context implementation of {prof['id']} is {ooc}", "a PASS of BUILD-07a",
             "the BUILD-07a receipt of this profile in the same run", "resolve BUILD-07a first")])
         status = "BLOCKED"
@@ -577,7 +578,7 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
         fp["budgets"] = OrderedDict([("whole_chip", not chip), ("base_5_per_slr", reported and not over_slr(per_slr))])
     if status == "UNSUPPORTED":
         fp["unsupported_scope"], fp["hw015_evaluation"] = scope, lanes
-    fp["bitstream"] = f"BLOCKED: {lacking}" if lacking else "see the BUILD-07b receipt of this profile"
+    fp["bitstream"] = f"BLOCKED: {unlinked}" if unlinked else "see the BUILD-07b receipt of this profile"
     fp["status_reasons"] = reasons or infeasible
     r["measurements"]["clock_hz"] = r["config"]["clock_hz"]
     out_dir = flow.run_dir(args, prof["id"], test_id)

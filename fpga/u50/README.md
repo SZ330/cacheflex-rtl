@@ -305,11 +305,16 @@ after synthesis); and, after routing, WNS / TNS / WHS / THS / WPWS / TPWS >= 0 a
 FAIL with `measurements.fpga.status_reasons`.  A SoC build has two exceptions right after synthesis, and both stay visible in
 its receipt: the DRC rule UTLZ (over-utilization) only repeats the size of the netlist before `opt_design`, and
 register pins with a constant clock, which never toggle, are not counted as unconstrained.  A SoC that does not fit is
-UNSUPPORTED, not FAIL.  Every new build receipt has two fields that archived and board-test receipts may lack:
-`config.ooc_clock_xdc` (`{path, sha256, clock, period_ns}` of an out-of-context build; null inside the shell, and null in the
-BLOCKED receipts of a profile that was not built) and `config.platform_blocker` (what this host lacks for `v++ --link`, null
-when nothing).  Per-SLR LUT / FF / DSP / BRAM / URAM come from the pblock
-utilization after synthesis and from `report_utilization -slr` after routing.
+UNSUPPORTED, not FAIL.  Per-SLR LUT / FF / DSP / BRAM / URAM come from the pblock utilization after synthesis and from
+`report_utilization -slr` after routing.
+
+Every new build receipt has two fields that archived and board-test receipts may lack (`VERIFICATION_SPEC.md` section 5):
+
+* `config.ooc_clock_xdc` is the `{path, sha256, clock, period_ns}` of an out-of-context build, also in a BUILD-07a that is
+  BLOCKED because synthesis failed.  It is null in every BUILD-07b, and in the receipts of a profile that was never built, which
+  have no `config.build_scope` either.
+* `config.platform_blocker` is what this host lacks for `v++ --link`, whatever the status of the receipt, and null when it lacks
+  nothing.  A link that was not finished is named in `blockers[]` only.
 
 ## Integration decisions and open items
 

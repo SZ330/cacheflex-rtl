@@ -204,15 +204,19 @@ def test_a_failed_link_is_a_fail_and_not_blocked(build):
 
 
 def test_without_a_link_the_receipt_is_blocked(build):
-    """a link that was stopped at a step, or none at all: nothing is judged, and nothing on this host is missing"""
+    """a link that was stopped at a step, or none at all: nothing is judged.  This host has all that a link needs, so
+    platform_blocker is null and blockers[] says that the link is missing"""
     for step in (None, "vpl.synth"):
         if step:
             assert link(build, to_step=step) == 0
         got = gate(build)
         r = got["BUILD-07b"]
-        assert r["status"] == "BLOCKED" and "no finished v++ --link" in r["config"]["platform_blocker"]
-        assert got["BUILD-07a"]["config"]["platform_blocker"] is None
-        assert r["measurements"]["fpga"]["bitstream"].startswith("BLOCKED")
+        assert r["status"] == "BLOCKED" and "no finished v++ --link" in r["blockers"][0]["reason"]
+        assert {x["config"]["platform_blocker"] for x in got.values()} == {None} and len(got) == 3
+        assert (r["config"]["build_scope"], r["config"]["ooc_clock_xdc"]) == ("platform_linked", None)
+        bitstream = r["measurements"]["fpga"]["bitstream"]
+        assert bitstream.startswith("BLOCKED") and "no finished v++ --link" in bitstream
+        assert got["BUILD-07a"]["measurements"]["fpga"]["bitstream"] == "see the BUILD-07b receipt of this profile"
 
 
 @pytest.mark.parametrize("linked_by_it", [False, True])
