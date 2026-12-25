@@ -42,6 +42,7 @@
 
 Qualify FPGA synthesis, placement/routing, and on-card execution in **ascending VLEN order `128 → 256 → 512 → 1024 → 2048`** separately for BL and CF (`SPEC.md` §4). Report per-SLR LUT/FF/BRAM/URAM/DSP, WNS/TNS, achieved clock, congestion, serialized beats, and bitstream SHA-256.
 
+- **Flow-A Vitis Link & Timing/CDC Gate (`BUILD-07b`):** `BUILD-07b` PASS requires the full Flow-A link sign-off (`fpga/u50/scripts/link_signoff.py`): a completed `v++ --link`, routed setup/hold/pulse-width timing clean inside the shell (`WNS >= 0`, `TNS >= 0`, `WHS >= 0`, `THS >= 0`, `WPWS >= 0`, `TPWS >= 0`), zero unrouted nets and zero black boxes, every clock listed in the `.xclbin` AND `ap_clk` in the routed checkpoint reaching at least the stated kernel clock frequency, SHA-256 checksums of `.xo`, `link.cfg`, `.xpfm`, `hw.xsa`, and `.xclbin`, and a `report_cdc` of the kernel instance with zero Critical, Warning, unclocked, or unconstrained CDC endpoints (while archiving the whole-design `report_cdc` alongside it).
 - **Separate FPGA status categories (never collapse into one Boolean):**
   - `FPGA_ELABORATION_PASS` → `FPGA_SYNTHESIS_PASS` → `FPGA_TIMING_PASS` → `FPGA_FUNCTIONAL_PASS` → `SPM_OS_PASS` → `CACHEFLEX_MECHANISM_EQUIVALENT`.
   - Board readiness tags: `U50_BOARD_READY`, `U50_SCALAR_READY`, `U50_RVV_{128,256,512,1024,2048}_READY`, `U50_CF_FUNCTIONAL_{...}`, `U50_CF_FULL_MECHANISM_{...}`, `U50_OS_READY`.
