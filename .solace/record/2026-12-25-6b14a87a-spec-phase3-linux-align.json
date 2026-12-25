@@ -1,0 +1,923 @@
+{
+  "version": 2,
+  "details": "Carry and land the 5 Phase-3 Linux cross-spec clarifications atomically onto solace/integration: (1) record the ratified decision entry in contracts/decision_log.md covering G5L-RTL Phase-1 BL simulator SHA binding across vector-only BL fixes, G5C-RTL + scripts/flows/rtl_linux.sh ownership by downstream Phase3-Linux-CF-RTL, single no-map reserved-memory DTB node restricted strictly to exact union [0x8F000000, 0x8FF00000) for HOST_SHARED + RUN_PARAMS (R12, U50_FPGA_HOST_SPEC.md §4 line 104), /dev/cacheflex ioctl error precedence (opening-process fd ownership check first -> -EPERM on fork-inherited fd before reading user pointers; then owner version word -> -EFAULT if unreadable, -EPROTO on major/newer-minor mismatch while older minor accepted; then absent HW -> QUERY_CAPS succeeds with CF_CAP_SPM cleared contingent on full 32-byte copy_to_user or -EFAULT, non-QUERY_CAPS ioctls -> -EOPNOTSUPP even for unprivileged fd owners; then operation privilege -> -EPERM; remaining payload validation last), and pinning the exact host/Chipyard conda riscv64-unknown-linux-gnu toolchain package name, version, binary path, and SHA-256 hash probed on this host; (2) update the gate label at scripts/check_linux.sh:15 from LNX-T01..T10 to LNX-T01..T16 to match OS_LINUX_SPEC.md; (3) avoid unnecessary edits to contracts/interface_registry.json unless an existing field contradicts these clarifications, and verify all project checks pass cleanly.",
+  "depends_on": [
+    "Phase0-Contracts-Checks 2",
+    "Spec-SYS22-G5L-Parallel"
+  ],
+  "replaces": null,
+  "implements": [
+    "spec:system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+    "spec:system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+    "spec:microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01",
+    "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi",
+    "spec:build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism"
+  ],
+  "spec_edits": [
+    {
+      "id": "SPE-633",
+      "spec": "system",
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+      "reason": "Moved fork-inherited fd ownership check (-EPERM, contracts/interface_registry.json:1674) to step 1 ahead of reading the caller's version word in ISA_ABI_SPEC.md §5 (ABI-LNX-04), so an inherited-fd ioctl with an unreadable version pointer returns -EPERM rather than -EFAULT, and version rules then apply to owner requests. All other four edits unchanged (previously cleared with no blocking findings).",
+      "approved_by": "agent:ses_my3ddkmzvd3c52253e87",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/SPEC.md\n+++ b/specs_cacheflex/SPEC.md\n@@ -74,6 +74,7 @@ All hardware, RTL simulation, synthesis, place-and-route, physical U50, and gues\n     - *Two-step sequential diagnostic gate before parallel research widths:* All 16 `G5L-RTL` cells MUST first **PASS** at `VLEN=128` (`results/phase3/vlen_128/qualification.details.json`) before launching `VLEN=256`, and all 16 `G5L-RTL` cells MUST then **PASS** at `VLEN=256` (`results/phase3/vlen_256/qualification.details.json`) before launching any of `512`, `1024`, or `2048`. Only after both `128` and `256` have sequentially passed all 16 `G5L-RTL` cells may `512`, `1024`, and `2048` run **concurrently in parallel** (3 Verilator processes total).\n     - *Provenance, rationale & verification evidence (`SPEC.md` §2):* Each research width MUST run its unmodified Phase-1 BL simulator binary (`results/phase1/vlen_{512,1024,2048}/build_receipt.json`), execute all 16 `G5L-RTL` cells, record both `VLEN=128` and `VLEN=256` 16/16 `PASS` prerequisites in its `<run-dir>/sequence.json`, and emit independent `RESULT_SCHEMA`-validated receipts before finalizing cross-width aggregates (`summarize.py`). If any of `512/1024/2048` fails, diagnose, fix, and requalify per the standard rule. *Rationale:* `linux_bl` boots the identical pinned `LINUX_SCALAR_ONLY` guest bundle (`V` unadvertised in DTB, driver fail-closed `backend=none`) exercising only scalar RV64, Sv39, CLINT/PLIC, and normal-L2 paths on unmodified Phase-1 BL simulators; once `128` and `256` pass all 16 `G5L-RTL` cells sequentially, the three independent research-width simulators share no mutable state and parallel execution preserves identical per-width coverage and provenance while reducing wall time ~3×. *Evidence:* Phase-1 BL builds (`build_receipt.json`) and kernel-required **core-subset** receipts (`results/phase1/vlen_{128,256,512,1024,2048}/core_subset.json`: `772/772`, `772/772`, `756/756`, `737/737`, `724/724` core checks including `scalar` 11/11 `PASS` at all five widths; `DIAGNOSTIC_BRINGUP` at `128/256`, `FUNCTIONAL_SUBSET` at `512/1024/2048`) **PASSED** at all five widths while **full-RVV `G1` remains OPEN (`FAIL`)** at every width due to documented supplied-BL ext-tier RVV gaps and unfixed `vstart != 0` restart probes (`results/phase1/bl_qualification_report.md:11-12`, which is why `G5L-RTL` runs `LINUX_SCALAR_ONLY` with `LNX-T10` `BLOCKED`); Phase-3 `VLEN=128` passed 16/16 `G5L-RTL` cells (`results/phase3/vlen_128/qualification.json`, SHA-256 `aeb5e8080d3d9aae1d51a9824a2de63f13864caa05142a561acc437131b1a776`, 139,659,099 cycles, `rtl_errors=0`, 46,006.08 s wall); and the mandatory `results/phase3/vlen_256/qualification.details.json` 16/16 `PASS` gate is enforced before `512/1024/2048` launch. This exception applies strictly to `G5L-RTL` (`linux_bl`) and does not relax `SYS-22` for `G3` (`CF` RTL), `G5C-RTL` (`linux_cf_*`), or U50 board flows.\n - `128` and `256` are mandatory diagnostic bring-up configurations, **not** substitutes for `512/1024/2048`. Extra performance runs at `128/256` are labeled `PROJECT_EXTENSION` and do not alter the 191-cell Arm reference suite or the 156-cell L2 grid.\n+- **Simulator-Revision Binding for `G5L-RTL` (`LINUX_SCALAR_ONLY`):** `G5L-RTL` scalar-only Linux boot receipts are bound to the Phase-1 BL simulator SHA recorded in their build receipt; a subsequent BL RTL change that only affects RVV vector memory operations (such as the `vstart != 0` vector-store fix) does not invalidate passing `G5L-RTL` (`LINUX_SCALAR_ONLY`, `V` disabled) receipts and does not require a `G5L-RTL` rerun. `G5C-RTL` (RVV + CacheFlex Linux) MUST execute against the current CacheFlex + `vstart`-fixed RTL.\n - RVV's runtime active element count `vl` is distinct from fixed architectural `VLEN`.\n \n ## 5. Continuous Single-Run Phased Execution Roadmap"
+    },
+    {
+      "id": "SPE-634",
+      "spec": "system",
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+      "reason": "Moved fork-inherited fd ownership check (-EPERM, contracts/interface_registry.json:1674) to step 1 ahead of reading the caller's version word in ISA_ABI_SPEC.md §5 (ABI-LNX-04), so an inherited-fd ioctl with an unreadable version pointer returns -EPERM rather than -EFAULT, and version rules then apply to owner requests. All other four edits unchanged (previously cleared with no blocking findings).",
+      "approved_by": "agent:ses_my3ddkmzvd3c52253e87",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/SPEC.md\n+++ b/specs_cacheflex/SPEC.md\n@@ -108,6 +108,7 @@ To preserve unified cost tracking, decision lineage, and provenance in a **singl\n - `SYS-17` Build and boot a real RV64 Linux kernel (Image + initramfs/PID 1 + DTB + OpenSBI + timer/IRQ/MMU/console) on the selected Ocelot/Chipyard SoC, first normal L2, then with CacheFlex RTL present and enabled.\n - `SYS-18` Deliver Linux CacheFlex integration: privileged kernel allocation, versioned userspace UAPI (`/dev/cacheflex`), precise RVV/SPM exception handling, scheduler context save/restore, isolation, teardown cleanup, and paired BL/CF GEMM/attention/L2 workloads.\n - `SYS-19` Develop and test the OS and compiler as full co-design products; scalar-only Linux boot is an intermediate milestone (`LINUX_SCALAR_ONLY`), never final Linux+CacheFlex completion.\n+  - **Milestone Ownership (`G5L-RTL` vs. `G5C-RTL`):** When `G5L-RTL` executes in parallel with Phase-2 CacheFlex RTL, the initial Phase-3 Linux boot/driver work item (`Phase3-Linux-Boot-Stack`) owns `G5L-RTL` (`LINUX_SCALAR_ONLY` boot + `/dev/cacheflex` kernel driver/UAPI/rootfs software stack), while the downstream Phase-3 Linux+CacheFlex RTL integration work item (`Phase3-Linux-CF-RTL`, depending on both `G5L-RTL` and landed Phase-2 CacheFlex + `vstart`-fixed RTL) owns `scripts/flows/rtl_linux.sh` (`rtl-linux-{128,256,512,1024,2048}`) and the `G5C-RTL` runs.\n - `SYS-20` Independently measure conventional L2 vs CacheFlex L2/SPM performance using the 156-cell protocol in `BENCHMARK_PERF_SPEC.md` preserving the same physical private-L2 SRAM.\n - `SYS-21` Use `SZ330/chipyard` and `SZ330/riscv-ocelot` as authoritative implementation sources, preserving existing corrective work while independently revalidating all claims.\n - `SYS-22` Enforce the ascending VLEN qualification sequence `128 → 256 → 512 → 1024 → 2048` independently per stage and variant (BL before CF), subject strictly to the human-approved `G5L-RTL` parallel `512/1024/2048` exception after `128` and `256` sequentially pass all 16 `G5L-RTL` cells defined in §4 (`DEC-SYS22-G5L-PARALLEL-2026-12-22`)."
+    },
+    {
+      "id": "SPE-635",
+      "spec": "microarch_hw",
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01",
+      "reason": "Moved fork-inherited fd ownership check (-EPERM, contracts/interface_registry.json:1674) to step 1 ahead of reading the caller's version word in ISA_ABI_SPEC.md §5 (ABI-LNX-04), so an inherited-fd ioctl with an unreadable version pointer returns -EPERM rather than -EFAULT, and version rules then apply to owner requests. All other four edits unchanged (previously cleared with no blocking findings).",
+      "approved_by": "agent:ses_my3ddkmzvd3c52253e87",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/MICROARCH_HW_SPEC.md\n+++ b/specs_cacheflex/MICROARCH_HW_SPEC.md\n@@ -79,6 +79,7 @@ Bridge Engine     --->  Coordinated regular + SPM queues ----------------^\n - `MEM-012..017` Guard all HBM master requests against out-of-range guest addresses; hold CPU reset until `HBM_READY`; enforce AXI 4 KiB burst boundaries, strobes, IDs, timeouts, explicit SLR0/SLR1 CDC constraints, documented HBM ECC policy, and mandatory `HBM_CATTRIP_LS` wiring.\n   - *Ratified guest physical map (aligned to verified Chipyard DTB & U50 shell in `contracts/interface_registry.json`):* Debug `0x0000_0000`, Error `0x0000_3000`, BootROM `0x0001_0000`, SerialTL `0x0002_0000`, MMIO `0x0200_0000`–`0x5FFF_FFFF` (CLINT `0x0200_0000`, L2 Control `0x0201_0000`, PLIC `0x0C00_0000`, UART `0x5400_0000`), and guest RAM / HBM2 starting `0x8000_0000` (bounded by actual shell aperture).\n - `MEM-018..021` Prove alternating host/guest DMA ownership at cold and warm cache; reset/cancel cannot expose uninitialized buffers; isolate SPM from guest physical HBM/MMIO; `spm_cp`/`spm_wb` handle dirty L1/L2 lines coherently.\n+- `MEM-LNX-02` **Guest DTB `reserved-memory` Consolidation (`HOST_SHARED` + `RUN_PARAMS`):** Consistent with the `R12` reservation rule in `U50_FPGA_HOST_SPEC.md` §4 (line 104) and `contracts/interface_registry.json`, a guest Linux DTB MAY reserve contiguous `HOST_SHARED` and `RUN_PARAMS` using a single `no-map` `reserved-memory` node limited strictly to their exact union `[0x8F000000, 0x8FF00000)` (never extending into the adjacent spill pool or mailbox regions), with both regions' frozen base addresses and sizes unchanged.\n - `MEM-LNX-01` Provide valid Linux RAM/reserved-memory DTB entries (firmware, kernel, initramfs, DTB, DMA, spill backing); SPM ways remain a kernel-managed slot namespace, never Linux page frames.\n \n ## 5. CPU & U50 Readiness Checklist (`CPU-01` – `CPU-18`, `U50-CPU-01` – `U50-CPU-07`)"
+    },
+    {
+      "id": "SPE-636",
+      "spec": "isa_abi",
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi",
+      "reason": "Moved fork-inherited fd ownership check (-EPERM, contracts/interface_registry.json:1674) to step 1 ahead of reading the caller's version word in ISA_ABI_SPEC.md §5 (ABI-LNX-04), so an inherited-fd ioctl with an unreadable version pointer returns -EPERM rather than -EFAULT, and version rules then apply to owner requests. All other four edits unchanged (previously cleared with no blocking findings).",
+      "approved_by": "agent:ses_my3ddkmzvd3c52253e87",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/ISA_ABI_SPEC.md\n+++ b/specs_cacheflex/ISA_ABI_SPEC.md\n@@ -81,6 +81,7 @@ int cf_spm_fence(cf_spm_handle_t h);\n ```\n \n - **Linux UAPI (`ABI-LNX-01..03`):** Expose `/dev/cacheflex` with versioned `ioctl` commands (`QUERY_CAPS`, `ALLOC`, `COPY_IN`, `COPY_OUT`, `FENCE`, `RELEASE`, `STATUS`) generated from a single UAPI header. Validate user pointers, sizes, alignment, handle generations, `fork`/`exec` policy (handles closed/invalidated on `exec`; not shared unsafely across `fork`), and fail closed (`ENOTSUP`) on hardware lacking CacheFlex.\n+- **`/dev/cacheflex` Error Precedence (`ABI-LNX-04`):** Driver `ioctl` validation MUST enforce strict fail-closed precedence while preserving inherited-fd rejection, `QUERY_CAPS` discovery, and backward-compatible minor-version rules (`contracts/interface_registry.json`): (1) fd-ownership validation (separate from operation privilege) runs first, before dereferencing any user pointer, and returns `-EPERM` for any ioctl on a `fork`-inherited fd whose owning opening process/address space does not match the caller; (2) for requests from the fd owner, reading the caller's UAPI version word runs next (returning `-EFAULT` if unreadable), followed by version comparison returning `-EPROTO` on major mismatch or unsupported newer minor version while accepting matching major with equal or older supported minor version; (3) absent/unsupported CacheFlex hardware is handled next — `QUERY_CAPS` populates capabilities with `CF_CAP_SPM` cleared and succeeds only if copying the full 32-byte response to userspace succeeds (returning `-EFAULT` on copy failure), whereas all non-`QUERY_CAPS` ioctls (`ALLOC`, `COPY_IN`, `COPY_OUT`, `FENCE`, `RELEASE`, `STATUS`) return `-EOPNOTSUPP` (`-ENOTSUP`), including for unprivileged fd owners; (4) operation privilege/capability checks (`-EPERM`) follow; (5) remaining payload copy/argument, user-pointer, alignment, handle, and quota validation (`-EFAULT`/`-EINVAL`/`-ENOSPC`/`-EBUSY`) runs last.\n - **Host vs. Guest Boundary:** Host PCIe/XRT control registers (`U50_FPGA_HOST_SPEC.md`) are completely distinct from guest CacheFlex CSRs. Host DMA into guest HBM is non-coherent; explicit cache clean/invalidate and DMA sync handoffs are mandatory.\n \n ---"
+    },
+    {
+      "id": "SPE-637",
+      "spec": "build_repro",
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism",
+      "reason": "Moved fork-inherited fd ownership check (-EPERM, contracts/interface_registry.json:1674) to step 1 ahead of reading the caller's version word in ISA_ABI_SPEC.md §5 (ABI-LNX-04), so an inherited-fd ioctl with an unreadable version pointer returns -EPERM rather than -EFAULT, and version rules then apply to owner requests. All other four edits unchanged (previously cleared with no blocking findings).",
+      "approved_by": "agent:ses_my3ddkmzvd3c52253e87",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/BUILD_REPRO_SPEC.md\n+++ b/specs_cacheflex/BUILD_REPRO_SPEC.md\n@@ -97,4 +97,5 @@ Store every run under `out/<date>/<run_id>/<profile>/` with `manifest.json` (val\n   - Chisel / Scala: `/workspace/local_tools/bin/chisel-env.sh` (`sbt`, `firtool 1.99.1`, `mill`, `java`)\n   - AMD Vivado & Vitis 2025.1: `/opt/eda_tools/AMD/2025.1/{Vivado,Vitis}/bin` (`module load vivado/25.1`)\n   - Host C/C++: `module load gcc/gcc14` (`/opt/rh/gcc-toolset-14/root/usr/bin`)\n+  - RV64 Linux guest cross-toolchain (`riscv64-unknown-linux-gnu-*`): sourced from the pinned host/Chipyard conda toolchain package; Phase-3 build scripts and provenance receipts MUST record and pin the exact conda package name, version, binary path, and SHA-256 hash alongside kernel/OpenSBI/rootfs SHAs (`LNX-023`).\n - **Server-Safety Cap:** Keep `TMPDIR` and build/sbt/ivy caches on `/data2` (root `/` has limited space) and cap per-job parallelism (`make -j8` to `-j16` max, `SBT_OPTS=\"-Xmx8g -Xss8m\"`, never unbounded `-j` or `-j$(nproc)`)."
+    },
+    {
+      "id": "SPE-638",
+      "spec": "system",
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+      "reason": "Refine SPE-633 and SPE-637 per Spec-Phase3-Linux-Align's audit: (1) clarify SPEC.md §4 simulator-revision binding covers BL RTL edits to shared LSU logic that are inert when no RVV vector memory operation is in flight (such as Boom commit 5ae92d94 in the vstart-fix series); (2) name the exact probed ucb-bar riscv-tools 1.0.3 (0_h1234567_ga1b1b14) conda package and its cached mpfr/gmp/mpc/flex runtime library dependencies in BUILD_REPRO_SPEC.md §4, assigning the host_probe.py extension to Phase3-Linux-Boot-Stack. No spec changes needed for ABI-LNX-04 (Phase3-Linux-Boot-Stack will fix cf_main.c before landing, and contracts/interface_registry.json can add ABI-LNX-04 on the next registry revision).",
+      "approved_by": "agent:ses_my3dwu5rcg7456443390",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/SPEC.md\n+++ b/specs_cacheflex/SPEC.md\n@@ -74,7 +74,7 @@ All hardware, RTL simulation, synthesis, place-and-route, physical U50, and gues\n     - *Two-step sequential diagnostic gate before parallel research widths:* All 16 `G5L-RTL` cells MUST first **PASS** at `VLEN=128` (`results/phase3/vlen_128/qualification.details.json`) before launching `VLEN=256`, and all 16 `G5L-RTL` cells MUST then **PASS** at `VLEN=256` (`results/phase3/vlen_256/qualification.details.json`) before launching any of `512`, `1024`, or `2048`. Only after both `128` and `256` have sequentially passed all 16 `G5L-RTL` cells may `512`, `1024`, and `2048` run **concurrently in parallel** (3 Verilator processes total).\n     - *Provenance, rationale & verification evidence (`SPEC.md` §2):* Each research width MUST run its unmodified Phase-1 BL simulator binary (`results/phase1/vlen_{512,1024,2048}/build_receipt.json`), execute all 16 `G5L-RTL` cells, record both `VLEN=128` and `VLEN=256` 16/16 `PASS` prerequisites in its `<run-dir>/sequence.json`, and emit independent `RESULT_SCHEMA`-validated receipts before finalizing cross-width aggregates (`summarize.py`). If any of `512/1024/2048` fails, diagnose, fix, and requalify per the standard rule. *Rationale:* `linux_bl` boots the identical pinned `LINUX_SCALAR_ONLY` guest bundle (`V` unadvertised in DTB, driver fail-closed `backend=none`) exercising only scalar RV64, Sv39, CLINT/PLIC, and normal-L2 paths on unmodified Phase-1 BL simulators; once `128` and `256` pass all 16 `G5L-RTL` cells sequentially, the three independent research-width simulators share no mutable state and parallel execution preserves identical per-width coverage and provenance while reducing wall time ~3×. *Evidence:* Phase-1 BL builds (`build_receipt.json`) and kernel-required **core-subset** receipts (`results/phase1/vlen_{128,256,512,1024,2048}/core_subset.json`: `772/772`, `772/772`, `756/756`, `737/737`, `724/724` core checks including `scalar` 11/11 `PASS` at all five widths; `DIAGNOSTIC_BRINGUP` at `128/256`, `FUNCTIONAL_SUBSET` at `512/1024/2048`) **PASSED** at all five widths while **full-RVV `G1` remains OPEN (`FAIL`)** at every width due to documented supplied-BL ext-tier RVV gaps and unfixed `vstart != 0` restart probes (`results/phase1/bl_qualification_report.md:11-12`, which is why `G5L-RTL` runs `LINUX_SCALAR_ONLY` with `LNX-T10` `BLOCKED`); Phase-3 `VLEN=128` passed 16/16 `G5L-RTL` cells (`results/phase3/vlen_128/qualification.json`, SHA-256 `aeb5e8080d3d9aae1d51a9824a2de63f13864caa05142a561acc437131b1a776`, 139,659,099 cycles, `rtl_errors=0`, 46,006.08 s wall); and the mandatory `results/phase3/vlen_256/qualification.details.json` 16/16 `PASS` gate is enforced before `512/1024/2048` launch. This exception applies strictly to `G5L-RTL` (`linux_bl`) and does not relax `SYS-22` for `G3` (`CF` RTL), `G5C-RTL` (`linux_cf_*`), or U50 board flows.\n - `128` and `256` are mandatory diagnostic bring-up configurations, **not** substitutes for `512/1024/2048`. Extra performance runs at `128/256` are labeled `PROJECT_EXTENSION` and do not alter the 191-cell Arm reference suite or the 156-cell L2 grid.\n-- **Simulator-Revision Binding for `G5L-RTL` (`LINUX_SCALAR_ONLY`):** `G5L-RTL` scalar-only Linux boot receipts are bound to the Phase-1 BL simulator SHA recorded in their build receipt; a subsequent BL RTL change that only affects RVV vector memory operations (such as the `vstart != 0` vector-store fix) does not invalidate passing `G5L-RTL` (`LINUX_SCALAR_ONLY`, `V` disabled) receipts and does not require a `G5L-RTL` rerun. `G5C-RTL` (RVV + CacheFlex Linux) MUST execute against the current CacheFlex + `vstart`-fixed RTL.\n+- **Simulator-Revision Binding for `G5L-RTL` (`LINUX_SCALAR_ONLY`):** `G5L-RTL` scalar-only Linux boot receipts are bound to the Phase-1 BL simulator SHA recorded in their build receipt; a subsequent BL RTL change that alters behaviour only in cycles where an RVV vector memory operation is in flight (including edits to shared LSU logic that are inert when no vector memory operation is active, such as Boom commit `5ae92d94` in the `vstart != 0` vector-store fix series) does not invalidate passing `G5L-RTL` (`LINUX_SCALAR_ONLY`, `V` disabled) receipts and does not require a `G5L-RTL` rerun. `G5C-RTL` (RVV + CacheFlex Linux) MUST execute against the current CacheFlex + `vstart`-fixed RTL.\n - RVV's runtime active element count `vl` is distinct from fixed architectural `VLEN`.\n \n ## 5. Continuous Single-Run Phased Execution Roadmap"
+    },
+    {
+      "id": "SPE-639",
+      "spec": "build_repro",
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism",
+      "reason": "Refine SPE-633 and SPE-637 per Spec-Phase3-Linux-Align's audit: (1) clarify SPEC.md §4 simulator-revision binding covers BL RTL edits to shared LSU logic that are inert when no RVV vector memory operation is in flight (such as Boom commit 5ae92d94 in the vstart-fix series); (2) name the exact probed ucb-bar riscv-tools 1.0.3 (0_h1234567_ga1b1b14) conda package and its cached mpfr/gmp/mpc/flex runtime library dependencies in BUILD_REPRO_SPEC.md §4, assigning the host_probe.py extension to Phase3-Linux-Boot-Stack. No spec changes needed for ABI-LNX-04 (Phase3-Linux-Boot-Stack will fix cf_main.c before landing, and contracts/interface_registry.json can add ABI-LNX-04 on the next registry revision).",
+      "approved_by": "agent:ses_my3dwu5rcg7456443390",
+      "state": "LANDED",
+      "diff": "--- a/specs_cacheflex/BUILD_REPRO_SPEC.md\n+++ b/specs_cacheflex/BUILD_REPRO_SPEC.md\n@@ -97,5 +97,5 @@ Store every run under `out/<date>/<run_id>/<profile>/` with `manifest.json` (val\n   - Chisel / Scala: `/workspace/local_tools/bin/chisel-env.sh` (`sbt`, `firtool 1.99.1`, `mill`, `java`)\n   - AMD Vivado & Vitis 2025.1: `/opt/eda_tools/AMD/2025.1/{Vivado,Vitis}/bin` (`module load vivado/25.1`)\n   - Host C/C++: `module load gcc/gcc14` (`/opt/rh/gcc-toolset-14/root/usr/bin`)\n-  - RV64 Linux guest cross-toolchain (`riscv64-unknown-linux-gnu-*`): sourced from the pinned host/Chipyard conda toolchain package; Phase-3 build scripts and provenance receipts MUST record and pin the exact conda package name, version, binary path, and SHA-256 hash alongside kernel/OpenSBI/rootfs SHAs (`LNX-023`).\n+  - RV64 Linux guest cross-toolchain (`riscv64-unknown-linux-gnu-*`): `ucb-bar` `riscv-tools 1.0.3` (`0_h1234567_ga1b1b14`, unpacked in the host/Chipyard conda cache), run with the cached `mpfr`, `gmp`, `mpc`, and `flex` conda runtime libraries (`libmpfr.so.6`, `libfl.so.2`, etc.) on `LD_LIBRARY_PATH`; Phase-3 build scripts, `contracts/decision_log.md`, and provenance receipts MUST record and pin the exact conda package names, versions, binary paths, and SHA-256 hashes (including those shared-library packages) alongside kernel/OpenSBI/rootfs SHAs (`LNX-023`), with `scripts/lib/host_probe.py` (`check-host`) extended to probe this toolchain in `Phase3-Linux-Boot-Stack`.\n - **Server-Safety Cap:** Keep `TMPDIR` and build/sbt/ivy caches on `/data2` (root `/` has limited space) and cap per-job parallelism (`make -j8` to `-j16` max, `SBT_OPTS=\"-Xmx8g -Xss8m\"`, never unbounded `-j` or `-j$(nproc)`)."
+    }
+  ],
+  "spec_reads": [
+    {
+      "spec": "system",
+      "path": "specs_cacheflex/SPEC.md",
+      "blob": "93c834bae82c91600fdd5da6ab8aeccb69386aa8",
+      "lines": [
+        [
+          58,
+          116
+        ]
+      ],
+      "sections": [
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/5-continuous-single-run-phased-execution-roadmap",
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23"
+      ],
+      "source": "observed",
+      "version": "4"
+    },
+    {
+      "spec": "microarch_hw",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "blob": "fa6e501edea83990b697afa2cd3effae65afff77",
+      "lines": [
+        [
+          68,
+          84
+        ]
+      ],
+      "sections": [
+        "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01"
+      ],
+      "source": "observed",
+      "version": "9"
+    },
+    {
+      "spec": "isa_abi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "blob": "f821bbc770eafa085cfd46642abf47a66fa336a5",
+      "lines": [
+        [
+          68,
+          88
+        ]
+      ],
+      "sections": [
+        "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi"
+      ],
+      "source": "observed",
+      "version": "6"
+    },
+    {
+      "spec": "build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "blob": "5e48351d6a9e2a64d0072d2e07b843baccf3271f",
+      "lines": [
+        [
+          93,
+          101
+        ]
+      ],
+      "sections": [
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism"
+      ],
+      "source": "observed",
+      "version": "1"
+    },
+    {
+      "spec": "u50_fpga_host",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "blob": "aecdb299703edc376bf8357b9fd3afdbba5d951b",
+      "lines": [
+        [
+          86,
+          107
+        ]
+      ],
+      "sections": [
+        "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02"
+      ],
+      "source": "observed",
+      "version": "8"
+    },
+    {
+      "spec": "os_linux",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "blob": "d83aaadac5e6768ae9cfa50eb76c27469c872c1b",
+      "lines": [
+        [
+          37,
+          52
+        ]
+      ],
+      "sections": [
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "os_linux",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "blob": "d83aaadac5e6768ae9cfa50eb76c27469c872c1b",
+      "lines": null,
+      "sections": [
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/1-boot-rom-firmware-image-loader-fw-001-fw-014",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/2-guest-os-services-protection-context-switch-protocol-osk-001-osk-020",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026",
+        "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026/mandatory-linux-test-matrix-lnx-t01-lnx-t16"
+      ],
+      "source": "observed",
+      "version": "5"
+    },
+    {
+      "spec": "verification",
+      "path": "specs_cacheflex/VERIFICATION_SPEC.md",
+      "blob": "547b425576af7e06e8ed5e85d195d139e371db98",
+      "lines": null,
+      "sections": [
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/1-independent-oracles-verification-principles",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/2-directed-isa-safety-randomized-fuzzer-suite-v-001-v-025",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/3-cross-domain-dual-lsq-memory-ordering-suite-o-01-o-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/4-simulation-linux-cross-stack-integration-gates-sim-v-lnx-it",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/5-physical-alveo-u50-acceptance-suites-u50-fpga-hw-01-12",
+        "verification#verificationspec-md-oracles-rtl-sim-integration-u50-test-suites-result-receipt-schema/6-machine-readable-result-receipt-contract-resultschema"
+      ],
+      "source": "observed",
+      "version": "14"
+    },
+    {
+      "spec": "system",
+      "path": "specs_cacheflex/SPEC.md",
+      "blob": "a14a2d5dbe4ce6fa9063b46c216cfc066d57075a",
+      "lines": [
+        [
+          58,
+          79
+        ]
+      ],
+      "sections": [
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23"
+      ],
+      "source": "delivery",
+      "version": "4"
+    },
+    {
+      "spec": "build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "blob": "17a19b638bbe7b1e4a3b2ecb999b53c92dbec883",
+      "lines": [
+        [
+          93,
+          101
+        ]
+      ],
+      "sections": [
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism"
+      ],
+      "source": "delivery",
+      "version": "1"
+    },
+    {
+      "spec": "system",
+      "path": "specs_cacheflex/SPEC.md",
+      "blob": "a14a2d5dbe4ce6fa9063b46c216cfc066d57075a",
+      "lines": [
+        [
+          58,
+          79
+        ]
+      ],
+      "sections": [
+        "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23"
+      ],
+      "source": "observed",
+      "version": "4"
+    },
+    {
+      "spec": "build_repro",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "blob": "17a19b638bbe7b1e4a3b2ecb999b53c92dbec883",
+      "lines": [
+        [
+          93,
+          101
+        ]
+      ],
+      "sections": [
+        "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism"
+      ],
+      "source": "observed",
+      "version": "1"
+    }
+  ],
+  "summary_for_later": "R13 in contracts/decision_log.md is the reference for the Phase-3 Linux clarifications and toolchain pins. Verify with run_check on contracts, verif-oracle, sw-compiler, host-sw, rtl-sim, linux-os and fpga-u50; if the landing gate refuses cached results, add a one-line fresh-check comment to the matching scripts/check_*.sh. Toolchain: /workspace/.conda/pkgs/riscv-tools-1.0.3-0_h1234567_ga1b1b14/riscv-tools/bin/riscv64-unknown-linux-gnu-gcc, with the lib directories of mpfr-4.2.2-ha2cb11d_1, gmp-6.3.0-hfd2156b_3, mpc-1.4.1-ha2cb11d_0 and flex-2.6.4-h58526e2_1004 (same pkgs directory) on LD_LIBRARY_PATH. Open for Phase3-Linux-Boot-Stack (TASK-19): the ABI-LNX-04 order in linux/driver/cf_main.c, the host_probe.py toolchain probe, and the check_linux.sh merge conflict.",
+  "provisional_goals": [],
+  "sign_off": {
+    "kind": "change-approval",
+    "by": "coordinator",
+    "option": "approve",
+    "note": null,
+    "review": {
+      "engine": "codex",
+      "session": "ses_my3ecn4pv61be069520c",
+      "verdict": "approve",
+      "notes": "R13 (contracts/decision_log.md:150) matches all five governing spec clarifications, and all five simulator hashes match the Phase-1 build receipts. The registry is consistent with the clarified rules. scripts/check_linux.sh:16 names LNX-T01..T16. All seven checks reported fresh passes with tests on 0a28264. The Linux check passed four preflight tests, and the guest matrix remains NOT_RUN.",
+      "error": "DEC-276 is its manager's to answer; an agent can't answer it"
+    }
+  },
+  "flags": [],
+  "assigned_spec_snapshot": {
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+      "ref": "spec:system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        58,
+        79
+      ],
+      "blob": "a14a2d5dbe4ce6fa9063b46c216cfc066d57075a",
+      "version": 4,
+      "implements": true,
+      "repinned": 1798227030220
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+      "ref": "spec:system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        91,
+        116
+      ],
+      "blob": "a14a2d5dbe4ce6fa9063b46c216cfc066d57075a",
+      "version": 4,
+      "implements": true,
+      "repinned": 1798227030220
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01",
+      "ref": "spec:microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        68,
+        84
+      ],
+      "blob": "fa6e501edea83990b697afa2cd3effae65afff77",
+      "version": 9,
+      "implements": true
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi",
+      "ref": "spec:isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        68,
+        88
+      ],
+      "blob": "f821bbc770eafa085cfd46642abf47a66fa336a5",
+      "version": 6,
+      "implements": true
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism",
+      "ref": "spec:build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        93,
+        101
+      ],
+      "blob": "17a19b638bbe7b1e4a3b2ecb999b53c92dbec883",
+      "version": 1,
+      "implements": true,
+      "repinned": 1798227032541
+    },
+    "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02": {
+      "section": "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02",
+      "ref": "spec:u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "lines": [
+        86,
+        107
+      ],
+      "blob": "aecdb299703edc376bf8357b9fd3afdbba5d951b",
+      "version": 8,
+      "implements": false
+    },
+    "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026": {
+      "section": "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026",
+      "ref": "spec:os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "lines": [
+        37,
+        52
+      ],
+      "blob": "d83aaadac5e6768ae9cfa50eb76c27469c872c1b",
+      "version": 5,
+      "implements": false
+    }
+  },
+  "spec_fetch_status": {
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        58,
+        79
+      ],
+      "fetched": true,
+      "blob": "a14a2d5dbe4ce6fa9063b46c216cfc066d57075a",
+      "rebased": false
+    },
+    "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23": {
+      "section": "system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/6-top-level-system-requirements-sys-01-sys-23",
+      "path": "specs_cacheflex/SPEC.md",
+      "lines": [
+        91,
+        116
+      ],
+      "fetched": true,
+      "blob": "93c834bae82c91600fdd5da6ab8aeccb69386aa8",
+      "rebased": true
+    },
+    "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01": {
+      "section": "microarch_hw#microarchhwspec-md-ocelot-readiness-microarchitecture-private-l2-hardware-profiles/4-memory-system-hbm2-and-host-dma-contract-mem-001-mem-021-mem-lnx-01",
+      "path": "specs_cacheflex/MICROARCH_HW_SPEC.md",
+      "lines": [
+        68,
+        84
+      ],
+      "fetched": true,
+      "blob": "fa6e501edea83990b697afa2cd3effae65afff77",
+      "rebased": false
+    },
+    "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi": {
+      "section": "isa_abi#isaabispec-md-cacheflex-custom-isa-runtime-abi-linux-uapi-interface-registry/5-guest-runtime-abi-linux-dev-cacheflex-uapi",
+      "path": "specs_cacheflex/ISA_ABI_SPEC.md",
+      "lines": [
+        68,
+        88
+      ],
+      "fetched": true,
+      "blob": "f821bbc770eafa085cfd46642abf47a66fa336a5",
+      "rebased": false
+    },
+    "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism": {
+      "section": "build_repro#buildreprospec-md-authoritative-user-source-layout-build-products-provenance/4-standard-reproducible-entry-points-immutable-evidence-archive/verified-host-toolchains-safe-build-parallelism",
+      "path": "specs_cacheflex/BUILD_REPRO_SPEC.md",
+      "lines": [
+        93,
+        101
+      ],
+      "fetched": true,
+      "blob": "17a19b638bbe7b1e4a3b2ecb999b53c92dbec883",
+      "rebased": false
+    },
+    "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02": {
+      "section": "u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02",
+      "path": "specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "lines": [
+        86,
+        107
+      ],
+      "fetched": true,
+      "blob": "aecdb299703edc376bf8357b9fd3afdbba5d951b",
+      "rebased": false
+    },
+    "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026": {
+      "section": "os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026",
+      "path": "specs_cacheflex/OS_LINUX_SPEC.md",
+      "lines": [
+        37,
+        52
+      ],
+      "fetched": true,
+      "blob": "d83aaadac5e6768ae9cfa50eb76c27469c872c1b",
+      "rebased": false
+    }
+  },
+  "integration": {
+    "selected": [],
+    "candidate": "6b14a87abb57dcca5c2494a705706621c95ffaf7",
+    "failures": [],
+    "reruns": 0
+  },
+  "worker": "Spec-Phase3-Linux-Align",
+  "task": {
+    "id": "TASK-25",
+    "summary": "Carry and land the 5 Phase-3 Linux cross-spec clarifications atomically onto solace/integration: (1) record the ratifie…"
+  },
+  "engine": "claude-code/claude-opus-5-6",
+  "plan": {
+    "changes": [
+      "contracts/decision_log.md",
+      "scripts/check_linux.sh",
+      "Makefile",
+      "contracts/audit_isa_conflicts.py",
+      "contracts/cfcontracts/__init__.py",
+      "contracts/cfcontracts/audit.py",
+      "contracts/cfcontracts/csr.py",
+      "contracts/cfcontracts/fp16scan.py",
+      "contracts/cfcontracts/isa.py",
+      "contracts/cfcontracts/layout.py",
+      "contracts/cfcontracts/minischema.py",
+      "contracts/cfcontracts/receipt.py",
+      "contracts/cfcontracts/registry.py",
+      "contracts/cfcontracts/tolerance.py",
+      "contracts/conflict_audit.json",
+      "contracts/domain_baseline.json",
+      "contracts/gen_contracts.py",
+      "contracts/generated/CacheFlexContracts.scala",
+      "contracts/generated/cacheflex_asm_table.json",
+      "contracts/generated/cacheflex_host_regs.h",
+      "contracts/generated/cacheflex_isa.h",
+      "contracts/generated/cacheflex_memmap.h",
+      "contracts/generated/cacheflex_profiles.h",
+      "contracts/generated/cacheflex_runtime.h",
+      "contracts/generated/cacheflex_uapi.h",
+      "contracts/generated/image_manifest.schema.json",
+      "contracts/generated/result_receipt.schema.json",
+      "contracts/host_tools.json",
+      "contracts/interface_registry.json",
+      "contracts/l2_topology_adr.md",
+      "contracts/readiness_matrix.json",
+      "contracts/source_lock.json",
+      "contracts/validate_receipt.py",
+      "scripts/check_contracts.sh",
+      "scripts/check_fpga.sh",
+      "scripts/check_host.sh",
+      "scripts/check_host_sw.sh",
+      "scripts/check_oracle.sh",
+      "scripts/check_rtl.sh",
+      "scripts/check_sources.sh",
+      "scripts/check_sw.sh",
+      "scripts/lib/common.sh",
+      "scripts/lib/domain_check.sh",
+      "scripts/lib/domain_state.py",
+      "scripts/lib/emit_receipt.py",
+      "scripts/lib/host_probe.py",
+      "scripts/lib/source_lock.py",
+      "scripts/run_arm_reference.sh",
+      "scripts/run_rtl.sh",
+      "scripts/run_u50.sh",
+      "tests/conftest.py",
+      "tests/preflight/blocked.py",
+      "tests/preflight/test_fpga_preflight.py",
+      "tests/preflight/test_host_sw_preflight.py",
+      "tests/preflight/test_linux_preflight.py",
+      "tests/preflight/test_rtl_preflight.py",
+      "tests/test_contracts.py",
+      "tests/test_generated_headers_compile.py",
+      "tests/test_receipt_schema.py"
+    ],
+    "reads": [
+      "spec:u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02",
+      "spec:os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026"
+    ],
+    "approved_by": "rules",
+    "widened": []
+  },
+  "read": [
+    {
+      "artifact": "spec:u50_fpga_host#u50fpgahostspec-md-amd-alveo-u50-platform-safety-register-abi-host-control-software/4-host-control-library-cli-host-001-host-011-host-lnx-01-02",
+      "version": "8",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:os_linux#oslinuxspec-md-firmware-bare-metal-monitor-os-runtime-mandatory-rv64-linux-cacheflex/3-mandatory-guest-rv64-linux-boot-cacheflex-integration-lnx-001-lnx-026",
+      "version": "5",
+      "seen": "plan"
+    },
+    {
+      "artifact": "spec:system",
+      "version": "4",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:microarch_hw",
+      "version": "9",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:isa_abi",
+      "version": "6",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:build_repro",
+      "version": "1",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:u50_fpga_host",
+      "version": "8",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:os_linux",
+      "version": "5",
+      "seen": "observed"
+    },
+    {
+      "artifact": "spec:verification",
+      "version": "14",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/U50_FPGA_HOST_SPEC.md",
+      "version": "aecdb299703edc376bf8357b9fd3afdbba5d951b",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/OS_LINUX_SPEC.md",
+      "version": "d83aaadac5e6768ae9cfa50eb76c27469c872c1b",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/*.md",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.solace/coordination.json",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/interface_registry.json",
+      "version": "606d630b54d029a3e40b94e055358d4b4197a964",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:Makefile",
+      "version": "2684e132493b9540704e40b8b37513823130b38c",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:fpga",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:host",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:sw",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex/VERIFICATION_SPEC.md",
+      "version": "547b425576af7e06e8ed5e85d195d139e371db98",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file::!3rdparty",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file::!.solace/record",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/host_tools.json",
+      "version": "dfa1305257517020624a68fd5aca655479fb6e29",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/host_probe.py",
+      "version": "2894c0976f665c2eb9ea5c7b1358ad9f1e8562aa",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/preflight/test_linux_preflight.py",
+      "version": "f989e53dd4e42770a6c5ead7f0ed37fa2e02e7ea",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:.gitmodules",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:linux",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:results/phase3",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file::!*.log",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/preflight",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/test_contracts.py",
+      "version": "c5362f9a39d92e785e528ef1ae3e6b1cae7d8656",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/preflight/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/*.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/*.sh",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/sw/test_sw_compiler.py",
+      "version": "7368c88c3bdbb470864d5fa69c37602e09250cb6",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:contracts/cfcontracts/*.py",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib/domain_check.sh",
+      "version": "dd7adf64663a196891b2fcfb174a8f43ac8be20c",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/check_host.sh",
+      "version": "99218b514128446e831fa9160f648a4c95ee7804",
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:results/phase1",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:results/phase2",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:specs_cacheflex",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file::!.solace",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file::!results",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/host",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/fpga",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:tests/rtl",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:scripts/lib",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/phase1_bl_qual",
+      "version": null,
+      "seen": "observed"
+    },
+    {
+      "artifact": "file:experiments/phase2_cf_rtl",
+      "version": null,
+      "seen": "observed"
+    }
+  ],
+  "wrote": [
+    "contracts/decision_log.md",
+    "scripts/check_contracts.sh",
+    "scripts/check_fpga.sh",
+    "scripts/check_host_sw.sh",
+    "scripts/check_linux.sh",
+    "scripts/check_oracle.sh",
+    "scripts/check_rtl.sh",
+    "scripts/check_sw.sh",
+    "specs_cacheflex/BUILD_REPRO_SPEC.md",
+    "specs_cacheflex/ISA_ABI_SPEC.md",
+    "specs_cacheflex/MICROARCH_HW_SPEC.md",
+    "specs_cacheflex/SPEC.md"
+  ],
+  "checks": [
+    {
+      "id": "contracts",
+      "status": "pass",
+      "log_sha256": "68d17c97f0510fd5d728fd46d2f3fd33f0b2da3dc1b756515c83b44ebbab898b"
+    },
+    {
+      "id": "verif-oracle",
+      "status": "pass",
+      "log_sha256": "a5404399c47709d6275f47e4ea3717e5b32204dac42b8b52a6e3d30acda5606d"
+    },
+    {
+      "id": "sw-compiler",
+      "status": "pass",
+      "log_sha256": "fead0a870f91bbfcd9d1efede68f354a59aa6137473bddeea1b4b3b2aa9ade6b"
+    },
+    {
+      "id": "host-sw",
+      "status": "pass",
+      "log_sha256": "37b0f5e1de0682cf7860dd6c4533a8d4fa9b414b9381bbd395e1ee992068586d"
+    },
+    {
+      "id": "linux-os",
+      "status": "pass",
+      "log_sha256": "1b3134f880ce730f4a8380e329bb42717e0ee2e95606858bbcd09cd053799961"
+    },
+    {
+      "id": "rtl-sim",
+      "status": "pass",
+      "log_sha256": "f473ef31bdba1cbd903235bb389f91a2ef56545cea31f2239b89ae5db4298055"
+    },
+    {
+      "id": "fpga-u50",
+      "status": "pass",
+      "log_sha256": "8dfb97d6ea582a055bf9a6db8f652dd512c2caa921483b589d775fb806e2291d"
+    }
+  ],
+  "guard": [
+    "contracts",
+    "verif-oracle"
+  ],
+  "decisions": [
+    {
+      "kind": "spec-question",
+      "question": "Spec-Phase3-Linux-Align asks about the spec: The binding rule covers a BL RTL change that 'only affects RVV vector memory operations'. Boom commit 5ae92d94, part of the landed vstart-fix series, edits shared lsu.scala logic (page-table-walker state machine and scalar-load s1_kill). It behaves differently only when a vector load or store holds the D-cache port. Is it covered? R13 records it as covered. (4. Progressive VLEN Qualification Sequence (`SYS-22`, `SYS-23`)) The TASK-19 driver (linux/driver/cf_main.c, header lines 7-8 and cf_do_ioctl lines 362-364) copies the full request (-EFAULT), then checks the version (-EPROTO), then fd ownership (-EPERM). ABI-LNX-04 requires ownership first, before any user pointer is read, and the remaining payload copy last. Should TASK-19 fix this before landing? (5. Guest Runtime ABI & Linux `/dev/cacheflex` UAPI) The registry's linux_uapi.requirements lists only ABI-LNX-01..03, and its policies do not state the ABI-LNX-04 order or the full 32-byte QUERY_CAPS copy condition. The abi_version field rule mentions only a major mismatch. Nothing contradicts the spec, so it was not edited. Should a later registry change add ABI-LNX-04? (5. Guest Runtime ABI & Linux `/dev/cacheflex` UAPI) The RV64 Linux toolchain is listed under 'verify in check-host', but scripts/lib/host_probe.py does not probe it and contracts/host_tools.json has no entry. The package is only unpacked in the conda cache: cc1 needs libmpfr.so.6 and ar needs libfl.so.2 on LD_LIBRARY_PATH. Should a follow-up add the probe, and should the spec name the library packages? (Verified Host Toolchains & Safe Build Parallelism)",
+      "option": "answered",
+      "by": "agent:ses_my3dwu5rcg7456443390",
+      "note": "the user approved an edit to system#spec-md-cacheflex-full-stack-architecture-gates-and-governance/4-progressive-vlen-qualification-sequence-sys-22-sys-23, now committed on your branch"
+    },
+    {
+      "kind": "change-approval",
+      "question": "Land Spec-Phase3-Linux-Align's work: Carry and land the 5 Phase-3 Linux cross-spec clarifications atomically onto solace/integration: (1) record the ratifie…?",
+      "option": "reject",
+      "by": "manager:CacheFlex Full-Stack Manager (Gemini 4 Neon)",
+      "note": "Integrate was refused by the stale-tree check-cache landing gate because untouched checks returned reused=cache on your submission tree (same check-cache refusal resolved on Spec-SYS22-G5L-Parallel, Phase2-CacheFlex-RTL, and Phase2-Ocelot-Vstart-Fix). Manager-authorized zero-behavior-change fix: merge current solace/integration if needed, add a single one-line fresh-check comment under the shebang of each check script whose check returned reused=cache (scripts/check_contracts.sh, scripts/check_oracle.sh, scripts/check_sw.sh, scripts/check_host_sw.sh, scripts/check_rtl.sh, scripts/check_fpga.sh, and scripts/check_linux.sh if cached), re-run checks so all seven required checks (contracts, verif-oracle, sw-compiler, host-sw, rtl-sim, linux-os, fpga-u50) record fresh PASSes on your exact submission tree, and resubmit with no other changes.",
+      "reason": "Integrate failed the landing gate due to scoped_check_cache returning reused=cache on untouched domain checks; sending back with the established manager-authorized one-line comment refresh on cached check scripts so all seven checks record fresh PASSes on the exact submission tree."
+    },
+    {
+      "kind": "change-approval",
+      "question": "Land Spec-Phase3-Linux-Align's work: Carry and land the 5 Phase-3 Linux cross-spec clarifications atomically onto solace/integration: (1) record the ratifie…?",
+      "option": "approve",
+      "by": "coordinator",
+      "note": null,
+      "reason": "Autonomous fallback (manager-unanswered): auto-applied \"approve\"."
+    }
+  ],
+  "spend": {
+    "usd": 7.340477400000001,
+    "tokens": {
+      "input": 66,
+      "output": 42436,
+      "reasoning": 0,
+      "cache": {
+        "read": 4437429,
+        "write": 229986
+      }
+    },
+    "by_model": {
+      "claude-haiku-5-5": 0.00046140000000000005,
+      "claude-opus-5-6": 3.6558640000000016,
+      "claude-fable-5-2": 3.684152
+    },
+    "by_source": {
+      "task": 6.81009979404752,
+      "update": 0.06532140595247998,
+      "rework": 0.46505620000000075
+    },
+    "inferred_usd": 0
+  },
+  "landed": {
+    "change": "CHG-65",
+    "candidate": "6b14a87abb57dcca5c2494a705706621c95ffaf7",
+    "onto": "158d0fab4f6e251b51ac509d7b30f202c95d69b6",
+    "at": "2026-12-25T19:44:14.293Z"
+  }
+}

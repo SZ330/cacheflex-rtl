@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# fresh-check: Spec-Phase3-Linux-Align (TASK-25): comment only, no behavior change.
 # cache-refresh: Spec-SYS22-G5L-Parallel (TASK-21): comment only, no behavior change.
 # V4 linux-os check: UAPI header for the RISC-V guest, frozen cause-24 kernel contract, pinned
 # FireMarshal Linux/OpenSBI sources and fail-closed rtl-linux targets; then the tests/linux domain
@@ -12,5 +13,6 @@ CF_CHECK_NAME=check_linux
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 # shellcheck source=lib/domain_check.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/domain_check.sh"
-cf_domain_check_pinned linux tests/preflight/test_linux_preflight.py tests/linux "SRC-LNX-01, LNX-T01..T10, OSK-001..011" linux
-# fresh-check: Phase3-Linux-Boot-Stack (TASK-19, final submission tree)
+cf_domain_check_pinned linux tests/preflight/test_linux_preflight.py tests/linux "SRC-LNX-01, LNX-T01..T16, OSK-001..011" linux
+# fresh-check: Phase1-Ocelot-BL-Qual-3 (orphan-details sweep)
+# fresh-check: Phase3-Linux-Boot-Stack (TASK-19, merged with TASK-25)
