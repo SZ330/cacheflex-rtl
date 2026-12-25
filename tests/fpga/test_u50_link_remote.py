@@ -6,6 +6,7 @@ import json
 import shlex
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -75,6 +76,25 @@ def test_link_in_two_parts(site):
     assert not json.loads(rec.read_text())["ok"] and not (site / f"link/{ORDER[0]}.xclbin").exists()    # stopped, not linked
     assert link(site, *one, "--from-step", "vpl.impl") == 0 and json.loads(rec.read_text())["ok"]
     assert "--from_step" in calls(site)[1]
+
+
+def test_link_takes_the_readable_copy_of_a_platform_ip(site):
+    """hw.xsa has clk_metadata_adapter twice: Vivado 2025.1 cannot read the encrypted one of 2019 and prefers it (Synth 8-5809)"""
+    link_standins.xsa(site / "platforms" / flow.SHELL / "hw/hw.xsa")
+    assert link(site, "--vlens", "128") == 0
+    for pid, c in zip(ORDER, calls(site)):
+        repo = Path(c[c.index("--user_ip_repo_paths") + 1])           # v++ puts it ahead of the repositories of the platform
+        got = {str(f.relative_to(repo)): f.read_text() for f in repo.rglob("*") if f.is_file()}
+        assert got == {"clk_metadata_adapter_v1_0/component.xml": "<new/>",
+                       "clk_metadata_adapter_v1_0/hdl/a.v": "assign clk_out=clk_in;"}
+        rec = json.loads((site / f"link/{pid}.link/link.json").read_text())
+        assert rec["platform_ip"] == {n: flow.sha256_file(repo / n) for n in got}
+
+
+def test_links_share_one_ip_cache(site):
+    """the platform's ~110 IP blocks are the same in every link: the first link synthesizes them, the others reuse them"""
+    assert link(site) == 0
+    assert {c[c.index("--remote_ip_cache") + 1] for c in calls(site)} == {str(site / "link/ip_cache")}
 
 
 def test_link_is_blocked_without_a_kernel_or_a_platform(site, monkeypatch, capsys):

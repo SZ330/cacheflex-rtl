@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import pathlib
 import sys
+import zipfile
 
 import fpga_harness as h
 
@@ -35,6 +36,15 @@ echo "stand-in" > "$log"
 cp "$here"/reports/* "$out/"
 [ ! -f "$here/fail" ]
 '''
+
+
+def xsa(path: pathlib.Path) -> None:
+    """the hw.xsa of a platform with both copies of the clock adapter, as in xilinx_u50_gen3x16_xdma_5_202210_1"""
+    with zipfile.ZipFile(path, "w") as z:
+        for d, xml, hdl in (("ii_infra_ipdefs", "<old/>", "`pragma protect begin_protected\n"),
+                            ("other_ipdefs", "<new/>", "assign clk_out=clk_in;")):
+            z.writestr(f"iprepo/ipdefs/{d}/clk_metadata_adapter_v1_0/component.xml", xml)
+            z.writestr(f"iprepo/ipdefs/{d}/clk_metadata_adapter_v1_0/hdl/a.v", hdl)
 
 
 def make(tmp_path, monkeypatch, kernels=()) -> pathlib.Path:
