@@ -591,11 +591,13 @@ def test_vstart_verdict_needs_the_long_segment_and_descending_restarts(tmp_path)
     assert v["verdict"] == "FAIL" and set(v["counts"]) == {"OK"} and len(v["problems"]) == 6
 
 
-def test_vstart_rvv_receipts():
+def test_vstart_rvv_receipts(monkeypatch):
     """The published V-022 regression of regular RVV stores: every case of both simulators OK at every width, repeated
     here from the published result buffers."""
     import vstart_rvv as V
     d = RES / "vstart_rvv"
+    decode, cases = V.decode, []
+    monkeypatch.setattr(V, "decode", lambda meta: cases.append(decode(meta)) or decode(meta))    # what rejudge() reads
     agg = _load(d / "vstart_rvv.json")
     assert CR.validate_aggregate_file(str(d / "vstart_rvv.json")) == []
     seen = set()
@@ -608,8 +610,12 @@ def test_vstart_rvv_receipts():
         v = _load(stem + ".verdict.json")
         assert (r["status"], v["verdict"], v["problems"], v["hung_cases"]) == ("PASS", "PASS", [], []), path
         assert not v["git"]["inputs_dirty"] and r["rtl_assertions_enabled"] and not v["rtl_asserts"]
+        cases.clear()
         again = V.rejudge(stem + ".dumps.gz", [], vlen, v["total"])
         assert (again["verdict"], again["groups"]) == ("PASS", v["groups"]), path
+        for vm in (1, 0):       # V-022: vstart*SEW >= 32 B at every width (the verdict itself needs the other shapes)
+            assert any(c["op"] == "vse" and c["vm"] == vm and not c["paged"] and c["vstart"] < c["vl"] and
+                       c["vstart"] << c["sewl"] >= 32 for c in cases), (path, vm)
         if vlen < 512:
             for vm in ("unmasked", "masked"):
                 for kind in ("restart", "paged"):
