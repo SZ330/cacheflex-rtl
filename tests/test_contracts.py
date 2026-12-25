@@ -1369,17 +1369,20 @@ def test_readiness_matrix():
 
 def test_readiness_matrix_discloses_the_upstream_vector_memory_errata():
     """MICROARCH_HW_SPEC section 3, HW-SAFE-01: the CPU readiness matrix and the full-RVV qualification records retain and
-    disclose both upstream Ocelot errata, with the software restriction the paragraph states."""
+    disclose both upstream Ocelot errata, and what they forbid covers every opcode family the paragraph names."""
     spec = _spec_section("MICROARCH_HW_SPEC.md", 3).replace("`", "").split("HW-SAFE-01 Known Upstream Ocelot Vector-Memory Errata", 1)[1]
-    assert ("MUST NOT emit vlseg segment loads at VLEN >= 512 or any of the four indexed opcode families (vluxei*/vloxei*/"
-            "vsuxei*/vsoxei*) with index EEW < SEW and index EMUL > 1 at any VLEN") in spec
+    named = set(re.findall(r"\b(v[ls]\w*)\*", spec))
+    assert "MUST NOT emit vlseg segment loads at VLEN >= 512" in spec and named >= {
+        "vlsseg", "vluxei", "vloxei", "vsuxei", "vsoxei", "vluxseg", "vloxseg", "vsuxseg", "vsoxseg"}, named
     m = _json("readiness_matrix.json")
     by = {i["id"]: i for i in m["items"]}
     errata = {e["id"]: e for e in m["known_upstream_errata"]}
     assert set(errata) == {"OCELOT-ERR-VLSEG-LOAD", "OCELOT-ERR-NARROW-INDEX"}
-    assert errata["OCELOT-ERR-VLSEG-LOAD"]["forbidden"] == "every vlseg load at VLEN >= 512"
-    assert errata["OCELOT-ERR-NARROW-INDEX"]["forbidden"] == \
-        "every vluxei / vloxei / vsuxei / vsoxei with index EEW < SEW and index EMUL > 1, at any VLEN"
+    assert errata["OCELOT-ERR-VLSEG-LOAD"]["forbidden"] == "every vlseg and vlsseg load at VLEN >= 512"
+    assert errata["OCELOT-ERR-NARROW-INDEX"]["forbidden"] == (
+        "every vluxei / vloxei / vsuxei / vsoxei, and every segment form vluxseg / vloxseg / vsuxseg / vsoxseg, "
+        "with index EEW < SEW and index EMUL > 1, at any VLEN")
+    assert named <= set(re.findall(r"\w+", " ".join(e["forbidden"] for e in errata.values()))), named
     for eid, e in errata.items():
         assert "not fixed" in e["status"] and "MUST NOT emit" in e["software_restriction"] and e["evidence"], eid
         for row in e["affects"]:

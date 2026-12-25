@@ -2188,12 +2188,13 @@ def test_strided_and_indexed_ops_touch_at_most_256_lines(built):
 
 def _upstream_erratum(op, sew, lmul, vlen):
     """MICROARCH_HW_SPEC section 3, HW-SAFE-01 upstream Ocelot errata: what guest code must not emit
-    (contracts/readiness_matrix.json known_upstream_errata "forbidden").  "a": any vlseg load at VLEN >= 512.  "b":
-    vluxei / vloxei / vsuxei / vsoxei with index EEW < SEW and index EMUL > 1, at any VLEN.  None: any other instruction.
-    An unknown vtype (sew None) counts as the bad one."""
-    if re.match(r"^vlseg[2-8]e\d+(ff)?\.v$", op):
+    (contracts/readiness_matrix.json known_upstream_errata "forbidden").  "a": any vlseg or vlsseg load at VLEN >= 512.
+    "b": vluxei / vloxei / vsuxei / vsoxei or their segment forms with index EEW < SEW and index EMUL > 1, at any VLEN.
+    The strided and indexed segment forms were not measured; they stay out until a directed probe qualifies them.
+    None: any other instruction.  An unknown vtype (sew None) counts as the bad one."""
+    if re.match(r"^vls?seg[2-8]e\d+(ff)?\.v$", op):
         return "a" if vlen >= 512 else None
-    m = re.match(r"^v[ls][uo]xei(\d+)\.v$", op)
+    m = re.match(r"^v[ls][uo]x(?:seg[2-8])?ei(\d+)\.v$", op)
     if m:
         ieew = int(m.group(1))
         return "b" if sew is None or (ieew < sew and Fraction(ieew, sew) * lmul > 1) else None
@@ -2222,7 +2223,10 @@ def test_guest_code_avoids_the_upstream_vector_memory_errata(built):
             ((64, 8), "vsuxei16.v", "b"), ((64, 8), "vsoxei32.v", "b"), ((32, 8), "vsuxei16.v", "b"),
             ((64, 8), "vluxei16.v", "b"), ((16, 4), "vloxei8.v", "b"), ((None, None), "vsuxei16.v", "b"),
             ((64, 4), "vsuxei16.v", None), ((32, 1), "vsuxei32.v", None), ((32, 1), "vluxei32.v", None),
-            ((32, 8), "vsuxei32.v", None), ((8, 4), "vsuxei16.v", None)):
+            ((32, 8), "vsuxei32.v", None), ((8, 4), "vsuxei16.v", None),
+            ((8, 1), "vlsseg2e8.v", "a"), ((64, 1), "vlsseg8e64.v", "a"), ((8, 1), "vssseg2e8.v", None),
+            ((32, 4), "vluxseg2ei16.v", "b"), ((32, 4), "vloxseg2ei16.v", "b"), ((16, 4), "vsuxseg2ei8.v", "b"),
+            ((64, 4), "vsoxseg2ei32.v", "b"), ((32, 2), "vluxseg2ei16.v", None), ((32, 4), "vsoxseg2ei32.v", None)):
         for vlen in (128, 256, 512, 1024, 2048):
             assert _upstream_erratum(op, *vtype, vlen) == (None if want == "a" and vlen < 512 else want), (vtype, op, vlen)
     listing = [(0, "vsetvli", "t0,a0,e64,m8,ta,ma"), (4, "vsuxei16.v", "v8,(a0),v24"),
