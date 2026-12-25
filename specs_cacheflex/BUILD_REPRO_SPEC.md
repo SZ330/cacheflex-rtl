@@ -97,4 +97,5 @@ Store every run under `out/<date>/<run_id>/<profile>/` with `manifest.json` (val
   - Chisel / Scala: `/workspace/local_tools/bin/chisel-env.sh` (`sbt`, `firtool 1.99.1`, `mill`, `java`)
   - AMD Vivado & Vitis 2025.1: `/opt/eda_tools/AMD/2025.1/{Vivado,Vitis}/bin` (`module load vivado/25.1`)
   - Host C/C++: `module load gcc/gcc14` (`/opt/rh/gcc-toolset-14/root/usr/bin`)
+  - RV64 Linux guest cross-toolchain (`riscv64-unknown-linux-gnu-*`): sourced from the pinned host/Chipyard conda toolchain package; Phase-3 build scripts and provenance receipts MUST record and pin the exact conda package name, version, binary path, and SHA-256 hash alongside kernel/OpenSBI/rootfs SHAs (`LNX-023`).
 - **Server-Safety Cap:** Keep `TMPDIR` and build/sbt/ivy caches on `/data2` (root `/` has limited space) and cap per-job parallelism (`make -j8` to `-j16` max, `SBT_OPTS="-Xmx8g -Xss8m"`, never unbounded `-j` or `-j$(nproc)`).
