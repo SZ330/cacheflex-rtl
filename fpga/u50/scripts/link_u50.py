@@ -25,7 +25,8 @@ out of that hw.xsa into OUT/platform_ip, which v++ searches first (--user_ip_rep
 
 The kernel clocks of this platform are scalable.  [clock] freqHz in link.cfg does not change them: v++ would implement the
 kernel at their default, 300 MHz.  Only --kernel_frequency constrains the implementation, so it is always given, with the clock
-that link.cfg states.
+that link.cfg states.  Vitis 2025.1 then writes the wrong constraint, 100 MHz: tcl/link_kernel_clock.tcl, called before opt_design
+by OUT/<profile id>.link/kernel_clock.tcl, corrects it and stops the link unless the kernel is constrained at the stated clock.
 
 A finished link is not a sign-off: v++ lowers a clock that does not meet timing instead of failing.  link_signoff.py therefore
 runs after each finished link (reports in OUT/<profile id>.link/signoff) and judges timing, CDC, clocks and digests; the
@@ -53,6 +54,7 @@ import run_u50_flow as flow  # noqa: E402
 
 ROUTABLE = "128,256,512"     # VLEN 1024 and 2048 do not fit the dynamic region (BUILD-07a UNSUPPORTED) and have no .xo
 ADAPTER = "clk_metadata_adapter_v1_0"
+CLOCK_TCL = Path(__file__).resolve().parents[1] / "tcl/link_kernel_clock.tcl"
 
 
 def vitis_root(given: Path | None = None) -> Path:
@@ -88,7 +90,9 @@ def command(vitis: Path, kernel: Path, out: Path, pid: str, xpfm: Path, threads:
     wd = out / f"{pid}.link"
     return [str(vitis / "bin/v++"), "--link", "--target", "hw", "--platform", str(xpfm), "--config", str(kernel / "link.cfg"),
             "--kernel_frequency", str(mhz), "--vivado.synth.jobs", str(jobs), "--vivado.impl.jobs", "1",
-            "--vivado.param", f"general.maxThreads={n // jobs}", "--remote_ip_cache", str(out / "ip_cache"),
+            "--vivado.param", f"general.maxThreads={n // jobs}",
+            "--vivado.prop", f"run.impl_1.STEPS.OPT_DESIGN.TCL.PRE={wd / 'kernel_clock.tcl'}",
+            "--remote_ip_cache", str(out / "ip_cache"),
             *(["--user_ip_repo_paths", str(out / "platform_ip")] if platform_ip else []),
             "--temp_dir", str(wd / "tmp"), "--log_dir", str(wd / "logs"), "--report_dir", str(wd / "reports"), "--save-temps",
             *(["--from_step", from_step] if from_step else []), *(["--to_step", to_step] if to_step else []),
@@ -150,6 +154,7 @@ def link_one(kernel: Path, out: Path, pid: str, platform: Path | None = None, th
         f = out / "platform_ip" / name
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(content)
+    (wd / "kernel_clock.tcl").write_text(f"source {{{CLOCK_TCL}}}\ncf_link_kernel_clock {int(mhz)}\n")
     start = flow.now_utc()
     with open(wd / "vpp_link.log", "a" if from_step else "w") as fh:
         rc = subprocess.run(argv, cwd=wd, env=environment(vitis), stdout=fh, stderr=subprocess.STDOUT).returncode
@@ -160,6 +165,7 @@ def link_one(kernel: Path, out: Path, pid: str, platform: Path | None = None, th
         ("start_utc", start), ("end_utc", flow.now_utc()), ("platform", str(xpfm)), ("inputs", inputs),
         ("input_paths", OrderedDict((n, str(p)) for n, p in files.items())),
         ("platform_ip", OrderedDict((n, flow.sha256_file(out / "platform_ip" / n)) for n in adapter)),
+        ("kernel_clock_tcl", OrderedDict([("sha256", flow.sha256_file(CLOCK_TCL)), ("mhz", int(mhz))])),
         ("xclbin_clocks_mhz", link_signoff.xclbin_clocks(info.read_text(errors="replace")) if done and info.is_file() else None),
         ("xclbin", OrderedDict([("path", str(xclbin)), ("bytes", xclbin.stat().st_size), ("sha256", flow.sha256_file(xclbin))])
          if done else None)]), indent=1) + "\n")

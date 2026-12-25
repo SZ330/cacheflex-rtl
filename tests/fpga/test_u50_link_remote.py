@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -69,6 +70,57 @@ def test_link_implements_the_kernel_at_the_stated_clock(site, capsys):
         (site / "kernels" / ORDER[0] / "link.cfg").write_text(text)
         assert link(site) == 1 and "whole number of MHz" in capsys.readouterr().out
     assert len(calls(site)) == n
+
+
+def test_link_constrains_and_checks_the_kernel_clock_before_optimization(site):
+    """--kernel_frequency of Vitis 2025.1 leaves a U50 kernel constrained at the MMCM input clock, 100 MHz: a hook corrects it"""
+    assert link(site) == 0
+    for pid, c in zip(ORDER, calls(site)):
+        prop, hook = c[c.index("--vivado.prop") + 1].split("=", 1)
+        assert prop == "run.impl_1.STEPS.OPT_DESIGN.TCL.PRE" and Path(hook).is_absolute()
+        script = h.U50 / "tcl/link_kernel_clock.tcl"
+        assert Path(hook).read_text().split() == ["source", f"{{{script}}}", "cf_link_kernel_clock", "50"]
+        rec = json.loads((site / f"link/{pid}.link/link.json").read_text())
+        assert rec["kernel_clock_tcl"] == {"sha256": flow.sha256_file(script), "mhz": 50}
+
+
+# the Vivado commands of link_kernel_clock.tcl on one MMCM: a 100 MHz input, and a kernel clock that v++ constrained at $now ns
+VIVADO_CLOCKS = r"""
+proc get_cells args { return k }
+proc get_pins args { return pins_of_[lindex $args end] }
+proc get_clocks args {
+  global clocks
+  if {[lindex $args 0] ne "-of_objects"} { return [lindex $args end] }
+  return [expr {[string match *clkin1* $args] ? "clk_in" : $clocks}]
+}
+proc get_property {p o} {
+  global now
+  return [dict get [dict create NAME $o SOURCE mmcm/clkin1 SOURCE_PINS mmcm/clkout0 PERIOD [expr {$o eq "clk_in" ? "10.000" : $now}]] $p]
+}
+proc create_generated_clock args {
+  global now applied
+  puts "create_generated_clock $args"
+  set o [lrange $args 0 end-1]
+  if {$applied} { set now [expr {10.0 * [dict get $o -divide_by] / [dict get $o -multiply_by]}] }
+}
+"""
+
+
+@pytest.mark.skipif(not shutil.which("tclsh"), reason="no tclsh")
+@pytest.mark.parametrize("mhz,now,clocks,applied,ratio,error", [
+    (50, "10.000", "clk_kernel_00", 1, "-divide_by 2 -multiply_by 1", None),
+    (40, "3.333", "clk_kernel_00", 1, "-divide_by 5 -multiply_by 2", None),
+    (50, "20.000", "clk_kernel_00", 1, None, None),                                    # a v++ that does it right
+    (50, "10.000", "clk_kernel_00", 0, "-divide_by 2 -multiply_by 1", "a period of 10.0"),    # the constraint did not take
+    (50, "20.000", "clk_kernel_00 clk_kernel_01", 1, None, "one clock"),
+])
+def test_kernel_clock_hook(tmp_path, mhz, now, clocks, applied, ratio, error):
+    t = tmp_path / "t.tcl"
+    t.write_text(f"{VIVADO_CLOCKS}\nset now {now}\nset clocks {{{clocks}}}\nset applied {applied}\n"
+                 f"source {{{h.U50 / 'tcl/link_kernel_clock.tcl'}}}\ncf_link_kernel_clock {mhz}\n")
+    r = subprocess.run(["tclsh", str(t)], capture_output=True, text=True)
+    assert (r.returncode != 0) == bool(error) and (error or "") in r.stderr, r.stdout + r.stderr
+    assert ("create_generated_clock" in r.stdout) == bool(ratio) and (ratio or "") in r.stdout
 
 
 def test_link_stops_at_the_first_failure_and_never_keeps_an_old_xclbin(site):
