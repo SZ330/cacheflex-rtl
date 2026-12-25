@@ -297,10 +297,22 @@ def link_ended(d: Path) -> bool:
     return k["ok"] or (k["exit_code"] != 0 and link_u50.vitis_problem(Path(k["argv"][0]).parents[1]) is None)
 
 
-def link_prerequisite() -> str | None:
+def link_tools(link: Path | None = None) -> tuple[Path | None, str | None]:
+    """(U50 platform, what Vitis lacks) on this host: the recorded ones, or those the v++ --link in directory `link` was given"""
+    xpfm, problem = flow.u50_platform(), link_u50.vitis_problem(link_u50.vitis_root())
+    if link:
+        k = json.loads((link / "link.json").read_text())
+        used = Path(k["platform"])
+        xpfm = xpfm or (used if used.is_file() else None)
+        problem = problem if link_u50.vitis_problem(Path(k["argv"][0]).parents[1]) else None
+    return xpfm, problem
+
+
+def link_prerequisite(link: Path | None = None) -> str | None:
     """what this host lacks for v++ --link of an RTL kernel (the string of config.platform_blocker), None when it has all"""
-    why = [] if flow.u50_platform() else [f"the U50 platform {PLATFORM} is not installed"]
-    if problem := link_u50.vitis_problem(link_u50.vitis_root()):
+    xpfm, problem = link_tools(link)
+    why = [] if xpfm else [f"the U50 platform {PLATFORM} is not installed"]
+    if problem:
         package = flow.host_tools().get("vitis_rtl_link", {}).get("installed_package")
         why.append(f"v++ --link of an RTL kernel needs a complete Vitis 2025.1 with scripts/xsd/k2f.xsl (BOARD-VITIS-01): {problem}"
                    + (f" (installed package: {package})" if package else ""))
@@ -450,10 +462,12 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
             "a synthesized netlist of this profile", "the BUILD-06 receipt of this profile in the same run holds the failure",
             "fix the synthesis failure, then run the place, route and report steps")]
     linked = test_id == "BUILD-07b"
-    xpfm, vitis = flow.u50_platform(), link_u50.vitis_problem(link_u50.vitis_root())
-    tried = link_attempt(args, prof["id"], wd) if linked else None
+    attempt = link_attempt(args, prof["id"], wd)
+    tools = attempt and attempt[0]                      # the receipts of one run give one answer about this host
+    xpfm, vitis = link_tools(tools)
+    tried = attempt if linked else None
     link = link_signoff.judge(tried[0]) if tried and link_ended(tried[0]) else None
-    lacking = None if link else link_prerequisite()     # what this host lacks; a link that nobody finished is in `unlinked` only
+    lacking = link_prerequisite(tools)                  # what this host lacks; a link that nobody finished is in `unlinked` only
     unlinked = lacking
     if linked and not (link or lacking):
         unlinked = f"no .xclbin and no in-shell timing: no finished v++ --link of this kernel against the U50 platform {PLATFORM} is recorded"
@@ -581,9 +595,7 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
     fp["bitstream"] = f"BLOCKED: {unlinked}" if unlinked else "see the BUILD-07b receipt of this profile"
     fp["status_reasons"] = reasons or infeasible
     r["measurements"]["clock_hz"] = r["config"]["clock_hz"]
-    out_dir = flow.run_dir(args, prof["id"], test_id)
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
+    out_dir = flow.new_dir(args, prof["id"], test_id)
     r["measurements"]["fpga"] = linked_result(r, link, status, reasons, out_dir) if link else fp
     for f, kind in (("link.json", "link_record"), ("vpp_link.log", "tool_log")) if tried and not link else ():
         add_report(r, out_dir, tried[0] / f, kind, "v++ --link of this kernel (link_u50.py)")
@@ -637,6 +649,10 @@ def gate(args, reg: dict, step: str, mode: str, vlen: int, soc: Path) -> str:
     """run_u50_flow.py --build-gate: build this profile at its stated clock and return the gate receipt's status."""
     period, span = STATED[(mode, vlen)]
     man, wd = soc_filelist.load_staged(soc), work_dir(mode, vlen)
+    tests = ("BUILD-06",) if step == "synth" else ("BUILD-07a", "BUILD-07b")
+    pid = next(p["id"] for p in flow.profile_by_id(reg).values() if (p["mode"].lower(), p["vlen_bits"]) == (mode, vlen))
+    for test_id in tests:       # before hours of Vivado
+        flow.new_dir(args, pid, test_id)
 
     def run(steps: str) -> int:
         split = vlen in SYNTH_DIRECTIVE
@@ -654,7 +670,7 @@ def gate(args, reg: dict, step: str, mode: str, vlen: int, soc: Path) -> str:
             run("route,report")
     man = json.loads((wd / "soc_manifest.json").read_text())
     worst = []
-    for test_id in ("BUILD-06",) if step == "synth" else ("BUILD-07a", "BUILD-07b"):
+    for test_id in tests:
         if step == "route" and not synth_failed(wd) and not any(s["step"] == "place" for s in load_steps(wd)):
             return "FAIL"   # the floorplan did not finish: nothing was placed
         r, out_dir, errs = soc_receipt(args, reg, man, wd, test_id)

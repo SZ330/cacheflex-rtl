@@ -422,6 +422,17 @@ def run_dir(args, cell: str, stage: str) -> Path:
     return Path(args.out_root) / args.date / args.run_id / cell / stage
 
 
+def new_dir(args, cell: str, stage: str) -> Path:
+    """run_dir() for a receipt this run does not have yet.  A receipt is never replaced in place: a published matrix names it by
+    SHA-256 (VERIFICATION_SPEC section 6), so a rerun gets a run id of its own.  Files left without a receipt are removed."""
+    if old := sorted(Path(args.out_root).glob(f"*/{args.run_id}/{cell}/{stage}/manifest.json")):
+        raise SystemExit(f"{old[0]} exists and is never replaced: rerun with a new --run-id (--supersedes {args.run_id})")
+    d = run_dir(args, cell, stage)
+    if d.exists():
+        shutil.rmtree(d)
+    return d
+
+
 def work_dir(args, vlen: int) -> Path:
     return tmpdir() / "cf_u50_vivado" / args.run_id / f"vlen{vlen}"
 
@@ -502,9 +513,7 @@ def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd
     import run_u50_soc
     s = "synth" if stage == "synth" else "routed"
     rc, argv, start, end = run
-    out_dir = run_dir(args, f"u50-shell-stub-vlen{vlen}", stage)
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
+    out_dir = new_dir(args, f"u50-shell-stub-vlen{vlen}", stage)
     facts_p = wd / f"facts_{s}.json"
     facts = json.loads(facts_p.read_text()) if facts_p.is_file() else {}
     text = lambda name: (wd / name).read_text(errors="replace") if (wd / name).is_file() else ""  # noqa: E731
@@ -624,6 +633,8 @@ def static_audit(args) -> Path:
 
 def cmd_synth(args, reg: dict) -> int:
     rc_all = 0
+    for vlen in args.vlens:     # before hours of Vivado
+        new_dir(args, f"u50-shell-stub-vlen{vlen}", "synth")
     part = PARTS[args.part][0]
     audit = static_audit(args)
     for vlen in args.vlens:
@@ -641,6 +652,8 @@ def cmd_synth(args, reg: dict) -> int:
 
 def cmd_route(args, reg: dict) -> int:
     rc_all = 0
+    for vlen in args.vlens:     # before hours of Vivado
+        new_dir(args, f"u50-shell-stub-vlen{vlen}", "route")
     part = PARTS[args.part][0]
     audit = static_audit(args)
     for vlen in args.vlens:
@@ -760,9 +773,7 @@ def cmd_preflight(args, reg: dict) -> int:
         r["config"]["board"] = OrderedDict([("probe", probe)])
         if getattr(args, "supersedes", None):
             r["config"]["supersedes_run_id"] = args.supersedes
-        out_dir = run_dir(args, "u50-board-preflight", tid)
-        if out_dir.exists():
-            shutil.rmtree(out_dir)
+        out_dir = new_dir(args, "u50-board-preflight", tid)
         errs = write_receipt(reg, r, out_dir)
         rc |= report(r, out_dir, errs)
     return rc
@@ -804,9 +815,7 @@ def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
                 f"`CF_U50_SOC_ROOT=<export tree> make u50-{step}-{vlen}`, or stage the export with soc_filelist.py and "
                 f"run `python3 fpga/u50/scripts/run_u50_soc.py build --mode {prof['mode'].lower()} --vlen {vlen}`")]
             r["config"].update(ooc_clock_xdc=None, platform_blocker=lacking)     # nothing was built, so no constraint was used
-            out_dir = run_dir(args, prof["id"], test_id)
-            if out_dir.exists():
-                shutil.rmtree(out_dir)
+            out_dir = new_dir(args, prof["id"], test_id)
             errs = write_receipt(reg, r, out_dir)
             rc |= report(r, out_dir, errs)
     return rc

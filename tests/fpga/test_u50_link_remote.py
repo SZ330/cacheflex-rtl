@@ -157,6 +157,11 @@ def test_run_passes_the_selection_to_the_board_session(bundle):
     subprocess.run(["bash", "-n", "-c", script], check=True)
     assert "source /opt/xilinx/xrt/setup.sh" in script and "'U50-B03=me, J18, today'" in script
     assert "--device 0000:01:00.1 --mgmt 0000:01:00.0 --out results/s1 --vlens 128" in script
+    # a name that was used is refused before the shell truncates the log of that session
+    home = bundle.parent / "home"
+    home.mkdir()
+    start = script[script.index("mkdir"):script.index(" && source")]
+    assert [subprocess.run(["bash", "-c", start], cwd=home, capture_output=True).returncode for _ in range(2)] == [0, 1]
     for bad in (("--session", "../x", *ADDR), ("--session", "s1"), ("--session", "s1", "--device", "0;reboot", "--mgmt", "0")):
         with pytest.raises(SystemExit):
             remote(bundle, "run", *bad)

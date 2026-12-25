@@ -222,6 +222,24 @@ def test_preflight_is_a_hard_gate(card, rules, attest):
     assert "HOST-T04" not in card.status() and "preflight" in card.data["stopped"]
 
 
+def test_nothing_is_loaded_before_pin_j18_is_confirmed(card):
+    """U50_FPGA_HOST_SPEC section 1: U50-B03 comes before any physical board load.  `xbutil validate` loads an image too"""
+    assert card.run(attest=False) == 2
+    assert card.calls() == [] and card.status() == {"U50-B03": "BLOCKED"} and "U50-B03" in card.data["stopped"]
+    card.out = card.out.with_name("confirmed")
+    assert card.run(tests="HOST-T04") == 0
+    assert [t["test_id"] for t in card.data["tests"]][:3] == ["U50-B03", "U50-B01", "U50-B02"] and card.status()["U50-B08"] == "PASS"
+
+
+def test_a_session_never_writes_over_an_earlier_one(card, capsys):
+    assert card.run(tests="HOST-T04") == 0
+    before, n = {p: p.read_bytes() for p in card.out.rglob("*") if p.is_file()}, len(card.calls())
+    with pytest.raises(SystemExit):
+        card.run(tests="HOST-T04")
+    assert "new --out" in capsys.readouterr().err and len(card.calls()) == n
+    assert {p: p.read_bytes() for p in card.out.rglob("*") if p.is_file()} == before
+
+
 @pytest.mark.parametrize("change", [
     {"host.telemetry.rc": "THERMAL", "host.outcome": "THERMAL", "status": "FAIL", "exit": 1},
     {"host.telemetry.rc": "TELEMETRY", "status": "BLOCKED", "exit": 2}])
@@ -254,6 +272,7 @@ def test_directed_program_needs_its_replay(card):
     steps = card.data["tests"][-1]["steps"]
     assert [s["expect"] for s in steps] == ["control", "replay"] and steps[0]["receipt"]["status"] == ["BLOCKED"]
     card.rules(replay="FAIL cf_bridge")
+    card.out = card.out.with_name("again")
     assert card.run("--modes", "cf", tests="U50-S06") == 1
     assert card.status()["U50-S06"] == "FAIL" and "FAIL cf_bridge" in card.data["tests"][-1]["reasons"][0]
 
@@ -269,6 +288,7 @@ def test_failed_width_stops_before_the_next(card):
     assert card.run(tests="HOST-T04", vlens="128,256") == 1
     assert "U50CacheFlexVLEN128" in [t["profile"] for t in card.data["tests"]]
     assert "OcelotReference256" not in [t["profile"] for t in card.data["tests"]] and "before VLEN 256" in card.data["stopped"]
+    card.out = card.out.with_name("again")
     assert card.run("--continue-after-fail", tests="HOST-T04", vlens="128,256") == 1
     assert "OcelotReference256" in [t["profile"] for t in card.data["tests"]]
 

@@ -11,10 +11,12 @@ run-control FSM suite (tb_tsi.cpp) and the GUEST_KIND=1 lint sets run with test_
 * the lint shells have the port lists of a real export (when $SOLACE_BUILD_CACHE holds one).
 """
 
+import argparse
 import json
 import os
 import pathlib
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -337,7 +339,9 @@ def _soc_work(tmp_path, monkeypatch, mode="cf", vlen=128, period=3.333, stage_ma
     return wd, rec
 
 
-def _soc_receipts(tmp_path, monkeypatch, mode="cf", vlen=128):
+def _soc_receipts(tmp_path, monkeypatch, mode="cf", vlen=128, again=False):
+    if not again:
+        shutil.rmtree(tmp_path / "out", ignore_errors=True)
     monkeypatch.setattr(sys, "argv", ["run_u50_soc.py", "receipts", "--mode", mode, "--vlen", str(vlen),
                                       "--run-id", "20261222T000000Z-u50soc-pytest", "--out-root", str(tmp_path / "out")])
     rc = run_u50_soc.main()
@@ -347,6 +351,25 @@ def _soc_receipts(tmp_path, monkeypatch, mode="cf", vlen=128):
         r = h.load(p)
         out[r["test_id"]] = r
     return rc, out
+
+
+def test_soc_receipts_are_never_replaced_in_place(tmp_path, monkeypatch):
+    """a rerun under the same run id is refused, by the build gate before it builds anything (VERIFICATION_SPEC section 6)"""
+    _soc_work(tmp_path, monkeypatch, "bl")
+    assert _soc_receipts(tmp_path, monkeypatch, "bl")[0] == 0
+    before = {p: p.read_bytes() for p in (tmp_path / "out").rglob("*") if p.is_file()}
+    with pytest.raises(SystemExit, match="new --run-id"):
+        _soc_receipts(tmp_path, monkeypatch, "bl", again=True)
+    root = tmp_path / "root"
+    _export(root, "bl", 128)
+    sf.stage(root, "bl", 128, tmp_path / "staged")
+    monkeypatch.setattr(run_u50_soc, "build", lambda a: pytest.fail("a build was started"))
+    args = argparse.Namespace(out_root=str(tmp_path / "out"), date="2026-12-23", run_id="20261222T000000Z-u50soc-pytest", threads=1,
+                              timeout=60)
+    for step in ("synth", "route"):
+        with pytest.raises(SystemExit, match="new --run-id"):
+            run_u50_soc.gate(args, h.flow.load_registry(), step, "bl", 128, tmp_path / "staged")
+    assert {p: p.read_bytes() for p in (tmp_path / "out").rglob("*") if p.is_file()} == before
 
 
 @pytest.mark.parametrize("mode,profile,variant,ways", [("bl", "OcelotReference128", "BL", 0),

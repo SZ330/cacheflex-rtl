@@ -244,8 +244,18 @@ python3 $S/board_receipts.py blocked --bundle fpga/u50/bundle/INDEX.json --out-r
 python3 $S/board_receipts.py matrix <evidence run directories>... --out fpga/u50/evidence/readiness_matrix.json
 ```
 
+Receipts are never replaced in place, because a published matrix names them by SHA-256 (VERIFICATION_SPEC section 6).  Every
+receipt command refuses a run id that already has the receipt, the Vivado flows before they start: rerun with a new `--run-id`
+and `--supersedes <old run id>`, then make the matrix again.
+
+The bundle whose index is committed (`bundle/INDEX.json`) has no `.xclbin` and an older `board_session.py`, which would load an
+image before U50-B03 is confirmed.  Do not start a session from it: a bundle with `.xclbin` files has to be made anyway and
+takes the current script.
+
 U50-S02, S03, S06, S08, S09 and S10 run directed Phase 2 programs and replay their instruction logs on the ISA model:
-[experiments/u50_rvv/README.md](../../experiments/u50_rvv/README.md).
+[experiments/u50_rvv/README.md](../../experiments/u50_rvv/README.md).  A PASS of U50-S10 is about the results of the O-01..O-12
+cases on the card.  It never counts as a PASS of O-09, O-10 or ISA-10, which need the RTL monitor evidence of VERIFICATION_SPEC
+section 3.
 
 `u50-bench` runs scripted guests that only the mock executes, so on the card HOST-T12 is `u50-run` once per profile.
 

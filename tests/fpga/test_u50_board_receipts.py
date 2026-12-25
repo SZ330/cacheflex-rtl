@@ -96,6 +96,13 @@ def test_fpga_hw_pass_is_never_credited_to_another_gate(tmp_path, monkeypatch, b
     assert not [s for s, _ in br.PER_WIDTH.values() if s.startswith("FPGA-HW")] and "not counted for U50-B or U50-S" in m["scope"]
 
 
+def test_receipts_of_a_run_are_never_replaced(tmp_path, monkeypatch, blocked, bundle):
+    before = {p: p.read_bytes() for p in blocked}
+    with pytest.raises(SystemExit, match="new --run-id"):
+        _run(monkeypatch, "blocked", "--run-id", "t", "--out-root", tmp_path / "out", "--bundle", bundle)
+    assert {p: p.read_bytes() for p in (tmp_path / "out").rglob("manifest.json")} == before
+
+
 def test_blocked_receipts_need_the_current_plan(tmp_path, monkeypatch, bundle):
     j = json.loads(bundle.read_text())
     del j["on_card_tests"]["HOST-T04"]
@@ -129,3 +136,4 @@ def test_matrix_is_complete_only_with_every_receipt(tmp_path, monkeypatch, block
     r["status"] = "PASS"
     blocked[0].write_text(json.dumps(r))
     assert _run(monkeypatch, "matrix", root, "--out", out) == 1   # an invalid receipt is refused
+    assert not out.exists()                                       # and the matrix that cites its earlier content is gone

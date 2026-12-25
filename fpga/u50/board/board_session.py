@@ -11,7 +11,8 @@
 
 Rules it enforces (U50_FPGA_HOST_SPEC.md, VERIFICATION_SPEC.md section 5):
   * nothing runs from a bundle whose hashes do not match;
-  * the preflight U50-B01..B08 is a hard gate; U50-B03 needs a person (--attest);
+  * the preflight U50-B01..B08 is a hard gate; U50-B03 needs a person (--attest) and is the first, no command runs without it;
+  * a session never writes over an earlier one: DIR must not hold a session.json;
   * ascending VLEN, BL before CF; a width with a failed test stops the session unless --continue-after-fail;
   * the card is only ever programmed through `u50-run|u50-load|u50-info --program X.xclbin` (volatile); xbutil and
     xbmgmt are used read-only and any other sub-command is refused, so the golden QSPI image cannot be touched;
@@ -87,8 +88,9 @@ def selection(a):
 
 
 def jobs(tests, profiles):
-    """(test, vlen, mode, profile) in execution order: preflight, then per-card tests, then profile by profile."""
-    out = [(t,) + profiles[0] for t in tests if t in plan.PREFLIGHT] if profiles else []
+    """(test, vlen, mode, profile) in execution order: preflight, then per-card tests, then profile by profile.  U50-B03 is the
+    first: pin J18 is confirmed before any image is loaded (U50_FPGA_HOST_SPEC section 1), and U50-B01 loads one."""
+    out = [(t,) + profiles[0] for t in sorted(tests, key=lambda t: t != "U50-B03") if t in plan.PREFLIGHT] if profiles else []
     for i, prof in enumerate(profiles):
         for t in tests:
             if t in plan.PREFLIGHT or not plan.applies(t, prof[0], prof[1]):
@@ -284,11 +286,16 @@ class Session:
 
     def run(self, tests, profiles):
         todo, seen, failed_width = jobs(tests, profiles), [], None
-        gate = [j for j in jobs(list(plan.PREFLIGHT), profiles)]
+        gate = jobs(list(plan.PREFLIGHT), profiles)
         try:
             for j in gate:
                 seen.append(self.run_test(*j))
-            if any(s != "PASS" for s in seen):
+                if j[0] == "U50-B03" and seen[-1] != "PASS":
+                    break
+            if len(seen) < len(gate):
+                self.data["stopped"] = ("the preflight ends at U50-B03: nobody confirmed pin J18 of the installed XDC (--attest), so "
+                                        "nothing was loaded and no other test was started")
+            elif any(s != "PASS" for s in seen):
                 self.data["stopped"] = "the preflight U50-B01..B08 did not pass; no other test was started"
             else:
                 for j in [x for x in todo if x[0] not in plan.PREFLIGHT]:
@@ -352,6 +359,8 @@ def main(argv=None, root=ROOT):
         ap.error("run needs --device, --mgmt and --out")
     if [x for x in a.attest or [] if "=" not in x or x.split("=", 1)[0] != "U50-B03"]:
         ap.error("--attest takes U50-B03=TEXT")
+    if (Path(a.out) / "session.json").exists():
+        ap.error("%s holds an earlier session, which is never written over: give a new --out" % a.out)
     return Session(a, root).run(tests, profiles)
 
 

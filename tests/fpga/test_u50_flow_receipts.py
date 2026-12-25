@@ -302,6 +302,11 @@ def test_preflight_and_soc_blocked_emit_valid_receipts(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     found = sorted(tmp_path.rglob("manifest.json"))
     assert len(found) == 8 + 3 * len(profile_by_id(REG))
+    before = {p: p.read_bytes() for p in found}
+    for cmd, run_id in (("preflight", "pytest-pre"), ("soc-blocked", "pytest-soc")):
+        r = h.run_py([h.SCRIPTS / "run_u50_flow.py", cmd, "--run-id", run_id, "--out-root", tmp_path], timeout=600)
+        assert r.returncode == 1 and "new --run-id" in r.stderr, r.stdout + r.stderr
+    assert {p: p.read_bytes() for p in tmp_path.rglob("manifest.json")} == before
     for p in found:
         rec = h.load(p)
         assert rec["status"] == "BLOCKED", p
@@ -340,6 +345,28 @@ def test_gate_consistent_with_committed_reports(tmp_path, stage):
     keys = ("timing_estimate",) if stage == "synth" else ("wns_ns", "tns_ns", "whs_ns", "ths_ns", "timing_signoff")
     for k in ("per_slr", "total", "cdc", "check_timing", "drc", "fpga_category") + keys:
         assert r["measurements"]["fpga"][k] == committed["measurements"]["fpga"][k], k
+
+
+@pytest.mark.parametrize("stage", ["synth", "route"])
+def test_a_receipt_is_never_replaced_in_place(tmp_path, monkeypatch, stage):
+    """VERIFICATION_SPEC section 6: a published matrix names its receipts by SHA-256, so a rerun gets a run id of its own.  It is
+    refused before Vivado starts, also on another day; what a run left behind without a receipt is not in the way"""
+    wd, args, committed = _fake_workdir(tmp_path, stage)
+    vlen = committed["vector"]["VLEN_bits"]
+    left = h.flow.run_dir(args, "u50-shell-stub-vlen%d" % vlen, stage) / "reports/old.rpt"
+    left.parent.mkdir(parents=True)
+    left.write_text("of an aborted run\n")
+    _, out_dir, errs = _rerun(wd, args, stage, vlen)
+    assert not errs and not left.exists()
+    first = (out_dir / "manifest.json").read_bytes()
+    with pytest.raises(SystemExit, match="new --run-id"):
+        _rerun(wd, args, stage, vlen)
+    monkeypatch.setattr(h.flow, "run_vivado", lambda *_: pytest.fail("Vivado was started"))
+    monkeypatch.setattr(h.flow, "static_audit", lambda *_: None)
+    args.vlens, args.part, args.date, args.keep = [vlen], "u50", "2000-01-02", True
+    with pytest.raises(SystemExit, match="new --run-id"):
+        {"synth": h.flow.cmd_synth, "route": h.flow.cmd_route}[stage](args, REG)
+    assert (out_dir / "manifest.json").read_bytes() == first and (out_dir / "reports").is_dir()
 
 
 @pytest.mark.parametrize("stage", ["synth", "route"])

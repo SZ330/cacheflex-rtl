@@ -12,7 +12,9 @@ guest images are built on the build host and only copied.
 5. **Run**, ascending VLEN, BL before CF:
    `python3 board_session.py run --device <user BDF> --mgmt <management BDF> --out results --attest U50-B03="<who compared J18 with which XDC, when>"`
 
-`run` starts with the preflight U50-B01..B08 and stops there unless all of it passes.  It stops before the next VLEN
+`run` starts with the preflight U50-B01..B08 and stops there unless all of it passes.  U50-B03 comes first: a person
+compares pin J18, its IOSTANDARD and its pull with the installed UG1371 master XDC, and without that `--attest` no command
+runs and nothing is loaded.  Every session needs a new `--out` directory.  `run` stops before the next VLEN
 when a test failed, and at once when power reaches 75 W, a temperature limit is reached or telemetry is lost.  The card
 is programmed only through `--program X.xclbin` of the `u50-*` tools, which is volatile; the golden QSPI image is read
 before and after and never written.

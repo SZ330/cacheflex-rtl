@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
-import shutil
 import sys
 import uuid
 from collections import OrderedDict
@@ -110,9 +109,7 @@ def cmd_blocked(a, reg: dict) -> int:
                 "run the store regression on the card, then this test"))
         if a.supersedes:
             r["config"]["supersedes_run_id"] = a.supersedes
-        out = Path(a.out_root) / a.date / a.run_id / "u50-board" / tid
-        if out.exists():
-            shutil.rmtree(out)
+        out = flow.new_dir(a, "u50-board", tid)
         errs = flow.write_receipt(reg, r, out)
         for e in errs:
             print(f"  INVALID {tid}: {e}")
@@ -122,6 +119,8 @@ def cmd_blocked(a, reg: dict) -> int:
 
 
 def cmd_matrix(a, reg: dict) -> int:
+    if a.out:
+        a.out.unlink(missing_ok=True)      # a matrix that cannot be made again must not stay
     best: dict = {}
     shell: dict = {}   # newest shell-only U50-P01 receipt that carries the XDC audit
     for d in a.runs:

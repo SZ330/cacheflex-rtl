@@ -59,7 +59,8 @@ def commands(a, extra: list[str]) -> list[list[str]]:
         out = f"results/{session}"
         words = ["python3", "board_session.py", "run", "--device", a.device, "--mgmt", a.mgmt, "--out", out, *extra]
         # output goes to a file over there, so a dropped connection cannot end the session through a broken pipe
-        return [remote(f"mkdir -p {out} && {XRT} && {{ {' '.join(map(shlex.quote, words))} > {out}/console.log 2>&1; rc=$?; "
+        return [remote(f"mkdir -p results && mkdir {out} && {XRT} && "                # a session name is used once
+                       f"{{ {' '.join(map(shlex.quote, words))} > {out}/console.log 2>&1; rc=$?; "
                        f"tail -n 40 {out}/console.log; exit $rc; }}")]
     src, dst = f"{a.host}:{there}/results/{session}/", str(a.results.resolve() / bid / session) + "/"
     return [["rsync", "-a", "--checksum", src, dst],

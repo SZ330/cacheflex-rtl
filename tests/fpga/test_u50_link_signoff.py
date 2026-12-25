@@ -234,6 +234,30 @@ def test_vitis_for_hls_blocks_and_names_the_missing_file(build, linked_by_it):
         assert got[t]["status"] == "PASS" and "scripts/xsd/k2f.xsl" in got[t]["config"]["platform_blocker"]
 
 
+@pytest.mark.parametrize("elsewhere", ["vitis", "platform"])
+def test_a_link_with_tools_given_by_hand_shows_what_this_host_has(build, elsewhere):
+    """--vitis / --platform name an installation that check_host.sh did not record: the host has it all the same, so none of the
+    three receipts names a missing prerequisite.  Once it is gone they all do, whatever the link had shown"""
+    tmp, monkeypatch, _ = build
+    if elsewhere == "vitis":
+        given = {"vitis": tmp / "tools/Vitis"}
+        tools = dict(flow.host_tools(), vitis_rtl_link={"ok": True, "installation": str(tmp / "incomplete")})
+        monkeypatch.setattr(flow, "host_tools", lambda: tools)
+        needed, says = tmp / "tools/Vitis/scripts/xsd/k2f.xsl", "k2f.xsl"
+    else:
+        given = {"platform": flow.u50_platform()}
+        monkeypatch.setattr(flow, "u50_platforms", lambda: [])
+        needed, says = given["platform"], "is not installed"
+    assert says in run_u50_soc.link_prerequisite()       # without a link nobody knows of the other one
+    assert link(build, **given) == 0
+    got = gate(build)
+    assert {t: (r["status"], r["config"]["platform_blocker"]) for t, r in got.items()} == dict.fromkeys(
+        ("BUILD-06", "BUILD-07a", "BUILD-07b"), ("PASS", None))
+    assert not [a for t in ("BUILD-06", "BUILD-07a") for a in got[t]["artifacts"] if a["kind"] == "link_record"]
+    needed.unlink()
+    assert all(says in r["config"]["platform_blocker"] for r in gate(build).values())
+
+
 def test_checkpoint_of_the_link(tmp_path):
     impl = tmp_path / "tmp/link/vivado/vpl/prj/prj.runs/impl_1"
     impl.mkdir(parents=True)
