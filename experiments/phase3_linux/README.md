@@ -47,7 +47,7 @@ It still writes a BLOCKED receipt: the Phase-2 CacheFlex RTL has landed, but its
 
 ## Status and cost
 
-**The published receipts cover bundle `15ca3f7341c1`, not the current driver.** `ISA_ABI_SPEC.md` §5 fixed the order of the `/dev/cacheflex` error checks (`ABI-LNX-04`) after these runs. `linux/driver` and `cf_uapi_test` now follow it, so a bundle built today has another driver, test ELF and initramfs. Its kernel `Image`, BusyBox and OpenSBI code are the same. The new bundle passes the new checks on Spike (`results/phase3/diagnostics/abi_lnx_04`), but no RTL simulation has run it. New `LNX-T16` receipts require those checks, so the old runs would no longer give a PASS for that cell.
+**The published receipts cover bundle `15ca3f7341c1`, not the current driver.** `ISA_ABI_SPEC.md` §5 fixed the order of the `/dev/cacheflex` error checks (`ABI-LNX-04`) after these runs. `linux/driver` and `cf_uapi_test` now follow it, so a bundle built today has another driver and another `cf-tools`, the one ELF that holds all the guest programs, including the T02 to T04 ones. Its kernel `Image`, BusyBox and OpenSBI code are the same, and so are the workload results on Spike. The new bundle passes the new checks on Spike (`results/phase3/diagnostics/abi_lnx_04`), but no RTL simulation has run it. New `LNX-T16` receipts require those checks, so regenerating the receipts of the old runs with today's `make_receipts.py` gives FAIL for that cell.
 
 | VLEN | run | result |
 |---|---|---|

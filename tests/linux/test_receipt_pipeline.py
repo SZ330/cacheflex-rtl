@@ -333,6 +333,10 @@ def test_receipts_record_the_guest_toolchain_packages(tmp_path, guest_workload_l
     (tmp_path / "new").mkdir()
     assert make(synth_run(tmp_path / "new", guest_workload_lines, conda=conda), tmp_path / "new/results").returncode == 0
     assert all(x["tools"]["guest_toolchain_packages"] == conda for x in receipts(tmp_path / "new/results").values())
+    files = sorted((tmp_path / "new/results/vlen_128/receipts").glob("*.json"))
+    assert len(files) == 26
+    for p in files:
+        assert CR.validate_receipt_file(str(p), expected_environment="rtl_sim") == [], p.name
     # a manifest from before the pins: recorded as unknown, never filled in from this host
     (tmp_path / "old").mkdir()
     assert make(synth_run(tmp_path / "old", guest_workload_lines), tmp_path / "old/results").returncode == 0
