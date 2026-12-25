@@ -97,6 +97,16 @@ def test_t03_u50_board_dram_spans_hbm_pseudo_channels(tmp_path):
     assert pcs == {0, 1}  # one transfer split at the PC0 / PC1 boundary
 
 
+def test_t03_unbacked_extended_ram_is_refused(tmp_path):
+    """the map's DRAM window is 2 GiB; a card image backs 256 MiB unless it says otherwise (BOARD-MEM-01)"""
+    ext = {"base": h.hx(h.MM["EXTENDED_RAM_BASE"]), "size": "0x10000"}
+    for part in ("stack", "bss"):
+        g = h.make_guest(tmp_path, name="ext_" + part, manifest_kw={part: ext})
+        r = h.run("load", "--device", "mock", *g.args(), tmp_path=tmp_path, expect=1).r
+        assert r["host"]["outcome"] == "RANGE" and part + " [" in json.dumps(r)
+        h.run("load", "--device", "mock:dram=u50", *g.args(), tmp_path=tmp_path, expect=2)
+
+
 # ---------------------------------------------------------------- HOST-T04
 @pytest.mark.parametrize("vlen,cf", [(128, False), (512, True), (2048, True)])
 def test_t04_boot_run_readback(tmp_path, vlen, cf):
@@ -237,6 +247,17 @@ def test_t06_guest_telemetry_block_in_mailbox(tmp_path):
     assert d["guest_telemetry"] is None
 
 
+def test_t06_a_run_without_spm_use_is_declared_cf_off(tmp_path):
+    # registry cf_counter_rule: CF-ON needs SPM activity, CF-OFF and BL none; only the caller knows which was meant
+    def variant(cf, flags, *extra):
+        r = run_xor(tmp_path, sel="mock:vlen=128,mode=%s" % ("cf" if cf else "bl"), vlen=128, cf=cf, flags=flags, extra=extra)[0].r
+        assert r["cell_id"].split("/") == [h.profile(128, cf)["id"], r["variant"]]
+        return r["variant"]
+    assert variant(True, h.MG_USE_SPM) == variant(True, 0) == "CF-ON"
+    assert variant(True, 0, "--no-spm") == "CF-OFF"
+    assert variant(False, 0, "--no-spm") == variant(False, 0) != "CF-OFF"
+
+
 # ---------------------------------------------------------------- HOST-T07
 def test_t07_repeated_launch_with_reset(tmp_path):
     res, _ = run_xor(tmp_path, extra=["--repeat", "4"])
@@ -304,6 +325,23 @@ def test_t08_host_wall_clock_backstop(tmp_path):
     run = r["host"]["run"]
     assert r["host"]["outcome"] == "TIMEOUT" and run["timed_out"] == "host_wall_clock"
     assert run["recovery"] == "halt_quiesced"
+
+
+@pytest.mark.parametrize("op,sel,outcome,err,recovery", [
+    ("TRAP", "mock:drain=1000000000000", "GUEST_TRAP", "GUEST_TRAP", "not_quiesced"),   # the AXI side never drains
+    ("NOP", "mock:drain=1000000000000", "AXI", "HBM_AXI_ERROR", "not_quiesced"),
+    ("NOP", "mock:drain=200000", "AXI", "HBM_AXI_ERROR", None),                         # drains, but after the deadline
+    ("NOP", "mock:flush_overrun=1", "TIMEOUT", "TIMEOUT", None),                        # cache flush before DONE
+    ("TRAP", "mock:flush_overrun=1", "GUEST_TRAP", "GUEST_TRAP", None),                 # ... never hides a trap
+])
+def test_t08_completion_deadlines(tmp_path, op, sel, outcome, err, recovery):
+    g = h.make_guest(tmp_path, text=h.cfmg(op, work=100))
+    r = h.run("run", "--device", sel, *g.args(), "--timeout-ms", "60000", tmp_path=tmp_path, expect=1).r
+    run = r["host"]["run"]
+    assert (r["host"]["outcome"], run["device_error_name"], run["recovery"]) == (outcome, err, recovery)
+    status = int(run["status_reg"], 16)
+    assert status & h.C["CF_HREG_STATUS_FAULT"] and not status & h.C["CF_HREG_STATUS_DONE"] and r["status"] == "FAIL"
+    assert bool(status & h.C["CF_HREG_STATUS_BUSY"]) == (recovery == "not_quiesced")
 
 
 def test_t08_heartbeat_stall(tmp_path):
@@ -402,6 +440,7 @@ def test_t10_guest_axi_requests_range_guarded(tmp_path, text, outcome, err):
     (["--result-gpa", "0xfffffffffffff000", "--result-size", "0x2000"], "OVERFLOW"),
     (["--result-gpa", "0x80000000", "--result-size", "4096"], "OVERLAP"),   # over the guest image
     (["--result-gpa", "0x8ff00000", "--result-size", "4096"], "OVERLAP"),   # over the mailbox
+    (["--result-gpa", "0x8feff000", "--result-size", "4096"], "OVERLAP"),   # over the run-parameter page
     (["--result-gpa", "0x8f000000", "--result-size", "0x100000000"], "RANGE"),
     (["--entry", "0x80000002"], "ALIGN"),
     (["--entry", "0x8f000000"], "RANGE"),
@@ -411,6 +450,15 @@ def test_t10_bad_descriptors_rejected_before_start(tmp_path, extra, outcome):
     r = h.run("run", "--device", "mock", *g.args(), *extra, tmp_path=tmp_path, expect=1).r
     assert r["host"]["outcome"] == outcome, r["host"]["error"]
     assert r["host"].get("run") is None or r["host"]["run"]["launched"] is False
+
+
+@pytest.mark.parametrize("gpa,size", [(0x8FEFF000, 4096), (0x8FEFE000, 4097)])
+def test_t10_image_over_the_run_parameter_page_rejected(tmp_path, gpa, size):
+    """a raw image has no manifest that keeps it inside LOAD_REGION; the library looks at its range before START"""
+    img = h.write(tmp_path / "raw.bin", b"\x13\x00\x00\x00" * (size // 4) + b"\x00" * (size % 4))
+    r = h.run("run", "--device", "mock", "--image", img, "--image-gpa", h.hx(gpa), tmp_path=tmp_path, expect=1).r
+    assert r["host"]["outcome"] == "OVERLAP" and "image buffer overlaps the reserved run-parameter page" in r["host"]["error"]
+    assert r["host"]["run"]["launched"] is False
 
 
 @pytest.mark.parametrize("res_off", [0, 0x1000])  # same page / one page into a 6000-byte input

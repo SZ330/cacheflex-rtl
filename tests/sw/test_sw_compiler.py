@@ -1154,6 +1154,8 @@ def test_intrinsics_emit_exact_encodings(opt, treg, tmp_path):
     assert masked == {"spm_ld", "spm_st"}, masked
     dump = objdump(obj)
     assert re.search(r"csrr[sw]?\s+\w+,0x5c4|csrrs\s+\w+,0x5c4,zero", dump), "spm_status read missing"
+    # SEW is 8: an exclusive bound of vlenb = 256 (VLEN 2048) would be compared as 0 and select no byte
+    assert len(re.findall(r"vmsleu\.vx\s+v3,v1", dump)) == 2 and not re.search(r"vmsltu\.vx\s+v3", dump)
     r = subprocess.run(base + ["-DCF_VARIANT_CF=0", "-DCF_PRIVILEGED=1"], capture_output=True, text=True)
     assert r.returncode != 0
 
@@ -1315,7 +1317,17 @@ def test_hpm_hook_programs_only_bound_selectors(built, tmp_path):
     dump = objdump(obj)
     assert re.search(r"csrw\s+mhpmevent3,", dump) and re.search(r"csrw\s+mhpmevent5,", dump), dump[-2000:]
     assert re.search(r"csrs\s+mcounteren,", dump)
+    assert re.search(r"csrs\s+scounteren,", dump)   # U-mode needs both when the hart has S-mode
     assert not re.search(r"csrw\s+mhpmevent[46],", dump)
+
+
+def test_crt0_opens_user_counters_through_scounteren(built):
+    """U-mode rdcycle traps on a hart with S-mode unless scounteren is opened as well as mcounteren (seen on the
+    BOOM RTL: scounteren has no reset value); the write is guarded by misa.S for M/U-only harts."""
+    for im in ("bl-128/O3/cf_selftest", "cf-2048/O0/gemm_bench"):
+        start = (BUILD / "elf" / (im + ".dis")).read_text().split("<__image_start>:", 1)[1][:4000]
+        m, isa, sc = (re.search(p, start) for p in (r"csrw\s+mcounteren,", r"csrr\s+t1,misa", r"csrw\s+scounteren,"))
+        assert m and isa and sc and m.start() < isa.start() < sc.start(), im
 
 
 # --------------------------------------------------------------------------------------------------

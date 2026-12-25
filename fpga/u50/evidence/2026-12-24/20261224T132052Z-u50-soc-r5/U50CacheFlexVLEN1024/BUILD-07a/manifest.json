@@ -1,0 +1,476 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "20261224T132052Z-u50-soc-r5",
+  "test_id": "BUILD-07a",
+  "cell_id": "U50CacheFlexVLEN1024/CF-ON",
+  "timestamp_utc": "2026-12-24T08:38:02Z",
+  "environment": "fpga_placed_routed",
+  "runtime_mode": "none",
+  "status": "UNSUPPORTED",
+  "classification": "PROJECT_EXTENSION",
+  "architecture": "riscv64",
+  "backend_id": "riscv_rvv_cacheflex",
+  "build_profile": "U50CacheFlexVLEN1024",
+  "variant": "CF-ON",
+  "source_revisions": {
+    "parent": "c2b7ae3616dfcd49e3a92aa93912950754061eed",
+    "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+    "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+    "patch_hash": null
+  },
+  "spec_revisions": {
+    "interface_registry_version": "1.0.0",
+    "interface_registry_sha256": "4d5fef7d86485e25e904103452fd773c357911100544530b2b1c0e4d871f57b8",
+    "specs_sha256": "f5825e93de0c3c0e68c117480587baa8643878556572e07dfe7724e84934fe26"
+  },
+  "tools": {
+    "compiler": null,
+    "simulator": null,
+    "vivado_xrt": "Vivado 2025.1",
+    "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64"
+  },
+  "vector": {
+    "VLEN_bits": 1024,
+    "vlenb": 128,
+    "SEW": null,
+    "LMUL": null,
+    "vl": null,
+    "fp16": null,
+    "isa_flags": "rv64imafdv",
+    "physical_lanes": 16,
+    "bus_width_bits": 64
+  },
+  "config": {
+    "l2_ways": 8,
+    "spm_ways": 7,
+    "clock_hz": 50000000,
+    "memory_map": "MEM-MAP-1",
+    "tiling": null,
+    "spm_ways_note": "largest SPM allocation of the netlist; the number of ways is set at run time",
+    "build_scope": "out_of_context_no_shell",
+    "shell": "none_ooc",
+    "ooc_clock_xdc": {
+      "path": "soc_timing.xdc",
+      "sha256": "fc1109671beda4f1543b9adb7405ba8a95468378caa3abefb976e665e1eaaa38",
+      "clock": "ap_clk",
+      "period_ns": 20.0
+    },
+    "platform_blocker": "no .xclbin and no in-shell timing against the U50 platform: v++ --link of an RTL kernel needs a complete Vitis 2025.1 with scripts/xsd/k2f.xsl (BOARD-VITIS-01): /opt/eda_tools/AMD/2025.1/Vitis is not a complete Vitis installation, /opt/eda_tools/AMD/2025.1/Vitis/scripts/xsd/k2f.xsl missing (installed package: VivadoMLStandardEdition)",
+    "supersedes_run_id": "20261224T114612Z-u50-soc-r4",
+    "fpga": {
+      "part": "XCU50-FSVH2104-2-E",
+      "sku": "A-U50-P00G-PQ-G",
+      "shell": "none_ooc",
+      "kernel_interface": "Flow A RTL kernel, ap_ctrl_none, HOST_REG_BASE 0x0000",
+      "top": "cf_u50_shell_top",
+      "generics": {
+        "VLEN_BITS": 1024,
+        "CF_ENABLE": 1,
+        "GUEST_KIND": 1,
+        "C_M_AXI_HBM_DATA_WIDTH": 64,
+        "C_M_AXI_HBM_ID_WIDTH": 4,
+        "DRAM_SIZE": "0x10000000",
+        "HOST_REG_BASE": 0
+      },
+      "dlen_bits": 1024,
+      "lane_count": 16,
+      "guest_core": "Chipyard ChipTop of chipyard.TestHarness.U50CacheFlexVLEN1024Config (SmallBOOM + Ocelot VPU + inclusive L2 + CacheFlex SPM) with SerialRAM, single clock",
+      "soc_export": {
+        "config": "chipyard.TestHarness.U50CacheFlexVLEN1024Config",
+        "export_sha256": "d45f93691620bb1c3025eedb9e5bdd0d9db9a386cd8ff7f102a41ed45dba3ab0",
+        "export_dir": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_1024/generated-src/chipyard.TestHarness.U50CacheFlexVLEN1024Config",
+        "files": 648,
+        "source_edits": [
+          {
+            "file": "tt_id.sv",
+            "fixups": [
+              {
+                "old": "id_state_replay <= '0;",
+                "new": "id_state_replay <= tt_briscv_pkg::inst_state_e'('0);",
+                "why": "Synth 8-9123: enum variable assigned an uncast literal (same all-zero value)"
+              }
+            ],
+            "staged_sha256": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975"
+          },
+          {
+            "file": "tt_mask_fsm.sv",
+            "fixups": [
+              {
+                "old": "        num_transactions_next = num_transactions - mask_idx_valid_next;\n      end\n    endcase",
+                "new": "        num_transactions_next = num_transactions - mask_idx_valid_next;\n      end\n      default: num_transactions_next = num_transactions;\n    endcase",
+                "why": "latch: in WAIT the latch held the value that num_transactions took on the edge that entered WAIT"
+              },
+              {
+                "old": "          mask_fsm_next_state = SEND;\n      end\n    endcase",
+                "new": "          mask_fsm_next_state = SEND;\n      end\n      default: mask_fsm_next_state = IDLE;\n    endcase",
+                "why": "latch: only the unused fourth state encoding was uncovered"
+              }
+            ],
+            "staged_sha256": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+          }
+        ],
+        "assertions_dropped_for_vivado": 7251
+      },
+      "xdc_sha256": "f1e745da7a0a739c945a7162ee5b9218b62ba711d3daba6749f1f089cafda045",
+      "xdc_files": [
+        {
+          "path": "soc_timing.xdc",
+          "sha256": "fc1109671beda4f1543b9adb7405ba8a95468378caa3abefb976e665e1eaaa38"
+        },
+        {
+          "path": "fpga/u50/xdc/u50_cdc.xdc",
+          "sha256": "3a4c1c000e87175781d51aecae48a0b7c0822733aaa12f2c2e12db94258eea37"
+        }
+      ],
+      "netlist_sha256": null,
+      "netlist_sha256_rule": "sha256 of the Vivado funcsim Verilog netlist with its volatile '// Date', '// Host' and '// Command' header lines removed",
+      "rtl_files": [
+        {
+          "path": "fpga/u50/rtl/cf_u50_hreg_pkg.sv",
+          "sha256": "dd5e16fde19bc098233d8b26e33687390f8fcde397252a5e502d8bb4dc7edd88"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_sync.sv",
+          "sha256": "e88de613b550e019568b73652fbe656ed7df9abfdecc4d27174ee97336ea00e0"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_xreg.sv",
+          "sha256": "087681b7f1ca49a975875b17ff6132c9a380edb512c249545385f5b6af2a881a"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_cattrip_safe.sv",
+          "sha256": "4606be8a11b9be5fbf4580632094b470a4aa82ec89bf409c72d8b204f15090d4"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_hreg_ctrl.sv",
+          "sha256": "ef630c2e767ae284ad28f6b1737982070037cab2c555d18cd1670d9183dd807f"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_hbm_guard.sv",
+          "sha256": "3e9c293c0470200034649d86e5fcfc44b93bdd51e1302bb125841e1b14847ebd"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_axi_pipe.sv",
+          "sha256": "8a192b2debdf5347be60d960ddcecfe5106f4ee6440e03750bdf59989fdc84a8"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_axi_slice.sv",
+          "sha256": "6d9ffe03808163e97e8aa48ec5fb5909a205c2840780e6d31e2b407482f0a7d7"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_guest_stub.sv",
+          "sha256": "77e16babc43d5112408147efd2d87c3cc024f1f035beb7b6bfb5b5eed8c0fe8e"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_shell_top.sv",
+          "sha256": "4e342e376e9c20ce9c44524913325b27665529ed3e5d95f0de10b021a00acf63"
+        },
+        {
+          "path": "fpga/u50/rtl/soc/cf_u50_soc_cells.sv",
+          "sha256": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb"
+        },
+        {
+          "path": "fpga/u50/rtl/soc/cf_u50_tsi_host.sv",
+          "sha256": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc"
+        },
+        {
+          "path": "fpga/u50/rtl/soc/cf_u50_ocelot_guest.sv",
+          "sha256": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+        }
+      ],
+      "vivado": null,
+      "steps": [
+        {
+          "step": "opt",
+          "ok": true,
+          "exit_code": 0,
+          "start_utc": "2026-12-24T05:04:42Z",
+          "end_utc": "2026-12-24T05:44:14Z",
+          "period_ns": 20.0,
+          "span_slrs": true,
+          "tcl_sha256": "43a27c16899a71bee19a64b825316abfea78fd63cc55208b16fe6a7f321bc072",
+          "output": {
+            "path": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024/opt.dcp",
+            "sha256": "022fbba0be6b99e8c3d1ee8969ae138481f3392934f4edd737e1b26110e945c8"
+          }
+        },
+        {
+          "step": "place",
+          "ok": true,
+          "exit_code": 0,
+          "start_utc": "2026-12-24T07:23:02Z",
+          "end_utc": "2026-12-24T08:38:02Z",
+          "period_ns": 20.0,
+          "span_slrs": true,
+          "tcl_sha256": "282917bf00f566727bd480d30a27e79c5314911d7abd119320f04d0060dacd53",
+          "output": {
+            "path": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024/placed.dcp",
+            "sha256": "ba021a25ea0d71fa9014f21c37bd5a79ae42176c2de14f4008b08cb28417c319"
+          }
+        }
+      ]
+    }
+  },
+  "workload": {
+    "shape": null,
+    "layout": null,
+    "precision": null,
+    "seed": null,
+    "input_sha256": null,
+    "output_sha256": null,
+    "binary_sha256": null
+  },
+  "execution": {
+    "argv": [
+      "/opt/eda_tools/AMD/2025.1/Vivado/bin/vivado",
+      "-mode",
+      "batch",
+      "-nojournal",
+      "-log",
+      "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024/vivado_place.log",
+      "-source",
+      "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/fpga/u50/tcl/impl_soc.tcl",
+      "-tclargs",
+      "out=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024",
+      "step=place",
+      "root=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22",
+      "span=1",
+      "from_opt=1",
+      "vlen=1024",
+      "cf=1",
+      "threads=4"
+    ],
+    "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024",
+    "timeout_s": 7150,
+    "exit_code": 0,
+    "start_utc": "2026-12-24T05:04:42Z",
+    "end_utc": "2026-12-24T08:38:02Z"
+  },
+  "correctness": {
+    "oracle": null,
+    "tolerances": null,
+    "atol": null,
+    "rtol": null,
+    "norm_error": null,
+    "checksums": null,
+    "verdict": "NOT_APPLICABLE"
+  },
+  "measurements": {
+    "cycles": null,
+    "duration_s": null,
+    "clock_hz": 50000000,
+    "gflops": null,
+    "bandwidth_gbps": null,
+    "counters": null,
+    "repetition_index": null,
+    "roi": null,
+    "fpga": {
+      "stage": "route",
+      "fpga_category": null,
+      "scope": "out of context on the bare part; not an in-shell timing sign-off",
+      "per_slr": {
+        "SLR0": {
+          "LUT": 420782,
+          "FF": 144152,
+          "BRAM": 139,
+          "URAM": 0,
+          "DSP": 65
+        },
+        "SLR1": {
+          "LUT": 415297,
+          "FF": 54115,
+          "BRAM": 0,
+          "URAM": 0,
+          "DSP": 848
+        }
+      },
+      "per_slr_source": "report_utilization -slr of the placed design, not routed",
+      "total": {
+        "LUT": 850604,
+        "FF": 197232,
+        "BRAM": 139,
+        "URAM": 0,
+        "DSP": 913
+      },
+      "capacity": {
+        "rule": "judged after opt_design, for every width",
+        "after_synth_design": {
+          "LUT": 879370,
+          "FF": 197378,
+          "BRAM": 139,
+          "URAM": 0,
+          "DSP": 913
+        },
+        "after_opt_design": {
+          "LUT": 850604,
+          "FF": 197232,
+          "BRAM": 139,
+          "URAM": 0,
+          "DSP": 913
+        },
+        "over_whole_chip_after_synth_design": [
+          "does not fit the device: 879370 of 871680 CLB LUTs"
+        ],
+        "over_whole_chip": [],
+        "over_base_5": [
+          "does not fit the base_5 dynamic region: 850604 of 704000 LUT"
+        ],
+        "base_5_dynamic": {
+          "LUT": 704000,
+          "FF": 1410000,
+          "BRAM": 1116,
+          "URAM": 544,
+          "DSP": 4920
+        }
+      },
+      "cdc_clean": null,
+      "cdc": null,
+      "check_timing": null,
+      "drc": null,
+      "black_boxes": null,
+      "clocks": null,
+      "leaf_cells": null,
+      "clock_period_ns": 20.0,
+      "stated_clock_mhz": 50.0,
+      "timing_estimate": {
+        "wns_ns": 0.643,
+        "tns_ns": 0.0,
+        "whs_ns": 0.008,
+        "ths_ns": 0.0
+      },
+      "timing_signoff": {
+        "applicable": false,
+        "basis": "post-placement estimate; the design was not routed"
+      },
+      "placer": [
+        "place_design finished"
+      ],
+      "unsupported_scope": {
+        "part": "XCU50-FSVH2104-2-E",
+        "sku": "A-U50-P00G-PQ-G",
+        "variant": "CF-ON",
+        "vlen_bits": 1024,
+        "dlen_bits": 1024,
+        "lane_count": 16
+      },
+      "hw015_evaluation": {
+        "document": "fpga/u50/HW015_LANE_DECOUPLING.md",
+        "data": "fpga/u50/hw015_evaluation.json",
+        "data_sha256": "c9bc3628b479e369c3d1beffdc3a0cd0df1acffa766e16e9853b3b1ae41c6bb0",
+        "conclusion": "narrower execution lanes alone fit from DLEN 512 (675709 LUTs, 96% of the region, 2 beats per register); no DLEN reaches the largest size that has routed here (502187); narrower lanes, load queue, store buffer and mask unit fit from DLEN 512 (606379 LUTs, 86% of the region, 2 beats per register) and reach the size that has routed here from DLEN 256",
+        "options": {
+          "lanes@512": {
+            "dlen_bits": 512,
+            "lane_count": 8,
+            "beats_per_register": 2,
+            "estimated_luts_after_opt": 675709,
+            "share_of_base_5": 0.96,
+            "fits_base_5": true
+          },
+          "lanes@256": {
+            "dlen_bits": 256,
+            "lane_count": 4,
+            "beats_per_register": 4,
+            "estimated_luts_after_opt": 582170,
+            "share_of_base_5": 0.827,
+            "fits_base_5": true
+          },
+          "lanes@128": {
+            "dlen_bits": 128,
+            "lane_count": 2,
+            "beats_per_register": 8,
+            "estimated_luts_after_opt": 533214,
+            "share_of_base_5": 0.757,
+            "fits_base_5": true
+          },
+          "lanes_and_memory@512": {
+            "dlen_bits": 512,
+            "lane_count": 8,
+            "beats_per_register": 2,
+            "estimated_luts_after_opt": 606379,
+            "share_of_base_5": 0.861,
+            "fits_base_5": true
+          },
+          "lanes_and_memory@256": {
+            "dlen_bits": 256,
+            "lane_count": 4,
+            "beats_per_register": 4,
+            "estimated_luts_after_opt": 499344,
+            "share_of_base_5": 0.709,
+            "fits_base_5": true
+          },
+          "lanes_and_memory@128": {
+            "dlen_bits": 128,
+            "lane_count": 2,
+            "beats_per_register": 8,
+            "estimated_luts_after_opt": 441630,
+            "share_of_base_5": 0.627,
+            "fits_base_5": true
+          }
+        }
+      },
+      "bitstream": "BLOCKED: no .xclbin and no in-shell timing against the U50 platform: v++ --link of an RTL kernel needs a complete Vitis 2025.1 with scripts/xsd/k2f.xsl (BOARD-VITIS-01): /opt/eda_tools/AMD/2025.1/Vitis is not a complete Vitis installation, /opt/eda_tools/AMD/2025.1/Vitis/scripts/xsd/k2f.xsl missing (installed package: VivadoMLStandardEdition)",
+      "status_reasons": [
+        "does not fit the base_5 dynamic region: 850604 of 704000 LUT"
+      ]
+    }
+  },
+  "artifacts": [
+    {
+      "path": "reports/utilization_synth.rpt",
+      "sha256": "bb3c19130844a9daa4031f16f8cd1646a4cbe283314e6b9454078814b9d36cd4",
+      "kind": "utilization_report",
+      "description": "utilization after synth_design"
+    },
+    {
+      "path": "reports/utilization_opt.rpt",
+      "sha256": "5fc8143781b0430c74536514a29b06af860f5a78e8be056baab3a54051bc567f",
+      "kind": "utilization_report",
+      "description": "utilization after opt_design (decides capacity)"
+    },
+    {
+      "path": "reports/utilization_slr_placed.rpt",
+      "sha256": "ea07c961bd44284bae9c1410bacab15851586a501e4742e8b21cb80912268c4e",
+      "kind": "utilization_report",
+      "description": "report_utilization -slr of the placed design"
+    },
+    {
+      "path": "reports/congestion_placed.rpt",
+      "sha256": "2eb76ab9e4f0d20f50f8419cbf863d09576a97e0e57c9827cda12d649a0eb970",
+      "kind": "congestion_report",
+      "description": "congestion of the placed design"
+    },
+    {
+      "path": "reports/timing_summary_placed.rpt.gz",
+      "sha256": "bb5b16256e5f6197de8c3a619a7ca676652a688c2e32c931c62a24a826585fd1",
+      "kind": "timing_report",
+      "description": "timing estimate after placement (gzip)"
+    },
+    {
+      "path": "reports/vivado_opt.log",
+      "sha256": "f0aa81626b2c8f201e2fcdb956e5c606bd6e0953daeeaef21ab74659ff3cf335",
+      "kind": "tool_log",
+      "description": "Vivado log of the opt step"
+    },
+    {
+      "path": "reports/vivado_place.log.gz",
+      "sha256": "602c2e64db8575128dacebbe35832f34a612c7bc3674f7efe7910b8274fe3dc9",
+      "kind": "tool_log",
+      "description": "Vivado log of the place step (gzip)"
+    },
+    {
+      "path": "reports/soc_timing.xdc",
+      "sha256": "fc1109671beda4f1543b9adb7405ba8a95468378caa3abefb976e665e1eaaa38",
+      "kind": "constraints",
+      "description": "u50_kernel_timing.xdc with the stated ap_clk period"
+    }
+  ],
+  "blockers": [
+    {
+      "reason": "U50CacheFlexVLEN1024 (VLEN 1024, DLEN 1024, 16 lanes, CF-ON) was not routed on XCU50-FSVH2104-2-E: does not fit the base_5 dynamic region: 850604 of 704000 LUT after opt_design",
+      "prerequisite": "a smaller datapath at the same VLEN (HW-015 micro-beat lane decoupling) or a larger device; VLEN is never reduced",
+      "evidence": "utilization reports before and after opt_design, placed utilization per SLR and congestion report in this receipt; lane decoupling evaluated in fpga/u50/HW015_LANE_DECOUPLING.md: narrower execution lanes alone fit from DLEN 512 (675709 LUTs, 96% of the region, 2 beats per register); no DLEN reaches the largest size that has routed here (502187); narrower lanes, load queue, store buffer and mask unit fit from DLEN 512 (606379 LUTs, 86% of the region, 2 beats per register) and reach the size that has routed here from DLEN 256",
+      "next_action": "implement HW-015 in the vector unit, requalify it in RTL simulation, then rebuild this width"
+    }
+  ]
+}

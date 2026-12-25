@@ -455,6 +455,21 @@ static void fill_guest(u50_device_t *d, const u50_manifest_t *m) {
     u50_strlcpy(g->pid1_marker, marker, sizeof(g->pid1_marker));
 }
 
+/* The guest DRAM window of the map is 2 GiB, but a build backs only d->dram_size of it (256 MiB for bare-metal
+ * U50 images): a stack or bss in EXTENDED_RAM is refused unless this device has it. */
+static int check_backed(u50_device_t *d, const u50_manifest_t *m) {
+    const struct { const char *name; uint64_t base, size; } r[2] = {{"stack", m->stack_base, m->stack_size},
+                                                                    {"bss", m->bss_base, m->bss_size}};
+    for (int i = 0; i < 2; i++)
+        if (!within(r[i].base, r[i].size, d->dram_base, d->dram_size)) {
+            u50_set_err(d, "%s [0x%llx, +0x%llx) is outside the DRAM this device backs [0x%llx, +0x%llx)", r[i].name,
+                        (unsigned long long)r[i].base, (unsigned long long)r[i].size, (unsigned long long)d->dram_base,
+                        (unsigned long long)d->dram_size);
+            return U50_E_RANGE;
+        }
+    return U50_OK;
+}
+
 int u50_load_guest(u50_device_t *d, const char *elf_path, const char *manifest_path) {
     u50_manifest_t m;
     uint8_t *elf = NULL;
@@ -462,6 +477,7 @@ int u50_load_guest(u50_device_t *d, const char *elf_path, const char *manifest_p
     int rc;
     if (!d || !manifest_path) return U50_E_INVAL;
     if ((rc = u50_manifest_load(manifest_path, &m, d->err, sizeof(d->err)))) return rc;
+    if ((rc = check_backed(d, &m))) return rc;
     if (m.boot_mode != (int)CF_BOOT_MODE_BARE_METAL) return u50_load_linux(d, manifest_path, elf_path);
     if (!elf_path) {
         u50_set_err(d, "bare_metal manifests need the guest ELF");

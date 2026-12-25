@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Self-contained, SHA-256-indexed deployment bundle for the on-card part of Gate G5.
+
+  make_bundle.py make  --images DIR --out DIR --bundle-id ID [--soc-work DIR] [--xclbin DIR] [--index FILE]
+  make_bundle.py check BUNDLE [--all]
+
+  --images    build directory of `make -C sw ENV=u50_board` (elf/<mode>-<vlen>/O3) and then of
+              `make -C experiments/u50_rvv` (elf/cf-<vlen>/directed)
+  --soc-work  work directory of run_u50_soc.py (<mode><vlen>/routed.dcp and xo/): kernels for link_u50.py, which
+              links them on the build host
+  --xclbin    directory with <profile id>.xclbin files
+  --index     copy of INDEX.json to commit; the bundle itself never goes into git
+
+Layout (`transfer`: goes to the board host; the rest stays on the build host):
+  INDEX.json README.md board_plan.py board_session.py       transfer
+  guest/<profile id>/<program>.{elf,manifest.json}          transfer
+  src/{host,contracts} src/SOURCE_REVISIONS.json            transfer: sources of the host tools, built there against XRT
+  xclbin/<profile id>.xclbin                                transfer, when linked
+  kernels/<profile id>/{cacheflex_top.xo,link.cfg,routed.dcp,*_routed.rpt}     build host only
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+from collections import OrderedDict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "board"))
+import board_plan as plan  # noqa: E402
+import run_u50_flow as flow  # noqa: E402
+import soc_filelist  # noqa: E402
+
+BOARD = flow.U50 / "board"
+PROGRAMS = ("u50_accept", "gemm_bench", "attn_bench", "cf_selftest")
+DIRECTED = ("cf_vec", "cf_bridge")     # CacheFlex profiles only; built by experiments/u50_rvv/Makefile
+HOST = ("Makefile", "README.md", "cli/*", "include/*", "src/*", "tools/*")
+CONTRACTS = ("interface_registry.json", "generated/*.h")
+REPORTS = ("facts_routed.json", "timing_summary_routed.rpt", "utilization_slr_routed.rpt", "cdc_routed.rpt")
+REPLAY = ("experiments/u50_rvv/replay.py", "experiments/phase2_cf_rtl/scripts/cfcheck.py",
+          "experiments/phase2_cf_rtl/scripts/p2lib.py",
+          *(f"tests/oracle/cforacle/{m}.py" for m in ("__init__", "archmodel", "isa", "registry")))
+# everything a guest image is compiled from
+GUEST_INPUTS = ("sw", "contracts", "host/include", "experiments/u50_rvv", "experiments/phase2_cf_rtl/tests",
+                "experiments/phase1_bl_qual/tests/common")
+BIG = 1 << 20     # larger files are hard-linked where possible
+
+
+def git(*args) -> str:
+    return subprocess.run(["git", "-C", str(flow.ROOT), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def stale_images(built: set[str]) -> str:
+    """why images that carry these source revisions are not the images of HEAD ('': they are)"""
+    if len(built) != 1:
+        return f"guest images were built from several commits: {sorted(built)}"
+    sha = next(iter(built))
+    if subprocess.run(["git", "-C", str(flow.ROOT), "merge-base", "--is-ancestor", sha, "HEAD"], capture_output=True).returncode:
+        return f"guest images were built from {sha}, which is not in the history of HEAD"
+    changed = git("diff", "--name-only", sha, "--", *GUEST_INPUTS).split()   # committed since then, or not committed yet
+    return f"guest images were built from {sha}, and these sources changed since: {' '.join(changed[:5])}" if changed else ""
+
+
+def specs_sha256(root: Path) -> str:
+    h = hashlib.sha256()
+    for p in sorted((root / "specs_cacheflex").glob("*.md")):
+        h.update(p.read_bytes())
+    return h.hexdigest()
+
+
+def revisions() -> OrderedDict:
+    """What the receipts of the board host report as source_revisions: there is no git checkout there."""
+    r = flow.base_receipt(flow.load_registry(), run_id="none", test_id="none", cell_id="none", environment="build_only",
+                          runtime_mode="none", status="NOT_RUN", classification="DIAGNOSTIC_BRINGUP", backend_id="none",
+                          build_profile="none", variant="none", vlen=0, argv=[], cwd="", exit_code=2, start="", end="")
+    src = r["source_revisions"]
+    if not all(src.get(k) for k in ("chipyard", "ocelot")):
+        raise SystemExit("make_bundle: the Chipyard / Ocelot revisions are unknown")
+    return OrderedDict([("parent", git("rev-parse", "HEAD")), ("chipyard", src["chipyard"]), ("ocelot", src["ocelot"]),
+                        ("specs_sha256", specs_sha256(flow.ROOT)),
+                        ("worktree_clean", not git("status", "--porcelain", "--", "host", "fpga/u50", *GUEST_INPUTS))])
+
+
+def on_card_tests() -> OrderedDict:
+    return OrderedDict((t, OrderedDict([("what", v["what"]), ("commands", plan.example(t)), ("missing", v["missing"])]))
+                       for t, v in plan.T.items())
+
+
+def put(src: Path, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if src.stat().st_size >= BIG:
+        try:
+            os.link(src, dst)
+            return
+        except OSError:
+            pass
+    shutil.copy2(src, dst)
+
+
+def make(a) -> int:
+    out = a.out.resolve()
+    if out.exists():
+        raise SystemExit(f"make_bundle: {out} exists; a bundle is never changed in place")
+    rev = revisions()
+    built = json.loads((a.images / "build_manifest.json").read_text())
+    if built["environment"] != "u50_board":
+        raise SystemExit(f"make_bundle: {a.images} holds {built['environment']} images, not u50_board")
+    for f in ("board_plan.py", "board_session.py", "README.md"):
+        put(BOARD / f, out / f)
+    for base, globs in (("host", HOST), ("contracts", CONTRACTS)):
+        for g in globs:
+            for p in sorted((flow.ROOT / base).glob(g)):
+                if p.is_file():
+                    put(p, out / "src" / base / p.relative_to(flow.ROOT / base))
+    for f in REPLAY:
+        put(flow.ROOT / f, out / "src" / f)
+    (out / "src" / "SOURCE_REVISIONS.json").write_text(json.dumps(rev, indent=1) + "\n")
+    (out / "xclbin").mkdir()
+    profiles, sources = [], set()
+    for vlen, mode, pid in plan.order():
+        elf = a.images / "elf" / f"{mode}-{vlen}"
+        for sub, prog in [("O3", p) for p in PROGRAMS] + [("directed", p) for p in DIRECTED if mode == "cf"]:
+            put(elf / sub / f"{prog}.elf", out / "guest" / pid / f"{prog}.elf")
+            put(elf / sub / f"{prog}.manifest.json", out / "guest" / pid / f"{prog}.manifest.json")
+            m = json.loads((elf / sub / f"{prog}.manifest.json").read_text())
+            if (m["hardware_profile_id"], m["vlen_bits"]) != (pid, vlen):
+                raise SystemExit(f"make_bundle: {elf / prog} is for {m['hardware_profile_id']}, not {pid}")
+            sources.add(m["source_sha"])
+        e = OrderedDict([("id", pid), ("vlen_bits", vlen), ("mode", mode), ("xclbin", None), ("kernel", None)])
+        x = a.xclbin / f"{pid}.xclbin" if a.xclbin else None
+        if x and x.is_file():
+            put(x, out / "xclbin" / x.name)
+            e["xclbin"] = f"xclbin/{x.name}"
+        wd = a.soc_work / f"{mode}{vlen}" if a.soc_work else None
+        if wd and (wd / "xo" / "cacheflex_top.xo").is_file() and (wd / "routed.dcp").is_file():
+            try:
+                soc_filelist.require_pinned(json.loads((wd / "soc_manifest.json").read_text()), f"the kernel of {pid} in {wd}")
+            except (OSError, soc_filelist.ExportError) as err:
+                raise SystemExit(f"make_bundle: {err}") from None
+            k = out / "kernels" / pid
+            for p in (wd / "xo" / "cacheflex_top.xo", wd / "xo" / "link.cfg", wd / "routed.dcp", *(wd / r for r in REPORTS)):
+                put(p, k / p.name)
+            e["kernel"] = f"kernels/{pid}/cacheflex_top.xo"
+        profiles.append(e)
+    if why := stale_images(sources):
+        raise SystemExit("make_bundle: " + why)
+    files = [OrderedDict([("path", str(p.relative_to(out))), ("bytes", p.stat().st_size), ("sha256", flow.sha256_file(p)),
+                          ("transfer", p.relative_to(out).parts[0] != "kernels")])
+             for p in sorted(out.rglob("*")) if p.is_file()]
+    index = OrderedDict([
+        ("schema", "u50-deployment-bundle/1"), ("bundle_id", a.bundle_id), ("created_utc", flow.now_utc()),
+        ("source_revisions", rev), ("guest_environment", built["environment"]),
+        ("guest_source_sha", next(iter(sources))),
+        ("memory", "256 MiB of guest DRAM at 0x80000000 (HBM PC0), result buffer 0x8F000000"),
+        ("platform", plan.SHELL), ("profiles", profiles),
+        ("blocked", [] if all(p["xclbin"] for p in profiles) else [
+            "no .xclbin: v++ --link against " + plan.SHELL + " (link_u50.py, on the build host, with a complete Vitis 2025.1 that has "
+            "scripts/xsd/k2f.xsl) has not been run; "
+            "profiles without a kernel do not fit the card or its shell (BUILD-06 / BUILD-07a receipts)"]),
+        ("on_card_tests", on_card_tests()),
+        ("files", files)])
+    text = json.dumps(index, indent=1) + "\n"
+    (out / "INDEX.json").write_text(text)
+    if a.index:
+        a.index.parent.mkdir(parents=True, exist_ok=True)
+        a.index.write_text(text)
+    n = [f for f in files if f["transfer"]]
+    print(f"{out}: {len(files)} files, {sum(f['bytes'] for f in n) / 1e6:.1f} MB to transfer, "
+          f"{len([p for p in profiles if p['kernel']])} routed kernels, {len([p for p in profiles if p['xclbin']])} xclbin; "
+          f"INDEX.json sha256 {flow.sha256_file(out / 'INDEX.json')}")
+    return 0
+
+
+def check(root: Path, everything: bool) -> list[str]:
+    index, bad = json.loads((root / "INDEX.json").read_text()), []
+    for f in index["files"]:
+        p = root / f["path"]
+        if not p.is_file():
+            if everything or f["transfer"]:
+                bad.append(f"missing {f['path']}")
+        elif p.stat().st_size != f["bytes"] or flow.sha256_file(p) != f["sha256"]:
+            bad.append(f"differs {f['path']}")
+    return bad
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    m = sub.add_parser("make")
+    for name, need in (("--images", True), ("--out", True), ("--soc-work", False), ("--xclbin", False), ("--index", False)):
+        m.add_argument(name, type=Path, required=need)
+    m.add_argument("--bundle-id", required=True)
+    c = sub.add_parser("check")
+    c.add_argument("bundle", type=Path)
+    c.add_argument("--all", action="store_true", help="also the files that stay on the build host")
+    a = ap.parse_args(argv)
+    if a.cmd == "make":
+        return make(a)
+    bad = check(a.bundle, a.all)
+    print("\n".join(bad) if bad else "OK")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

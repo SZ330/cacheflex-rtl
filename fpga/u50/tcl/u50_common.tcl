@@ -72,6 +72,18 @@ proc cf_reports {out stage} {
   report_drc -file "$out/drc_${stage}.rpt"
 }
 
+# reports and facts of the synthesized SoC netlist that is open (synth_soc.tcl, or impl_soc.tcl step synth_report)
+proc cf_soc_synth_reports {out vlen cf} {
+  cf_reports $out synth
+  report_ram_utilization -file "$out/ram_utilization_synth.rpt"
+  set facts [cf_facts]
+  lappend facts [list stage synth str] [list part [get_property PART [current_design]] str] [list top cf_u50_shell_top str] \
+    [list vlen_bits $vlen num] [list cf_enable $cf num] [list guest_kind 1 num] \
+    [list soc_cells [llength [get_cells -hierarchical -quiet -filter {REF_NAME =~ "ChipTop*" || ORIG_REF_NAME =~ "ChipTop*"}]] num] \
+    [list vivado_version [version -short] str]
+  cf_write_json "$out/facts_synth.json" $facts
+}
+
 # design facts every stage records: black boxes, clocks, worst setup / hold slack
 proc cf_facts {} {
   set bb [get_cells -hierarchical -quiet -filter {IS_BLACKBOX == 1}]

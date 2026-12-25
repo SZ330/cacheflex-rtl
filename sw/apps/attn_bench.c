@@ -16,6 +16,7 @@
 #include "cf_kernels.h"
 #include "cf_registry_gen.h"
 #include "cf_workloads.h"
+#include "u50_result_fmt.h"
 
 #ifndef CF_ATTN_QBLOCKS
 #define CF_ATTN_QBLOCKS 4
@@ -155,6 +156,10 @@ static int run_cfg(const acfg_t *c) {
         char nm[64];
         cf_snprintf(nm, sizeof(nm), "attn_%s_%s_%s_O", c->id, f ? "FUSED" : "UNFUSED", cf_mode_name(modes[m]));
         cf_app_dump(nm, O[f][m], n * 2u);
+        if (modes[m] == (CF_VARIANT_CF ? CF_ALGO_RVV_CF : CF_ALGO_RVV_BL)) { /* as in gemm_bench */
+          const uint64_t dims[6] = {c->T, c->H, c->d, br, a.qb_count, a.qb_step};
+          cf_app_export(nm, U50_RB_ATTENTION_FP16, 2u, O[f][m], 1u, n * 2u, n * 2u, dims);
+        }
       }
       ok &= pass;
     }
@@ -183,11 +188,13 @@ int main(void) {
   size_t i;
   int ok = 1, n = 0;
   cf_app_banner("attn_bench");
+  cf_app_export_begin();
   for (i = 0; i < NCFG; i++) {
     if (!(mask & (1ull << i))) continue;
     ok &= run_cfg(&g_cfg[i]);
     n++;
   }
+  cf_app_export_end();
   cf_printf("CFRES {\"kind\":\"summary\",\"prog\":\"attn_bench\",\"cases\":%d,\"pass\":%d}\n", n, ok);
   cf_printf("%s\n", ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;

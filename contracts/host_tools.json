@@ -67,6 +67,44 @@
       "version_source": "install path"
     },
     {
+      "name": "vitis_rtl_link",
+      "kind": "fpga",
+      "path": "/opt/eda_tools/AMD/2025.1/Vitis/scripts/xsd/k2f.xsl",
+      "present": false,
+      "installation": "/opt/eda_tools/AMD/2025.1/Vitis",
+      "version": "2025.1",
+      "expected_version": "2025.1",
+      "ok": false,
+      "spec": "BUILD_REPRO_SPEC 'AMD Vivado & Vitis 2025.1'; U50_FPGA_HOST_SPEC section 1 Flow A (v++ --link of an RTL kernel)",
+      "version_source": "install path",
+      "requires": [
+        "bin/v++",
+        "scripts/xsd/k2f.xsl"
+      ],
+      "installed_package": "VivadoMLStandardEdition",
+      "searched": [
+        "/opt/eda_tools/AMD/2025.1/Vitis",
+        "/opt/eda_tools/AMD/Vitis/2025.1",
+        "/opt/eda_tools/Xilinx/2025.1/Vitis",
+        "/opt/eda_tools/Xilinx/Vitis/2025.1",
+        "/tools/Xilinx/2025.1/Vitis",
+        "/tools/Xilinx/Vitis/2025.1",
+        "/opt/Xilinx/2025.1/Vitis",
+        "/opt/Xilinx/Vitis/2025.1",
+        "/tools/AMD/2025.1/Vitis",
+        "/tools/AMD/Vitis/2025.1",
+        "/opt/AMD/2025.1/Vitis",
+        "/opt/AMD/Vitis/2025.1",
+        "/workspace/local_tools/Xilinx/2025.1/Vitis",
+        "/workspace/local_tools/Xilinx/Vitis/2025.1"
+      ],
+      "host": "build-host",
+      "other_hosts": {
+        "u50-board-host": "not probed: this project does not use remote shells"
+      },
+      "blocked_reason": "/opt/eda_tools/AMD/2025.1/Vitis has v++ but no scripts/xsd/k2f.xsl (installed package: VivadoMLStandardEdition): an RTL kernel cannot be linked, so BUILD-07b, u50-route-* and every .xclbin report BLOCKED; out-of-context Vivado synthesis and P&R (BUILD-06, BUILD-07a) are not affected"
+    },
+    {
       "name": "gcc14",
       "kind": "core",
       "path": "/opt/rh/gcc-toolset-14/root/usr/bin/gcc",
@@ -136,7 +174,7 @@
   ],
   "disk": {
     "path": "/data2",
-    "free_gib": 773.4,
+    "free_gib": 175.1,
     "min_free_gib": 100,
     "ok": true,
     "tmpdir": "/workspace/tmp",
@@ -148,6 +186,7 @@
     "make_jobs": 8
   },
   "blocked_capabilities": {
+    "vitis_rtl_link": "/opt/eda_tools/AMD/2025.1/Vitis has v++ but no scripts/xsd/k2f.xsl (installed package: VivadoMLStandardEdition): an RTL kernel cannot be linked, so BUILD-07b, u50-route-* and every .xclbin report BLOCKED; out-of-context Vivado synthesis and P&R (BUILD-06, BUILD-07a) are not affected",
     "xrt": "missing: targets needing xrt report BLOCKED",
     "u50_card": "missing: targets needing u50_card report BLOCKED",
     "gem5_arm": "missing: targets needing gem5_arm report BLOCKED"

@@ -26,7 +26,7 @@ module cf_u50_hbm_guard
   parameter int unsigned DATA_W          = 256,
   parameter int unsigned ID_W            = 1,
   parameter logic [63:0] DRAM_BASE       = MM_DRAM_BASE,
-  parameter logic [63:0] DRAM_SIZE       = MM_DRAM_SIZE_U50_BOARD,
+  parameter logic [63:0] DRAM_SIZE       = MM_DRAM_SIZE_U50_BOARD_BARE_METAL,
   parameter logic [63:0] HBM_BASE        = 64'h0,
   parameter int unsigned MAX_OUTSTANDING = 16,
   parameter int unsigned RESP_TIMEOUT    = 1 << 20

@@ -1,0 +1,529 @@
+#-----------------------------------------------------------
+# Vivado v2025.1 (64-bit)
+# SW Build 6140274 on Wed May 21 22:58:25 MDT 2025
+# IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+# SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+# Start of session at: Wed Dec 23 21:04:43 2026
+# Process ID         : 1193074
+# Current directory  : /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024
+# Command line       : vivado -mode batch -nojournal -log /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024/vivado_opt.log -source /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/fpga/u50/tcl/impl_soc.tcl -tclargs out=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024 step=opt root=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22 span=1 from_opt=0 vlen=1024 cf=1 threads=2
+# Log file           : /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024/vivado_opt.log
+# Journal file       : 
+# Running On         : build-host.local
+# Platform           : AlmaLinux
+# Operating System   : AlmaLinux release 8.10 (Cerulean Leopard)
+# Processor Detail   : AMD EPYC 9374F 32-Core Processor
+# CPU Frequency      : 3849.993 MHz
+# CPU Physical cores : 64
+# CPU Logical cores  : 128
+# Host memory        : 810606 MB
+# Swap memory        : 206997 MB
+# Total Virtual      : 1017603 MB
+# Available Virtual  : 577457 MB
+#-----------------------------------------------------------
+INFO: [Common 17-1239] XILINX_LOCAL_USER_DATA is set to 'no'.
+source /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/fpga/u50/tcl/impl_soc.tcl
+# set script_dir [file dirname [file normalize [info script]]]
+# source "$script_dir/u50_common.tcl"
+## proc cf_parse_args {argv defaults} {
+##   global CF
+##   array set CF $defaults
+##   foreach a $argv {
+##     set i [string first "=" $a]
+##     if {$i < 1} { error "argument '$a' is not key=value" }
+##     set CF([string range $a 0 [expr {$i - 1}]]) [string range $a [expr {$i + 1}] end]
+##   }
+##   foreach {k v} $defaults {
+##     if {$CF($k) eq ""} { error "missing required argument $k=" }
+##   }
+## }
+## proc cf_rtl_files {root} {
+##   set fh [open "$root/fpga/u50/rtl/cf_u50_files.f" r]
+##   set files {}
+##   foreach line [split [read $fh] "\n"] {
+##     set line [string trim $line]
+##     if {$line ne "" && [string index $line 0] ne "#"} { lappend files "$root/fpga/u50/rtl/$line" }
+##   }
+##   close $fh
+##   return $files
+## }
+## proc cf_json_str {s} {
+##   return "\"[string map {"\\" "\\\\" "\"" "\\\"" "\n" "\\n"} $s]\""
+## }
+## proc cf_write_json {path items} {
+##   set fh [open $path w]
+##   puts $fh "\{"
+##   set n [llength $items]
+##   set i 0
+##   foreach it $items {
+##     lassign $it k v kind
+##     incr i
+##     switch -- $kind {
+##       str     { set val [cf_json_str $v] }
+##       default { set val $v }
+##     }
+##     puts -nonewline $fh "  [cf_json_str $k]: $val"
+##     if {$i < $n} { puts $fh "," } else { puts $fh "" }
+##   }
+##   puts $fh "\}"
+##   close $fh
+## }
+## proc cf_json_list {items} {
+##   set out {}
+##   foreach it $items { lappend out [cf_json_str $it] }
+##   return "\[[join $out ", "]\]"
+## }
+## proc cf_reports {out stage} {
+##   report_utilization -file "$out/utilization_${stage}.rpt"
+##   foreach pb [get_pblocks -quiet] {
+##     report_utilization -pblocks $pb -file "$out/utilization_[get_property NAME $pb]_${stage}.rpt"
+##   }
+##   report_utilization -hierarchical -file "$out/utilization_hier_${stage}.rpt"
+##   report_timing_summary -max_paths 10 -report_unconstrained -file "$out/timing_summary_${stage}.rpt"
+##   check_timing -verbose -file "$out/check_timing_${stage}.rpt"
+##   report_clocks -file "$out/clocks_${stage}.rpt"
+##   report_clock_interaction -file "$out/clock_interaction_${stage}.rpt"
+##   report_cdc -details -file "$out/cdc_${stage}.rpt"
+##   report_drc -file "$out/drc_${stage}.rpt"
+## }
+## proc cf_soc_synth_reports {out vlen cf} {
+##   cf_reports $out synth
+##   report_ram_utilization -file "$out/ram_utilization_synth.rpt"
+##   set facts [cf_facts]
+##   lappend facts [list stage synth str] [list part [get_property PART [current_design]] str] [list top cf_u50_shell_top str] \
+##     [list vlen_bits $vlen num] [list cf_enable $cf num] [list guest_kind 1 num] \
+##     [list soc_cells [llength [get_cells -hierarchical -quiet -filter {REF_NAME =~ "ChipTop*" || ORIG_REF_NAME =~ "ChipTop*"}]] num] \
+##     [list vivado_version [version -short] str]
+##   cf_write_json "$out/facts_synth.json" $facts
+## }
+## proc cf_facts {} {
+##   set bb [get_cells -hierarchical -quiet -filter {IS_BLACKBOX == 1}]
+##   set clocks [get_clocks -quiet]
+##   set setup [get_timing_paths -quiet -max_paths 1 -nworst 1 -setup]
+##   set hold  [get_timing_paths -quiet -max_paths 1 -nworst 1 -hold]
+##   set wns [expr {[llength $setup] ? [get_property SLACK $setup] : "null"}]
+##   set whs [expr {[llength $hold] ? [get_property SLACK $hold] : "null"}]
+##   if {$wns eq ""} { set wns null }
+##   if {$whs eq ""} { set whs null }
+##   set periods {}
+##   foreach c $clocks { lappend periods "[get_property NAME $c]=[get_property PERIOD $c]" }
+##   set pb {}
+##   foreach p [get_pblocks -quiet] { lappend pb "[get_property NAME $p]:[llength [get_cells -quiet -of_objects $p]]" }
+##   return [list \
+##     [list black_boxes [llength $bb] num] \
+##     [list black_box_cells [cf_json_list $bb] raw] \
+##     [list clocks [cf_json_list $periods] raw] \
+##     [list pblock_cells [cf_json_list $pb] raw] \
+##     [list wns_ns $wns num] \
+##     [list whs_ns $whs num] \
+##     [list leaf_cells [llength [get_cells -hierarchical -quiet -filter {IS_PRIMITIVE == 1}]] num]]
+## }
+# cf_parse_args $argv {out "" step "" root "" span 0 from_opt 0 vlen 0 cf 0 threads 8}
+# set_param general.maxThreads $CF(threads)
+# set out $CF(out)
+# proc cf_soc_floorplan {span} {
+#   create_pblock pblock_slr0
+#   resize_pblock [get_pblocks pblock_slr0] -add SLR0
+#   add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells {u_hreg u_guard u_slr_hbm u_xreg_from_guest u_sync_cal u_sync_cattrip}]
+#   add_cells_to_pblock [get_pblocks pblock_slr0] [get_cells -quiet {rst_n_q_reg hbm_ready_q_reg}]
+#   if {!$span} {
+#     create_pblock pblock_slr1
+#     resize_pblock [get_pblocks pblock_slr1] -add SLR1
+#     add_cells_to_pblock [get_pblocks pblock_slr1] [get_cells {u_slr_guest u_xreg_to_guest g_guest_soc.u_guest}]
+#   }
+# }
+# proc cf_soc_opt {out} {
+#   set luts [llength [get_cells -quiet -hierarchical -filter {REF_NAME =~ LUT* && IS_PRIMITIVE}]]
+#   set have [llength [get_bels -quiet -filter {TYPE =~ *6LUT}]]
+#   puts "CF_U50_SOC_LUT cells=$luts sites=$have"
+#   if {$luts > 0.85 * $have} { opt_design -directive ExploreArea } else { opt_design }
+#   report_utilization -file "$out/utilization_opt.rpt"
+# }
+# proc cf_soc_congestion {out} {
+#   report_utilization -slr -file "$out/utilization_slr_placed.rpt"
+#   report_design_analysis -congestion -file "$out/congestion_placed.rpt"
+# }
+# switch -- $CF(step) {
+#   synth_report {
+#     open_checkpoint "$out/synth.dcp"
+#     cf_soc_synth_reports $out $CF(vlen) $CF(cf)
+#   }
+#   floorplan {
+#     open_checkpoint "$out/synth.dcp"
+#     cf_soc_floorplan $CF(span)
+#     foreach pb [get_pblocks] {
+#       report_utilization -pblocks $pb -file "$out/utilization_[get_property NAME $pb]_synth.rpt"
+#     }
+#     write_verilog -mode funcsim -force "$out/cf_u50_shell_top_synth_funcsim.v"
+#     set facts [cf_facts]
+#     lappend facts [list span_slrs $CF(span) num] [list vivado_version [version -short] str]
+#     cf_write_json "$out/facts_floorplan.json" $facts
+#   }
+#   opt {
+#     open_checkpoint "$out/synth.dcp"
+#     cf_soc_floorplan $CF(span)
+#     cf_soc_opt $out
+#     write_checkpoint -force "$out/opt.dcp"
+#   }
+#   place {
+#     if {$CF(from_opt)} {
+#       open_checkpoint "$out/opt.dcp"
+#     } else {
+#       open_checkpoint "$out/synth.dcp"
+#       cf_soc_floorplan $CF(span)
+#       cf_soc_opt $out
+#     }
+#     if {$CF(span)} {
+#       place_design -directive SSI_SpreadLogic_high
+#       phys_opt_design -directive AggressiveExplore
+#     } else {
+#       place_design
+#       phys_opt_design
+#     }
+#     write_checkpoint -force "$out/placed.dcp"
+#     report_timing_summary -max_paths 10 -file "$out/timing_summary_placed.rpt"
+#     cf_soc_congestion $out
+#   }
+#   congestion {
+#     open_checkpoint "$out/placed.dcp"
+#     cf_soc_congestion $out
+#   }
+#   route {
+#     open_checkpoint "$out/placed.dcp"
+#     if {$CF(span)} { route_design -directive AlternateCLBRouting } else { route_design }
+#     set p [get_timing_paths -quiet -max_paths 1 -nworst 1 -setup]
+#     if {[llength $p] && [get_property SLACK $p] < 0} { phys_opt_design }
+#     write_checkpoint -force "$out/routed.dcp"
+#   }
+#   report {
+#     open_checkpoint "$out/routed.dcp"
+#     cf_reports $out routed
+#     report_utilization -slr -file "$out/utilization_slr_routed.rpt"
+#     report_route_status -file "$out/route_status_routed.rpt"
+#     report_design_analysis -congestion -file "$out/congestion_routed.rpt"
+#     report_design_analysis -logic_level_distribution -file "$out/logic_levels_routed.rpt"
+#     report_power -file "$out/power_routed.rpt"
+#     set facts [cf_facts]
+#     set unrouted [llength [get_nets -quiet -hierarchical -filter {ROUTE_STATUS == UNROUTED || ROUTE_STATUS == CONFLICTS}]]
+#     lappend facts [list stage routed str] [list part [get_property PART [current_design]] str] \
+#       [list unrouted_nets $unrouted num] [list span_slrs $CF(span) num] [list vivado_version [version -short] str]
+#     write_verilog -mode funcsim -force "$out/cf_u50_shell_top_routed_funcsim.v"
+#     cf_write_json "$out/facts_routed.json" $facts
+#   }
+#   default { error "unknown step $CF(step)" }
+# }
+Command: open_checkpoint /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024/synth.dcp
+
+Starting open_checkpoint Task
+
+Time (s): cpu = 00:00:00.04 ; elapsed = 00:00:00.04 . Memory (MB): peak = 1756.539 ; gain = 0.000 ; free physical = 332773 ; free virtual = 549805
+INFO: [Device 21-403] Loading part xcu50-fsvh2104-2-e
+Netlist sorting complete. Time (s): cpu = 00:00:08 ; elapsed = 00:00:09 . Memory (MB): peak = 4368.617 ; gain = 13.273 ; free physical = 320095 ; free virtual = 537370
+INFO: [Netlist 29-17] Analyzing 61368 Unisim elements for replacement
+INFO: [Netlist 29-28] Unisim Transformation completed in 5 CPU seconds
+INFO: [Project 1-479] Netlist was created with Vivado 2025.1
+INFO: [Project 1-570] Preparing netlist for logic optimization
+Read ShapeDB Complete: Time (s): cpu = 00:00:02 ; elapsed = 00:00:02 . Memory (MB): peak = 5271.289 ; gain = 173.688 ; free physical = 318629 ; free virtual = 535931
+INFO: [Timing 38-478] Restoring timing data from binary archive.
+INFO: [Timing 38-479] Binary timing data restore complete.
+INFO: [Project 1-856] Restoring constraints from binary archive.
+INFO: [Project 1-853] Binary constraint restore complete.
+Netlist sorting complete. Time (s): cpu = 00:00:00.15 ; elapsed = 00:00:00.17 . Memory (MB): peak = 7692.559 ; gain = 0.000 ; free physical = 306323 ; free virtual = 523665
+INFO: [Project 1-111] Unisim Transformation Summary:
+  A total of 1662 instances were transformed.
+  DSP48E2 => DSP48E2 (DSP_ALU, DSP_A_B_DATA, DSP_C_DATA, DSP_MULTIPLIER, DSP_M_DATA, DSP_OUTPUT, DSP_PREADD, DSP_PREADD_DATA): 913 instances
+  RAM128X1D => RAM128X1D (MUXF7(x2), RAMD64E(x4)): 32 instances
+  RAM16X1D => RAM32X1D (RAMD32(x2)): 79 instances
+  RAM256X1D => RAM256X1D (MUXF7(x4), MUXF8(x2), RAMD64E(x8)): 16 instances
+  RAM32M => RAM32M (RAMD32(x6), RAMS32(x2)): 16 instances
+  RAM32M16 => RAM32M16 (RAMD32(x14), RAMS32(x2)): 299 instances
+  RAM32X1D => RAM32X1D (RAMD32(x2)): 8 instances
+  RAM64M => RAM64M (RAMD64E(x4)): 17 instances
+  RAM64M8 => RAM64M8 (RAMD64E(x8)): 278 instances
+  RAM64X1D => RAM64X1D (RAMD64E(x2)): 4 instances
+
+INFO: [Project 1-604] Checkpoint was created with Vivado v2025.1 (64-bit) build 6140274
+open_checkpoint: Time (s): cpu = 00:02:01 ; elapsed = 00:01:53 . Memory (MB): peak = 7692.594 ; gain = 5936.055 ; free physical = 306310 ; free virtual = 523653
+CF_U50_SOC_LUT cells=987605 sites=871680
+Command: opt_design -directive ExploreArea
+INFO: [Vivado_Tcl 4-136] Directive used for opt_design is: ExploreArea
+Attempting to get a license for feature 'Implementation' and/or device 'xcu50'
+INFO: [Common 17-349] Got license for feature 'Implementation' and/or device 'xcu50'
+Running DRC as a precondition to command opt_design
+
+Starting DRC Task
+INFO: [DRC 23-27] Running DRC with 2 threads
+WARNING: [DRC 23-814] Not all possible (connectivity based) DRCs may have been run because this design is seen as Out of Context.
+INFO: [Project 1-461] DRC finished with 0 Errors
+INFO: [Project 1-462] Please refer to the DRC report (report_drc) for more information.
+
+Time (s): cpu = 00:00:08 ; elapsed = 00:00:06 . Memory (MB): peak = 7692.594 ; gain = 0.000 ; free physical = 303434 ; free virtual = 520791
+
+Starting Logic Optimization Task
+
+Phase 1 Initialization
+
+Phase 1.1 Core Generation And Design Setup
+Phase 1.1 Core Generation And Design Setup | Checksum: 18bdf5f84
+
+Time (s): cpu = 00:00:01 ; elapsed = 00:00:01 . Memory (MB): peak = 7698.496 ; gain = 0.000 ; free physical = 303331 ; free virtual = 520700
+
+Phase 1.2 Setup Constraints And Sort Netlist
+Phase 1.2 Setup Constraints And Sort Netlist | Checksum: 18bdf5f84
+
+Time (s): cpu = 00:00:02 ; elapsed = 00:00:02 . Memory (MB): peak = 7698.496 ; gain = 0.000 ; free physical = 303209 ; free virtual = 520578
+Phase 1 Initialization | Checksum: 18bdf5f84
+
+Time (s): cpu = 00:00:02 ; elapsed = 00:00:02 . Memory (MB): peak = 7698.496 ; gain = 0.000 ; free physical = 303168 ; free virtual = 520537
+
+Phase 2 Timer Update And Timing Data Collection
+
+Phase 2.1 Timer Update
+Phase 2.1 Timer Update | Checksum: 18bdf5f84
+
+Time (s): cpu = 00:01:01 ; elapsed = 00:00:39 . Memory (MB): peak = 7752.090 ; gain = 53.594 ; free physical = 302370 ; free virtual = 519772
+
+Phase 2.2 Timing Data Collection
+Phase 2.2 Timing Data Collection | Checksum: 18bdf5f84
+
+Time (s): cpu = 00:01:03 ; elapsed = 00:00:40 . Memory (MB): peak = 7752.090 ; gain = 53.594 ; free physical = 307559 ; free virtual = 524962
+Phase 2 Timer Update And Timing Data Collection | Checksum: 18bdf5f84
+
+Time (s): cpu = 00:01:03 ; elapsed = 00:00:40 . Memory (MB): peak = 7752.090 ; gain = 53.594 ; free physical = 307545 ; free virtual = 524948
+
+Phase 3 Retarget
+INFO: [Opt 31-1851] Number of loadless carry chains removed were: 0
+INFO: [Opt 31-1834] Total Chains To Be Transformed Were: 0 AND Number of Transformed insts Created are: 0
+INFO: [Opt 31-1566] Pulled 2752 inverters resulting in an inversion of 48516 pins
+INFO: [Opt 31-138] Pushed 8 inverter(s) to 88714 load pin(s).
+INFO: [Opt 31-49] Retargeted 0 cell(s).
+Phase 3 Retarget | Checksum: 159d50a5c
+
+Time (s): cpu = 00:01:26 ; elapsed = 00:01:04 . Memory (MB): peak = 7760.094 ; gain = 61.598 ; free physical = 302888 ; free virtual = 521269
+Retarget | Checksum: 159d50a5c
+INFO: [Opt 31-389] Phase Retarget created 2499 cells and removed 7144 cells
+
+Phase 4 Constant propagation
+INFO: [Opt 31-138] Pushed 2 inverter(s) to 4 load pin(s).
+Phase 4 Constant propagation | Checksum: 1bde824c9
+
+Time (s): cpu = 00:01:34 ; elapsed = 00:01:12 . Memory (MB): peak = 7760.094 ; gain = 61.598 ; free physical = 304771 ; free virtual = 523651
+Constant propagation | Checksum: 1bde824c9
+INFO: [Opt 31-389] Phase Constant propagation created 901 cells and removed 1694 cells
+
+Phase 5 Sweep
+INFO: [Constraints 18-11670] Building netlist checker database with flags, 0x8
+Done building netlist checker database: Time (s): cpu = 00:00:00.17 ; elapsed = 00:00:00.18 . Memory (MB): peak = 7760.094 ; gain = 0.000 ; free physical = 304652 ; free virtual = 523642
+INFO: [Constraints 18-11670] Building netlist checker database with flags, 0x8
+Done building netlist checker database: Time (s): cpu = 00:00:00.17 ; elapsed = 00:00:00.18 . Memory (MB): peak = 7760.094 ; gain = 0.000 ; free physical = 305523 ; free virtual = 525088
+Phase 5 Sweep | Checksum: 19183ddec
+
+Time (s): cpu = 00:01:49 ; elapsed = 00:01:27 . Memory (MB): peak = 7760.094 ; gain = 61.598 ; free physical = 304690 ; free virtual = 524540
+Sweep | Checksum: 19183ddec
+INFO: [Opt 31-389] Phase Sweep created 0 cells and removed 186 cells
+
+Phase 6 BUFG optimization
+INFO: [Opt 31-1077] Phase BUFG optimization inserted 0 global clock buffer(s) for CLOCK_LOW_FANOUT.
+INFO: [Opt 31-129] Inserted BUFG to drive high-fanout reset|set|enable net. BUFG cell: g_guest_soc.u_guest/u_chip/system/resetSynchronizer/x1_member_allClocks_subsystem_cbus_0_reset_catcher/io_sync_reset_chain/output_chain/sync_0_reg_rep__2_0_BUFG_inst, Net: g_guest_soc.u_guest/u_chip/system/resetSynchronizer/x1_member_allClocks_subsystem_cbus_0_reset_catcher/io_sync_reset_chain/output_chain/sync_0_reg_rep__2_0
+Phase 6 BUFG optimization | Checksum: 1b908eb10
+
+Time (s): cpu = 00:01:54 ; elapsed = 00:01:32 . Memory (MB): peak = 7792.109 ; gain = 93.613 ; free physical = 304501 ; free virtual = 524544
+BUFG optimization | Checksum: 1b908eb10
+INFO: [Opt 31-662] Phase BUFG optimization created 2 cells of which 1 are BUFGs and removed 0 cells.
+
+Phase 7 Shift Register Optimization
+INFO: [Opt 31-1064] SRL Remap converted 0 SRLs to 0 registers and converted 0 registers of register chains to 0 SRLs
+Phase 7 Shift Register Optimization | Checksum: 1b908eb10
+
+Time (s): cpu = 00:01:55 ; elapsed = 00:01:33 . Memory (MB): peak = 7792.109 ; gain = 93.613 ; free physical = 304472 ; free virtual = 524536
+Shift Register Optimization | Checksum: 1b908eb10
+INFO: [Opt 31-389] Phase Shift Register Optimization created 0 cells and removed 0 cells
+INFO: [Opt 31-1555] control_set_opt supports Versal devices only, and device xcu50 is unsupported
+
+Phase 8 Resynthesis
+INFO: [Constraints 18-483] create_clock: no pin(s)/port(s)/net(s) specified as objects, only virtual clock 'hbm_status_vclk' will be created. If you don't want this, please specify pin(s)/ports(s)/net(s) as objects to the command. [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024/soc_timing.xdc:21]
+INFO: [Timing 38-35] Done setting XDC timing constraints.
+WARNING: [Timing 38-242] The property HD.CLK_SRC of clock port "ap_clk" is not set. In out-of-context mode, this prevents timing estimation for clock delay/skew
+Resolution: Set the HD.CLK_SRC property of the out-of-context port to the location of the clock buffer instance in the top-level design
+INFO: [Opt 31-74] Optimized 389 modules.
+INFO: [Opt 31-75] Optimized module 'ALUUnit'.
+INFO: [Opt 31-75] Optimized module 'BIMBranchPredictorBank'.
+INFO: [Opt 31-75] Optimized module 'BTBBranchPredictorBank'.
+INFO: [Opt 31-75] Optimized module 'BoomCore'.
+INFO: [Opt 31-75] Optimized module 'BoomMSHR'.
+INFO: [Opt 31-75] Optimized module 'BoomNonBlockingDCache'.
+INFO: [Opt 31-75] Optimized module 'BoomProbeUnit'.
+INFO: [Opt 31-75] Optimized module 'BranchKillableQueue'.
+INFO: [Opt 31-75] Optimized module 'BranchKillableQueue_2'.
+INFO: [Opt 31-75] Optimized module 'BranchKillableQueue_3'.
+INFO: [Opt 31-75] Optimized module 'BranchKillableQueue_340'.
+INFO: [Opt 31-75] Optimized module 'BranchKillableQueue_4'.
+INFO: [Opt 31-75] Optimized module 'BranchKillableQueue_5'.
+INFO: [Opt 31-75] Optimized module 'CSRFile'.
+INFO: [Opt 31-75] Optimized module 'CfUnit'.
+INFO: [Opt 31-75] Optimized module 'CompareRecFN'.
+INFO: [Opt 31-75] Optimized module 'FAMicroBTBBranchPredictorBank'.
+INFO: [Opt 31-75] Optimized module 'FDivSqrtUnit'.
+INFO: [Opt 31-75] Optimized module 'FPToFP'.
+INFO: [Opt 31-75] Optimized module 'FetchBuffer'.
+INFO: [Opt 31-75] Optimized module 'FetchTargetQueue'.
+INFO: [Opt 31-75] Optimized module 'GenericSerializer'.
+INFO: [Opt 31-75] Optimized module 'IntToFP'.
+INFO: [Opt 31-75] Optimized module 'IntToFPUnit'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_1398'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_1399'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_1401'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_1404'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_24'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_24_366'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_24_370'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_24_376'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_24_379'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_24_381'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_24_383'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_24_384'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_24_385'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_24_386'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_24_387'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_24_391'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_24_392'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_8_1382'.
+INFO: [Opt 31-75] Optimized module 'IssueSlot_8_1393'.
+INFO: [Opt 31-75] Optimized module 'LSU'.
+INFO: [Opt 31-75] Optimized module 'LoadGen'.
+INFO: [Opt 31-75] Optimized module 'LoadPacker'.
+INFO: [Opt 31-75] Optimized module 'LoadSkipper'.
+INFO: [Opt 31-75] Optimized module 'LoadWalker'.
+INFO: [Opt 31-75] Optimized module 'LoopBranchPredictorBank'.
+INFO: [Opt 31-75] Optimized module 'LoopBranchPredictorColumn_335'.
+INFO: [Opt 31-75] Optimized module 'LoopBranchPredictorColumn_337'.
+INFO: [Opt 31-75] Optimized module 'MSHR'.
+INFO: [Opt 31-75] Optimized module 'MSHR_1457'.
+INFO: [Opt 31-75] Optimized module 'MSHR_1458'.
+INFO: [Opt 31-75] Optimized module 'MSHR_1460'.
+INFO: [Opt 31-75] Optimized module 'MSHR_1461'.
+INFO: [Opt 31-75] Optimized module 'Mul54'.
+INFO: [Opt 31-75] Optimized module 'MulDiv'.
+INFO: [Opt 31-75] Optimized module 'OviReqQueue'.
+INFO: [Opt 31-75] Optimized module 'OviScoreboard'.
+INFO: [Opt 31-75] Optimized module 'PMPChecker'.
+INFO: [Opt 31-75] Optimized module 'PTW'.
+INFO: [Opt 31-75] Optimized module 'PipelinedMulUnit'.
+INFO: [Opt 31-75] Optimized module 'PipelinedMultiplier'.
+INFO: [Opt 31-75] Optimized module 'Queue_13'.
+INFO: [Opt 31-75] Optimized module 'Queue_52'.
+INFO: [Opt 31-75] Optimized module 'Queue_54'.
+INFO: [Opt 31-75] Optimized module 'Queue_60'.
+INFO: [Opt 31-75] Optimized module 'Queue_63'.
+INFO: [Opt 31-75] Optimized module 'Queue_68'.
+INFO: [Opt 31-75] Optimized module 'Queue_77'.
+INFO: [Opt 31-75] Optimized module 'Queue_80'.
+INFO: [Opt 31-75] Optimized module 'Queue_80_38'.
+INFO: [Opt 31-75] Optimized module 'RecFNToIN'.
+INFO: [Opt 31-75] Optimized module 'RegisterRead'.
+INFO: [Opt 31-75] Optimized module 'RegisterRead_1'.
+INFO: [Opt 31-75] Optimized module 'RenameBusyTable_1'.
+INFO: [Opt 31-75] Optimized module 'RenameFreeList'.
+INFO: [Opt 31-75] Optimized module 'RenameFreeList_1'.
+INFO: [Opt 31-75] Optimized module 'Repeater_1'.
+INFO: [Opt 31-75] Optimized module 'Repeater_10'.
+INFO: [Opt 31-75] Optimized module 'Repeater_6'.
+INFO: [Opt 31-75] Optimized module 'RoundAnyRawFNToRecFN_4'.
+INFO: [Opt 31-75] Optimized module 'SpmEngine'.
+INFO: [Opt 31-75] Optimized module 'StorePacker'.
+INFO: [Opt 31-75] Optimized module 'StoreSkipper'.
+INFO: [Opt 31-75] Optimized module 'TLAtomicAutomata_1'.
+INFO: [Opt 31-75] Optimized module 'TLB'.
+INFO: [Opt 31-75] Optimized module 'TLB_1'.
+INFO: [Opt 31-75] Optimized module 'TLDebugModuleInner'.
+INFO: [Opt 31-75] Optimized module 'TLXbar'.
+INFO: [Opt 31-75] Optimized module 'TLXbar_4'.
+INFO: [Opt 31-75] Optimized module 'TLXbar_5'.
+INFO: [Opt 31-75] Optimized module 'TLXbar_8'.
+INFO: [Opt 31-75] Optimized module 'UARTTx'.
+INFO: [Opt 31-75] Optimized module 'VecDataBuffer'.
+INFO: [Opt 31-75] Optimized module 'addRecFNToRaw'.
+INFO: [Opt 31-75] Optimized module 'addRecFNToRaw__parameterized1'.
+INFO: [Opt 31-75] Optimized module 'cf_u50_axi_pipe'.
+INFO: [Common 17-14] Message 'Opt 31-75' appears 100 times and further instances of the messages will be disabled. Use the Tcl command set_msg_config to change the current settings.
+INFO: [Opt 31-1566] Pulled 24156 inverters resulting in an inversion of 101664 pins
+INFO: [Opt 31-138] Pushed 52 inverter(s) to 1414 load pin(s).
+INFO: [Constraints 18-11670] Building netlist checker database with flags, 0x8
+Done building netlist checker database: Time (s): cpu = 00:00:00.32 ; elapsed = 00:00:00.34 . Memory (MB): peak = 9035.438 ; gain = 0.000 ; free physical = 223279 ; free virtual = 458447
+INFO: [Constraints 18-11670] Building netlist checker database with flags, 0x8
+Done building netlist checker database: Time (s): cpu = 00:00:00.2 ; elapsed = 00:00:00.21 . Memory (MB): peak = 9035.438 ; gain = 0.000 ; free physical = 231861 ; free virtual = 467738
+INFO: [Opt 31-138] Pushed 39 inverter(s) to 83 load pin(s).
+INFO: [Constraints 18-11670] Building netlist checker database with flags, 0x8
+Done building netlist checker database: Time (s): cpu = 00:00:00.19 ; elapsed = 00:00:00.19 . Memory (MB): peak = 9035.438 ; gain = 0.000 ; free physical = 237660 ; free virtual = 472220
+Phase 8 Resynthesis | Checksum: 176231984
+
+Time (s): cpu = 00:38:37 ; elapsed = 00:34:31 . Memory (MB): peak = 9035.438 ; gain = 1336.941 ; free physical = 235993 ; free virtual = 470558
+Resynthesis | Checksum: 176231984
+INFO: [Opt 31-389] Phase Resynthesis created 282437 cells and removed 310084 cells
+
+Phase 9 Post Processing Netlist
+Phase 9 Post Processing Netlist | Checksum: 176231984
+
+Time (s): cpu = 00:38:39 ; elapsed = 00:34:33 . Memory (MB): peak = 9035.438 ; gain = 1336.941 ; free physical = 235876 ; free virtual = 470444
+Post Processing Netlist | Checksum: 176231984
+INFO: [Opt 31-389] Phase Post Processing Netlist created 0 cells and removed 0 cells
+
+Phase 10 Finalization
+
+Phase 10.1 Finalizing Design Cores and Updating Shapes
+Phase 10.1 Finalizing Design Cores and Updating Shapes | Checksum: 1d67d7e11
+
+Time (s): cpu = 00:39:10 ; elapsed = 00:35:00 . Memory (MB): peak = 9035.438 ; gain = 1336.941 ; free physical = 248193 ; free virtual = 482884
+
+Phase 10.2 Verifying Netlist Connectivity
+
+Starting Connectivity Check Task
+
+Time (s): cpu = 00:00:03 ; elapsed = 00:00:03 . Memory (MB): peak = 9035.438 ; gain = 0.000 ; free physical = 249238 ; free virtual = 484031
+Phase 10.2 Verifying Netlist Connectivity | Checksum: 1d67d7e11
+
+Time (s): cpu = 00:39:13 ; elapsed = 00:35:04 . Memory (MB): peak = 9035.438 ; gain = 1336.941 ; free physical = 248901 ; free virtual = 483707
+Phase 10 Finalization | Checksum: 1d67d7e11
+
+Time (s): cpu = 00:39:13 ; elapsed = 00:35:04 . Memory (MB): peak = 9035.438 ; gain = 1336.941 ; free physical = 248620 ; free virtual = 483414
+Opt_design Change Summary
+=========================
+
+
+-------------------------------------------------------------------------------------------------------------------------
+|  Phase                        |  #Cells created  |  #Cells Removed  |  #Constrained objects preventing optimizations  |
+-------------------------------------------------------------------------------------------------------------------------
+|  Retarget                     |            2499  |            7144  |                                              0  |
+|  Constant propagation         |             901  |            1694  |                                              0  |
+|  Sweep                        |               0  |             186  |                                              0  |
+|  BUFG optimization            |               2  |               0  |                                              0  |
+|  Shift Register Optimization  |               0  |               0  |                                              0  |
+|  Resynthesis                  |          282437  |          310084  |                                              0  |
+|  Post Processing Netlist      |               0  |               0  |                                              0  |
+-------------------------------------------------------------------------------------------------------------------------
+
+
+Ending Logic Optimization Task | Checksum: 1d67d7e11
+
+Time (s): cpu = 00:39:13 ; elapsed = 00:35:04 . Memory (MB): peak = 9035.438 ; gain = 1336.941 ; free physical = 248254 ; free virtual = 483050
+
+Starting Netlist Obfuscation Task
+Netlist sorting complete. Time (s): cpu = 00:00:00.35 ; elapsed = 00:00:00.35 . Memory (MB): peak = 9035.438 ; gain = 0.000 ; free physical = 248176 ; free virtual = 482984
+Ending Netlist Obfuscation Task | Checksum: 1d67d7e11
+
+Time (s): cpu = 00:00:00.53 ; elapsed = 00:00:00.52 . Memory (MB): peak = 9035.438 ; gain = 0.000 ; free physical = 248134 ; free virtual = 482943
+INFO: [Common 17-83] Releasing license: Implementation
+146 Infos, 2 Warnings, 0 Critical Warnings and 0 Errors encountered.
+opt_design completed successfully
+opt_design: Time (s): cpu = 00:39:27 ; elapsed = 00:35:16 . Memory (MB): peak = 9035.438 ; gain = 1342.844 ; free physical = 250451 ; free virtual = 485261
+report_utilization: Time (s): cpu = 00:00:04 ; elapsed = 00:00:05 . Memory (MB): peak = 9035.438 ; gain = 0.000 ; free physical = 248568 ; free virtual = 483380
+INFO: [Constraints 18-483] create_clock: no pin(s)/port(s)/net(s) specified as objects, only virtual clock 'hbm_status_vclk' will be created. If you don't want this, please specify pin(s)/ports(s)/net(s) as objects to the command. [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024/soc_timing.xdc:21]
+INFO: [Timing 38-35] Done setting XDC timing constraints.
+INFO: [Timing 38-480] Writing timing data to binary archive.
+Write ShapeDB Complete: Time (s): cpu = 00:00:06 ; elapsed = 00:00:02 . Memory (MB): peak = 9035.438 ; gain = 0.000 ; free physical = 257971 ; free virtual = 493560
+INFO: [Common 17-1381] The checkpoint '/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024/opt.dcp' has been generated.
+write_checkpoint: Time (s): cpu = 00:02:46 ; elapsed = 00:01:43 . Memory (MB): peak = 9035.438 ; gain = 0.000 ; free physical = 252571 ; free virtual = 489014
+# puts "CF_U50_SOC_[string toupper $CF(step)]_DONE"
+CF_U50_SOC_OPT_DONE
+INFO: [Common 17-206] Exiting Vivado at Wed Dec 23 21:43:53 2026...

@@ -1,0 +1,494 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "20261224T110815Z-u50-soc-r3",
+  "test_id": "BUILD-06",
+  "cell_id": "U50CacheFlexVLEN1024/CF-ON",
+  "timestamp_utc": "2026-12-24T05:44:14Z",
+  "environment": "fpga_synthesis",
+  "runtime_mode": "none",
+  "status": "PASS",
+  "classification": "PROJECT_EXTENSION",
+  "architecture": "riscv64",
+  "backend_id": "riscv_rvv_cacheflex",
+  "build_profile": "U50CacheFlexVLEN1024",
+  "variant": "CF-ON",
+  "source_revisions": {
+    "parent": "7b33265f9e9205b9992cdadce7cd9b7325fa20c8",
+    "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+    "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+    "patch_hash": null
+  },
+  "spec_revisions": {
+    "interface_registry_version": "1.0.0",
+    "interface_registry_sha256": "1e1f81168b2ce4e9beb35db0e2aceaa48c28afc752481d9440345aef1d2763ad",
+    "specs_sha256": "310467a5a5e4fc48b9883f22f3ff841f643e599506a901e9d08534354e8e9dc2"
+  },
+  "tools": {
+    "compiler": null,
+    "simulator": null,
+    "vivado_xrt": "Vivado 2025.1",
+    "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64"
+  },
+  "vector": {
+    "VLEN_bits": 1024,
+    "vlenb": 128,
+    "SEW": null,
+    "LMUL": null,
+    "vl": null,
+    "fp16": null,
+    "isa_flags": "rv64imafdv",
+    "physical_lanes": 16,
+    "bus_width_bits": 64
+  },
+  "config": {
+    "l2_ways": 8,
+    "spm_ways": 7,
+    "clock_hz": 50000000,
+    "memory_map": "MEM-MAP-1",
+    "tiling": null,
+    "spm_ways_note": "largest SPM allocation of the netlist; the number of ways is set at run time",
+    "build_scope": "out_of_context_no_shell",
+    "shell": "none_ooc",
+    "ooc_clock_xdc": {
+      "path": "soc_timing.xdc",
+      "sha256": "fc1109671beda4f1543b9adb7405ba8a95468378caa3abefb976e665e1eaaa38",
+      "clock": "ap_clk",
+      "period_ns": 20.0
+    },
+    "platform_blocker": "no bitstream / .xclbin and no in-shell timing for U50CacheFlexVLEN1024: linking the kernel into an .xclbin and signing off timing inside the shell need v++ --link against the U50 platform xilinx_u50_gen3x16_xdma_5_202210_1, which has not been run",
+    "supersedes_run_id": "20261224T100000Z-u50-soc-r2",
+    "fpga": {
+      "part": "XCU50-FSVH2104-2-E",
+      "sku": "A-U50-P00G-PQ-G",
+      "shell": "none_ooc",
+      "kernel_interface": "Flow A RTL kernel, ap_ctrl_none, HOST_REG_BASE 0x0000",
+      "top": "cf_u50_shell_top",
+      "generics": {
+        "VLEN_BITS": 1024,
+        "CF_ENABLE": 1,
+        "GUEST_KIND": 1,
+        "C_M_AXI_HBM_DATA_WIDTH": 64,
+        "C_M_AXI_HBM_ID_WIDTH": 4,
+        "DRAM_SIZE": "0x10000000",
+        "HOST_REG_BASE": 0
+      },
+      "dlen_bits": 1024,
+      "lane_count": 16,
+      "guest_core": "Chipyard ChipTop of chipyard.TestHarness.U50CacheFlexVLEN1024Config (SmallBOOM + Ocelot VPU + inclusive L2 + CacheFlex SPM) with SerialRAM, single clock",
+      "soc_export": {
+        "config": "chipyard.TestHarness.U50CacheFlexVLEN1024Config",
+        "export_sha256": "d45f93691620bb1c3025eedb9e5bdd0d9db9a386cd8ff7f102a41ed45dba3ab0",
+        "export_dir": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase2_cf_rtl/vlen_1024/generated-src/chipyard.TestHarness.U50CacheFlexVLEN1024Config",
+        "files": 648,
+        "source_edits": [
+          {
+            "file": "tt_id.sv",
+            "fixups": [
+              {
+                "old": "id_state_replay <= '0;",
+                "new": "id_state_replay <= tt_briscv_pkg::inst_state_e'('0);",
+                "why": "Synth 8-9123: enum variable assigned an uncast literal (same all-zero value)"
+              }
+            ],
+            "staged_sha256": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975"
+          },
+          {
+            "file": "tt_mask_fsm.sv",
+            "fixups": [
+              {
+                "old": "        num_transactions_next = num_transactions - mask_idx_valid_next;\n      end\n    endcase",
+                "new": "        num_transactions_next = num_transactions - mask_idx_valid_next;\n      end\n      default: num_transactions_next = num_transactions;\n    endcase",
+                "why": "latch: in WAIT the latch held the value that num_transactions took on the edge that entered WAIT"
+              },
+              {
+                "old": "          mask_fsm_next_state = SEND;\n      end\n    endcase",
+                "new": "          mask_fsm_next_state = SEND;\n      end\n      default: mask_fsm_next_state = IDLE;\n    endcase",
+                "why": "latch: only the unused fourth state encoding was uncovered"
+              }
+            ],
+            "staged_sha256": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+          }
+        ],
+        "assertions_dropped_for_vivado": 7251
+      },
+      "xdc_sha256": "f1e745da7a0a739c945a7162ee5b9218b62ba711d3daba6749f1f089cafda045",
+      "xdc_files": [
+        {
+          "path": "soc_timing.xdc",
+          "sha256": "fc1109671beda4f1543b9adb7405ba8a95468378caa3abefb976e665e1eaaa38"
+        },
+        {
+          "path": "fpga/u50/xdc/u50_cdc.xdc",
+          "sha256": "3a4c1c000e87175781d51aecae48a0b7c0822733aaa12f2c2e12db94258eea37"
+        }
+      ],
+      "netlist_sha256": "670658f463b6f5c14bc0cc1930717d0a704d266358d8940d529026f871544da8",
+      "netlist_sha256_rule": "sha256 of the Vivado funcsim Verilog netlist with its volatile '// Date', '// Host' and '// Command' header lines removed",
+      "rtl_files": [
+        {
+          "path": "fpga/u50/rtl/cf_u50_hreg_pkg.sv",
+          "sha256": "dd5e16fde19bc098233d8b26e33687390f8fcde397252a5e502d8bb4dc7edd88"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_sync.sv",
+          "sha256": "e88de613b550e019568b73652fbe656ed7df9abfdecc4d27174ee97336ea00e0"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_xreg.sv",
+          "sha256": "087681b7f1ca49a975875b17ff6132c9a380edb512c249545385f5b6af2a881a"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_cattrip_safe.sv",
+          "sha256": "4606be8a11b9be5fbf4580632094b470a4aa82ec89bf409c72d8b204f15090d4"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_hreg_ctrl.sv",
+          "sha256": "ef630c2e767ae284ad28f6b1737982070037cab2c555d18cd1670d9183dd807f"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_hbm_guard.sv",
+          "sha256": "3e9c293c0470200034649d86e5fcfc44b93bdd51e1302bb125841e1b14847ebd"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_axi_pipe.sv",
+          "sha256": "8a192b2debdf5347be60d960ddcecfe5106f4ee6440e03750bdf59989fdc84a8"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_axi_slice.sv",
+          "sha256": "6d9ffe03808163e97e8aa48ec5fb5909a205c2840780e6d31e2b407482f0a7d7"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_guest_stub.sv",
+          "sha256": "77e16babc43d5112408147efd2d87c3cc024f1f035beb7b6bfb5b5eed8c0fe8e"
+        },
+        {
+          "path": "fpga/u50/rtl/cf_u50_shell_top.sv",
+          "sha256": "4e342e376e9c20ce9c44524913325b27665529ed3e5d95f0de10b021a00acf63"
+        },
+        {
+          "path": "fpga/u50/rtl/soc/cf_u50_soc_cells.sv",
+          "sha256": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb"
+        },
+        {
+          "path": "fpga/u50/rtl/soc/cf_u50_tsi_host.sv",
+          "sha256": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc"
+        },
+        {
+          "path": "fpga/u50/rtl/soc/cf_u50_ocelot_guest.sv",
+          "sha256": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+        }
+      ],
+      "vivado": "2025.1",
+      "steps": [
+        {
+          "step": "synth",
+          "ok": true,
+          "exit_code": 0,
+          "start_utc": "2026-12-24T00:12:42Z",
+          "end_utc": "2026-12-24T01:58:05Z",
+          "period_ns": 20.0,
+          "span_slrs": true,
+          "tcl_sha256": "fda3b4b6873f4fcbc34de99e2028446c6c74d2769add44981af2688f9eed80e2",
+          "output": {
+            "path": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024/synth.dcp",
+            "sha256": "0c7e90426cf026fd0944cd73d3a4fe57fd3db8fbf9781d7ac8de0160f067c3cd"
+          }
+        },
+        {
+          "step": "floorplan",
+          "ok": true,
+          "exit_code": 0,
+          "start_utc": "2026-12-24T01:58:05Z",
+          "end_utc": "2026-12-24T02:01:29Z",
+          "period_ns": 20.0,
+          "span_slrs": true,
+          "tcl_sha256": "6c5a5b5ee01de0ecf81d250735cb58b487ab3b9bae97cd4a5afb0efa25441b02",
+          "output": {
+            "path": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024/facts_floorplan.json",
+            "sha256": "11fcbdcbdecbf68fc2b231e349589870774d217388c64421d871261abae86177"
+          }
+        },
+        {
+          "step": "opt",
+          "ok": true,
+          "exit_code": 0,
+          "start_utc": "2026-12-24T05:04:42Z",
+          "end_utc": "2026-12-24T05:44:14Z",
+          "period_ns": 20.0,
+          "span_slrs": true,
+          "tcl_sha256": "43a27c16899a71bee19a64b825316abfea78fd63cc55208b16fe6a7f321bc072",
+          "output": {
+            "path": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024/opt.dcp",
+            "sha256": "022fbba0be6b99e8c3d1ee8969ae138481f3392934f4edd737e1b26110e945c8"
+          }
+        }
+      ]
+    }
+  },
+  "workload": {
+    "shape": null,
+    "layout": null,
+    "precision": null,
+    "seed": null,
+    "input_sha256": null,
+    "output_sha256": null,
+    "binary_sha256": null
+  },
+  "execution": {
+    "argv": [
+      "/opt/eda_tools/AMD/2025.1/Vivado/bin/vivado",
+      "-mode",
+      "batch",
+      "-nojournal",
+      "-log",
+      "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024/vivado_opt.log",
+      "-source",
+      "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/fpga/u50/tcl/impl_soc.tcl",
+      "-tclargs",
+      "out=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024",
+      "step=opt",
+      "root=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22",
+      "span=1",
+      "from_opt=0",
+      "vlen=1024",
+      "cf=1",
+      "threads=2"
+    ],
+    "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-22/out/p4/tmp2/cf_u50_soc/cf1024",
+    "timeout_s": 7150,
+    "exit_code": 0,
+    "start_utc": "2026-12-24T00:12:42Z",
+    "end_utc": "2026-12-24T05:44:14Z"
+  },
+  "correctness": {
+    "oracle": null,
+    "tolerances": null,
+    "atol": null,
+    "rtol": null,
+    "norm_error": null,
+    "checksums": null,
+    "verdict": "NOT_APPLICABLE"
+  },
+  "measurements": {
+    "cycles": null,
+    "duration_s": null,
+    "clock_hz": 50000000,
+    "gflops": null,
+    "bandwidth_gbps": null,
+    "counters": null,
+    "repetition_index": null,
+    "roi": null,
+    "fpga": {
+      "stage": "synth",
+      "fpga_category": "FPGA_SYNTHESIS_PASS",
+      "scope": "out of context on the bare part; not an in-shell timing sign-off",
+      "per_slr": {
+        "SLR0": {
+          "LUT": 1772,
+          "FF": 2945,
+          "BRAM": 0,
+          "URAM": 0,
+          "DSP": 0
+        },
+        "SLR1": {
+          "LUT": 0,
+          "FF": 0,
+          "DSP": 0,
+          "BRAM": 0,
+          "URAM": 0
+        }
+      },
+      "per_slr_source": "only the shell is assigned to an SLR before placement: the guest SoC is counted in unassigned, and no routed design exists that would split it",
+      "total": {
+        "LUT": 879370,
+        "FF": 197378,
+        "BRAM": 139,
+        "URAM": 0,
+        "DSP": 913
+      },
+      "capacity": {
+        "rule": "judged after opt_design, for every width",
+        "after_synth_design": {
+          "LUT": 879370,
+          "FF": 197378,
+          "BRAM": 139,
+          "URAM": 0,
+          "DSP": 913
+        },
+        "after_opt_design": {
+          "LUT": 850604,
+          "FF": 197232,
+          "BRAM": 139,
+          "URAM": 0,
+          "DSP": 913
+        },
+        "over_whole_chip_after_synth_design": [
+          "does not fit the device: 879370 of 871680 CLB LUTs"
+        ],
+        "over_whole_chip": [],
+        "over_base_5": [
+          "does not fit the base_5 dynamic region: 850604 of 704000 LUT"
+        ],
+        "base_5_dynamic": {
+          "LUT": 704000,
+          "FF": 1410000,
+          "BRAM": 1116,
+          "URAM": 544,
+          "DSP": 4920
+        }
+      },
+      "cdc_clean": true,
+      "cdc": {
+        "critical": 0,
+        "warning": 0,
+        "info": 0,
+        "rules": {}
+      },
+      "check_timing": {
+        "no_clock": 0,
+        "constant_clock": 0,
+        "pulse_width_clock": 0,
+        "unconstrained_internal_endpoints": 0,
+        "no_input_delay": 0,
+        "no_output_delay": 0,
+        "multiple_clock": 0,
+        "generated_clocks": 0,
+        "loops": 0,
+        "partial_input_delay": 0,
+        "partial_output_delay": 0,
+        "latch_loops": 0
+      },
+      "drc": {
+        "errors": 1,
+        "critical_warnings": 0,
+        "warnings": 3097,
+        "advisories": 0,
+        "over_utilization_errors": 1
+      },
+      "black_boxes": 0,
+      "clocks": [
+        "ap_clk=20.000",
+        "hbm_status_vclk=10.000"
+      ],
+      "leaf_cells": 1264132,
+      "clock_period_ns": 20.0,
+      "stated_clock_mhz": 50.0,
+      "unassigned": {
+        "LUT": 877598,
+        "FF": 194433,
+        "DSP": 913,
+        "BRAM": 139,
+        "URAM": 0
+      },
+      "timing_estimate": {
+        "wns_ns": 5.272,
+        "tns_ns": 0.0,
+        "whs_ns": 0.026,
+        "ths_ns": 0.0,
+        "wpws_ns": 9.458,
+        "tpws_ns": 0.0,
+        "failing_endpoints": 0,
+        "total_endpoints": 541429
+      },
+      "timing_signoff": {
+        "applicable": false,
+        "basis": "post-synthesis estimate; see the routed BUILD-07a receipt"
+      },
+      "bitstream": "BLOCKED: linking the kernel into an .xclbin and signing off timing inside the shell need v++ --link against the U50 platform xilinx_u50_gen3x16_xdma_5_202210_1, which has not been run",
+      "status_reasons": []
+    }
+  },
+  "artifacts": [
+    {
+      "path": "reports/utilization_synth.rpt",
+      "sha256": "bb3c19130844a9daa4031f16f8cd1646a4cbe283314e6b9454078814b9d36cd4",
+      "kind": "synthesis_report",
+      "description": "report_utilization (whole design)"
+    },
+    {
+      "path": "reports/utilization_pblock_slr0_synth.rpt",
+      "sha256": "1ab55752e93385ae6153d7ce24d62f3bbc72401272994d772003e79812563111",
+      "kind": "synthesis_report",
+      "description": "report_utilization -pblocks pblock_slr0 (SLR0)"
+    },
+    {
+      "path": "reports/utilization_hier_synth.rpt.gz",
+      "sha256": "c901590952d3770aa17eae983abb817c5ba0ea8bc79946897e8596f69647b644",
+      "kind": "synthesis_report",
+      "description": "report_utilization -hierarchical (gzip)"
+    },
+    {
+      "path": "reports/timing_summary_synth.rpt.gz",
+      "sha256": "b687285c3156095d6c9c6a073abae3fb79206e144028a5bfbccbe3b986e34aef",
+      "kind": "timing_report",
+      "description": "report_timing_summary -report_unconstrained (gzip)"
+    },
+    {
+      "path": "reports/check_timing_synth.rpt",
+      "sha256": "ad1a679cc64b0b92aa55a21f6f025889b9f3a5a1b2e7c556cca06437064548d0",
+      "kind": "check_timing_report",
+      "description": "check_timing -verbose"
+    },
+    {
+      "path": "reports/clocks_synth.rpt",
+      "sha256": "595caf23c74326f99735558060c213f25bed06a47855df3276805dcc2a0d6540",
+      "kind": "clock_report",
+      "description": "report_clocks"
+    },
+    {
+      "path": "reports/clock_interaction_synth.rpt",
+      "sha256": "4bd12486a5867f7add6ee9fa50f4da0c16144181e7c980a34dbdfc57cbc7b048",
+      "kind": "clock_report",
+      "description": "report_clock_interaction"
+    },
+    {
+      "path": "reports/cdc_synth.rpt",
+      "sha256": "8c590eb11801785375c2213b23b30d3e4d7ab447f92cd2a9a03f46c17f6d5538",
+      "kind": "cdc_report",
+      "description": "report_cdc -details"
+    },
+    {
+      "path": "reports/drc_synth.rpt.gz",
+      "sha256": "2cdd92a56f8cf86396192529ca65fab09b459e5498547bad332ad67132567192",
+      "kind": "drc_report",
+      "description": "report_drc (gzip)"
+    },
+    {
+      "path": "reports/facts_synth.json",
+      "sha256": "21ca70bc1bbbfd9baafa28b42548e9149eaf0c8a68a0e93cf2265967a7430ad8",
+      "kind": "vivado_facts",
+      "description": "black boxes, clocks, pblock membership, worst slacks (Tcl)"
+    },
+    {
+      "path": "reports/utilization_opt.rpt",
+      "sha256": "5fc8143781b0430c74536514a29b06af860f5a78e8be056baab3a54051bc567f",
+      "kind": "utilization_report",
+      "description": "utilization after opt_design (decides capacity)"
+    },
+    {
+      "path": "reports/vivado_synth.log.gz",
+      "sha256": "6acd3519919df16dee038ac6b4c3bef32b24b72cf072a1d5f5310efdfad459d4",
+      "kind": "tool_log",
+      "description": "Vivado log of the synth step (gzip)"
+    },
+    {
+      "path": "reports/vivado_floorplan.log",
+      "sha256": "ece0c43555448496ed7486646238c6b0381739b87d5b69f2453452d2a600213c",
+      "kind": "tool_log",
+      "description": "Vivado log of the floorplan step"
+    },
+    {
+      "path": "reports/vivado_opt.log",
+      "sha256": "f0aa81626b2c8f201e2fcdb956e5c606bd6e0953daeeaef21ab74659ff3cf335",
+      "kind": "tool_log",
+      "description": "Vivado log of the opt step"
+    },
+    {
+      "path": "reports/soc_timing.xdc",
+      "sha256": "fc1109671beda4f1543b9adb7405ba8a95468378caa3abefb976e665e1eaaa38",
+      "kind": "constraints",
+      "description": "u50_kernel_timing.xdc with the stated ap_clk period"
+    }
+  ],
+  "blockers": []
+}

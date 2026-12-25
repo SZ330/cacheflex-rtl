@@ -444,12 +444,19 @@ def test_workload_receipts_claim_scoped_credit_only():
 
 def test_shared_kernels_keep_strided_accesses_short():
     """MICROARCH_HW_SPEC.md section 3 HW-SAFE-01 item 5: strided / indexed / strided-segment regular vector memory ops
-    of the shared kernels touch <= 256 lines each. The only one is the capped vlse16 of cf_vec_gather_u16."""
+    of the shared kernels touch <= 256 lines each: the capped vlse16 of cf_vec_gather_u16, and the aligned e32/m1 accesses of
+    the U50 acceptance program (VLMAX = 64 at VLEN 2048)."""
     import re
     op = re.compile(r"\bv[ls](?:s|ux|ox)(?:seg\d)?(?:e|ei)\d+(?:_v|\.v)|__riscv_v[ls](?:s|ux|ox)\w*")
-    hits = [(p.name, m.group(0)) for ext in ("*.c", "*.h", "*.S") for p in sorted((REPO_ROOT / "sw").rglob(ext))
-            for m in op.finditer(p.read_text())]
-    assert hits == [("cf_vec.c", "vlse16.v")]
+    # the escapes of an asm string would hide the start of a mnemonic: "\\tvlse32.v"
+    text = {p: re.sub(r"\\[nt]", "  ", p.read_text()) for ext in ("*.c", "*.h", "*.S") for p in sorted((REPO_ROOT / "sw").rglob(ext))}
+    hits = [(p.name, m.group(0)) for p, t in text.items() for m in op.finditer(t)]
+    assert hits == [("u50_accept.c", "vlse32.v"), ("u50_accept.c", "vluxei32.v"), ("u50_accept.c", "vsuxei32.v"),
+                    ("cf_vec.c", "vlse16.v")]
+    accept = text[REPO_ROOT / "sw" / "apps" / "u50_accept.c"]
+    for m in op.finditer(accept):
+        stmt = accept[accept.rindex("__asm__", 0, m.start()):m.start()]
+        assert re.findall(r"vsetvli[^\n]*?, (e\d+, mf?\d)", stmt) == ["e32, m1"], m.group(0)
     src = (REPO_ROOT / "sw" / "kernels" / "cf_vec.c").read_text()
     assert int(re.search(r"#define CF_VEC_STRIDED_MAX_VL (\d+)u", src).group(1)) <= 256
     gather = src[src.index("void cf_vec_gather_u16("):]

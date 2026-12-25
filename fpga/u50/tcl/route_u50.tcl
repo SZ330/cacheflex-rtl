@@ -6,7 +6,7 @@
 # Writes post-route reports (utilization overall / per SLR / per pblock, timing summary incl. unconstrained
 # paths, check_timing, CDC, DRC, route status, congestion, SLR-crossing paths), the funcsim netlist, the
 # routed checkpoint and facts_routed.json.  No bitstream: an out-of-context kernel needs the installed U50
-# platform (.xpfm / .xsa) and v++ --link to become an .xclbin (Flow A), which this host does not have.
+# platform (.xpfm / .xsa) and v++ --link to become an .xclbin (Flow A): link_u50.py.
 set script_dir [file dirname [file normalize [info script]]]
 source "$script_dir/u50_common.tcl"
 cf_parse_args $argv {out "" threads 8}

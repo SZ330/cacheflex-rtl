@@ -8,9 +8,9 @@ downstream RTL takes constants from the registry, never by hand).
   gen_hreg_pkg.py --generate   rewrite the package
   gen_hreg_pkg.py --check      exit 1 when the committed package is stale
 
-The package carries no registry hash: it changes only when a value it renders changes (offsets, bits, codes,
-register names / descriptions, memory map, versions, profile code rule), so prose edits elsewhere in the
-registry - e.g. host_registers.control_rules - never make it, or the Vivado evidence built from it, stale.
+The package carries no registry hash, registry version or description: it changes only when a value it renders
+changes (offsets, bits, codes, register names, memory map, ABI versions, profile code rule), so prose edits and
+additions elsewhere in the registry never make it, or the Vivado evidence built from it, stale.
 --check compares the full rendered text, so any drift of a consumed value still fails.
 """
 
@@ -32,13 +32,23 @@ def _ident(name):
     return name.upper().replace("-", "_").replace(" ", "_")
 
 
+def dram_sizes(mm):
+    """DRAM apertures the U50 RTL uses.  A bare-metal U50 build backs the DRAM below EXTENDED_RAM only."""
+    sizes = {k: _int(mm["dram_size_by_environment"][k]) for k in ("fpga_hardware_emulation", "rtl_sim", "u50_board")}
+    layout = {r["name"]: _int(r["base"]) for r in mm["dram_layout"]}
+    bare = layout["EXTENDED_RAM"] - _int(mm["windows"]["dram"]["base"])
+    listed = mm["dram_size_by_environment"].get("u50_board_bare_metal")
+    if listed is not None and _int(listed) != bare:
+        raise SystemExit("u50_board_bare_metal is %s, but EXTENDED_RAM starts after 0x%X bytes" % (listed, bare))
+    return dict(sizes, u50_board_bare_metal=bare)
+
+
 def render(reg):
     hr = reg["host_registers"]
     mm = reg["memory_map"]
-    ver = reg["registry"]["registry_version"]
     lines = [
         "// GENERATED FILE - DO NOT EDIT.",
-        "// Source: contracts/interface_registry.json v%s" % ver,
+        "// Source: contracts/interface_registry.json",
         "// Regenerate: python3 fpga/u50/scripts/gen_hreg_pkg.py --generate ; verify: --check",
         "//",
         "// %s host-to-card registers (U50_FPGA_HOST_SPEC.md section 3), %s guest DRAM window and" % (hr["id"], mm["id"]),
@@ -54,8 +64,7 @@ def render(reg):
         "  // Register offsets relative to HOST_REG_BASE (%s endian, 32-bit word access)." % hr["endianness"],
     ]
     for r in hr["registers"]:
-        lines.append("  localparam logic [6:0] HREG_%s = 7'h%02X; // %s: %s" % (
-            r["name"], _int(r["offset"]), r["access"], r["description"]))
+        lines.append("  localparam logic [6:0] HREG_%s = 7'h%02X; // %s" % (r["name"], _int(r["offset"]), r["access"]))
     lines.append("")
     lines.append("  // HOST_REG_BASE per integration flow / XRT control protocol.")
     seen = set()
@@ -81,14 +90,16 @@ def render(reg):
     dram_base = _int(dram["base"])
     lines.append("  localparam logic [63:0] MM_DRAM_BASE = 64'h%016X;" % dram_base)
     lines.append("  localparam logic [63:0] MM_DRAM_LIMIT = 64'h%016X;" % _int(dram["limit"]))
-    for env, size in sorted(mm["dram_size_by_environment"].items()):
-        lines.append("  localparam logic [63:0] MM_DRAM_SIZE_%s = 64'h%016X;" % (_ident(env), _int(size)))
+    lines.append("  // u50_board_bare_metal: the 256 MiB below EXTENDED_RAM, one HBM pseudo-channel (BOARD-MEM-01)")
+    for env, size in sorted(dram_sizes(mm).items()):
+        lines.append("  localparam logic [63:0] MM_DRAM_SIZE_%s = 64'h%016X;" % (_ident(env), size))
     for w in ("boot_low", "mmio"):
         win = mm["windows"][w]
         lines.append("  localparam logic [63:0] MM_%s_BASE = 64'h%016X;" % (_ident(w), _int(win["base"])))
         lines.append("  localparam logic [63:0] MM_%s_LIMIT = 64'h%016X;" % (_ident(w), _int(win["limit"])))
     mailbox = [r for r in mm["dram_layout"] if r["name"] == "MAILBOX"][0]
     lines.append("  localparam logic [63:0] MM_MAILBOX_BASE = 64'h%016X;" % _int(mailbox["base"]))
+    lines.append("  localparam logic [63:0] MM_MAILBOX_SIZE = 64'h%016X;" % _int(mailbox["size"]))
     lines.append("")
     lines.append("  // Mailbox layout (byte offsets from MM_MAILBOX_BASE)")
     for f in mm["mailbox_layout"]:

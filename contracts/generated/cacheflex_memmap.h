@@ -1,7 +1,7 @@
 /*
  * GENERATED FILE - DO NOT EDIT.
  * Source: contracts/interface_registry.json v1.0.0
- * Registry SHA-256: 1e1f81168b2ce4e9beb35db0e2aceaa48c28afc752481d9440345aef1d2763ad
+ * Registry SHA-256: 4d5fef7d86485e25e904103452fd773c357911100544530b2b1c0e4d871f57b8
  * Regenerate: python3 contracts/gen_contracts.py --generate ; verify: --check
  */
 #ifndef CACHEFLEX_MEMMAP_H
@@ -61,7 +61,9 @@
 #define CF_MM_CF_SPILL_BACKING_BASE 0x8E000000ull
 #define CF_MM_CF_SPILL_BACKING_SIZE 0x01000000ull
 #define CF_MM_HOST_SHARED_BASE 0x8F000000ull
-#define CF_MM_HOST_SHARED_SIZE 0x00F00000ull
+#define CF_MM_HOST_SHARED_SIZE 0x00EFF000ull
+#define CF_MM_RUN_PARAMS_BASE 0x8FEFF000ull
+#define CF_MM_RUN_PARAMS_SIZE 0x00001000ull
 #define CF_MM_MAILBOX_BASE 0x8FF00000ull
 #define CF_MM_MAILBOX_SIZE 0x00100000ull
 #define CF_MM_EXTENDED_RAM_BASE 0x90000000ull
@@ -99,5 +101,21 @@
 #define CF_BOOT_MODE_LINUX_BL 1u
 #define CF_BOOT_MODE_LINUX_CF_DISABLED 2u
 #define CF_BOOT_MODE_LINUX_CF_ENABLED 3u
+
+/* Run-parameter block CFPB (byte offsets from CF_MM_RUN_PARAMS_BASE) */
+#define CF_PB_MAGIC_OFFSET 0x00u /* u32 */
+#define CF_PB_MAGIC_VALUE 0x42504643u
+#define CF_PB_VERSION_OFFSET 0x04u /* u32 */
+#define CF_PB_VERSION_VALUE 0x00000001u
+#define CF_PB_COUNT_OFFSET 0x08u /* u32 */
+#define CF_PB_RESERVED_OFFSET 0x0Cu /* u32 */
+#define CF_PB_PARAMS_OFFSET 0x10u
+#define CF_PB_PARAM_STRIDE 0x20u
+#define CF_PB_MAX_PARAMS 32u
+#define CF_PB_PARAM_NAME_OFFSET 0x00u /* char[24] */
+#define CF_PB_PARAM_NAME_BYTES 24u
+#define CF_PB_PARAM_VALUE_OFFSET 0x18u /* u64 */
+#define CF_PB_NAME_RESULT_ADDR "RESULT_ADDR"
+#define CF_PB_NAME_RESULT_SIZE "RESULT_SIZE"
 
 #endif /* CACHEFLEX_MEMMAP_H */

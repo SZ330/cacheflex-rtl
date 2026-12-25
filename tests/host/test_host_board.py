@@ -131,7 +131,9 @@ def test_t02_program_checks_shell_and_part(tmp_path):
 @pytest.mark.parametrize("name", ["golden.mcs", "update.prm", "flash.bin", "golden_recovery.xclbin",
                                   "qspi_image.bit"])
 def test_t02_volatile_only_never_touches_flash(tmp_path, name):
-    path = h.xclbin(tmp_path / name, "xilinx_u50_gen3x16_xdma_5_202210_1")
+    deep = tmp_path / ("d" * 120) / ("e" * 120)   # the reason must survive a path longer than the message buffer
+    deep.mkdir(parents=True)
+    path = h.xclbin(deep / name, "xilinx_u50_gen3x16_xdma_5_202210_1")
     r = h.run("info", "--device", "mock", "--program", path, tmp_path=tmp_path, expect=1).r
     assert r["host"]["outcome"] == "PERM" and "flash" in r["host"]["error"].lower()
 

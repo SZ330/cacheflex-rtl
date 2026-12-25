@@ -481,6 +481,27 @@ TB_TEST(calibration_loss_faults_run) {
     s.clean();
 }
 
+// HBM accepts requests and then never answers: the run must still end with its fault visible (HOST-T08)
+TB_TEST(dead_hbm_still_reports_the_fault) {
+    S s;
+    s.hbm.stall_b = s.hbm.stall_r = false;
+    Prog p; p.op = OP_XOR_COPY; p.in_gpa = DRAM + 0x80000; p.in_size = 0x4000;
+    s.launch(p);
+    s.ticks(400);
+    s.hbm.stall_b = s.hbm.stall_r = true;
+    TB_CHECK(s.run_until([&] { return (s.cyc % 64 == 0) && (s.st() & S_FAULT); }, 100000), "FAULT although the drain hangs");
+    TB_EQ(s.st() & (S_BUSY | S_DONE), S_BUSY, "BUSY until HBM answers, no DONE");
+    TB_EQ(s.err(), E_AXI, "0x03");
+    TB_EQ(s.rd(IRQ_STATUS), 2, "FAULT_IRQ");
+    TB_EQ(s.wr(CONTROL, C_SRESET), 0, "SOFT_RESET gets its response");
+    s.hbm.stall_b = s.hbm.stall_r = false;
+    s.wait_stop();
+    TB_EQ(s.st(), S_HALTED | S_HBM, "recovered once HBM answers");
+    s.clean();
+    xor_run(s, DRAM + 0x80000, 0x1000, 0x01020304, 9);
+    s.clean();
+}
+
 TB_TEST(cattrip_handling) {
     S s;
     Prog p; p.op = OP_HANG;

@@ -2,7 +2,8 @@
  * crt0.S - bare-metal RV64 startup, trap entry and M->U transition (FW-001..008).
  *
  * _start (hart 0 only): mtvec = cf_trap_entry, mstatus.FS = mstatus.VS = Initial, fcsr = 0 (RNE),
- * mcounteren = CY|TM|IR (user rdcycle/rdinstret), gp, boot stack, BSS zeroing, PMP entry 0 opening
+ * mcounteren = CY|TM|IR (user rdcycle/rdinstret; also scounteren when misa.S is set: with S-mode both
+ * registers gate U-mode counter reads and scounteren has no reset value), gp, boot stack, BSS zeroing, PMP entry 0 opening
  * all memory to U-mode (skipped when PMP is absent), then cf_fw_main() in M-mode.
  *
  * Trap stacks: while the hart runs U-mode code, mscratch holds the top of the monitor trap stack;
@@ -38,6 +39,12 @@ _start:
   csrw fcsr, zero
   li t0, 7
   csrw mcounteren, t0
+  csrr t1, misa
+  srli t1, t1, 18 /* misa.S */
+  andi t1, t1, 1
+  beqz t1, 1f
+  csrw scounteren, t0
+1:
   .option push
   .option norelax
   la gp, __global_pointer$

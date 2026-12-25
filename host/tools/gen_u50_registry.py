@@ -3,7 +3,8 @@
 
 The host library takes every numeric register/memory-map/profile constant from contracts/generated/*.h.
 The registry strings and key lists those headers do not carry (RESULT_SCHEMA keys and PASS evidence
-paths, FW-MANIFEST-1 field names, boot-mode names, board SKUs, forbidden ISA extensions) are emitted here
+paths, FW-MANIFEST-1 field names, boot-mode names, board SKUs, forbidden ISA extensions, the SW-009
+tolerances and input ranges) are emitted here
 at build time so nothing is duplicated by hand (ISA_ABI_SPEC IC-002/IC-003).  Stdlib only.
 
 usage: gen_u50_registry.py <registry.json> <out.h>
@@ -76,6 +77,18 @@ def main(argv):
     w(xmacro("U50_GEN_PASS_CF_ARTIFACTS_LINUX_GUEST", lg["cf_artifact_kinds"]))
     w(xmacro("U50_GEN_BOARD_SKUS", envs["u50_board"]["allowed_values"]["config.board.sku"]))
     w(xmacro("U50_GEN_NUMERIC_ENVIRONMENTS", pr["numeric"]["environments"]))
+    tol = reg["numerical_tolerances"]
+    pol = {p["name"]: p for p in tol["policies"]}
+    w("\n/* numerical_tolerances (SW-009), used by the host oracle */\n")
+    w("#define U50_GEN_TOL_REL_GUARD %r\n" % float(tol["metrics"]["rel_guard"]))
+    for macro, name in (("EXACT", "exact_bitwise"), ("FP32", "fp32_widening_or_small_k")):
+        p = pol[name]
+        w("#define U50_GEN_TOL_%s_NAME %s\n" % (macro, cstr(name)))
+        w("#define U50_GEN_TOL_%s_ATOL %r\n#define U50_GEN_TOL_%s_RTOL %r\n#define U50_GEN_TOL_%s_FROB_MAX %r\n"
+          % (macro, float(p["atol"]), macro, float(p["rtol"]), macro, float(p["frobenius_rel_max"])))
+    for rng in ("gemm", "attention"):
+        lo, hi = tol["input_ranges"][rng]
+        w("#define U50_GEN_RANGE_%s_LO (%r)\n#define U50_GEN_RANGE_%s_HI %r\n" % (rng.upper(), float(lo), rng.upper(), float(hi)))
     w("\n#endif /* U50_REGISTRY_GEN_H */\n")
     dst = pathlib.Path(argv[2])
     dst.parent.mkdir(parents=True, exist_ok=True)

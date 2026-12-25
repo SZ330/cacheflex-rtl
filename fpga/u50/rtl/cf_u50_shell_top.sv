@@ -18,8 +18,10 @@
 // attached through the guest port (run control + one AXI4 master in guest physical addresses):
 //   GUEST_KIND 0: cf_u50_guest_stub, the CFMG scripted guest (no RISC-V core: CAPABILITIES advertise no
 //                 RVV, no CacheFlex SPM and no precise vector traps, whatever VLEN_BITS / CF_ENABLE say);
-//   GUEST_KIND 1: reserved for the Phase 1-2 Ocelot BL/CF SoC (Chipyard export) - not available yet,
-//                 elaboration fails instead of producing a black box.
+//   GUEST_KIND 1: cf_u50_ocelot_guest, the Phase 1-2 Ocelot BL/CF SoC (Chipyard export).  Needs the SoC file
+//                 list (fpga/u50/scripts/soc_filelist.py), the define CF_U50_SOC_GUEST, a 64-bit HBM data
+//                 width, an ID width of at least 4 and DRAM_SIZE = 256 MiB (what the export decodes);
+//                 without the define elaboration fails instead of producing a black box.
 // HBM_READY = synchronized hbm_cal_done and no CATTRIP; the guest is held in reset until a START is
 // accepted, which requires HBM_READY (HREG-01).
 module cf_u50_shell_top
@@ -34,7 +36,7 @@ module cf_u50_shell_top
   parameter int unsigned C_M_AXI_HBM_ADDR_WIDTH     = 64,
   parameter int unsigned C_M_AXI_HBM_DATA_WIDTH     = 256,
   parameter int unsigned C_M_AXI_HBM_ID_WIDTH       = 1,
-  parameter logic [63:0] DRAM_SIZE                  = MM_DRAM_SIZE_U50_BOARD,
+  parameter logic [63:0] DRAM_SIZE                  = MM_DRAM_SIZE_U50_BOARD_BARE_METAL,
   parameter logic [63:0] HBM_BASE                   = 64'h0,
   parameter int unsigned HBM_MAX_OUTSTANDING        = 16,
   parameter int unsigned HBM_RESP_TIMEOUT           = 1 << 20
@@ -108,9 +110,14 @@ module cf_u50_shell_top
   if (!vlen_bits_legal(VLEN_BITS)) begin : g_bad_vlen
     $error("cf_u50_shell_top: VLEN_BITS=%0d is not one of 128/256/512/1024/2048", VLEN_BITS);
   end
-  if (GUEST_KIND != 0) begin : g_no_guest
-    $error("cf_u50_shell_top: GUEST_KIND=%0d (Ocelot SoC) is not available yet; only 0 (CFMG stub)", GUEST_KIND);
+  if (GUEST_KIND > 1) begin : g_bad_guest
+    $error("cf_u50_shell_top: GUEST_KIND=%0d is not one of 0 (CFMG stub) / 1 (Ocelot SoC)", GUEST_KIND);
   end
+`ifndef CF_U50_SOC_GUEST
+  if (GUEST_KIND == 1) begin : g_no_guest
+    $error("cf_u50_shell_top: GUEST_KIND=1 (Ocelot SoC) needs the SoC file list and CF_U50_SOC_GUEST defined");
+  end
+`endif
 
   // CAPABILITIES describe the hardware actually present behind the guest port
   localparam logic [31:0] CAPABILITIES =
@@ -143,7 +150,7 @@ module cf_u50_shell_top
   always_ff @(posedge ap_clk) hbm_ready_q <= rst_n_q && cal_done_s && !cattrip_s;
 
   // ------------------------------------------------------------------ control block
-  logic        guest_rst_n, guest_done, guest_fault, guest_hb, guest_spm_en;
+  logic        guest_rst_n, guest_done, guest_fault, guest_fault_pend, guest_hb, guest_spm_en;
   logic [63:0] g_entry, g_img_addr, g_img_size, g_res_addr, g_fault_pc, g_pc;
   logic [31:0] g_res_size, g_run_id, g_sum;
   logic [7:0]  g_fault_code, g_spm_rd, g_spm_wr;
@@ -169,7 +176,7 @@ module cf_u50_shell_top
     .guest_rst_n_o (guest_rst_n), .guest_entry_pc_o (g_entry), .guest_image_addr_o (g_img_addr),
     .guest_image_size_o (g_img_size), .guest_result_addr_o (g_res_addr), .guest_result_size_o (g_res_size),
     .guest_run_id_o (g_run_id), .guest_done_i (guest_done), .guest_checksum_i (g_sum),
-    .guest_fault_i (guest_fault), .guest_fault_code_i (g_fault_code), .guest_fault_pc_i (g_fault_pc),
+    .guest_fault_i (guest_fault), .guest_fault_pend_i (guest_fault_pend), .guest_fault_code_i (g_fault_code), .guest_fault_pc_i (g_fault_pc),
     .guest_pc_i (g_pc), .guest_heartbeat_i (guest_hb), .guest_spm_enabled_i (guest_spm_en),
     .guest_spm_reads_i (g_spm_rd), .guest_spm_writes_i (g_spm_wr),
     .axi_isolate_o (axi_isolate), .axi_idle_i (axi_idle), .axi_err_i (axi_err), .hbm_bytes_i (hbm_bytes)
@@ -181,11 +188,11 @@ module cf_u50_shell_top
   // / opens; anything it emits in that cycle dies in the SLR0 slice, which is reset with the undelayed
   // guest_rst_n.
   localparam int unsigned TO_GUEST_W   = 1 + 4 * 64 + 2 * 32;
-  localparam int unsigned FROM_GUEST_W = 1 + 32 + 1 + 8 + 64 + 64 + 1 + 1 + 8 + 8;
+  localparam int unsigned FROM_GUEST_W = 1 + 32 + 1 + 1 + 8 + 64 + 64 + 1 + 1 + 8 + 8;
   logic        gx_rst_n;                                  // guest reset, SLR1 copy
   logic [63:0] gx_entry, gx_img_addr, gx_img_size, gx_res_addr;
   logic [31:0] gx_res_size, gx_run_id;
-  logic        gs_done, gs_fault, gs_hb, gs_spm_en;       // guest outputs before the crossing
+  logic        gs_done, gs_fault, gs_fault_pend, gs_hb, gs_spm_en;       // guest outputs before the crossing
   logic [63:0] gs_fault_pc, gs_pc;
   logic [31:0] gs_sum;
   logic [7:0]  gs_fault_code, gs_spm_rd, gs_spm_wr;
@@ -197,8 +204,8 @@ module cf_u50_shell_top
   );
   cf_u50_xreg #(.W (FROM_GUEST_W)) u_xreg_from_guest (
     .clk (ap_clk),
-    .d   ({gs_done, gs_sum, gs_fault, gs_fault_code, gs_fault_pc, gs_pc, gs_hb, gs_spm_en, gs_spm_rd, gs_spm_wr}),
-    .q   ({guest_done, g_sum, guest_fault, g_fault_code, g_fault_pc, g_pc, guest_hb, guest_spm_en, g_spm_rd, g_spm_wr})
+    .d   ({gs_done, gs_sum, gs_fault, gs_fault_pend, gs_fault_code, gs_fault_pc, gs_pc, gs_hb, gs_spm_en, gs_spm_rd, gs_spm_wr}),
+    .q   ({guest_done, g_sum, guest_fault, guest_fault_pend, g_fault_code, g_fault_pc, g_pc, guest_hb, guest_spm_en, g_spm_rd, g_spm_wr})
   );
 
   // ------------------------------------------------------------------ guest AXI master -> SLR crossing -> guard -> HBM
@@ -327,6 +334,28 @@ module cf_u50_shell_top
     .m_axi_rdata (g_rdata), .m_axi_rresp (g_rresp), .m_axi_rlast (g_rlast), .m_axi_rvalid (g_rvalid),
     .m_axi_rready (g_rready)
     );
+    assign gs_fault_pend = 1'b0;   // the stub reports a fault at once: it has no flush
   end
+`ifdef CF_U50_SOC_GUEST
+  else begin : g_guest_soc
+    cf_u50_ocelot_guest #(.CF_ENABLE (CF_ENABLE), .DATA_W (DW), .ID_W (IW)) u_guest (
+      .clk (ap_clk), .rst_n (gx_rst_n),
+      .entry_pc_i (gx_entry), .image_addr_i (gx_img_addr), .image_size_i (gx_img_size),
+      .result_addr_i (gx_res_addr), .result_size_i (gx_res_size), .run_id_i (gx_run_id),
+      .done_o (gs_done), .checksum_o (gs_sum), .fault_o (gs_fault), .fault_pend_o (gs_fault_pend), .fault_code_o (gs_fault_code),
+      .fault_pc_o (gs_fault_pc), .pc_o (gs_pc), .heartbeat_o (gs_hb), .spm_enabled_o (gs_spm_en),
+      .spm_reads_o (gs_spm_rd), .spm_writes_o (gs_spm_wr),
+    .m_axi_awid (g_awid), .m_axi_awaddr (g_awaddr), .m_axi_awlen (g_awlen), .m_axi_awsize (g_awsize),
+    .m_axi_awburst (g_awburst), .m_axi_awcache (g_awcache), .m_axi_awprot (g_awprot), .m_axi_awvalid (g_awvalid),
+    .m_axi_awready (g_awready), .m_axi_wdata (g_wdata), .m_axi_wstrb (g_wstrb), .m_axi_wlast (g_wlast),
+    .m_axi_wvalid (g_wvalid), .m_axi_wready (g_wready), .m_axi_bid (g_bid), .m_axi_bresp (g_bresp),
+    .m_axi_bvalid (g_bvalid), .m_axi_bready (g_bready), .m_axi_arid (g_arid), .m_axi_araddr (g_araddr),
+    .m_axi_arlen (g_arlen), .m_axi_arsize (g_arsize), .m_axi_arburst (g_arburst), .m_axi_arcache (g_arcache),
+    .m_axi_arprot (g_arprot), .m_axi_arvalid (g_arvalid), .m_axi_arready (g_arready), .m_axi_rid (g_rid),
+    .m_axi_rdata (g_rdata), .m_axi_rresp (g_rresp), .m_axi_rlast (g_rlast), .m_axi_rvalid (g_rvalid),
+    .m_axi_rready (g_rready)
+    );
+  end
+`endif
 
 endmodule

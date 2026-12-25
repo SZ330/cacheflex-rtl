@@ -4,8 +4,8 @@
  * Models every register at HOST_REG_BASE + 0x0000..0x007C with 32-bit little-endian word access:
  * RO identification, W1P CONTROL with illegal-combination rejection (ERROR_CODE 0x01, no state
  * change), START validation (idle, HBM_READY, no sticky DONE/FAULT -> 0x01; 4-byte aligned entry,
- * 4 KiB aligned IMAGE_ADDR / RESULT_ADDR, non-empty in-window ranges, no image/result overlap ->
- * 0x02), RW1C IRQ_STATUS, sticky DONE/FAULT with latched ERROR_CODE and FAULT_PC (while FAULT is set
+ * 4 KiB aligned IMAGE_ADDR / RESULT_ADDR, non-empty in-window ranges, no image/result overlap, neither of them
+ * over the run-parameter page -> 0x02), RW1C IRQ_STATUS, sticky DONE/FAULT with latched ERROR_CODE and FAULT_PC (while FAULT is set
  * a rejected command never overwrites the root-cause ERROR_CODE / FAULT_PC), HALT/SOFT_RESET quiesce
  * with no stale DONE, 64-bit counters whose _LO read latches _HI,
  * HEARTBEAT, the TIMEOUT_CYCLES watchdog and the guest outgoing-request range guard.  Time advances
@@ -18,7 +18,10 @@
  * Selector keys (mock:key=value,...): vlen, mode=bl|cf, sku, serial, bdf, shell, device_id, abi,
  * caps, unprogrammed, hbm_cal (cycles), hbm_fail, dram=emu|u50|<bytes>, flow=none|hs|chain|b,
  * temp, hbm_temp=<C>|none, power, throttle, airflow, telemetry=none, thermal_trip (busy cycles), ignore_watchdog,
- * remove_after (register accesses), clock_mhz, state (persist the device across processes).
+ * remove_after (register accesses), clock_mhz, state (persist the device across processes),
+ * drain (cycles the AXI side needs after the end of a run: BUSY stays set, and past MOCK_DRAIN_BOUND the fault is
+ * published meanwhile and a DONE becomes 0x03), flush_overrun (the cache flush of a finished guest misses its
+ * deadline: 0x05 instead of DONE).
  */
 #include <stdlib.h>
 #include <string.h>
@@ -27,7 +30,8 @@
 #include "u50_mock_guest.h"
 
 #define MOCK_STATE_MAGIC 0x4B434F4Du /* "MOCK" */
-#define MOCK_STATE_VERSION 5u
+#define MOCK_STATE_VERSION 6u
+#define MOCK_DRAIN_BOUND 65536u /* DRAIN_CYCLES of cf_u50_hreg_ctrl.sv */
 #define MOCK_N_COUNTERS 4
 
 enum { C_CYCLE = 0, C_SPM_READS = 1, C_SPM_WRITES = 2, C_HBM_BYTES = 3 };
@@ -58,6 +62,9 @@ typedef struct mock_regs {
     uint64_t cnt[MOCK_N_COUNTERS];
     uint32_t hi_latch[MOCK_N_COUNTERS];
     uint64_t busy_cycles_total, now_cycles;
+    /* end of a run: the event waits here until the AXI side has drained (host_registers.completion_rules) */
+    uint64_t drain_cycles, drained, pend_pc;
+    uint32_t flush_overrun, pend, pend_code, published;
     mock_guest_t g;
     char sku[32], serial[40], bdf[32], shell[96], image_sha[65];
 } mock_regs_t;
@@ -131,10 +138,55 @@ static uint32_t profile_code(const mock_dev_t *m) {
     return p ? p->code : 0;
 }
 
-static void guest_stop(mock_dev_t *m) {
-    memset(&m->r.g, 0, sizeof(m->r.g));
-    m->r.status &= ~(CF_HREG_STATUS_BUSY | CF_HREG_STATUS_SPM_ENABLED);
+enum { PEND_NONE, PEND_HALT, PEND_DONE, PEND_FAULT, PEND_RESET };
+static void soft_reset(mock_dev_t *m);
+
+static void publish_fault(mock_dev_t *m) {
+    if (m->r.published) return;
+    m->r.published = 1;
+    m->r.fault_pc = m->r.pend_pc;
+    m->r.error_code = m->r.pend_code;
+    m->r.status |= CF_HREG_STATUS_FAULT;
+    m->r.irq_status |= CF_HREG_IRQ_FAULT_IRQ;
+}
+
+/* The AXI side is idle: BUSY clears, and the event of the run takes effect unless it was published before. */
+static void run_drained(mock_dev_t *m) {
+    uint32_t kind = m->r.pend;
+    m->r.pend = PEND_NONE;
+    m->r.status &= ~CF_HREG_STATUS_BUSY;
     m->r.status |= CF_HREG_STATUS_HALTED;
+    if (kind == PEND_RESET) soft_reset(m);
+    if (kind == PEND_FAULT) publish_fault(m);
+    if (kind == PEND_DONE) {
+        m->r.status |= CF_HREG_STATUS_DONE;
+        m->r.irq_status |= CF_HREG_IRQ_DONE_IRQ;
+    }
+}
+
+static void run_end(mock_dev_t *m, uint32_t kind) {
+    memset(&m->r.g, 0, sizeof(m->r.g));
+    m->r.status &= ~CF_HREG_STATUS_SPM_ENABLED;
+    m->r.pend = kind;
+    m->r.drained = 0;
+    m->r.published = 0;
+    if (!m->r.drain_cycles) run_drained(m);
+}
+
+static void drain(mock_dev_t *m, uint64_t n) {
+    mock_regs_t *r = &m->r;
+    r->drained += n;
+    if (r->drained >= r->drain_cycles) {
+        run_drained(m);
+        return;
+    }
+    if (r->drained < MOCK_DRAIN_BOUND) return;
+    if (r->pend == PEND_DONE) {
+        r->pend = PEND_FAULT;
+        r->pend_code = CF_HREG_ERR_HBM_AXI_ERROR;
+        r->pend_pc = r->latched_entry;
+    }
+    if (r->pend == PEND_FAULT) publish_fault(m);
 }
 
 /* Command rejection: ERROR_CODE reports it unless a sticky FAULT holds the root cause. */
@@ -143,11 +195,9 @@ static void reject(mock_dev_t *m, uint32_t code) {
 }
 
 static void guest_fault(mock_dev_t *m, uint32_t code, uint64_t pc, uint32_t mb_state, uint64_t mcause) {
-    m->r.fault_pc = pc;
-    m->r.error_code = code;
-    guest_stop(m);
-    m->r.status |= CF_HREG_STATUS_FAULT;
-    m->r.irq_status |= CF_HREG_IRQ_FAULT_IRQ;
+    m->r.pend_pc = pc;
+    m->r.pend_code = code;
+    run_end(m, PEND_FAULT);
     mb_w32(m, CF_MB_STATE_OFFSET, mb_state);
     if (mb_state == CF_MB_STATE_TRAPPED) {
         mb_w64(m, CF_MB_MCAUSE_OFFSET, mcause);
@@ -168,9 +218,9 @@ static void guest_done(mock_dev_t *m, uint32_t exit_code) {
         u50_wr64le(t + U50_MB_TELEM_SPM_LSQ_OPS, g.lsq_ops);
         mem_write(m, CF_MM_MAILBOX_BASE + U50_MB_TELEM_OFFSET, t, sizeof(t));
     }
-    guest_stop(m);
-    m->r.status |= CF_HREG_STATUS_DONE;
-    m->r.irq_status |= CF_HREG_IRQ_DONE_IRQ;
+    m->r.pend_code = CF_HREG_ERR_TIMEOUT;
+    m->r.pend_pc = g.entry;
+    run_end(m, m->r.flush_overrun ? PEND_FAULT : PEND_DONE);
     mb_w32(m, CF_MB_EXIT_CODE_OFFSET, exit_code);
     mb_w32(m, CF_MB_STATE_OFFSET, CF_MB_STATE_DONE);
 }
@@ -200,7 +250,9 @@ static void do_start(mock_dev_t *m) {
     if ((r->entry_pc & 3u) || (r->image_addr | r->result_addr) % U50_PAGE_BYTES || r->image_size == 0 || r->result_size == 0 ||
         !in_dram(m, r->image_addr, r->image_size) || !in_dram(m, r->result_addr, r->result_size) ||
         r->entry_pc < r->image_addr || r->entry_pc - r->image_addr >= r->image_size ||
-        ranges_overlap(r->image_addr, r->image_size, r->result_addr, r->result_size)) {
+        ranges_overlap(r->image_addr, r->image_size, r->result_addr, r->result_size) ||
+        ranges_overlap(r->image_addr, r->image_size, CF_MM_RUN_PARAMS_BASE, CF_MM_RUN_PARAMS_SIZE) ||
+        ranges_overlap(r->result_addr, r->result_size, CF_MM_RUN_PARAMS_BASE, CF_MM_RUN_PARAMS_SIZE)) {
         reject(m, CF_HREG_ERR_BAD_IMAGE_BOUNDS);
         return;
     }
@@ -348,6 +400,7 @@ static void advance(mock_dev_t *m, uint64_t n) {
         if (r->hbm_cal_left <= n) r->status |= CF_HREG_STATUS_HBM_READY;
         else r->hbm_cal_left -= n;
     }
+    if (r->pend) drain(m, n);
     if (!(r->status & CF_HREG_STATUS_BUSY) || !r->g.active) return;
     mock_guest_t *g = &r->g;
     r->cnt[C_CYCLE] += n;
@@ -395,8 +448,15 @@ static void do_control(mock_dev_t *m, uint32_t v) {
     }
     switch (v) {
     case CF_HREG_CONTROL_START: do_start(m); break;
-    case CF_HREG_CONTROL_HALT: guest_stop(m); break; /* quiesce, DONE untouched (never set) */
-    case CF_HREG_CONTROL_SOFT_RESET: soft_reset(m); break;
+    case CF_HREG_CONTROL_HALT: /* discards a DONE that has not taken effect, keeps a fault */
+        if (m->r.pend == PEND_DONE) m->r.pend = PEND_HALT;
+        else if (!m->r.pend && (m->r.status & CF_HREG_STATUS_BUSY)) run_end(m, PEND_HALT);
+        break;
+    case CF_HREG_CONTROL_SOFT_RESET: /* acknowledged at once; BUSY says when it has completed */
+        if (m->r.pend) m->r.pend = PEND_RESET;
+        else if (m->r.status & CF_HREG_STATUS_BUSY) run_end(m, PEND_RESET);
+        else soft_reset(m);
+        break;
     case CF_HREG_CONTROL_CLEAR_DONE_ERROR:
         m->r.status &= ~(CF_HREG_STATUS_DONE | CF_HREG_STATUS_FAULT);
         m->r.error_code = CF_HREG_ERR_OK;
@@ -715,6 +775,8 @@ int u50_mock_open(const char *args, void **ctx, const u50_backend_ops_t **ops, u
     if (u50_kv_get(args, "telemetry", v, sizeof(v)) && strcmp(v, "none") == 0) r->telemetry_ok = 0;
     if (kv_u64(args, "thermal_trip", &x) == 1) r->thermal_trip_cycles = x;
     r->ignore_watchdog = u50_kv_get(args, "ignore_watchdog", v, sizeof(v)) && strcmp(v, "0") != 0;
+    if (kv_u64(args, "drain", &x) == 1) r->drain_cycles = x;
+    r->flush_overrun = u50_kv_get(args, "flush_overrun", v, sizeof(v)) && strcmp(v, "0") != 0;
     r->remove_after = -1;
     if (kv_u64(args, "remove_after", &x) == 1) r->remove_after = (int64_t)x;
     u50_strlcpy(r->sku, "A-U50-P00G-PQ-G", sizeof(r->sku));

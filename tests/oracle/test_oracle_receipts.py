@@ -384,6 +384,8 @@ MUTATIONS = {
     "bad_verdict_enum": mut("fail_rtl", ("correctness.verdict", "MAYBE")),
     "bad_schema_version": mut("rtl_cf", ("schema_version", "0.9.0")),
     "wrong_registry_version": mut("rtl_cf", ("spec_revisions.interface_registry_version", "0.9.0")),
+    "registry_version_never_issued": mut("rtl_cf", ("spec_revisions.interface_registry_version", "1.0.1")),
+    "registry_version_from_the_future": mut("rtl_cf", ("spec_revisions.interface_registry_version", "1.1.0")),
     "local_timestamp": mut("rtl_cf", ("timestamp_utc", "2026-12-19 08:00:00")),
     "timestamp_without_z": mut("not_run", ("timestamp_utc", "2026-12-19T08:00:00")),
     "unknown_build_profile": mut("rtl_cf", ("build_profile", "MyProfile")),
@@ -460,6 +462,19 @@ def test_valid_receipt_accepted_by_both(name):
     assert theirs == [], theirs
     mine, theirs = _both(r, expected_environment=r["environment"])
     assert mine == [] and theirs == []
+
+
+OOC_XDC = {"path": "soc_timing.xdc", "sha256": "ab" * 32, "clock": "ap_clk", "period_ns": 20.0}
+
+
+@pytest.mark.parametrize("base", ["fpga_synth", "fpga_routed"])
+@pytest.mark.parametrize("xdc", [DEL, None, OOC_XDC], ids=["omitted", "null", "object"])
+@pytest.mark.parametrize("blocker", [DEL, None, "Vitis has no scripts/xsd/k2f.xsl"], ids=["omitted", "null", "string"])
+def test_dec215_config_fields_accepted_by_both(base, xdc, blocker):
+    r, kw = mut(base, ("config.ooc_clock_xdc", OOC_XDC), ("config.platform_blocker", "x"), ("config.ooc_clock_xdc", xdc),
+                ("config.platform_blocker", blocker))()
+    assert r["status"] == "PASS" and ("platform_blocker" in r["config"]) == (blocker is not DEL)
+    assert _both(r, **kw) == ([], [])
 
 
 @pytest.mark.parametrize("name", sorted(MUTATIONS))

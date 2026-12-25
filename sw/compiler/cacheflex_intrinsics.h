@@ -178,18 +178,20 @@ CF_INLINE void cf_spm_st_bytes(uint64_t spm_off, const void *src, size_t active_
 
 /* Masked byte-range forms: only elements i in [lo, hi) of the vlenb span at the vlenb-aligned
  * spm_off are active (v0.t).  mem_base addresses element 0 of the span on the regular side; only
- * active elements are read/written there, so mem_base itself may point before the buffer. */
+ * active elements are read/written there, so mem_base itself may point before the buffer.
+ * Requires lo < hi <= vlenb.  The upper bound is compared inclusively because the scalar operand is
+ * truncated to SEW = 8: at VLEN 2048, hi = vlenb = 256 would become 0 and select no element. */
 CF_INLINE void cf_spm_st_range_masked(uint64_t spm_off, uintptr_t mem_base, size_t lo, size_t hi) {
 #if CF_TARGET_RVV
   __asm__ volatile("vsetvli t0, zero, e8, m1, tu, mu\n\t"
                    "vid.v v1\n\t"
                    "vmsltu.vx v2, v1, %[lo]\n\t"
-                   "vmsltu.vx v3, v1, %[hi]\n\t"
+                   "vmsleu.vx v3, v1, %[last]\n\t"
                    "vmandn.mm v0, v3, v2\n\t"
                    "vle8.v v8, (%[src]), v0.t\n\t"
                    CF_ASM_SPM_ST_MASKED(8, "%[off]")
                    :
-                   : [lo] "r"(lo), [hi] "r"(hi), [src] "r"(mem_base), [off] "r"(spm_off),
+                   : [lo] "r"(lo), [last] "r"(hi - 1u), [src] "r"(mem_base), [off] "r"(spm_off),
                      CF_ASM_SPM_ST_MASKED_OPERANDS
                    : "t0", "v0", "v1", "v2", "v3", "v8", "vl", "vtype", "memory");
 #else
@@ -202,12 +204,12 @@ CF_INLINE void cf_spm_ld_range_masked(uintptr_t mem_base, uint64_t spm_off, size
   __asm__ volatile("vsetvli t0, zero, e8, m1, tu, mu\n\t"
                    "vid.v v1\n\t"
                    "vmsltu.vx v2, v1, %[lo]\n\t"
-                   "vmsltu.vx v3, v1, %[hi]\n\t"
+                   "vmsleu.vx v3, v1, %[last]\n\t"
                    "vmandn.mm v0, v3, v2\n\t"
                    CF_ASM_SPM_LD_MASKED(8, "%[off]")
                    "vse8.v v8, (%[dst]), v0.t"
                    :
-                   : [lo] "r"(lo), [hi] "r"(hi), [dst] "r"(mem_base), [off] "r"(spm_off),
+                   : [lo] "r"(lo), [last] "r"(hi - 1u), [dst] "r"(mem_base), [off] "r"(spm_off),
                      CF_ASM_SPM_LD_MASKED_OPERANDS
                    : "t0", "v0", "v1", "v2", "v3", "v8", "vl", "vtype", "memory");
 #else
