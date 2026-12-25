@@ -66,15 +66,17 @@ MATRIX_SCOPE = ("Phase-1 readiness matrix (MICROARCH_HW_SPEC.md section 5 rows "
 # the Phase-1 suite (exercised says what it ran), so they stand whatever receipts are present.
 UPSTREAM_ERRATA = [
     dict(id="OCELOT-ERR-VLSEG-LOAD", spec="HW-SAFE-01 upstream errata (a)", rows=["CPU-02", "CPU-14"],
-         defect="vlseg segment loads with EEW < 64 return wrong data at VLEN >= 512 without a trap, for register groups of "
-                "2 to 8 and for some shapes below VLMAX too; which shapes fail depends on VLEN",
+         defect="vlseg segment loads with EEW < 64 may return wrong data at VLEN >= 512 without a trap, for any "
+                "register-group size from 2 to 8 and even below VLMAX; which shapes fail depends on VLEN",
          exercised="vmem runs only vlseg2 at LMUL=1 with vl below VLMAX; its core PASS does not cover longer segment loads",
          restriction="guest code, runtime libraries and compiler lowering must not emit vlseg loads at VLEN >= 512"),
     dict(id="OCELOT-ERR-NARROW-INDEX", spec="HW-SAFE-01 upstream errata (b)", rows=["CPU-02", "CPU-14"],
-         defect="indexed loads and stores (vluxei / vloxei / vsuxei / vsoxei) with index EEW < SEW and index EMUL > 1 use wrong "
-                "indices at every VLEN, at vstart = 0 too and without a trap",
+         defect="indexed loads and stores with index EEW < SEW and index EMUL > 1 use wrong indices, at vstart = 0 too and "
+                "without a trap (confirmed for vluxei and vsoxei with 16- and 32-bit indices at every VLEN; 8-bit indices "
+                "inconclusive for e32/m8 at 512 and at 1024 and 2048; vloxei and vsuxei not probed)",
          exercised="vmem runs only index EEW = SEW at LMUL=1; its core PASS does not cover narrower indices",
-         restriction="guest code, runtime libraries and compiler lowering must not emit them at any VLEN"),
+         restriction="guest code, runtime libraries and compiler lowering must not emit any of vluxei / vloxei / vsuxei / vsoxei "
+                     "in these shapes at any VLEN"),
 ]
 
 

@@ -2187,10 +2187,10 @@ def test_strided_and_indexed_ops_touch_at_most_256_lines(built):
 
 
 def _upstream_erratum(op, sew, lmul, vlen):
-    """MICROARCH_HW_SPEC section 3, HW-SAFE-01 upstream Ocelot errata, scope of SPE-581 (contracts/readiness_matrix.json
-    known_upstream_errata "forbidden").  "a": any vlseg load at VLEN >= 512.  "b": vluxei / vloxei / vsuxei / vsoxei with
-    index EEW < SEW and index EMUL > 1, at any VLEN.  None: any other instruction.  An unknown vtype (sew None) counts as
-    the bad one."""
+    """MICROARCH_HW_SPEC section 3, HW-SAFE-01 upstream Ocelot errata: what guest code must not emit
+    (contracts/readiness_matrix.json known_upstream_errata "forbidden").  "a": any vlseg load at VLEN >= 512.  "b":
+    vluxei / vloxei / vsuxei / vsoxei with index EEW < SEW and index EMUL > 1, at any VLEN.  None: any other instruction.
+    An unknown vtype (sew None) counts as the bad one."""
     if re.match(r"^vlseg[2-8]e\d+(ff)?\.v$", op):
         return "a" if vlen >= 512 else None
     m = re.match(r"^v[ls][uo]xei(\d+)\.v$", op)

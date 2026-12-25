@@ -1369,10 +1369,10 @@ def test_readiness_matrix():
 
 def test_readiness_matrix_discloses_the_upstream_vector_memory_errata():
     """MICROARCH_HW_SPEC section 3, HW-SAFE-01: the CPU readiness matrix and the full-RVV qualification records retain and
-    disclose both upstream Ocelot errata, with the software restriction of SPE-581 (vlseg loads at VLEN >= 512; indexed loads
-    and stores with narrow indices in more than one register at any VLEN)."""
+    disclose both upstream Ocelot errata, with the software restriction the paragraph states."""
     spec = _spec_section("MICROARCH_HW_SPEC.md", 3).replace("`", "").split("HW-SAFE-01 Known Upstream Ocelot Vector-Memory Errata", 1)[1]
-    assert all(x in spec for x in ("vlseg", "VLEN >= 512", "EEW < SEW", "EMUL > 1", "MUST NOT emit"))
+    assert ("MUST NOT emit vlseg segment loads at VLEN >= 512 or any of the four indexed opcode families (vluxei*/vloxei*/"
+            "vsuxei*/vsoxei*) with index EEW < SEW and index EMUL > 1 at any VLEN") in spec
     m = _json("readiness_matrix.json")
     by = {i["id"]: i for i in m["items"]}
     errata = {e["id"]: e for e in m["known_upstream_errata"]}
