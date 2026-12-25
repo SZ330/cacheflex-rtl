@@ -1108,19 +1108,44 @@ def test_source_lock_matches_parent_gitlinks():
                                                                "rocket-chip/cde")}
     required |= {"3rdparty/chipyard/fpga/fpga-shells", "3rdparty/chipyard/software/firemarshal"}
     assert required <= set(pins)
-    for pid in ("PLAT-01", "PLAT-02", "PLAT-03", "PLAT-04", "PLAT-05", "PLAT-06"):
+    for pid in ("PLAT-01", "PLAT-03", "PLAT-04", "PLAT-05", "PLAT-06"):
         assert lock["plat_checks"][pid]["verdict"] == "PASS", pid
+    # PLAT-02: Ocelot changes land in generators/boom; the riscv-ocelot mirror follows only at release milestones.
+    synced = pins["3rdparty/chipyard/generators/boom"]["sha"] == pins["3rdparty/riscv-ocelot"]["sha"]
+    assert lock["plat_checks"]["PLAT-02"]["verdict"] == ("PASS" if synced else "DIVERGED")
     assert lock["tt01_snapshot"]["verdict"] in ("PASS", "BLOCKED")
+
+
+def _need_commit(path, sha):
+    """This check may run where submodules are not materialized (check_contracts.sh) or are left at another commit."""
+    if subprocess.run(["git", "cat-file", "-e", sha + "^{commit}"], cwd=str(REPO_ROOT / path),
+                      capture_output=True).returncode:
+        pytest.skip("the checkout of %s does not have the pinned commit %s" % (path, sha))
+
+
+@pytest.mark.skipif(not cfaudit.sources_available(), reason="3rdparty/chipyard not checked out")
+def test_ocelot_mirror_can_fast_forward_to_boom():
+    """BUILD_REPRO_SPEC section 1: between releases the mirror may lag behind generators/boom, never fork from it."""
+    pins = {p["path"]: p["sha"] for p in _json("source_lock.json")["pins"]}
+    _need_commit("3rdparty/chipyard/generators/boom", pins["3rdparty/chipyard/generators/boom"])
+    r = subprocess.run(["git", "merge-base", "--is-ancestor", pins["3rdparty/riscv-ocelot"],
+                        pins["3rdparty/chipyard/generators/boom"]],
+                       cwd=str(REPO_ROOT / "3rdparty/chipyard/generators/boom"), capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr or "the riscv-ocelot pin is not an ancestor of the generators/boom pin"
 
 
 @pytest.mark.skipif(not cfaudit.sources_available(), reason="3rdparty/chipyard not checked out")
 def test_source_lock_nested_pins_live():
-    for p in _json("source_lock.json")["pins"]:
+    pins = _json("source_lock.json")["pins"]
+    sha = {p["path"]: p["sha"] for p in pins}
+    for p in pins:
         if p["container"] == ".":
             continue
         cont = REPO_ROOT / p["container"]
         sub = p["path"][len(p["container"]) + 1:]
-        out = subprocess.run(["git", "ls-tree", "HEAD", "--", sub], cwd=str(cont), capture_output=True, text=True)
+        _need_commit(p["container"], sha[p["container"]])
+        out = subprocess.run(["git", "ls-tree", sha[p["container"]], "--", sub], cwd=str(cont), capture_output=True,
+                             text=True)
         assert out.returncode == 0 and out.stdout.split()[2] == p["sha"], p["path"]
 
 
@@ -1373,6 +1398,36 @@ def test_readiness_matrix():
     lock = {p["path"]: p["sha"] for p in _json("source_lock.json")["pins"]}
     assert m["evaluated_at"]["boom"] == lock["3rdparty/chipyard/generators/boom"]
     assert m["evaluated_at"]["chipyard"] == lock["3rdparty/chipyard"]
+    # BUILD_REPRO_SPEC section 1: between releases CPU-13 rests on the recorded ancestor check of the two pinned commits
+    assert any("merge-base --is-ancestor %s %s" % (lock["3rdparty/riscv-ocelot"], lock["3rdparty/chipyard/generators/boom"]) in e
+               for e in by["CPU-13"]["evidence"])
+
+
+def test_readiness_matrix_discloses_the_upstream_vector_memory_errata():
+    """MICROARCH_HW_SPEC section 3, HW-SAFE-01: the CPU readiness matrix and the full-RVV qualification records retain and
+    disclose both upstream Ocelot errata, and what they forbid covers every opcode family the paragraph names."""
+    spec = _spec_section("MICROARCH_HW_SPEC.md", 3).replace("`", "").split("HW-SAFE-01 Known Upstream Ocelot Vector-Memory Errata", 1)[1]
+    named = set(re.findall(r"\b(v[ls]\w*)\*", spec))
+    assert "MUST NOT emit vlseg segment loads at VLEN >= 512" in spec and named >= {
+        "vlsseg", "vluxei", "vloxei", "vsuxei", "vsoxei", "vluxseg", "vloxseg", "vsuxseg", "vsoxseg"}, named
+    m = _json("readiness_matrix.json")
+    by = {i["id"]: i for i in m["items"]}
+    errata = {e["id"]: e for e in m["known_upstream_errata"]}
+    assert set(errata) == {"OCELOT-ERR-VLSEG-LOAD", "OCELOT-ERR-NARROW-INDEX"}
+    assert errata["OCELOT-ERR-VLSEG-LOAD"]["forbidden"] == "every vlseg and vlsseg load at VLEN >= 512"
+    assert errata["OCELOT-ERR-NARROW-INDEX"]["forbidden"] == (
+        "every vluxei / vloxei / vsuxei / vsoxei, and every segment form vluxseg / vloxseg / vsuxseg / vsoxseg, "
+        "with index EEW < SEW and index EMUL > 1, at any VLEN")
+    assert named <= set(re.findall(r"\w+", " ".join(e["forbidden"] for e in errata.values()))), named
+    for eid, e in errata.items():
+        assert "not fixed" in e["status"] and "MUST NOT emit" in e["software_restriction"] and e["evidence"], eid
+        for row in e["affects"]:
+            assert by[row]["answer"] != "YES" and any(eid in g for g in by[row]["gaps"]), (eid, row)
+    for doc in ("bl_qualification_summary.details.json", "readiness_matrix.details.json"):
+        rec = json.loads((REPO_ROOT / "results" / "phase1" / doc).read_text(encoding="utf-8"))
+        assert [e["id"] for e in rec["known_upstream_errata"]] == list(errata), doc
+    report = (REPO_ROOT / "results" / "phase1" / "bl_qualification_report.md").read_text(encoding="utf-8")
+    assert all("**%s**" % eid in report for eid in errata)
 
 
 def test_adr_and_decision_log():

@@ -1,6 +1,6 @@
 {
  "task": "Phase 1: independent qualification of the supplied SZ330 Ocelot BL RTL in Verilator",
- "generated_utc": "2026-12-20T07:28:41Z",
+ "generated_utc": "2026-12-25T00:26:12Z",
  "order": [
   128,
   256,
@@ -122,6 +122,30 @@
     "verdicts/traps.json",
     "logs/traps.log"
    ]
+  }
+ ],
+ "known_upstream_errata": [
+  {
+   "id": "OCELOT-ERR-VLSEG-LOAD",
+   "spec": "HW-SAFE-01 upstream errata (a)",
+   "rows": [
+    "CPU-02",
+    "CPU-14"
+   ],
+   "defect": "vlseg segment loads with EEW < 64 may return wrong data at VLEN >= 512 without a trap, for any register-group size from 2 to 8 and even below VLMAX; which shapes fail depends on VLEN (vlsseg not probed)",
+   "exercised": "vmem runs only vlseg2 at LMUL=1 with vl below VLMAX; its core PASS does not cover longer segment loads",
+   "restriction": "guest code, runtime libraries and compiler lowering must not emit vlseg loads at VLEN >= 512, nor vlsseg loads there until a directed probe qualifies them"
+  },
+  {
+   "id": "OCELOT-ERR-NARROW-INDEX",
+   "spec": "HW-SAFE-01 upstream errata (b)",
+   "rows": [
+    "CPU-02",
+    "CPU-14"
+   ],
+   "defect": "indexed loads and stores with index EEW < SEW and index EMUL > 1 use wrong indices, at vstart = 0 too and without a trap (confirmed for vluxei and vsoxei with 16- and 32-bit indices at every VLEN; 8-bit indices inconclusive for e32/m8 at 512 and at 1024 and 2048; vloxei, vsuxei and the segment forms not probed)",
+   "exercised": "vmem runs only index EEW = SEW at LMUL=1; its core PASS does not cover narrower indices",
+   "restriction": "guest code, runtime libraries and compiler lowering must not emit any of vluxei / vloxei / vsuxei / vsoxei in these shapes at any VLEN, nor their segment forms (vluxseg / vloxseg / vsuxseg / vsoxseg) until a directed probe qualifies them"
   }
  ],
  "sys22_ordering": [
@@ -7493,6 +7517,6 @@
  ],
  "aggregate": {
   "path": "bl_qualification_summary.json",
-  "sha256": "599da37afb75bfc8248f616ab33a7d281492fd96444c5ed83aee7e56cda79342"
+  "sha256": "29ebdbb73ee96e3ddf3dc0b400b0d46aeb190737b06988cd44fe1b6e04415f4b"
  }
 }
