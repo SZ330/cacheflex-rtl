@@ -56,7 +56,7 @@ from pathlib import Path
 
 U50 = Path(__file__).resolve().parents[1]
 ROOT = U50.parents[1]
-sys.path.insert(0, str(ROOT / "contracts"))
+sys.path[:0] = [str(ROOT / "contracts"), str(U50 / "scripts")]        # the scripts import each other
 
 from cfcontracts import minischema  # noqa: E402
 from cfcontracts.receipt import validate_receipt  # noqa: E402
