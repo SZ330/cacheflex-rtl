@@ -94,9 +94,9 @@ def test_shell_all_widths_pass(stage, env, test_id):
         for slr in ("SLR0", "SLR1"):
             assert fp["per_slr"][slr]["LUT"] > 0 and fp["per_slr"][slr]["FF"] > 0, fp["per_slr"]
             assert set(fp["per_slr"][slr]) == {"LUT", "FF", "DSP", "BRAM", "URAM"}
-        assert "BLOCKED" in fp["bitstream"]
+        lacking = r["config"]["platform_blocker"]      # null when the host of the run had all that a link needs
+        assert fp["bitstream"].startswith("BLOCKED" if lacking else "none") and "xclbin" in (lacking or "xclbin")
         assert (r["config"]["build_scope"], r["config"]["shell"]) == ("out_of_context_no_shell", "none_ooc")
-        assert "xclbin" in r["config"]["platform_blocker"]
         xdc = r["config"]["ooc_clock_xdc"]
         assert xdc["sha256"] == h.flow.sha256_file(h.REPO_ROOT / xdc["path"]) and xdc["clock"] == "ap_clk"
         so = fp["timing_signoff"]

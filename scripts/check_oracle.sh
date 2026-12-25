@@ -21,4 +21,4 @@ cf_pytest_strict tests/test_oracle.py || fail=1
 
 [ "$fail" -eq 0 ] || cf_die "oracle gate FAILED"
 cf_log "PASS: oracle gate (receipt validator fail-closed, tolerance, ISA reference model, oracle suites and end-to-end receipts green)"
-# fresh-check: Phase4-U50-Deploy-G5 (TASK-22) r3
+# fresh-check: Phase4-U50-Deploy-G5 (TASK-22) r4
