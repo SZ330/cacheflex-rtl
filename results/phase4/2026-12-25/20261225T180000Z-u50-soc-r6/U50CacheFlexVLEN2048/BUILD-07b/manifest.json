@@ -1,0 +1,125 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "20261225T180000Z-u50-soc-r6",
+  "test_id": "BUILD-07b",
+  "cell_id": "U50CacheFlexVLEN2048/CF-ON",
+  "timestamp_utc": "2026-12-25T19:49:55Z",
+  "environment": "fpga_placed_routed",
+  "runtime_mode": "none",
+  "status": "BLOCKED",
+  "classification": "PROJECT_EXTENSION",
+  "architecture": "riscv64",
+  "backend_id": "riscv_rvv_cacheflex",
+  "build_profile": "U50CacheFlexVLEN2048",
+  "variant": "CF-ON",
+  "source_revisions": {
+    "parent": "96f47e92fb0016be45acdac1448836615653a459",
+    "chipyard": "b3186e4a70f01d57d0adfa413661369541add63b",
+    "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
+    "patch_hash": null
+  },
+  "spec_revisions": {
+    "interface_registry_version": "1.0.0",
+    "interface_registry_sha256": "4d5fef7d86485e25e904103452fd773c357911100544530b2b1c0e4d871f57b8",
+    "specs_sha256": "ce8a537e692f96bbf78c07fa8314edb7865753f20effbb8c2d2d3bdbc0ab5a49"
+  },
+  "tools": {
+    "compiler": null,
+    "simulator": null,
+    "vivado_xrt": "Vivado 2025.1",
+    "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64"
+  },
+  "vector": {
+    "VLEN_bits": 2048,
+    "vlenb": 256,
+    "SEW": null,
+    "LMUL": null,
+    "vl": null,
+    "fp16": null,
+    "isa_flags": "rv64imafdv",
+    "physical_lanes": null,
+    "bus_width_bits": null
+  },
+  "config": {
+    "l2_ways": 8,
+    "spm_ways": null,
+    "clock_hz": null,
+    "memory_map": "MEM-MAP-1",
+    "tiling": null,
+    "ooc_clock_xdc": null,
+    "platform_blocker": null,
+    "earlier_receipt": {
+      "path": "fpga/u50/evidence/2026-12-24/20261224T132052Z-u50-soc-r5/U50CacheFlexVLEN2048/BUILD-07b/manifest.json",
+      "sha256": "788481f3a29f92ea4c8f34f07ed3c9422cd9be0dd1c9a989ce8a8dd4c68bb3aa",
+      "run_id": "20261224T132052Z-u50-soc-r5",
+      "status": "BLOCKED",
+      "source_revisions": {
+        "parent": "c2b7ae3616dfcd49e3a92aa93912950754061eed",
+        "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+        "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+        "patch_hash": null
+      }
+    },
+    "supersedes_run_id": "20261224T132052Z-u50-soc-r5"
+  },
+  "workload": {
+    "shape": null,
+    "layout": null,
+    "precision": null,
+    "seed": null,
+    "input_sha256": null,
+    "output_sha256": null,
+    "binary_sha256": null
+  },
+  "execution": {
+    "argv": [
+      "fpga/u50/scripts/run_u50_flow.py",
+      "soc-blocked",
+      "--vlen",
+      "1024",
+      "--vlen",
+      "2048",
+      "--earlier",
+      "fpga/u50/evidence/2026-12-24/20261224T132052Z-u50-soc-r5",
+      "--supersedes",
+      "20261224T132052Z-u50-soc-r5",
+      "--run-id",
+      "20261225T180000Z-u50-soc-r6",
+      "--out-root",
+      "results/phase4"
+    ],
+    "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24",
+    "timeout_s": null,
+    "exit_code": 2,
+    "start_utc": "2026-12-25T19:49:55Z",
+    "end_utc": "2026-12-25T19:49:55Z"
+  },
+  "correctness": {
+    "oracle": null,
+    "tolerances": null,
+    "atol": null,
+    "rtol": null,
+    "norm_error": null,
+    "checksums": null,
+    "verdict": "NOT_RUN"
+  },
+  "measurements": {
+    "cycles": null,
+    "duration_s": null,
+    "clock_hz": null,
+    "gflops": null,
+    "bandwidth_gbps": null,
+    "counters": null,
+    "repetition_index": null,
+    "roi": null
+  },
+  "artifacts": [],
+  "blockers": [
+    {
+      "reason": "U50CacheFlexVLEN2048 was not rebuilt from the pinned Ocelot feb6947c.  Run 20261224T132052Z-u50-soc-r5 found BLOCKED for the kernel of Ocelot 419cb949",
+      "prerequisite": "the Phase 1-2 SoC export tree named by CF_U50_SOC_ROOT; U50 platform xilinx_u50_gen3x16_xdma_5_202210_1 and a complete Vitis 2025.1 (scripts/xsd/k2f.xsl) for v++ --link",
+      "evidence": "fpga/u50/evidence/2026-12-24/20261224T132052Z-u50-soc-r5/U50CacheFlexVLEN2048/BUILD-07b/manifest.json (SHA-256 788481f3a29f92ea4c8f34f07ed3c9422cd9be0dd1c9a989ce8a8dd4c68bb3aa), which is about that kernel",
+      "next_action": "`CF_U50_SOC_ROOT=<export tree> make u50-route-2048`, or stage the export with soc_filelist.py and run `python3 fpga/u50/scripts/run_u50_soc.py build --mode cf --vlen 2048`"
+    }
+  ]
+}
