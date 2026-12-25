@@ -10,7 +10,8 @@ python3 linux/scripts/bundle.py all                 # OpenSBI + Image + DTB + in
 python3 experiments/phase3_linux/scripts/qualify.py --vlen 128   # then 256, 512, 1024, 2048 (SYS-22)
 ```
 
-`qualify.py --vlen N` refuses to start unless VLEN N-1's G5L-RTL cells are PASS. It records that
+`qualify.py --vlen N` refuses to start unless VLEN N-1's G5L-RTL cells are PASS with the same bundle;
+512, 1024 and 2048 need 128 and 256. After any change to the guest the sequence starts again at 128. It records that
 check in `sequence.json`, takes an immutable snapshot of the bundle, and then runs the steps below:
 
 | step | script | output |
@@ -31,7 +32,7 @@ of the `sw/linux` programs and then power off. The cells are:
   - `LNX-T03` timers, traps, VM, syscalls, fork/exec, signals and preemption;
   - `LNX-T04` cells: scalar FP16 GEMM 16×16×64, W1–W7 at 1/64 scale, attention unfused and fused, L2 latency plus memcpy;
   - `LNX-T15` the CacheFlex-capable kernel on normal L2 performs zero SPM operations;
-  - `LNX-T16` driver/UAPI discovery, fail-closed behaviour and ABI mismatch.
+  - `LNX-T16` driver/UAPI discovery, fail-closed behaviour, ABI mismatch, the order of the ioctl error checks (`ABI-LNX-04`), and SIGILL for the SPM management instructions and CSRs in user mode.
 - **BLOCKED:**
   - `LNX-T10` is labelled `LINUX_SCALAR_ONLY`, because the Phase-1 RTL fails the `vstart != 0` restart probes;
   - `LNX-T05..T09` and `T11..T12` need the CacheFlex RTL;
@@ -47,23 +48,13 @@ It still writes a BLOCKED receipt: the Phase-2 CacheFlex RTL has landed, but its
 
 ## Status and cost
 
-**The published receipts cover bundle `15ca3f7341c1`, not the current driver.** `ISA_ABI_SPEC.md` §5 fixed the order of the `/dev/cacheflex` error checks (`ABI-LNX-04`) after these runs. `linux/driver` and `cf_uapi_test` now follow it, so a bundle built today has another driver and another `cf-tools`, the one ELF that holds all the guest programs, including the T02 to T04 ones. Its kernel `Image`, BusyBox and OpenSBI code are the same, and so are the workload results on Spike. The new bundle passes the new checks on Spike (`results/phase3/diagnostics/abi_lnx_04`), but no RTL simulation has run it. New `LNX-T16` receipts require those checks, so regenerating the receipts of the old runs with today's `make_receipts.py` gives FAIL for that cell.
-
-| VLEN | run | result |
-|---|---|---|
-| 128 | `g5l_vlen128_d`, bundle `15ca3f7341c1` | **PASS**: every G5L-RTL cell; harness PASS, `rtl_errors=0`. PID 1 at 0.27 s guest after 4.5 h, poweroff at 1.14 s; 139.7 Mcycles in 12.8 h at 3.0 kHz |
-| 256 | `g5l_vlen256_a`, same bundle | **PASS**: every G5L-RTL cell; harness PASS, `rtl_errors=0`. Poweroff at 1.14 s guest; 139.7 Mcycles in 14.9 h at 2.6 kHz. GEMM, attention and memcpy outputs are identical to VLEN 128's |
-| 512 | `g5l_vlen512_b`, same bundle | **PASS**: every G5L-RTL cell; harness PASS, `rtl_errors=0`. 139.5 Mcycles in 19.3 h at 2.0 kHz. GEMM, attention and memcpy outputs are identical to VLEN 128's |
-| 1024 | `g5l_vlen1024_b`, same bundle | **PASS**: every G5L-RTL cell; harness PASS, `rtl_errors=0`. 139.5 Mcycles in 29.2 h at 1.3 kHz. GEMM, attention and memcpy outputs are identical to VLEN 128's |
-| 2048 | `g5l_vlen2048_b`, same bundle | **PASS**: every G5L-RTL cell; harness PASS, `rtl_errors=0`. 139.7 Mcycles in 61.0 h at 0.64 kHz. GEMM, attention and memcpy outputs are identical to VLEN 128's |
-
-In total, 80 cells PASS (16 per width) and 50 are BLOCKED (10 per width). 512, 1024 and 2048 ran in parallel from 2026-12-23 05:49Z.
+**Rerun in progress, nothing published.** `ISA_ABI_SPEC.md` §5 fixed the order of the `/dev/cacheflex` error checks (`ABI-LNX-04`) after the first complete set of runs. The driver and the guest test changed, so the five widths run again with the new bundle, and the old results were removed before the start (`VERIFICATION_SPEC.md` §6). They are in git history (commit `6c1f74d`): bundle `15ca3f7341c1`, 80 cells PASS.
 
 A first attempt at 512, 1024 and 2048 (`g5l_vlen<N>_a`, 2026-12-23 04:33Z) was killed from outside at about 05:43Z when the coordination system restarted. It has no RTL message and no verdict.
 
-All five Phase-1 configurations generate a byte-identical hardware DTS, so one bundle serves every width. `bundle_manifest.json` records the Chipyard commit, so a bundle rebuilt after an RTL-only Chipyard change gets another manifest hash than `15ca3f7341c1`. Compare the artifact hashes in the manifest instead. A clean build of the qualified sources (commit `b9adf25`) gives the same `dram_image`, the image the simulators load, bit for bit (`results/phase3/diagnostics/bundle_reproduction`). Only `opensbi_fw_payload` differs, by the build path in its debug information.
+All five Phase-1 configurations generate a byte-identical hardware DTS, so one bundle serves every width. `bundle_manifest.json` has the SHA-256 of every binary and of each project file they are built from. `tests/linux/test_published_guest.py` compares those with the checked-out tree and fails when the published results are of another guest. The manifest also records the Chipyard commit, so a bundle rebuilt after an RTL-only Chipyard change gets another manifest hash; compare the artifact hashes instead. Builds are reproducible: a clean build in another directory gave the same `Image`, `vmlinux`, BusyBox and `dram_image`, and only `opensbi_fw_payload` differs, by the build path in its debug information.
 
-The guest toolchain is pinned in `linux/toolchain.lock.json`. `bundle.py` refuses any other, and new receipts list its conda packages (`tools.guest_toolchain_packages`). The published receipts are older than those pins and stay as they are; `results/phase3/toolchain_provenance.json` records the packages for them.
+The guest toolchain is pinned in `linux/toolchain.lock.json`. `bundle.py` refuses any other. The manifest and the receipts list its conda packages (`tools.guest_toolchain_packages`).
 
 These results are for the Phase-1 BL RTL, Ocelot `419cb949`. The vector `vstart` fix that landed on 2026-12-25 (Ocelot `feb6947c`) is not in these simulators, and no G5L-RTL boot has run on it. `SPEC.md` §4 lets the receipts stand: they are bound to the simulator that ran, and a BL change that acts only while a vector memory operation is in flight needs no rerun. This guest executes none (`rv64imafdc` user code, user vector use traps with SIGILL, `rvv=off` in the kernel). That the fix is inert here is from reading the diff (decision R13), not from a run. Each receipt takes its Chipyard and Ocelot revisions from the `results/phase1/vlen_N/build_receipt.json` that names the simulator's sha256 (from git history if that file has since been replaced), not from the checked-out tree. `make_receipts.py` refuses a simulator that no such receipt names.
 

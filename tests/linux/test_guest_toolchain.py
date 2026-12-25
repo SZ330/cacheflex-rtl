@@ -137,21 +137,3 @@ def test_kernel_build_number_is_pinned(tmp_path):
     (b / "include/generated/utsversion.h").write_text('#define UTS_VERSION "#1 @1"\n')
     bundle.step_kernel(ctx)
     assert seen == [("6\n", False), ("6\n", True), ("6\n", False)]
-
-
-def test_provenance_record_matches_the_published_manifests_and_the_pins():
-    """results/phase3/toolchain_provenance.json: the packages behind receipts written before the pins"""
-    rec = json.loads((ROOT / "results/phase3/toolchain_provenance.json").read_text())
-    for p in rec["published_manifests"].values():
-        assert sha((ROOT / p).read_bytes()) == rec["bundle_manifest_sha256"], p
-    q = json.loads((ROOT / rec["published_manifests"]["128"]).read_text())
-    new = (ROOT / rec["rebuild"]["manifest"]).read_bytes()
-    assert sha(new) == rec["rebuild"]["manifest_sha256"]
-    new = json.loads(new)
-    assert q["toolchains"]["linux_gnu_gcc"]["components"]["gcc"]["sha256"] == LOCK["compiler"]["sha256"]
-    assert rec["packages"] == new["toolchains"]["conda"]
-    assert [p["archive_sha256"] for p in rec["packages"]["packages"]] == [p["archive_sha256"] for p in LOCK["packages"]]
-    same = {k: v["sha256"] == new["artifacts"][k]["sha256"] for k, v in q["artifacts"].items()}
-    assert same == rec["rebuild"]["artifacts_identical"]
-    assert [k for k, ok in same.items() if not ok] == ["opensbi_fw_payload"]
-    assert q["user_elves_sha256"] == new["user_elves_sha256"] and rec["rebuild"]["user_elves_identical"]

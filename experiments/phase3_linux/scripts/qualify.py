@@ -3,14 +3,16 @@
 
     qualify.py --vlen N [--bundle DIR] [--run-dir DIR] [--wall-timeout S] [--max-cycles N] [--stall N]
                [--spec SPEC.md] [--no-summarize]
-    qualify.py --vlen N --order-check-only [--spec SPEC.md]
+    qualify.py --vlen N --order-check-only [--bundle DIR] [--spec SPEC.md]
 
 1. order check: VLEN=128 starts the sequence; any other width runs when the previous width's
    16 G5L-RTL cells are all PASS (results/phase3/vlen_<prev>/qualification.details.json).  The
    research widths 512/1024/2048 may also run concurrently once 128 and 256 both pass all 16,
    under the G5L-RTL parallel research-widths rule (human owner decision
    DEC-SYS22-G5L-PARALLEL-2026-12-22, SYS-22), but only when the SPEC.md given (--spec, default
-   specs_cacheflex/SPEC.md) carries that rule in section 4.  The simulator must be the unmodified
+   specs_cacheflex/SPEC.md) carries that rule in section 4.  A width counts only if it passed with
+   the bundle of this run (same bundle_manifest.json): after a guest change the sequence starts
+   again at 128.  --order-check-only without --bundle leaves that out.  The simulator must be the unmodified
    Phase-1 build (its sha256 equals results/phase1/vlen_N/build_receipt.json).  The check, the
    prerequisite cell states, the decision, the section-4 text hash and the simulator provenance
    are recorded in <run-dir>/sequence.json before anything runs;
@@ -64,15 +66,19 @@ def p3_out() -> pathlib.Path:
     return ROOT / "out/phase3_linux"
 
 
-def width_status(results: pathlib.Path, vlen: int) -> dict:
-    """A width passed when its width status and each of the 16 G5L-RTL cells are PASS."""
+def width_status(results: pathlib.Path, vlen: int, manifest_sha256: str = None) -> dict:
+    """A width passed when its width status and each of the 16 G5L-RTL cells are PASS, with the given bundle if any."""
     det = results / ("vlen_%d" % vlen) / "qualification.details.json"
     st = json.loads(det.read_text()) if det.exists() else None
     cells = (st.get("g5l_rtl_cells") or {}) if st else {}       # {cell: status} (make_receipts.py)
     ok = [c for c in G5L_RTL_CELLS if cells.get(c) == "PASS"]
+    man = det.parent / "run/bundle_manifest.json"
+    ran = hashlib.sha256(man.read_bytes()).hexdigest() if man.exists() else None
+    same = manifest_sha256 is None or ran == manifest_sha256
     return {"details": str(det) if st else None, "status": st.get("g5l_rtl_width_status") if st else "missing",
             "cells_pass": "%d/%d" % (len(ok), len(G5L_RTL_CELLS)),
-            "passed": bool(st) and st.get("g5l_rtl_width_status") == "PASS" and len(ok) == len(G5L_RTL_CELLS),
+            "bundle_manifest_sha256": ran, "same_bundle": same if manifest_sha256 else None,
+            "passed": bool(st) and st.get("g5l_rtl_width_status") == "PASS" and len(ok) == len(G5L_RTL_CELLS) and same,
             "cells": st.get("g5l_rtl_cells") if st else None}
 
 
@@ -97,36 +103,40 @@ def phase1_simulator(vlen: int, sim: pathlib.Path, receipt: pathlib.Path) -> dic
             "unmodified": bool(got) and got == want}
 
 
-def order_check(vlen: int, results: pathlib.Path, spec: pathlib.Path = SPEC) -> dict:
+def order_check(vlen: int, results: pathlib.Path, spec: pathlib.Path = SPEC, manifest_sha256: str = None) -> dict:
     i = WIDTHS.index(vlen)
     rec = {"rule": "SYS-22: VLEN N runs only after VLEN N-1's G5L-RTL cells PASS (BL, rtl_sim, linux_guest)",
-           "order": list(WIDTHS), "vlen": vlen,
+           "order": list(WIDTHS), "vlen": vlen, "bundle_manifest_sha256": manifest_sha256,
            "checked_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     if i == 0:
         rec.update(allowed=True, reason="first width of the ascending sequence")
         return rec
     prev = WIDTHS[i - 1]
-    ps = width_status(results, prev)
+    ps = width_status(results, prev, manifest_sha256)
     rec["previous_width"] = prev
     rec["previous_width_details"] = ps["details"]
     rec["previous_width_status"] = ps["status"]
     rec["previous_width_cells_pass"] = ps["cells_pass"]
     rec["previous_width_cells"] = ps["cells"]
+    rec["previous_width_same_bundle"] = ps["same_bundle"]
     rec["allowed"] = ps["passed"]
     rec["reason"] = ("VLEN=%d G5L-RTL cells all PASS (%s)" % (prev, ps["cells_pass"])) if rec["allowed"] else \
-        ("VLEN=%d G5L-RTL status is %s, %s cells PASS" % (prev, ps["status"], ps["cells_pass"]))
+        ("VLEN=%d G5L-RTL status is %s, %s cells PASS%s" % (
+            prev, ps["status"], ps["cells_pass"], ", with another bundle" if ps["bundle_manifest_sha256"] and ps["same_bundle"] is False else ""))
     if vlen in RESEARCH:
         par = parallel_rule(spec)
-        pre = {str(v): width_status(results, v) for v in (128, 256)}
+        pre = {str(v): width_status(results, v, manifest_sha256) for v in (128, 256)}
         rec["parallel_research_widths"] = {"rule": PARALLEL_RULE, "spec": par, "prerequisites": pre}
-        if not rec["allowed"] and par["in_force"] and all(p["passed"] for p in pre.values()):
+        both = all(p["passed"] for p in pre.values())
+        rec["allowed"] = rec["allowed"] and both        # also when the ascending rule alone would let 512 follow 256
+        if not rec["allowed"] and par["in_force"] and both:
             rec.update(allowed=True, rule=PARALLEL_RULE,
                        reason="VLEN=128 and VLEN=256 G5L-RTL cells all PASS (16/16 each; parallel research "
                               "widths, %s)" % (par["decision"] or "SPEC.md section 4"))
         elif not rec["allowed"]:
             rec["reason"] += "; parallel research widths: %s" % (
-                "128/256 are %s/%s with %s/%s cells PASS" % (pre["128"]["status"], pre["256"]["status"],
-                                                             pre["128"]["cells_pass"], pre["256"]["cells_pass"])
+                "128/256 are %s/%s with %s/%s cells PASS (this bundle: %s/%s)" % (
+                    *(pre[v][k] for k in ("status", "cells_pass", "same_bundle") for v in ("128", "256")),)
                 if par["in_force"] else "rule not in %s section 4" % spec)
     return rec
 
@@ -153,7 +163,11 @@ def main():
     ap.add_argument("--no-summarize", action="store_true", help="skip summarize.py (concurrent widths)")
     a = ap.parse_args()
     results = pathlib.Path(a.results).resolve()
-    seq = order_check(a.vlen, results, pathlib.Path(a.spec).resolve())
+    out = p3_out()
+    src = pathlib.Path(a.bundle) if a.bundle else out / "bundle"
+    man = src / "bundle_manifest.json"
+    man_sha = hashlib.sha256(man.read_bytes()).hexdigest() if a.bundle or not a.order_check_only else None
+    seq = order_check(a.vlen, results, pathlib.Path(a.spec).resolve(), man_sha)
     seq["phase1_simulator"] = phase1_simulator(a.vlen, run_boot.simulator(a.vlen),
                                                ROOT / ("results/phase1/vlen_%d/build_receipt.json" % a.vlen))
     if not seq["phase1_simulator"]["unmodified"]:
@@ -165,10 +179,7 @@ def main():
     if not seq["allowed"]:
         print("qualify: VLEN=%d refused: %s" % (a.vlen, seq["reason"]), file=sys.stderr)
         return 2
-    out = p3_out()
-    src = pathlib.Path(a.bundle) if a.bundle else out / "bundle"
-    man = src / "bundle_manifest.json"
-    tag = hashlib.sha256(man.read_bytes()).hexdigest()[:12]
+    tag = man_sha[:12]
     bundle = out / "runs" / ("bundle_" + tag)
     if not bundle.exists():
         tmp = bundle.with_name("%s.tmp.%d" % (bundle.name, os.getpid()))

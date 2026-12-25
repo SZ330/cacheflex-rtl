@@ -30,7 +30,7 @@ APPROVED_CELLS = ["LNX-T01", "LNX-T02", "LNX-T03", "LNX-T04/gemm_16x16x64", "LNX
                   "LNX-T04/l2bench", "LNX-T15", "LNX-T16"]
 
 
-def results(tmp_path, statuses, drop=()):
+def results(tmp_path, statuses, drop=(), manifests=None):
     res = tmp_path / "results"
     for vl, st in statuses.items():
         d = res / ("vlen_%d" % vl)
@@ -38,6 +38,8 @@ def results(tmp_path, statuses, drop=()):
         cells = {c: st for c in qualify.G5L_RTL_CELLS if c not in drop}     # make_receipts.py's details shape
         (d / "qualification.details.json").write_text(json.dumps({"g5l_rtl_width_status": st,
                                                                   "g5l_rtl_cells": cells}))
+        (d / "run").mkdir()
+        (d / "run/bundle_manifest.json").write_text((manifests or {}).get(vl, "this bundle"))
     return res
 
 
@@ -115,6 +117,27 @@ def test_parallel_rule_still_needs_128_and_256(tmp_path, prior, drop):
 def test_parallel_rule_never_reorders_the_diagnostic_widths(tmp_path):
     rec = qualify.order_check(256, results(tmp_path, {}), spec_file(tmp_path, True))
     assert not rec["allowed"] and "parallel_research_widths" not in rec
+
+
+def test_prerequisites_must_have_run_this_bundle(tmp_path):
+    """after a guest change, results of the previous guest do not count and the sequence starts again at 128"""
+    this = hashlib.sha256(b"this bundle").hexdigest()
+    rule = spec_file(tmp_path, True)
+    done = {128: "PASS", 256: "PASS", 512: "PASS"}
+
+    def check(vlen, name, old):
+        res = results(tmp_path / name, done, manifests={v: "older bundle" for v in old})
+        return qualify.order_check(vlen, res, rule, this)
+
+    same = check(256, "same", ())
+    assert same["allowed"] and same["previous_width_same_bundle"] and same["bundle_manifest_sha256"] == this
+    rec = check(256, "stale128", (128,))
+    assert not rec["allowed"] and "with another bundle" in rec["reason"]
+    for vlen in (512, 1024, 2048):
+        assert check(vlen, "r%d" % vlen, (512,))["allowed"], vlen       # 512 is no prerequisite of the parallel widths
+        for old in ((128, 512), (256, 512)):
+            assert not check(vlen, "r%d_%d" % (vlen, old[0]), old)["allowed"], (vlen, old)
+    assert check(128, "first", (128, 256))["allowed"]
 
 
 def test_simulator_must_be_the_phase1_build(tmp_path):

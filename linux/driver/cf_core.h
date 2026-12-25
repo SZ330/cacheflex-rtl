@@ -83,7 +83,8 @@ struct cfc_request {
  *      (then -ENOTTY for an unknown command, which has no version word to read)
  *   2. the version word: -EFAULT if unreadable, -EPROTO if not compatible
  *   3. no backend: -EOPNOTSUPP, except QUERY_CAPS
- *   4. operation privilege: no command needs one, so nothing is checked here
+ *   4. operation privilege: none of the seven commands needs a capability beyond opening and
+ *      owning the fd, so nothing is checked here; a future privileged command is checked at this point
  *   5. the rest of the struct: -EFAULT if unreadable
  * On 0, buf holds the request: the version word that was checked (it is not read again)
  * and the rest of the struct, or for QUERY_CAPS the version word only.  The caller then

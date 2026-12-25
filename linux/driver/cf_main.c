@@ -9,8 +9,9 @@
  *     inherited fd), before any user memory is read
  *   2 version word readable (EFAULT) and compatible (EPROTO)
  *   3 backend present (EOPNOTSUPP for everything but QUERY_CAPS)
- *   4 operation privilege: the seven commands need none.  The device is mode 0666; the
- *     privileged SPM instructions are executed by this driver only, never handed out
+ *   4 operation privilege: the seven commands need no capability beyond opening and owning the
+ *     fd (the device is mode 0666), so this step is for future privileged commands.  The SPM
+ *     management instructions are executed by this driver only and trap in user mode
  *   5 rest of the request readable (EFAULT) -> flags / reserved words (EINVAL) -> handle
  *     generation (EBADF) -> window and 64 B alignment (EINVAL) -> user VA pinned in full
  *     (EFAULT, zero destination bytes written) -> quota / ways (ENOSPC)

@@ -75,6 +75,21 @@ def sha256_bytes(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
+# the project's own inputs of the guest binaries (the upstream trees are pinned by gitlink in "sources")
+GUEST_SOURCE_DIRS = ("linux/driver", "linux/dts", "linux/kernel", "linux/opensbi", "linux/patches", "linux/rootfs",
+                     "sw/linux")
+
+
+def guest_sources(root: pathlib.Path = ROOT) -> dict:
+    """{path: sha256} of every file the guest is built from, whether git tracks it or not (sw/linux uses wildcards).
+
+    tests/linux/test_published_guest.py compares the published manifests with the checked-out tree, which ties each
+    receipt to the driver and the programs of a commit.
+    """
+    return {str(p.relative_to(root)): sha256_file(p) for d in GUEST_SOURCE_DIRS for p in sorted((root / d).rglob("*"))
+            if p.is_file() and "__pycache__" not in p.parts}
+
+
 def env() -> dict:
     """the linux/env.sh environment (toolchain, caps, output dirs)"""
     out = subprocess.run(["bash", "-c", 'source "$1" && env -0', "_", str(LINUX_DIR / "env.sh")],
@@ -525,6 +540,11 @@ def step_manifest(c: Ctx):
         "bundle": "linux_bl",
         "boot_modes": ["linux_bl", "linux_cf_disabled"],
         "sources": {k: v for k, v in pins.items()},
+        "guest_sources_sha256": guest_sources(),
+        # generated from contracts/interface_registry.json, whose hash each of them carries
+        "generated_headers_sha256": {p.name: sha256_file(p) for p in sorted((ROOT / "contracts/generated").glob("*.h"))},
+        "build_scripts_sha256": {str(p.relative_to(ROOT)): sha256_file(p) for p in
+                                 [LINUX_DIR / "env.sh", *sorted((LINUX_DIR / "scripts").glob("*.py"))]},
         "kernel": {"version": kernel_release(c), "config_path": "linux/kernel/config",
                    "config_sha256": sha256_file(kcfg), "fragment_sha256": sha256_file(LINUX_DIR / "kernel/cacheflex.config"),
                    "cmdline": json.loads((c.bundle / "dtb_report.json").read_text())["bootargs"],

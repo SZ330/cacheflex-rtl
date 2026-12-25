@@ -10,7 +10,8 @@
  *      a newer minor -> EPROTO on all seven commands; unknown command -> ENOTTY; forked
  *      child on an inherited fd -> EPERM; the error precedence of ABI-LNX-04 with requests
  *      that are wrong in several ways at once; unprivileged user may query but not load or
- *      unload the driver; zero SPM operations in the kernel; module unload.
+ *      unload the driver; the SPM management instructions and CSRs executed directly in user
+ *      mode -> SIGILL; zero SPM operations in the kernel; module unload.
  * DIAG_SWMODEL (only if the module is loaded with swmodel=1, a kernel-memory SPM model on
  *      hardware without CacheFlex): the policy paths that need a working backend - handle
  *      generations, quota, windows/alignment, user-VA pinning with zero torn writes,
@@ -18,6 +19,7 @@
  */
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,10 +29,12 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
+#include <ucontext.h>
 #include <unistd.h>
 
 #include "cacheflex.h"
 #include "cf_lnx.h"
+#include "cf_umode_probes.h"
 
 #define FEAT "/sys/class/misc/cacheflex/features"
 #define CNT "/sys/class/misc/cacheflex/counters"
@@ -179,6 +183,63 @@ static void precedence(int fd)
 	munmap(m, pg);
 }
 
+static volatile sig_atomic_t ill_count, ill_code;
+static volatile uintptr_t ill_addr;
+
+static void on_sigill(int sig, siginfo_t *si, void *ctx)
+{
+	(void)sig;
+	ill_count++;
+	ill_code = si->si_code;
+	ill_addr = (uintptr_t)si->si_addr;
+	((ucontext_t *)ctx)->uc_mcontext.__gregs[REG_PC] += 4;	/* on to the ret behind the word */
+}
+
+/*
+ * ABI-LNX-04 step 4: no command of the driver is privileged, so the privilege boundary is the
+ * instruction set.  Every word of cf_umode_probes.h must raise SIGILL at itself and leave rd alone.
+ * On normal-L2 hardware they trap because they do not exist; that a CacheFlex core denies them to
+ * U-mode takes a run of this same test on that core (ABI-03).
+ */
+static void umode_traps(void)
+{
+	long pg = sysconf(_SC_PAGESIZE);
+	uint32_t *code = mmap(NULL, pg, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	const unsigned long rd = 0x5a5a1234c3c3a5a5ul;
+	unsigned i, good, insns = 0, csrs = 0;
+	struct sigaction sa, old;
+	unsigned long r;
+
+	for (i = 0; i < CF_UMODE_NUM_PROBES; i++) {
+		code[2 * i] = cf_umode_probes[i].insn;
+		code[2 * i + 1] = 0x00008067u;	/* ret */
+	}
+	mprotect(code, pg, PROT_READ | PROT_EXEC);
+	__builtin___clear_cache((char *)code, (char *)(code + 2 * i));
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_sigaction = on_sigill;
+	sa.sa_flags = SA_SIGINFO;
+	sigaction(SIGILL, &sa, &old);
+	for (i = 0; i < CF_UMODE_NUM_PROBES; i++) {
+		ill_count = 0;
+		r = ((unsigned long (*)(unsigned long, unsigned long, unsigned long))(code + 2 * i))(rd, 0, 0);
+		good = ill_count == 1 && ill_code == ILL_ILLOPC && ill_addr == (uintptr_t)(code + 2 * i) && r == rd;
+		if (!good)
+			cfl_mark("KV %s umode %s insn=0x%08x sigill=%d code=%d pc_ok=%d rd=0x%lx", test,
+				 cf_umode_probes[i].name, cf_umode_probes[i].insn, (int)ill_count, (int)ill_code,
+				 ill_addr == (uintptr_t)(code + 2 * i), r);
+		*(i < CF_UMODE_NUM_INSNS ? &insns : &csrs) += good;
+	}
+	sigaction(SIGILL, &old, NULL);
+	munmap(code, pg);
+	cfl_check(test, "umode_spm_insns_sigill", insns == CF_UMODE_NUM_INSNS,
+		  "spm_config, spm_allocate, spm_deallocate in user mode: %u of %u raise SIGILL, rd unchanged", insns,
+		  (unsigned)CF_UMODE_NUM_INSNS);
+	cfl_check(test, "umode_spm_csrs_sigill", csrs == CF_UMODE_NUM_PROBES - CF_UMODE_NUM_INSNS,
+		  "read and write of CSRs 0x5c0..0x5c4 in user mode: %u of %u raise SIGILL, rd unchanged", csrs,
+		  (unsigned)(CF_UMODE_NUM_PROBES - CF_UMODE_NUM_INSNS));
+}
+
 static int t16(const char *ko)
 {
 	char feat[1024];
@@ -289,6 +350,7 @@ static int t16(const char *ko)
 	waitpid(pid, &status, 0);
 	cfl_check(test, "unprivileged_user", WIFEXITED(status) && WEXITSTATUS(status) == 0,
 		  "uid 1000 may query, gets EOPNOTSUPP for the other six, EPERM for module load/unload (status=0x%x)", status);
+	umode_traps();
 
 	show(CNT);
 	cfl_check(test, "counters", cfl_kv(CNT, "eproto", 0) >= 28 && cfl_kv(CNT, "enotsup", 0) >= 18 &&
@@ -413,7 +475,7 @@ static int diag_swmodel(const char *ko, const char *self)
 	cfl_check(test, "order_payload_last", ok, "unreadable payload -> EFAULT with version 1.0, EPROTO with major 2");
 	munmap(two, pg);
 
-	/* step 4 of ABI-LNX-04 rejects nobody: the seven commands need no privilege */
+	/* step 4 of ABI-LNX-04 rejects nobody: the seven commands need no capability beyond owning the fd */
 	pid = fork();
 	if (pid == 0) {
 		int ufd, e1, e2;

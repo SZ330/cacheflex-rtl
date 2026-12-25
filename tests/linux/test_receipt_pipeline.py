@@ -45,6 +45,7 @@ CacheFlex spm_fault (cause 24) delegated to S-mode: no (medeleg[24] not writable
 
 ABI_LNX_04 = ("order_unreadable_version_efault", "order_bad_version_before_payload", "order_no_hw_before_payload",
               "query_caps_copy_out_efault", "order_inherited_fd_first")
+UMODE_TRAPS = ("umode_spm_insns_sigill", "umode_spm_csrs_sigill")
 
 
 def user_lines(gemm, attn):
@@ -75,8 +76,8 @@ def user_lines(gemm, attn):
             "[    1.000000] cacheflex: /dev/cacheflex UAPI 1.0 backend=none (no CacheFlex hardware: fail closed)"]
     out += ["@@CF BEGIN T16 pid=35 uid=0"]
     out += ["@@CF CHECK T16 check%02d PASS ok" % i for i in range(30)]
-    out += ["@@CF CHECK T16 %s PASS ok" % n for n in ABI_LNX_04]
-    out += ["@@CF CHECK T16 zero_spm_ops PASS spm_ops=0", "@@CF RESULT T16 PASS checks=36 failed=0",
+    out += ["@@CF CHECK T16 %s PASS ok" % n for n in ABI_LNX_04 + UMODE_TRAPS]
+    out += ["@@CF CHECK T16 zero_spm_ops PASS spm_ops=0", "@@CF RESULT T16 PASS checks=38 failed=0",
             "@@CF BEGIN DIAG_SWMODEL", "@@CF RESULT DIAG_SWMODEL PASS checks=40 failed=0", "@@CF EXIT uapi rc=0",
             "@@CF LIBCAPS name=/usr/bin/cf_hello.dyn rc=0 (ok) abi_version=0x00010000 flags=0x1",
             "@@CF EXIT uapi_dynamic_caps rc=0"]
@@ -221,6 +222,8 @@ def test_order_check_refuses_out_of_order_width(tmp_path):
     ("@@CF KCOUNTER spm_ops", "LNX-T15"),
     ("@@CF RESULT T16", "LNX-T16"),
     ("order_inherited_fd_first", "LNX-T16"),        # a guest from before ABI-LNX-04
+    ("umode_spm_insns_sigill", "LNX-T16"),
+    ("umode_spm_csrs_sigill", "LNX-T16"),
     ("@@CF EXIT attn_t04 rc", "LNX-T04/attention"),
 ])
 def test_missing_evidence_is_fail_not_pass(tmp_path, guest_workload_lines, drop, cell):

@@ -137,6 +137,9 @@ def harness_result(lines):
 # that rule has none of them, so a run of it cannot give a new LNX-T16 PASS.
 ABI_LNX_04_CHECKS = {"order_inherited_fd_first", "order_unreadable_version_efault", "order_bad_version_before_payload",
                      "order_no_hw_before_payload", "query_caps_copy_out_efault"}
+# the privilege boundary of the current ABI: SPM management instructions and CSRs 0x5C0..0x5C4 trap in user mode.  On
+# the normal-L2 RTL they do not exist, so this is no evidence for the privilege check of a CacheFlex core (ABI-03).
+UMODE_TRAP_CHECKS = {"umode_spm_insns_sigill", "umode_spm_csrs_sigill"}
 
 
 def chk(ok, what):
@@ -264,11 +267,13 @@ def classify(ev, orc, man, hres):
         chk(ev.get("bootmode") == "linux_bl", "DTB boot mode linux_bl"),
         chk(not bad, "no oops/panic/BUG/WARNING in the log"),
     ]
+    t16_pass = {c["name"] for c in ev.get("checks", []) if c["test"] == "T16" and c["status"] == "PASS"}
     out["LNX-T16"] = [
         chk(t16.get("status") == "PASS" and t16.get("failed") == 0 and (t16.get("checks") or 0) >= 20,
             "cf_uapi_test RESULT T16 PASS (driver load, UAPI 1.0, fail closed, EPROTO ABI mismatch, unload)"),
-        chk(ABI_LNX_04_CHECKS <= {c["name"] for c in ev.get("checks", []) if c["test"] == "T16" and c["status"] == "PASS"},
-            "ioctl error precedence ABI-LNX-04: " + ", ".join(sorted(ABI_LNX_04_CHECKS))),
+        chk(ABI_LNX_04_CHECKS <= t16_pass, "ioctl error precedence ABI-LNX-04: " + ", ".join(sorted(ABI_LNX_04_CHECKS))),
+        chk(UMODE_TRAP_CHECKS <= t16_pass, "user-mode SPM management instructions and CSR accesses raise SIGILL (they do "
+            "not exist on normal-L2 RTL): " + ", ".join(sorted(UMODE_TRAP_CHECKS))),
         chk(exits.get("uapi") == 0, "cf_uapi_test exits 0"),
         chk(exits.get("uapi_dynamic_caps") == 0 and ev.get("libcaps"), "shared libcacheflex cf_query_caps"),
         chk(any(d.get("backend") == "none" for d in k.get("driver_loads", [])), "driver dmesg: backend=none"),
