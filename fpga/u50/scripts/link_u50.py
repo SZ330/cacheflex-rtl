@@ -7,7 +7,8 @@
   --kernels   DIR/<profile id>/{cacheflex_top.xo,link.cfg}: the `kernels` directory of a deployment bundle
   --out       OUT/<profile id>.xclbin (what `make_bundle.py make --xclbin OUT` takes) and OUT/<profile id>.link/ with the
               v++ log, reports, temporary files and link.json (command, times, exit code, SHA-256 of every input and output);
-              OUT/ip_cache, the synthesized IP blocks of the platform, shared by all links into OUT; and OUT/platform_ip
+              OUT/ip_cache, the synthesized IP blocks of the platform (never the kernel), shared by all links into OUT; and
+              OUT/platform_ip (below)
   --platform  default: xilinx_u50_gen3x16_xdma_5_202210_1 in a directory of $PLATFORM_REPO_PATHS or /opt/xilinx/platforms
   --vitis     a complete Vitis 2025.1; default: the one check_host.sh recorded as vitis_rtl_link in contracts/host_tools.json.
               "Vitis for HLS", which comes with Vivado ML Standard, has v++ but not scripts/xsd/k2f.xsl, which links an RTL
@@ -33,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import shlex
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -130,8 +132,10 @@ def link_one(kernel: Path, out: Path, pid: str, platform: Path | None = None, th
         if old["ok"] and old["inputs"] == inputs and old["xclbin"]["sha256"] == flow.sha256_file(xclbin):
             print(f"[link] {pid}: already linked from these inputs, {xclbin}")
             return signoff(wd, threads)
-    if not from_step:
-        xclbin.unlink(missing_ok=True)      # never mistake the result of an earlier link for this one
+    if not from_step:       # never mistake the result of an earlier link, or the netlist of its kernel, for this one
+        xclbin.unlink(missing_ok=True)
+        for entry in {f.parent for f in (out / "ip_cache").rglob("*cacheflex_top*")}:
+            shutil.rmtree(entry)
     wd.mkdir(parents=True, exist_ok=True)
     (out / "ip_cache").mkdir(exist_ok=True)
     for name, content in adapter.items():

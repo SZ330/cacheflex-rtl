@@ -97,6 +97,20 @@ def test_links_share_one_ip_cache(site):
     assert {c[c.index("--remote_ip_cache") + 1] for c in calls(site)} == {str(site / "link/ip_cache")}
 
 
+def test_a_link_never_takes_the_kernel_of_another_link(site):
+    """all kernels have the same IP name: only the blocks of the platform stay in the shared cache"""
+    cache = site / "link/ip_cache"
+    for d, name in (("7/a/7a53", "ulp_cacheflex_top_0"), ("1/b/1b77", "ulp_ulp_ucs_0")):
+        (cache / d).mkdir(parents=True)
+        (cache / d / f"{name}.dcp").write_text("netlist")
+        (cache / d / "stats.txt").write_text("NumberHits:0")
+    one = ("--vlens", "128", "--modes", "cf")
+    assert link(site, *one, "--from-step", "vpl.impl") == 0 and (cache / "7/a/7a53").is_dir()     # its own, from vpl.synth
+    (site / "kernels" / ORDER[1] / "link.cfg").write_text("# another\n" + link_standins.CONFIG)
+    assert link(site, *one) == 0
+    assert not (cache / "7/a/7a53").exists() and (cache / "1/b/1b77/ulp_ulp_ucs_0.dcp").is_file()
+
+
 def test_link_is_blocked_without_a_kernel_or_a_platform(site, monkeypatch, capsys):
     assert link(site, "--vlens", "1024") == 2 and "run package first" in capsys.readouterr().out
     monkeypatch.setenv("PLATFORM_REPO_PATHS", str(site / "nowhere"))
