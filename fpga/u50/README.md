@@ -106,7 +106,8 @@ make u50-route-128    # scripts/run_u50.sh -> scripts/flows/u50_route.sh -> run_
 width (U50-P01, or U50-P01 + U50-P02) and then the width's BL and CF SoC: with `CF_U50_SOC_ROOT=<export tree>`
 (the directory holding `phase1_bl_qual/` and `phase2_cf_rtl/`) it builds them with `run_u50_soc.py`; without it
 the BUILD receipts are **BLOCKED** and cite the shell receipt, never substituting it.  Exit code 0 = gate PASS,
-2 = gate BLOCKED or UNSUPPORTED, 1 = something FAILED.  The gate does not start `v++ --link`: BUILD-07b judges the link that
+2 = gate BLOCKED or UNSUPPORTED, 1 = something FAILED.  An export of another Ocelot commit than the pinned one also ends the
+gate with 2, with a message and without BUILD receipts, because nothing was built.  The gate does not start `v++ --link`: BUILD-07b judges the link that
 `link_u50.py` left behind, and is BLOCKED while there is none, naming what this host lacks for one.
 `make` receipts go to `${CF_OUT_ROOT:-out}/`.  A Vivado step takes over an hour from VLEN 1024 on.
 
