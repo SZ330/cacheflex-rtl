@@ -213,10 +213,9 @@ What this means for the recorded kernels:
   that pass on both at VLEN 128 and 256 with `vstart` in a register after the first of its beat (`e8`/`m8`, `vstart=32`,
   `vl>32`); scalar Linux does not.
 * **`START` does not check the run-parameter page on the card.**  These kernels reject an image and a result buffer that overlap
-  each other, but not one that reaches into the reserved page `[0x8FEFF000, 0x8FF00000)`.  Until it does, others refuse it, in
-  every boot mode: the host library (image, input and result) and the mock device (image and result); the bare-metal guest
-  programs check their result buffer.  The missing check is ready in [pending/](pending/README.md), keeps the existing one, and
-  must go in with the next bitstream rebuild.
+  each other, but not one that reaches into the reserved page `[0x8FEFF000, 0x8FF00000)`.  Others refuse it, in every boot mode:
+  the host library (image, input and result) and the mock device (image and result); the bare-metal guest programs check
+  their result buffer.  The shell RTL in this tree has the check: `START` answers `0x02`.
 * The BL kernels are not the Phase 1 BL netlist: their staged `tt_store_buffer.sv` has the VLEN-parameterized `vstart`
   register-group decode that the CacheFlex overlay had at the time.  Without it the BL core restarted a multi-register store at the
   wrong register when VLEN was not 256.  Now both variants take that file from the pinned Ocelot.

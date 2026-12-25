@@ -231,6 +231,8 @@ module cf_u50_hreg_ctrl
   logic        v1_mis, v1_zero, v1_img_ge, v1_img_szok, v1_res_ge, v1_res_szok, v1_ent_ge;
   logic [63:0] v1_img_off, v1_img_lim, v1_res_off, v1_res_lim, v1_ent_off, v1_img_sz;
   logic [64:0] v1_img_lo, v1_img_end, v1_res_lo, v1_res_end;
+  localparam logic [64:0] PB_LO  = {1'b0, MM_RUN_PARAMS_BASE};              // reserved run-parameter page (CFPB)
+  localparam logic [64:0] PB_END = {1'b0, MM_RUN_PARAMS_BASE + MM_RUN_PARAMS_SIZE};
   logic        bounds_bad_q;
   wire  [63:0] res_size64 = {32'b0, result_size_q};
   always_ff @(posedge clk) begin
@@ -256,7 +258,9 @@ module cf_u50_hreg_ctrl
                     || !(v1_img_ge && v1_img_szok && (v1_img_off <= v1_img_lim))
                     || !(v1_res_ge && v1_res_szok && (v1_res_off <= v1_res_lim))
                     || !(v1_ent_ge && (v1_ent_off < v1_img_sz))
-                    || ((v1_img_lo < v1_res_end) && (v1_res_lo < v1_img_end));
+                    || ((v1_img_lo < v1_res_end) && (v1_res_lo < v1_img_end))
+                    || ((v1_img_lo < PB_END) && (PB_LO < v1_img_end))
+                    || ((v1_res_lo < PB_END) && (PB_LO < v1_res_end));
   end
 
   // ---------------------------------------------------------------- command decode
