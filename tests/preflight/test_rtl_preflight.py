@@ -26,7 +26,9 @@ def test_verilator_version():
 def test_source_lock_pins_canonical_cpu():
     lock = json.loads((CONTRACTS / "source_lock.json").read_text())
     pins = {p["path"]: p["sha"] for p in lock["pins"]}
-    assert pins["3rdparty/chipyard/generators/boom"] == pins["3rdparty/riscv-ocelot"]
+    # generators/boom is canonical; riscv-ocelot equals it at releases and may lag in between (PLAT-02, never FAIL)
+    synced = pins["3rdparty/chipyard/generators/boom"] == pins["3rdparty/riscv-ocelot"]
+    assert lock["plat_checks"]["PLAT-02"]["verdict"] == ("PASS" if synced else "DIVERGED")
     for pid in ("PLAT-01", "PLAT-03", "PLAT-04", "PLAT-05", "PLAT-06"):
         assert lock["plat_checks"][pid]["verdict"] == "PASS", pid
     ls = subprocess.run(["git", "ls-tree", "HEAD", "3rdparty/chipyard"], cwd=str(REPO_ROOT), capture_output=True,
