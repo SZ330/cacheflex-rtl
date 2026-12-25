@@ -384,3 +384,26 @@ def test_live_vivado_synth_128(tmp_path):
     assert r.returncode == 0, r.stdout[-4000:] + r.stderr[-2000:]
     (p,) = tmp_path.rglob("manifest.json")
     assert h.load(p)["status"] == "PASS" and not h.flow.validate_file(REG, p)
+
+
+OOC_XDC = {"path": "soc_timing.xdc", "sha256": "a" * 64, "clock": "ap_clk", "period_ns": 20.0}
+
+
+@pytest.mark.parametrize("field,value,ok", [
+    ("ooc_clock_xdc", OOC_XDC, True), ("ooc_clock_xdc", None, True), ("ooc_clock_xdc", dict(OOC_XDC, period_ns=20), True),
+    ("ooc_clock_xdc", "20 ns", False), ("ooc_clock_xdc", {}, False), ("ooc_clock_xdc", dict(OOC_XDC, extra=1), False),
+    ("ooc_clock_xdc", {k: v for k, v in OOC_XDC.items() if k != "clock"}, False), ("ooc_clock_xdc", dict(OOC_XDC, path=""), False),
+    ("ooc_clock_xdc", dict(OOC_XDC, sha256="a" * 63), False), ("ooc_clock_xdc", dict(OOC_XDC, period_ns="20"), False),
+    ("ooc_clock_xdc", dict(OOC_XDC, period_ns=0), False), ("ooc_clock_xdc", dict(OOC_XDC, period_ns=True), False),
+    ("platform_blocker", "no scripts/xsd/k2f.xsl", True), ("platform_blocker", None, True),
+    ("platform_blocker", "", False), ("platform_blocker", ["no k2f.xsl"], False), ("platform_blocker", False, False)])
+def test_shape_of_the_out_of_context_and_platform_fields(tmp_path, field, value, ok):
+    """the shared receipt schema leaves `config` open; for a U50 receipt a wrong shape of these two fields is an error"""
+    src = sorted((h.U50 / "evidence").glob("*/*-u50-soc-r*/OcelotReference128/BUILD-06/manifest.json"))[-1]
+    d = tmp_path / "BUILD-06"
+    shutil.copytree(src.parent, d)
+    r = h.load(d / "manifest.json")
+    r["config"][field] = value
+    (d / "manifest.json").write_text(json.dumps(r))
+    errs = h.flow.validate_file(REG, d / "manifest.json")
+    assert (errs == []) if ok else (len(errs) == 1 and field in errs[0]), errs

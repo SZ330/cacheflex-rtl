@@ -382,11 +382,26 @@ def write_receipt(reg: dict, r: dict, out_dir: Path) -> list[str]:
     return validate_file(reg, path)
 
 
+def config_errors(cfg: dict) -> list[str]:
+    """The two config fields that only U50 receipts have; the shared schema leaves `config` open.  A receipt may omit either."""
+    errs, x, b = [], cfg.get("ooc_clock_xdc"), cfg.get("platform_blocker")
+    if x is not None and not (
+            isinstance(x, dict) and set(x) == {"path", "sha256", "clock", "period_ns"}
+            and all(isinstance(x[k], str) and x[k] for k in ("path", "clock"))
+            and isinstance(x["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", x["sha256"])
+            and type(x["period_ns"]) in (int, float) and x["period_ns"] > 0):
+        errs.append(f"config.ooc_clock_xdc is neither null nor {{path, sha256, clock, period_ns}}: {x!r}")
+    if b is not None and not (isinstance(b, str) and b):
+        errs.append(f"config.platform_blocker is neither null nor a text: {b!r}")
+    return errs
+
+
 def validate_file(reg: dict, path: Path) -> list[str]:
     schema = json.loads((GENERATED_DIR / "result_receipt.schema.json").read_text())
     r = json.loads(path.read_text())
     return (["schema: " + e for e in minischema.errors(schema, r)]
-            + validate_receipt(r, reg, base_dir=str(path.parent), expected_environment=r.get("environment")))
+            + validate_receipt(r, reg, base_dir=str(path.parent), expected_environment=r.get("environment"))
+            + (config_errors(r["config"]) if isinstance(r.get("config"), dict) else []))
 
 
 def add_artifact(r: dict, out_dir: Path, src: Path, kind: str, description: str) -> None:
