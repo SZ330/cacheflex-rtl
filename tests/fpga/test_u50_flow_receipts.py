@@ -305,6 +305,8 @@ def test_preflight_and_soc_blocked_emit_valid_receipts(tmp_path):
         rec = h.load(p)
         assert rec["status"] == "BLOCKED", p
         assert not h.flow.validate_file(REG, p)
+        if rec["test_id"].startswith("BUILD-"):
+            assert rec["config"]["ooc_clock_xdc"] is None and "platform_blocker" in rec["config"], p
 
 
 def _fake_workdir(tmp_path, stage):
@@ -336,6 +338,48 @@ def test_gate_consistent_with_committed_reports(tmp_path, stage):
     keys = ("timing_estimate",) if stage == "synth" else ("wns_ns", "tns_ns", "whs_ns", "ths_ns", "timing_signoff")
     for k in ("per_slr", "total", "cdc", "check_timing", "drc", "fpga_category") + keys:
         assert r["measurements"]["fpga"][k] == committed["measurements"]["fpga"][k], k
+
+
+@pytest.mark.parametrize("stage", ["synth", "route"])
+@pytest.mark.parametrize("lacking", ["no .xclbin: /x/Vitis/scripts/xsd/k2f.xsl missing", None])
+def test_shell_receipt_names_its_clock_and_what_the_platform_lacks(tmp_path, monkeypatch, stage, lacking):
+    """config.platform_blocker is null when this host has all that a link needs, although the shell alone is never linked"""
+    run_u50_soc = h.load_script("run_u50_soc")
+    monkeypatch.setitem(h.sys.modules, "run_u50_soc", run_u50_soc)
+    monkeypatch.setattr(run_u50_soc, "link_prerequisite", lambda: lacking)
+    wd, args, committed = _fake_workdir(tmp_path, stage)
+    r, _, errs = _rerun(wd, args, stage, committed["vector"]["VLEN_bits"])
+    c, bitstream = r["config"], r["measurements"]["fpga"]["bitstream"]
+    assert not errs and r["status"] == "PASS" and c["platform_blocker"] == lacking
+    assert c["ooc_clock_xdc"] == committed["config"]["ooc_clock_xdc"] and c["ooc_clock_xdc"]["clock"] == "ap_clk"
+    assert bitstream.startswith("BLOCKED") == bool(lacking) and (lacking or "not linked") in bitstream
+
+
+@pytest.mark.parametrize("field", ["ooc_clock_xdc", "platform_blocker"])
+def test_a_new_build_receipt_must_have_both_fields(tmp_path, field):
+    """an archived receipt may lack them; one that a build producer writes now may not, and a board receipt need not have them"""
+    src = sorted((h.U50 / "evidence").glob("*/*-u50-soc-r*/OcelotReference128/BUILD-06/manifest.json"))[-1]
+    shutil.copytree(src.parent, tmp_path / "BUILD-06")
+    r = h.load(src)
+    assert h.flow.write_receipt(REG, r, tmp_path / "BUILD-06") == []
+    del r["config"][field]
+    errs = h.flow.write_receipt(REG, r, tmp_path / "BUILD-06")
+    assert len(errs) == 1 and field in errs[0]
+    assert h.flow.validate_file(REG, tmp_path / "BUILD-06/manifest.json") == []
+
+
+@pytest.mark.parametrize("test_id,field", [("BUILD-06", None), ("BUILD-07a", None), ("BUILD-07b", "xdc")])
+def test_clock_constraint_must_match_the_build_scope(tmp_path, test_id, field):
+    """out of context: the constraint of the build; inside the shell: null, because the platform gives the clock"""
+    src = sorted((h.U50 / "evidence").glob("*/*-u50-soc-r*/OcelotReference128/%s/manifest.json" % test_id))[-1]
+    shutil.copytree(src.parent, tmp_path / test_id)
+    p = tmp_path / test_id / "manifest.json"
+    r = h.load(p)
+    assert h.flow.validate_file(REG, p) == []
+    r["config"]["ooc_clock_xdc"] = OOC_XDC if field else None
+    p.write_text(json.dumps(r))
+    errs = h.flow.validate_file(REG, p)
+    assert len(errs) == 1 and "ooc_clock_xdc" in errs[0] and r["config"]["build_scope"] in errs[0], errs
 
 
 @pytest.mark.parametrize("what", ["negative_wns", "negative_whs", "black_box", "cdc_warning", "unconstrained",
@@ -390,7 +434,7 @@ OOC_XDC = {"path": "soc_timing.xdc", "sha256": "a" * 64, "clock": "ap_clk", "per
 
 
 @pytest.mark.parametrize("field,value,ok", [
-    ("ooc_clock_xdc", OOC_XDC, True), ("ooc_clock_xdc", None, True), ("ooc_clock_xdc", dict(OOC_XDC, period_ns=20), True),
+    ("ooc_clock_xdc", OOC_XDC, True), ("ooc_clock_xdc", dict(OOC_XDC, period_ns=20), True),
     ("ooc_clock_xdc", "20 ns", False), ("ooc_clock_xdc", {}, False), ("ooc_clock_xdc", dict(OOC_XDC, extra=1), False),
     ("ooc_clock_xdc", {k: v for k, v in OOC_XDC.items() if k != "clock"}, False), ("ooc_clock_xdc", dict(OOC_XDC, path=""), False),
     ("ooc_clock_xdc", dict(OOC_XDC, sha256="a" * 63), False), ("ooc_clock_xdc", dict(OOC_XDC, period_ns="20"), False),

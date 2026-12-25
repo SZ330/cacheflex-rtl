@@ -452,6 +452,15 @@ def test_t10_bad_descriptors_rejected_before_start(tmp_path, extra, outcome):
     assert r["host"].get("run") is None or r["host"]["run"]["launched"] is False
 
 
+@pytest.mark.parametrize("gpa,size", [(0x8FEFF000, 4096), (0x8FEFE000, 4097)])
+def test_t10_image_over_the_run_parameter_page_rejected(tmp_path, gpa, size):
+    """a raw image has no manifest that keeps it inside LOAD_REGION; the library looks at its range before START"""
+    img = h.write(tmp_path / "raw.bin", b"\x13\x00\x00\x00" * (size // 4) + b"\x00" * (size % 4))
+    r = h.run("run", "--device", "mock", "--image", img, "--image-gpa", h.hx(gpa), tmp_path=tmp_path, expect=1).r
+    assert r["host"]["outcome"] == "OVERLAP" and "image buffer overlaps the reserved run-parameter page" in r["host"]["error"]
+    assert r["host"]["run"]["launched"] is False
+
+
 @pytest.mark.parametrize("res_off", [0, 0x1000])  # same page / one page into a 6000-byte input
 def test_t10_result_overlap_rejected(tmp_path, res_off):
     # HREG v1 (ABI 0x00010000) has no in-place declaration: any input / image overlap with the result fails

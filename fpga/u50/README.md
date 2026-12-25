@@ -148,12 +148,13 @@ shell, which takes hours.
 
 **BUILD-07b is a sign-off of the link, not of its exit code.**  `v++` exits 0 after it lowered a clock that failed timing, so
 `link_signoff.py` opens the routed checkpoint of the link (`tcl/signoff_link.tcl`), and `run_u50_soc.py receipts --link-dir
-<link dir>` writes PASS only when all of this holds, FAIL otherwise:
+<link dir>` writes PASS only when all of this holds, FAIL otherwise (`U50_FPGA_HOST_SPEC.md` section 2):
 
 * `v++ --link` finished, and `.xo`, `link.cfg`, `.xpfm`, `hw.xsa` and `.xclbin` are in `artifacts[]` with their SHA-256;
-* setup, hold and pulse-width slack of the whole routed design, shell included, are not negative;
-* `report_cdc` of the kernel instance has no Critical and no Warning (crossings inside the platform's IP are archived and
-  counted, not judged), and none of its endpoints is unclocked;
+* setup, hold and pulse-width slack of the whole routed design, shell included, are not negative (WNS, TNS, WHS, THS, WPWS,
+  TPWS), and it has no unrouted net and no black box;
+* `report_cdc` of the kernel instance has no Critical and no Warning, and none of its endpoints is unclocked or unconstrained;
+* `report_cdc` of the whole design is archived beside it; crossings inside the platform's IP are counted there, not judged;
 * every clock the `.xclbin` lists, and `ap_clk` in the routed design, reaches the stated frequency.
 
 No number of the out-of-context build is used.  `signoff_link.tcl` was run on real out-of-context checkpoints; the PASS and FAIL
@@ -211,9 +212,11 @@ What this means for the recorded kernels:
   RVV code under demand paging on the card needs BL and CF bitstreams rebuilt with it, and masked and unmasked regular stores
   that pass on both at VLEN 128 and 256 with `vstart` in a register after the first of its beat (`e8`/`m8`, `vstart=32`,
   `vl>32`); scalar Linux does not.
-* **`START` does not check the run-parameter page on the card.**  A run whose image or result buffer covers
-  `[0x8FEFF000, 0x8FF00000)` is refused by the host library, the mock device and the guest programs, but not by these kernels.
-  The check is ready in [pending/](pending/README.md) and goes in with the next bitstream rebuild.
+* **`START` does not check the run-parameter page on the card.**  These kernels reject an image and a result buffer that overlap
+  each other, but not one that reaches into the reserved page `[0x8FEFF000, 0x8FF00000)`.  Until it does, others refuse it, in
+  every boot mode: the host library (image, input and result) and the mock device (image and result); the bare-metal guest
+  programs check their result buffer.  The missing check is ready in [pending/](pending/README.md), keeps the existing one, and
+  must go in with the next bitstream rebuild.
 * The BL kernels are not the Phase 1 BL netlist: their staged `tt_store_buffer.sv` has the VLEN-parameterized `vstart`
   register-group decode that the CacheFlex overlay had at the time.  Without it the BL core restarted a multi-register store at the
   wrong register when VLEN was not 256.  Now both variants take that file from the pinned Ocelot.
@@ -302,7 +305,10 @@ after synthesis); and, after routing, WNS / TNS / WHS / THS / WPWS / TPWS >= 0 a
 FAIL with `measurements.fpga.status_reasons`.  A SoC build has two exceptions right after synthesis, and both stay visible in
 its receipt: the DRC rule UTLZ (over-utilization) only repeats the size of the netlist before `opt_design`, and
 register pins with a constant clock, which never toggle, are not counted as unconstrained.  A SoC that does not fit is
-UNSUPPORTED, not FAIL.  Per-SLR LUT / FF / DSP / BRAM / URAM come from the pblock
+UNSUPPORTED, not FAIL.  Every new build receipt has two fields that archived and board-test receipts may lack:
+`config.ooc_clock_xdc` (`{path, sha256, clock, period_ns}` of an out-of-context build; null inside the shell, and null in the
+BLOCKED receipts of a profile that was not built) and `config.platform_blocker` (what this host lacks for `v++ --link`, null
+when nothing).  Per-SLR LUT / FF / DSP / BRAM / URAM come from the pblock
 utilization after synthesis and from `report_utilization -slr` after routing.
 
 ## Integration decisions and open items

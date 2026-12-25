@@ -12,4 +12,4 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 # shellcheck source=lib/domain_check.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/domain_check.sh"
 cf_domain_check sw tests/test_generated_headers_compile.py tests/sw "CC-001..005, BE-01..07" sw
-# fresh-check: Phase4-U50-Deploy-G5 (TASK-22) r2
+# fresh-check: Phase4-U50-Deploy-G5 (TASK-22) r3

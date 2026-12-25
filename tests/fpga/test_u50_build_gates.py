@@ -73,6 +73,7 @@ def test_build_gate_stays_blocked(monkeypatch, tmp_path, step, vlen):
         assert r["test_id"] in test_ids and (r["environment"], r["status"]) == (env, "BLOCKED"), p
         assert r["vector"]["VLEN_bits"] == vlen and r["blockers"]
         assert "u50-shell-stub-vlen%d/%s/manifest.json" % (vlen, step) in r["blockers"][0]["evidence"]
+        assert r["config"]["ooc_clock_xdc"] is None and "platform_blocker" in r["config"]     # nothing was built
         got[(r["build_profile"], r["test_id"])] = r["variant"]
     assert set(got) == {(p, t) for p in want for t in test_ids} and sorted(set(got.values())) == ["BL", "CF-ON"]
 

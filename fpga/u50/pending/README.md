@@ -4,7 +4,7 @@ The shell RTL in `fpga/u50/rtl` is the RTL of the current build receipts (BUILD-
 
 | Patch | Change | Until then |
 |---|---|---|
-| `0001-start-rejects-run-param-page.patch` | `CONTROL.START` rejects an `IMAGE` or `RESULT` range that overlaps the run-parameter page `[0x8FEFF000, 0x8FF00000)` with `ERROR_CODE = 0x02` (`host_registers.control_rules`). Two comparators in the bounds check of `cf_u50_hreg_ctrl.sv`. | **The card does not check this.** The host library refuses such a run before it writes `START`, the mock device answers `0x02`, and the guest programs refuse such a result buffer. A host that writes the registers without the library is not stopped. |
+| `0001-start-rejects-run-param-page.patch` | `CONTROL.START` rejects an `IMAGE` or `RESULT` range that overlaps the run-parameter page `[0x8FEFF000, 0x8FF00000)` with `ERROR_CODE = 0x02` (`host_registers.control_rules`). Two comparators in the bounds check of `cf_u50_hreg_ctrl.sv`; the check that `IMAGE` and `RESULT` do not overlap each other stays. | **The card does not check the page.** It does reject an `IMAGE` and a `RESULT` that overlap each other. The host library refuses a run with an image, input or result buffer over the page before it writes `START`, the mock device answers `0x02` for an image or result, and the guest programs refuse such a result buffer. A host that writes the registers without the library is not stopped. |
 
 Apply a patch from the repository root, then rebuild every width from BUILD-06 on:
 

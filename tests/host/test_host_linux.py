@@ -206,7 +206,8 @@ def test_lnx_segment_file_must_stay_in_manifest_dir(tmp_path, how):
 
 @pytest.mark.parametrize("mode,sel,variant,spm", CASES)
 def test_lnx_run_gets_no_run_parameter_block(tmp_path, mode, sel, variant, spm):
-    """CFPB is for bare-metal runs only (run_param_layout.boot_modes): a Linux run neither writes nor accepts one"""
+    """CFPB is for bare-metal runs only (run_param_layout.boot_modes): a Linux run neither writes nor accepts one.  The page is
+    reserved in every boot mode, so a result buffer over it is refused here too"""
     b = h.make_linux_bundle(tmp_path, boot_mode=mode)
     card = "%s,state=%s" % (sel, tmp_path / "card.state")
     r, con = run_linux(tmp_path, b, card, expect=2)
@@ -216,3 +217,6 @@ def test_lnx_run_gets_no_run_parameter_block(tmp_path, mode, sel, variant, spm):
     assert (tmp_path / "page.bin").read_bytes() == bytes(4096)
     res = h.run("run", "--device", card, *b.args(), "--param", "SEED=1", tmp_path=tmp_path, expect=1)
     assert "need a bare-metal guest" in json.dumps(res.r) + res.stderr
+    r = h.run("run", "--device", card, *b.args(), "--result-gpa", h.hx(h.MM["RUN_PARAMS_BASE"]), "--result-size", "4096",
+              tmp_path=tmp_path, expect=1).r
+    assert r["host"]["outcome"] == "OVERLAP" and "run-parameter page" in r["host"]["error"] and not r["host"]["run"]["launched"]

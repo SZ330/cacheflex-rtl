@@ -12,7 +12,8 @@ closed: a report, clock or digest that is missing is a reason, and nothing is ta
   * report_cdc of the kernel instance has no Critical and no Warning; none of its endpoints is unclocked or unconstrained
   * no clock below the stated one: v++ lowers a clock that fails timing instead of failing.  The .xclbin does not say which of
     its clocks drives ap_clk, so every clock it lists must reach the stated frequency; ap_clk of the routed design must too
-report_cdc of the whole design is archived and its counts are reported, but crossings inside the platform's IP are not judged.
+report_cdc of the whole design must exist: it is archived and its counts are reported, but crossings inside the platform's IP
+are not judged.  Endpoints without a clock or a constraint are counted by check_timing of the kernel instance.
 Exit code: 0 signed off, 1 not.
 """
 from __future__ import annotations
@@ -142,10 +143,13 @@ def judge(d: Path) -> OrderedDict:
     for k in SLACKS:
         if not isinstance(ts.get(k), (int, float)) or ts[k] < 0:
             reasons.append(f"{k} = {ts.get(k)}")
-    read_cdc = bool(cdc["rules"]) or SAFE in text("cdc_routed.rpt")      # an empty or cut-off report says nothing
+    has_result = lambda c, n: bool(c["rules"]) or SAFE in text(n)  # noqa: E731    an empty or cut-off report says nothing
+    read_cdc = has_result(cdc, "cdc_routed.rpt")
     clean = read_cdc and cdc["critical"] == 0 and cdc["warning"] == 0
     if not clean:
         reasons.append(f"report_cdc of the kernel is not clean: {cdc}" if read_cdc else "report_cdc of the kernel is missing or unreadable")
+    if not has_result(shell_cdc, "cdc_design_routed.rpt"):
+        reasons.append("report_cdc of the whole design is missing or unreadable")
     reasons += [f"check_timing {k} = {ct.get(k)}" for k in KERNEL_CHECKS if ct.get(k) != 0]
     if not text("drc_routed.rpt") or drc["errors"]:
         reasons.append(f"DRC {drc}")

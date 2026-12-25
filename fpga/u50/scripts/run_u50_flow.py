@@ -379,11 +379,16 @@ def write_receipt(reg: dict, r: dict, out_dir: Path) -> list[str]:
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "manifest.json"
     path.write_text(json.dumps(r, indent=2) + "\n", encoding="utf-8")
-    return validate_file(reg, path)
+    must = ("ooc_clock_xdc", "platform_blocker") if r["environment"] in ENVIRONMENTS.values() else ()   # VERIFICATION_SPEC section 5
+    return validate_file(reg, path) + [f"config.{k} is missing: every new build receipt has it" for k in must if k not in r["config"]]
+
+
+SCOPES = {"out_of_context_no_shell": True, "platform_linked": False}      # config.build_scope: is there an ooc_clock_xdc
 
 
 def config_errors(cfg: dict) -> list[str]:
-    """The two config fields that only U50 receipts have; the shared schema leaves `config` open.  A receipt may omit either."""
+    """The two config fields that only U50 receipts have (VERIFICATION_SPEC section 5); the shared schema leaves `config` open.
+    Archived and board-test receipts may omit either, see write_receipt() for new build receipts."""
     errs, x, b = [], cfg.get("ooc_clock_xdc"), cfg.get("platform_blocker")
     if x is not None and not (
             isinstance(x, dict) and set(x) == {"path", "sha256", "clock", "period_ns"}
@@ -391,6 +396,8 @@ def config_errors(cfg: dict) -> list[str]:
             and isinstance(x["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", x["sha256"])
             and type(x["period_ns"]) in (int, float) and x["period_ns"] > 0):
         errs.append(f"config.ooc_clock_xdc is neither null nor {{path, sha256, clock, period_ns}}: {x!r}")
+    elif "ooc_clock_xdc" in cfg and cfg.get("build_scope") in SCOPES and (x is not None) != SCOPES[cfg["build_scope"]]:
+        errs.append(f"config.ooc_clock_xdc is {'null' if x is None else 'given'} for build_scope {cfg['build_scope']}")
     if b is not None and not (isinstance(b, str) and b):
         errs.append(f"config.platform_blocker is neither null nor a text: {b!r}")
     return errs
@@ -492,11 +499,9 @@ def judge(wd: Path, stage: str, rc: int, facts: dict, want_clocks: dict, have_ne
     return {"ts": ts, "ct": ct, "cdc": cdc, "drc": drc, "cdc_clean": cdc_clean, "reasons": reasons}
 
 
-NO_PLATFORM = "out-of-context kernel; an .xclbin needs v++ --link against the U50 platform (xpfm/xsa), which this build does not run"
-
-
 def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd: Path, run: tuple,
                   audit: Path | None) -> tuple[dict, Path, list[str]]:
+    import run_u50_soc
     s = "synth" if stage == "synth" else "routed"
     rc, argv, start, end = run
     out_dir = run_dir(args, f"u50-shell-stub-vlen{vlen}", stage)
@@ -534,7 +539,7 @@ def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd
     r["config"]["ooc_clock_xdc"] = OrderedDict([("path", str(timing_xdc.relative_to(ROOT))),
                                                 ("sha256", sha256_file(timing_xdc)), ("clock", "ap_clk"),
                                                 ("period_ns", period)])
-    r["config"]["platform_blocker"] = NO_PLATFORM
+    r["config"]["platform_blocker"] = lacking = run_u50_soc.link_prerequisite()
     if getattr(args, "supersedes", None):
         r["config"]["supersedes_run_id"] = args.supersedes
     r["config"]["fpga"] = OrderedDict([
@@ -589,7 +594,7 @@ def shell_receipt(args, reg: dict, stage: str, vlen: int, cf: int, part: str, wd
                      "guarantee; per-width Ocelot SoC clocks come with BUILD-07)")])
         fp["achieved_fmax_mhz"] = round(1000.0 / (period - wns), 1) if isinstance(wns, (int, float)) else None
         fp["unrouted_nets"] = facts.get("unrouted_nets")
-    fp["bitstream"] = "BLOCKED: " + NO_PLATFORM
+    fp["bitstream"] = f"BLOCKED: {lacking}" if lacking else "none: the shell with the stub guest is not linked into the platform"
     fp["status_reasons"] = reasons
     r["measurements"]["fpga"] = fp
     r["measurements"]["clock_hz"] = r["config"]["clock_hz"]
@@ -800,7 +805,7 @@ def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
                 f"{shell_ev} (DIAGNOSTIC_BRINGUP, not this profile)",
                 f"`CF_U50_SOC_ROOT=<export tree> make u50-{step}-{vlen}`, or stage the export with soc_filelist.py and "
                 f"run `python3 fpga/u50/scripts/run_u50_soc.py build --mode {prof['mode'].lower()} --vlen {vlen}`")]
-            r["config"]["platform_blocker"] = lacking
+            r["config"].update(ooc_clock_xdc=None, platform_blocker=lacking)     # nothing was built, so no constraint was used
             out_dir = run_dir(args, prof["id"], test_id)
             if out_dir.exists():
                 shutil.rmtree(out_dir)

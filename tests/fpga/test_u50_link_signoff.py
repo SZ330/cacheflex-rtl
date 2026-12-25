@@ -79,6 +79,15 @@ def test_a_finished_and_clean_link_passes(build):
 REPORTS = "tools/Vivado/bin/reports"
 
 
+def test_crossings_inside_the_platform_are_archived_and_not_judged(build):
+    (build[0] / REPORTS / "cdc_design_routed.rpt").open("a").write("CDC-1  Critical  3  1-bit unknown CDC circuitry\n")
+    assert link(build) == 0
+    r = gate(build)["BUILD-07b"]
+    fp = r["measurements"]["fpga"]
+    assert r["status"] == "PASS" and fp["cdc_shell_included"]["critical"] == 3 and fp["cdc"]["critical"] == 0
+    assert {"cdc_routed.rpt", "cdc_design_routed.rpt"} <= {a["path"].split("/")[-1] for a in r["artifacts"]}
+
+
 def two_clocks(kernel: str, other: str) -> str:
     row = "   Name:      %s\n   Type:      %s\n   Default Freq:   300 MHz\n   Achieved Freq:  %s MHz\n\n"
     return "Clocks\n" + row % ("KERNEL_CLK", "KERNEL", other) + row % ("ap_clk_00", "DATA", kernel)
@@ -89,12 +98,19 @@ BEFORE = {
     "negative setup slack": (lambda t: _slack(t, 0, "-0.120"), "wns_ns = -0.12"),
     "negative total slack": (lambda t: _slack(t, 1, "-3.500"), "tns_ns = -3.5"),
     "negative hold slack": (lambda t: _slack(t, 4, "-0.010"), "whs_ns = -0.01"),
+    "negative total hold slack": (lambda t: _slack(t, 5, "-0.020"), "ths_ns = -0.02"),
+    "negative pulse width slack": (lambda t: _slack(t, 8, "-0.030"), "wpws_ns = -0.03"),
+    "negative total pulse width slack": (lambda t: _slack(t, 9, "-0.040"), "tpws_ns = -0.04"),
     "dirty CDC": (lambda t: (t / REPORTS / "cdc_routed.rpt").open("a").write(
         "CDC-1  Critical  3  1-bit unknown CDC circuitry\n"), "report_cdc of the kernel is not clean"),
     "CDC warning": (lambda t: (t / REPORTS / "cdc_routed.rpt").open("a").write(
         "CDC-2  Warning  1  1-bit synchronized with missing ASYNC_REG property\n"), "report_cdc of the kernel is not clean"),
     "empty CDC report": (lambda t: (t / REPORTS / "cdc_routed.rpt").write_text("CDC Report\n\n"), "missing or unreadable"),
     "no CDC report": (lambda t: (t / REPORTS / "cdc_routed.rpt").unlink(), "missing or unreadable"),
+    "no CDC report of the whole design": (lambda t: (t / REPORTS / "cdc_design_routed.rpt").unlink(),
+                                          "report_cdc of the whole design is missing or unreadable"),
+    "empty CDC report of the whole design": (lambda t: (t / REPORTS / "cdc_design_routed.rpt").write_text("CDC Report\n\n"),
+                                             "report_cdc of the whole design is missing or unreadable"),
     "only the kernel clock is low": (lambda t: (t / "tools/Vitis/bin/clocks").write_text(two_clocks("41.7", "300")),
                                      "ap_clk_00 of the .xclbin runs at 41.7 MHz"),
     "no clock in the xclbin": (lambda t: (t / "tools/Vitis/bin/clocks").write_text("Clocks\n"), "are not known"),
@@ -108,6 +124,9 @@ BEFORE = {
     "another part": (lambda t: _facts(t, part="xcu280-fsvh2892-2L-e"), "not an Alveo U50"),
     "endpoint without a clock": (lambda t: edit(t / REPORTS / "check_timing_routed.rpt", "no_clock (0)", "no_clock (4)", -1),
                                  "check_timing no_clock = 4"),
+    "unconstrained endpoint": (lambda t: edit(t / REPORTS / "check_timing_routed.rpt", "unconstrained_internal_endpoints (0)",
+                                              "unconstrained_internal_endpoints (2)", -1),
+                               "check_timing unconstrained_internal_endpoints = 2"),
     "no timing report": (lambda t: (t / REPORTS / "timing_summary_routed.rpt").unlink(), "wns_ns = None"),
     "no netlist": (lambda t: (t / REPORTS / "cacheflex_top_routed_funcsim.v").unlink(), "no netlist"),
     "the sign-off crashed": (lambda t: (t / "tools/Vivado/bin/fail").write_text(""), "sign-off reports of this link are missing"),
