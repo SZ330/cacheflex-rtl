@@ -149,13 +149,29 @@ def _soc():
     return out
 
 
+def _not_rebuilt(p, r):
+    """the earlier receipt that this one cites when its run did not build the profile (soc-blocked --earlier), or None"""
+    e = r["config"].get("earlier_receipt")
+    if not e:
+        return None
+    old = h.load(h.REPO_ROOT / e["path"])
+    assert r["status"] == "BLOCKED" and "build_scope" not in r["config"] and r["config"]["ooc_clock_xdc"] is None, p
+    assert e["sha256"] == h.flow.sha256_file(h.REPO_ROOT / e["path"]) and e["status"] == old["status"], p
+    assert (old["build_profile"], old["test_id"]) == (r["build_profile"], r["test_id"]), p
+    assert "was not rebuilt" in r["blockers"][0]["reason"] and e["path"] in r["blockers"][0]["evidence"], p
+    return old
+
+
 def test_soc_builds_are_complete_and_honest():
     """every profile has its three build receipts from one run; BUILD-07b is BLOCKED and names what the link lacks, or it was
-    judged on a link and names the .xclbin"""
+    judged on a link and names the .xclbin; a profile that the run did not build is BLOCKED and cites its earlier receipt"""
     got = _soc()
     assert set(got) == {(prof, tid) for prof in profile_by_id(REG) for tid in SOC_TESTS}
     assert len({r["run_id"] for _, r in got.values()}) == 1
     for (prof, tid), (p, r) in got.items():
+        if _not_rebuilt(p, r):
+            assert all(got[(prof, t)][1]["config"].get("earlier_receipt") for t in SOC_TESTS), p
+            continue
         cfg = r["config"]
         linked = tid == "BUILD-07b"
         assert cfg["build_scope"] == ("platform_linked" if linked else "out_of_context_no_shell"), p
@@ -219,6 +235,7 @@ def test_capacity_is_judged_after_opt_with_both_reports():
     for (prof, tid), (p, r) in _soc().items():
         if tid == "BUILD-07b":
             continue
+        r = _not_rebuilt(p, r) or r
         fp = r["measurements"]["fpga"]
         names = {a["path"].rsplit("/", 1)[-1].replace(".gz", "") for a in r["artifacts"]}
         if tid == "BUILD-06":
@@ -269,7 +286,8 @@ def test_readiness_matrix_matches_the_receipts():
     assert set(m["per_width_gates"]) == set(profile_by_id(REG))
     for prof, row in m["per_width_gates"].items():
         assert set(row) | set(m["board"]) == ids and not set(row) & set(m["board"])
-        assert row["U50-V01"]["status"] == row["U50-P04"]["status"] == "PASS"
+        elaborated = "BLOCKED" if _not_rebuilt(*soc[(prof, "BUILD-06")]) else "PASS"
+        assert (row["U50-V01"]["status"], row["U50-P04"]["status"]) == (elaborated, "PASS")
         for t, source in (("U50-V07", "BUILD-06"), ("U50-V08", "BUILD-07a"), ("U50-P01", "BUILD-06"), ("U50-P02", "BUILD-07a"),
                           ("U50-P03", "BUILD-07a")):
             assert row[t]["status"] == m["builds"][prof][source]["status"], (prof, t)

@@ -185,7 +185,8 @@ def cmd_matrix(a, reg: dict) -> int:
         ("title", "U50 readiness matrix"), ("generated_utc", flow.now_utc()),
         ("runs", sorted({r["run_id"] for r, _ in best.values()} | ({shell["r"]["run_id"]} if shell else set()))),
         ("scope", "VERIFICATION_SPEC.md section 5 U50 / FPGA-HW / HOST gates: every BL / CF profile x build gate and "
-                   "build-side check, and every on-card test; builds are out of context.  Each entry is the receipt of exactly that "
+                   "build-side check, and every on-card test; BUILD-06 and BUILD-07a are out of context, BUILD-07b is the kernel linked "
+                   "into the platform.  Each entry is the receipt of exactly that "
                    "test ID: an FPGA-HW PASS is not counted for U50-B or U50-S"),
         ("builds", OrderedDict((p["id"], OrderedDict((t, entry(t, p["id"])) for t in BUILD_TESTS)) for p in profiles)),
         ("per_width_gates", OrderedDict((p["id"], OrderedDict((t, per_width(t, p["id"])) for t in PER_WIDTH)) for p in profiles)),
