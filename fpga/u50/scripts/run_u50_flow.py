@@ -479,6 +479,8 @@ def judge(wd: Path, stage: str, rc: int, facts: dict, want_clocks: dict, have_ne
         got[n] = float(p) if p else None
     if got != want_clocks:
         reasons.append(f"clocks {facts.get('clocks')} differ from the XDC-declared clocks {want_clocks}")
+    if facts and not str(facts.get("interrupt_driver") or "").startswith("FD"):
+        reasons.append(f"interrupt is driven by {facts.get('interrupt_driver') or 'an unknown cell'}, not by a flip-flop: a CDC-10 in the shell")
     for k in ("no_clock", "unconstrained_internal_endpoints", "multiple_clock", "loops", "latch_loops",
               "no_input_delay", "no_output_delay", "partial_input_delay", "partial_output_delay"):
         # before opt_design a register whose clock pin is tied off (the unused JTAG clock) may still be there: it never

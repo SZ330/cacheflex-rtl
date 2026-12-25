@@ -321,13 +321,14 @@ module cf_u50_hreg_ctrl
   wire publish       = (state_q == R_STOP) && drain_late_q && !stop_complete && (pend_q == P_FAULT) && !published_q
                        && !c_sreset;
 
-  // IRQ_STATUS RW1C clear mask and completion set mask
-  logic [1:0] irq_clr, irq_set;
+  // IRQ_STATUS RW1C clear mask and completion set mask; irq_d: its next value
+  logic [1:0] irq_clr, irq_set, irq_d;
   always_comb begin
     irq_clr = (wr_fire && wr_hit && wr_rel == HREG_IRQ_STATUS) ? wdata_q[1:0] : 2'b00;
     irq_set = 2'b00;
     irq_set[HREG_IRQ_DONE_IRQ]  = stop_complete && (pend_q == P_DONE);
     irq_set[HREG_IRQ_FAULT_IRQ] = (stop_complete && (pend_q == P_FAULT) && !published_q) || publish;
+    irq_d = (irq_q & ~irq_clr) | irq_set;
   end
 
   // ---------------------------------------------------------------- state
@@ -336,7 +337,7 @@ module cf_u50_hreg_ctrl
       // power-on reset, or SOFT_RESET (guest + register state; HBM contents and HBM_READY preserved)
       state_q <= R_IDLE; pend_q <= P_HALT; pend_code_q <= HREG_ERR_OK; pend_pc_q <= '0; pend_sum_q <= '0;
       dwell_q <= '0; drain_q <= '0; drain_late_q <= 1'b0; published_q <= 1'b0;
-      done_q <= 1'b0; fault_q <= 1'b0; error_q <= HREG_ERR_OK; irq_q <= '0;
+      done_q <= 1'b0; fault_q <= 1'b0; error_q <= HREG_ERR_OK; irq_q <= '0; irq_o <= 1'b0;
       entry_pc_q <= '0; image_addr_q <= '0; image_size_q <= '0; result_addr_q <= '0; fault_pc_q <= '0;
       result_size_q <= '0; timeout_q <= '0; run_id_q <= '0; heartbeat_q <= '0; checksum_q <= '0;
       for (int k = 0; k < 4; k++) begin
@@ -432,8 +433,10 @@ module cf_u50_hreg_ctrl
         cmd_pend_q <= 1'b0; bvalid_q <= 1'b1; bresp_q <= RESP_OKAY;
       end
 
-      // ---------------- IRQ_STATUS: RW1C, a same-cycle completion wins
-      irq_q <= (irq_q & ~irq_clr) | irq_set;
+      // ---------------- IRQ_STATUS: RW1C, a same-cycle completion wins.  The line is a register of its own, equal to
+      // |irq_q in every cycle: the platform samples it on another clock, where a gate after irq_q could glitch (CDC-10)
+      irq_q <= irq_d;
+      irq_o <= |irq_d;
 
       // ---------------- commands
       if (reject && !fault_q) error_q <= reject_code;
@@ -502,7 +505,5 @@ module cf_u50_hreg_ctrl
       axi_isolate_o <= !((state_q == R_RUN) && !ev);
     end
   end
-
-  assign irq_o = |irq_q;
 
 endmodule

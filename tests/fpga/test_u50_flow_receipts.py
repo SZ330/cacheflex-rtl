@@ -419,7 +419,7 @@ def test_clock_constraint_must_match_the_build_scope(tmp_path, test_id, scope, g
 
 
 @pytest.mark.parametrize("what", ["negative_wns", "negative_whs", "black_box", "cdc_warning", "unconstrained",
-                                  "unrouted"])
+                                  "unrouted", "interrupt_gate", "interrupt_unknown"])
 def test_route_gate_fails_closed(tmp_path, what):
     wd, args, committed = _fake_workdir(tmp_path, "route")
     if what in ("negative_wns", "negative_whs"):
@@ -436,6 +436,11 @@ def test_route_gate_fails_closed(tmp_path, what):
         f["unrouted_nets"] = 2
         (wd / "facts_routed.json").write_text(h.json.dumps(f))
         reason = "unrouted"
+    elif what.startswith("interrupt"):          # out of context report_cdc does not see this crossing into the shell
+        f = h.load(wd / "facts_routed.json")
+        f["interrupt_driver"] = "LUT2" if what == "interrupt_gate" else ""
+        (wd / "facts_routed.json").write_text(h.json.dumps(f))
+        reason = "interrupt"
     elif what == "black_box":
         f = h.load(wd / "facts_routed.json")
         f["black_boxes"] = 1

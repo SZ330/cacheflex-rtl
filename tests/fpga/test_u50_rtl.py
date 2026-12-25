@@ -49,6 +49,14 @@ def test_rtl_is_synthesizable_style():
         assert not bad, "%s uses %s" % (f.name, bad)
 
 
+def test_interrupt_leaves_the_kernel_from_a_register():
+    """the shell samples `interrupt` on another clock: a gate after the last register is a CDC-10 of the linked kernel"""
+    code = "\n".join(ln.split("//", 1)[0] for ln in (h.U50 / "rtl" / "cf_u50_hreg_ctrl.sv").read_text().splitlines())
+    assert not re.search(r"\bassign\s+irq_o\b|\birq_o\s*=[^=]", code) and len(re.findall(r"\birq_o\s*<=", code)) >= 2
+    top = (h.U50 / "rtl" / "cf_u50_shell_top.sv").read_text()
+    assert ".irq_o (interrupt)" in top and not re.search(r"\bassign\s+interrupt\b", top)
+
+
 def test_generated_package_matches_registry():
     r = h.run_py([h.SCRIPTS / "gen_hreg_pkg.py", "--check"])
     assert r.returncode == 0, r.stdout + r.stderr
