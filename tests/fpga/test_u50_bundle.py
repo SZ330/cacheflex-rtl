@@ -354,10 +354,19 @@ def test_bundle_is_complete_and_indexed(tmp_path, monkeypatch):
     assert make_bundle.main(argv) == 0
     j = json.loads(idx.read_text())
     assert idx.read_bytes() == (out / "INDEX.json").read_bytes() and set(j["on_card_tests"]) == set(plan.T)
-    assert [bool(p["kernel"]) for p in j["profiles"]] == [True] + [False] * 9 and j["blocked"]
+    assert [bool(p["kernel"]) for p in j["profiles"]] == [True] + [False] * 9
+    assert all(p["id"] in j["blocked"][0] for p in j["profiles"]) and "BUILD-07b" in j["blocked"][0]
     assert {f["path"] for f in j["files"] if not f["transfer"]} == {f"kernels/OcelotReference128/{n}" for n in
                                                                    ("cacheflex_top.xo", "link.cfg", "routed.dcp", *make_bundle.REPORTS)}
     have = {f["path"] for f in j["files"]}
+    links = tmp_path / "links"                    # a bundle with the bitstream of one profile names the other nine
+    links.mkdir()
+    (links / "OcelotReference128.xclbin").write_text("x")
+    more = [str(tmp_path / "b2") if w == str(out) else str(tmp_path / "INDEX2.json") if w == str(idx) else w for w in argv]
+    assert make_bundle.main([*more, "--xclbin", str(links)]) == 0
+    j2 = json.loads((tmp_path / "INDEX2.json").read_text())
+    assert [p["id"] for p in j2["profiles"] if p["xclbin"]] == ["OcelotReference128"]
+    assert "OcelotReference128" not in j2["blocked"][0] and all(p["id"] in j2["blocked"][0] for p in j2["profiles"][1:])
     for tid, t in plan.T.items():                 # every image and script a planned command names is in the bundle
         for vlen, mode, pid in plan.order():
             for s in t["steps"] if plan.applies(tid, vlen, mode) else []:

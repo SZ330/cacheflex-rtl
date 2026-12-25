@@ -159,9 +159,8 @@ def make(a) -> int:
         ("memory", "256 MiB of guest DRAM at 0x80000000 (HBM PC0), result buffer 0x8F000000"),
         ("platform", plan.SHELL), ("profiles", profiles),
         ("blocked", [] if all(p["xclbin"] for p in profiles) else [
-            "no .xclbin: v++ --link against " + plan.SHELL + " (link_u50.py, on the build host, with a complete Vitis 2025.1 that has "
-            "scripts/xsd/k2f.xsl) has not been run; "
-            "profiles without a kernel do not fit the card or its shell (BUILD-06 / BUILD-07a receipts)"]),
+            "no .xclbin for " + ", ".join(p["id"] for p in profiles if not p["xclbin"]) + ": the BUILD-07b receipt of each says why "
+            "(not linked with v++ --link, link_u50.py, a failed sign-off, or a kernel that does not fit the card or its shell)"]),
         ("on_card_tests", on_card_tests()),
         ("files", files)])
     text = json.dumps(index, indent=1) + "\n"

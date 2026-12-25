@@ -1,7 +1,7 @@
 """Vivado 2025.1 U50 flow receipts (BUILD-06 / 07a / 07b, TT-09, VERIFICATION_SPEC.md U50-P01/P02, U50-B01..B08;
 U50_FPGA_HOST_SPEC.md sections 1-2 shell-only (pre-SoC) receipts):
 
-* every committed receipt under fpga/u50/evidence validates against RESULT_SCHEMA (generated JSON Schema +
+* every committed receipt under fpga/u50/evidence and results/phase4 validates against RESULT_SCHEMA (generated JSON Schema +
   contracts/cfcontracts/receipt.py, artifact hashes checked on disk);
 * the latest evidence run synthesized AND routed cf_u50_shell_top on XCU50-FSVH2104-2-E for every VLEN in
   ascending order 128 -> 2048, each with zero black boxes, every clock constrained, report_cdc clean, real
@@ -34,7 +34,7 @@ VLENS = [128, 256, 512, 1024, 2048]
 MANIFESTS = h.evidence_manifests()
 
 
-@pytest.mark.parametrize("path", MANIFESTS or ["<no evidence>"], ids=lambda p: str(p).split("evidence/")[-1])
+@pytest.mark.parametrize("path", MANIFESTS or ["<no evidence>"], ids=lambda p: str(p).split("evidence/")[-1].split("results/")[-1])
 def test_evidence_receipt_valid(path):
     assert path != "<no evidence>", "fpga/u50/evidence has no receipts"
     errs = h.flow.validate_file(REG, path)
@@ -387,7 +387,7 @@ def test_shell_receipt_names_its_clock_and_what_the_platform_lacks(tmp_path, mon
 @pytest.mark.parametrize("field", ["ooc_clock_xdc", "platform_blocker"])
 def test_a_new_build_receipt_must_have_both_fields(tmp_path, field):
     """an archived receipt may lack them; one that a build producer writes now may not, and a board receipt need not have them"""
-    src = sorted((h.U50 / "evidence").glob("*/*-u50-soc-r*/OcelotReference128/BUILD-06/manifest.json"))[-1]
+    src = h.newest_soc_receipt("BUILD-06")
     shutil.copytree(src.parent, tmp_path / "BUILD-06")
     r = h.load(src)
     assert h.flow.write_receipt(REG, r, tmp_path / "BUILD-06") == []
@@ -405,7 +405,7 @@ def test_a_new_build_receipt_must_have_both_fields(tmp_path, field):
 def test_clock_constraint_must_match_the_build_scope(tmp_path, test_id, scope, given, ok):
     """out of context: the constraint of the build; inside the shell: null, because the platform gives the clock; without a
     build_scope nothing was built, so there is no constraint either"""
-    src = sorted((h.U50 / "evidence").glob("*/*-u50-soc-r*/OcelotReference128/%s/manifest.json" % test_id))[-1]
+    src = h.newest_soc_receipt(test_id)
     shutil.copytree(src.parent, tmp_path / test_id)
     p = tmp_path / test_id / "manifest.json"
     r = h.load(p)
@@ -479,7 +479,7 @@ OOC_XDC = {"path": "soc_timing.xdc", "sha256": "a" * 64, "clock": "ap_clk", "per
     ("platform_blocker", "", False), ("platform_blocker", ["no k2f.xsl"], False), ("platform_blocker", False, False)])
 def test_shape_of_the_out_of_context_and_platform_fields(tmp_path, field, value, ok):
     """the shared receipt schema leaves `config` open; for a U50 receipt a wrong shape of these two fields is an error"""
-    src = sorted((h.U50 / "evidence").glob("*/*-u50-soc-r*/OcelotReference128/BUILD-06/manifest.json"))[-1]
+    src = h.newest_soc_receipt("BUILD-06")
     d = tmp_path / "BUILD-06"
     shutil.copytree(src.parent, d)
     r = h.load(d / "manifest.json")

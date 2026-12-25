@@ -27,4 +27,4 @@ instruction instead, and the next step, `replay`, repeats the log on the ISA mod
 `FAIL` and the session says `PASS`.
 
 Without an `.xclbin` for a profile its tests are recorded as `BLOCKED`.  To add one: link it on the build host
-(`run_u50_soc.py link --platform ...`), make a new bundle with `--xclbin`, and copy that.
+(`fpga/u50/scripts/link_u50.py`), make a new bundle with `--xclbin`, and copy that.

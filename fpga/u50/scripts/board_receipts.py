@@ -50,7 +50,7 @@ def cmd_blocked(a, reg: dict) -> int:
     index = json.loads(a.bundle.read_text())
     if set(index["on_card_tests"]) != set(plan.T):
         raise SystemExit(f"board_receipts: {a.bundle} was made from another test plan")
-    linked = [p["id"] for p in index["profiles"] if p["xclbin"]]
+    unlinked = [p["id"] for p in index["profiles"] if not p["xclbin"]]
     where = a.bundle.resolve()
     where = where.relative_to(flow.ROOT) if where.is_relative_to(flow.ROOT) else where
     rc = 0
@@ -81,15 +81,20 @@ def cmd_blocked(a, reg: dict) -> int:
                 f"{probe['xbutil'] or 'not installed'}, U50 platforms {probe['u50_platforms'] or 'none'}",
                 f"copy bundle {index['bundle_id']} to the board host and run board_session.py check, build, run (README.md of the "
                 "bundle): preflight U50-B01..B08 first, then ascending VLEN 128 -> 2048, BL before CF")]
-        if len(linked) < len(profiles):
+        r["blockers"].append(flow.blocker(
+            "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with "
+            "the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+            "a person at the board host with the master XDC of the installed card",
+            "board_session.py starts no command and loads nothing without the statement; receipt U50-B03 of the preflight",
+            'make the comparison, then board_session.py run ... --attest U50-B03="<who compared J18 with which XDC, when>"'))
+        if unlinked:
             r["blockers"].append(flow.blocker(
-                ("no profile has" if not linked else f"only {', '.join(linked)} have") + " an .xclbin: the kernels are routed out "
-                "of context and v++ --link has not been run",
+                ("no profile has an .xclbin" if len(unlinked) == len(profiles) else "no .xclbin for " + ", ".join(unlinked)),
                 f"v++ --link against the U50 Vitis platform {plan.SHELL} on the build host, with a complete Vitis 2025.1 "
-                "(scripts/xsd/k2f.xsl)",
-                "BUILD-07b receipts of run_u50_soc.py; `blocked` in the bundle index",
-                "link the kernels of the bundle with a complete Vitis (link_u50.py), sign off timing inside the shell, make a bundle "
-                "with the .xclbin files"))
+                "(scripts/xsd/k2f.xsl), of a kernel that fits its base_5 region",
+                "the BUILD-06 / BUILD-07a / BUILD-07b receipts of these profiles; `blocked` in the bundle index",
+                "link the kernels that fit (link_u50.py), sign off timing inside the shell, make a bundle with their .xclbin files; "
+                "the tests of the other profiles do not wait for them"))
         if t["missing"] and mode != "linux_guest":
             r["blockers"].append(flow.blocker(
                 "no command is packaged for this test: " + t["missing"], "a board program for the test",

@@ -58,10 +58,25 @@ def test_every_on_card_test_has_a_blocked_receipt(blocked, bundle):
         assert art["sha256"] == b["bundle"]["index_sha256"] and art["kind"] == "deployment_bundle_index"
         assert len(b["commands"]) == len(plan.T[tid]["steps"]) and tid in b["runner"]
         why = [x["reason"] for x in r["blockers"]]
-        assert "no Alveo U50" in why[0] and ".xclbin" in why[1] and all(x["next_action"] for x in r["blockers"])
+        assert "no Alveo U50" in why[0] and all(x["next_action"] for x in r["blockers"])
+        assert "J18" in why[1] and "--attest U50-B03" in r["blockers"][1]["next_action"]      # a person's, whatever is linked
+        assert "no profile has an .xclbin" in why[2]
         t = plan.T[tid]
-        assert len(why) == 2 + bool(t["missing"]) + t["rvv_paging"], (tid, why)      # a test without commands says so
-        assert "scripts/xsd/k2f.xsl" in r["blockers"][1]["prerequisite"] and b["note"] == t["note"]
+        assert len(why) == 3 + bool(t["missing"]) + t["rvv_paging"], (tid, why)      # a test without commands says so
+        assert "scripts/xsd/k2f.xsl" in r["blockers"][2]["prerequisite"] and b["note"] == t["note"]
+
+
+def test_blocked_receipts_name_the_profiles_without_a_bitstream(tmp_path, monkeypatch, bundle):
+    """a partly linked bundle: the receipt says which profiles have an .xclbin, and does not say that no link was run"""
+    j = json.loads(bundle.read_text())
+    for p in j["profiles"][:6]:
+        p["xclbin"] = "xclbin/%s.xclbin" % p["id"]
+    bundle.write_text(json.dumps(j))
+    assert _run(monkeypatch, "blocked", "--run-id", "t", "--out-root", tmp_path / "out", "--bundle", bundle) == 0
+    r = h.load(next((tmp_path / "out").rglob("U50-C00/manifest.json")))
+    (b,) = [b for b in r["blockers"] if ".xclbin" in b["reason"]]
+    assert all(p["id"] in b["reason"] for p in j["profiles"][6:]) and not any(p["id"] in b["reason"] for p in j["profiles"][:6])
+    assert "has not been run" not in b["reason"] and "BUILD-07b" in b["evidence"]
 
 
 def test_the_store_buffer_hang_blocks_rvv_demand_paging_only(blocked):
@@ -87,7 +102,7 @@ def test_fpga_hw_pass_is_never_credited_to_another_gate(tmp_path, monkeypatch, b
         if r["test_id"].startswith("FPGA-HW-"):
             p.write_text(json.dumps(dict(r, status="PASS", blockers=[])))
     out = tmp_path / "matrix.json"
-    _run(monkeypatch, "matrix", tmp_path / "out", max(h.EVIDENCE.glob("*/*-u50-board-r*")), "--out", out)
+    _run(monkeypatch, "matrix", tmp_path / "out", h.newest_run("u50-board-r"), "--out", out)
     m = json.loads(out.read_text())
     status = {t: (e or {}).get("status") for t, e in m["board"].items()}
     assert {t for t, s in status.items() if s == "PASS"} == {"FPGA-HW-%02d" % i for i in range(1, 13)}
