@@ -1,0 +1,254 @@
+{
+ "schema_version": "1.0.0",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "architecture": "riscv64",
+ "backend_id": "riscv_rvv_cacheflex",
+ "build_profile": "U50CacheFlexVLEN256",
+ "variant": "CF-OFF",
+ "source_revisions": {
+  "parent": "4236390facb2e0fb347b2d8601d494a36965553b",
+  "chipyard": "b3186e4a70f01d57d0adfa413661369541add63b",
+  "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
+  "patch_hash": "f303c5c71841f92f620a34a74a7e233ac05a204d3efae12475120692386187ee",
+  "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "rocket_chip": "25230cf0477ed7ad8e91642fc109dc4f87dc1c79",
+  "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
+  "rtl_built_at_parent": "4236390facb2e0fb347b2d8601d494a36965553b",
+  "phase2_inputs_dirty_at_run": false,
+  "receipts_generated_at_parent": "4b4139c6021808076fd390b6ae7199f88c21ab52",
+  "patch_note": "CacheFlex RTL = pinned 3rdparty/chipyard + versioned overlay hw/cacheflex/overlay (patch_hash = overlay tree SHA-256, cacheflex_provenance.json); 3rdparty untouched"
+ },
+ "spec_revisions": {
+  "interface_registry_version": "1.0.0",
+  "interface_registry_sha256": "1e1f81168b2ce4e9beb35db0e2aceaa48c28afc752481d9440345aef1d2763ad",
+  "specs_sha256": "9078292d67b7069f6ec2cadbf2a0619434d7f18b4beaa28f0562412d0c3b9f12"
+ },
+ "tools": {
+  "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "firtool": "CIRCT firtool-1.99.1",
+  "chisel": "3.5.6 (3rdparty/chipyard/build.sbt)",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)"
+ },
+ "vector": {
+  "VLEN_bits": 256,
+  "vlenb": 32,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "per case (cf_off.verdict.json)",
+  "fp16": {
+   "vector_fp16": "SEW=16 V encodings (vfwmacc/vfwcvt/vfncvt and the FP16 kernels' ops), probed at start-up by every workload image",
+   "zvfh_advertised": false,
+   "scalar_zfhmin": false
+  },
+  "isa_flags": "-march=rv64imafdv -mabi=lp64d",
+  "physical_lanes": null,
+  "bus_width_bits": null,
+  "dts_isa": "rv64imafdcvZicsr_Zifencei_Zihpm"
+ },
+ "config": {
+  "l2_ways": 8,
+  "spm_ways": 0,
+  "clock_hz": null,
+  "memory_map": "MEM-MAP-1",
+  "tiling": null,
+  "chipyard_config": "U50CacheFlexVLEN256Config",
+  "supplied_reference_config": "SmallBobcatConfig",
+  "l2": {
+   "kind": "InclusiveCache (sifive-cache) + CacheFlex X-state ways, SPM sideband",
+   "ways": 8,
+   "sets": 1024,
+   "line_bytes": 64,
+   "bytes": 524288
+  },
+  "dram": "0x80000000 + 256 MiB (testchipip SimDRAM, Phase-2 AXI model harness/p2_dram.cc)"
+ },
+ "run_id": "p2-vstart-rvv-cf-off-vlen256-20261224165031",
+ "test_id": "V-022-RVV",
+ "cell_id": "U50CacheFlexVLEN256/CF-OFF/vstart-rvv/all",
+ "timestamp_utc": "2026-12-24T17:05:19Z",
+ "environment": "rtl_sim",
+ "runtime_mode": "bare_metal",
+ "status": "PASS",
+ "gates": [],
+ "rtl_assertions_enabled": true,
+ "workload": {
+  "shape": {
+   "op": "data_movement",
+   "dims": {
+    "cases": 1333
+   }
+  },
+  "layout": "regular RVV stores restarted at vstart != 0, each followed by another store",
+  "precision": "8/16/32/64-bit integers (bit-exact)",
+  "seed": 1229801703532086340,
+  "input_sha256": "d1e47bc6fda483bcdc8d6f9ee4421f880a1c045ec3916c32ffe84707660e9270",
+  "output_sha256": "38d12eb39e0034cc5801ca5b4b49f8c9f4db48e7f950c2613dc708b48939cd0c",
+  "binary_sha256": "d63b8131bfb096b10d867bba40fbd2a89e4c5d7f8843656fc02942579f62af5d",
+  "simulator_sha256": "5a208352b9f508ccca1c8421469c6bd595b57c3124b6d37ca276bc96c26091f0",
+  "sources": [
+   "experiments/phase2_cf_rtl/tests/cf_vstart.c"
+  ]
+ },
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-23/out/task23/p2/vlen_256/simulator-U50CacheFlexVLEN256Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-23/out/task23/p2/vstart_rvv/vlen_256/image/cf_vstart.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=800001c0",
+   "+fromhost=80000240",
+   "+progress=80000200",
+   "+stall=100000",
+   "+max-cycles=200000000",
+   "+dump=80006000:0:/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-23/out/task23/p2/vstart_rvv/vlen_256/runs/CF/s00000_00166.out.bin",
+   "+cf_counters=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-23/out/task23/p2/vstart_rvv/vlen_256/runs/CF/s00000_00166.counters.json",
+   "+poke=80005130:0",
+   "+poke=80005138:a6"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-23/out/task23/p2/vstart_rvv/vlen_256/runs/CF",
+  "timeout_s": 14400,
+  "exit_code": 0,
+  "start_utc": "2026-12-24T16:50:31Z",
+  "end_utc": "2026-12-24T17:05:19Z",
+  "timeout_cycles": 200000000,
+  "stall_cycles": 100000,
+  "launches": [
+   {
+    "name": "s00000_00166",
+    "start_utc": "2026-12-24T16:50:31Z",
+    "end_utc": "2026-12-24T17:05:19Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s00166_00333",
+    "start_utc": "2026-12-24T16:50:31Z",
+    "end_utc": "2026-12-24T16:57:46Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s00333_00499",
+    "start_utc": "2026-12-24T16:50:31Z",
+    "end_utc": "2026-12-24T16:56:33Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s00499_00666",
+    "start_utc": "2026-12-24T16:50:31Z",
+    "end_utc": "2026-12-24T16:56:31Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s00666_00833",
+    "start_utc": "2026-12-24T16:50:31Z",
+    "end_utc": "2026-12-24T16:56:41Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s00833_00999",
+    "start_utc": "2026-12-24T16:50:31Z",
+    "end_utc": "2026-12-24T16:56:19Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s00999_01166",
+    "start_utc": "2026-12-24T16:50:31Z",
+    "end_utc": "2026-12-24T16:56:52Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s01166_01333",
+    "start_utc": "2026-12-24T16:50:31Z",
+    "end_utc": "2026-12-24T16:57:30Z",
+    "exit_code": 0
+   }
+  ],
+  "sim_verdict": "PASS",
+  "git": {
+   "inputs_dirty": false,
+   "parent": "4236390facb2e0fb347b2d8601d494a36965553b"
+  }
+ },
+ "correctness": {
+  "oracle": "scripts/vstart_rvv.py judge(): every byte of every target window recomputed on the host",
+  "tolerances": "exact_bitwise",
+  "atol": 0.0,
+  "rtol": 0.0,
+  "norm_error": 0.0,
+  "nan_inf_count": 0,
+  "failing_elements": 0,
+  "verdict": "PASS",
+  "outcomes": {
+   "OK": 1333
+  },
+  "checksums": {
+   "dump_sha256": "38d12eb39e0034cc5801ca5b4b49f8c9f4db48e7f950c2613dc708b48939cd0c",
+   "log_sha256": "84538ea84f225c93088dae99cd6cc6b03f331cf6cee2e5f01f6003efa802d6c7"
+  },
+  "vlenb_check": {
+   "expected": 32,
+   "observed": 32
+  },
+  "rtl_assertions": []
+ },
+ "measurements": {
+  "cycles": 7531095,
+  "duration_s": 3563.3,
+  "clock_hz": null,
+  "gflops": null,
+  "bandwidth_gbps": null,
+  "counters": {
+   "spm_reads": 0,
+   "spm_writes": 0,
+   "spm_bridge_ops": 0,
+   "spm_lsq_ops": 0
+  },
+  "repetition_index": 0,
+  "roi": "whole program, summed over the launches"
+ },
+ "artifacts": [
+  {
+   "path": "cf_off.assertions.log",
+   "sha256": "4684c0d3c8ce8981831df5b86588f8fe2d2403aa5a323382a0f42c28bb2167e5",
+   "kind": "assertion_log",
+   "description": "RTL assertion summary"
+  },
+  {
+   "path": "cf_off.coverage.txt",
+   "sha256": "6a9fb308fb9c92b7fdd44bea12a76e711911feab3d7c45460b52dc3353ba647b",
+   "kind": "coverage_log",
+   "description": "outcomes per kind of store and restart"
+  },
+  {
+   "path": "cf_off.log",
+   "sha256": "84538ea84f225c93088dae99cd6cc6b03f331cf6cee2e5f01f6003efa802d6c7",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr of every launch"
+  },
+  {
+   "path": "cf_off.verdict.json",
+   "sha256": "13782e99c663da4801a4affd4878a1965ee42697b8894501e2c9c021641bd166",
+   "kind": "oracle_verdict",
+   "description": "host verdict of every case"
+  },
+  {
+   "path": "cf_off.dumps.gz",
+   "sha256": "38d12eb39e0034cc5801ca5b4b49f8c9f4db48e7f950c2613dc708b48939cd0c",
+   "kind": "result_dump",
+   "description": "result buffers of every launch, back to back, gzip"
+  }
+ ],
+ "blockers": []
+}

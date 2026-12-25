@@ -350,6 +350,30 @@
   }
  ],
  "tier_rule": "core/ext per owner rulings SPE-113..116: ext = integer vdiv*/vrem* (arith_div), SEW=8 slide/gather with vl > 256, negative-stride vlse/vsse, LMUL=8 with vl > 256, FP at SEW=8, misaligned vle32 (upstream LoadGen RTL assertion); vstart != 0 probes are diagnostic; everything else is core (indexed, segment and fault-only-first loads included)",
+ "known_upstream_errata": [
+  {
+   "id": "OCELOT-ERR-VLSEG-LOAD",
+   "spec": "HW-SAFE-01 upstream errata (a)",
+   "rows": [
+    "CPU-02",
+    "CPU-14"
+   ],
+   "defect": "vlseg segment loads with EEW < 64 may return wrong data at VLEN >= 512 without a trap, for any register-group size from 2 to 8 and even below VLMAX; which shapes fail depends on VLEN (vlsseg not probed)",
+   "exercised": "vmem runs only vlseg2 at LMUL=1 with vl below VLMAX; its core PASS does not cover longer segment loads",
+   "restriction": "guest code, runtime libraries and compiler lowering must not emit vlseg loads at VLEN >= 512, nor vlsseg loads there until a directed probe qualifies them"
+  },
+  {
+   "id": "OCELOT-ERR-NARROW-INDEX",
+   "spec": "HW-SAFE-01 upstream errata (b)",
+   "rows": [
+    "CPU-02",
+    "CPU-14"
+   ],
+   "defect": "indexed loads and stores with index EEW < SEW and index EMUL > 1 use wrong indices, at vstart = 0 too and without a trap (confirmed for vluxei and vsoxei with 16- and 32-bit indices at every VLEN; 8-bit indices inconclusive for e32/m8 at 512 and at 1024 and 2048; vloxei, vsuxei and the segment forms not probed)",
+   "exercised": "vmem runs only index EEW = SEW at LMUL=1; its core PASS does not cover narrower indices",
+   "restriction": "guest code, runtime libraries and compiler lowering must not emit any of vluxei / vloxei / vsuxei / vsoxei in these shapes at any VLEN, nor their segment forms (vluxseg / vloxseg / vsuxseg / vsoxseg) until a directed probe qualifies them"
+  }
+ ],
  "sys22_diagnostic_exception": "Advancing to width N+1 after capturing width N's full failure receipt and root-cause diagnosis is a Phase-1 supplied-BL diagnostic characterization exception while width N's full-RVV G1/TT-03/TT-04 qualification gates remain open (FAIL).",
  "inputs": [
   {
@@ -675,6 +699,6 @@
  ],
  "aggregate": {
   "path": "readiness_matrix.json",
-  "sha256": "f033450210628837ec39339287d18113f0ed15c272cd9d41a61fa9c00014b605"
+  "sha256": "e7c0ff090c9448244c8bc123adb75d7181240f316eb9685693a712ef595b6ed6"
  }
 }
