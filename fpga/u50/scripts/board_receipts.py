@@ -105,13 +105,14 @@ def cmd_blocked(a, reg: dict) -> int:
                 "coordination plan of this task", "rerun after TASK-19 lands and the bare-metal gates pass on the card"))
         if t["rvv_paging"]:
             r["blockers"].append(flow.blocker(
-                "RVV user code under demand paging can hang the vector unit: after a page fault a store restarts at vstart != 0, and at "
-                "VLEN 128 and 256 tt_store_buffer.sv then waits for registers it dropped from the 64-byte beat (HW-SAFE-01 item 3, "
-                "V-022).  Scalar Linux (LINUX_SCALAR_ONLY) is not affected", plan.VSTART_FIX,
+                "RVV user code under demand paging is not certified on the card: after a page fault a store restarts at vstart != 0, "
+                "and at VLEN 128 and 256 tt_store_buffer.sv before Ocelot feb6947c then waited for registers it had dropped from the "
+                "64-byte beat (HW-SAFE-01 item 3, V-022).  The fix passed in RTL simulation (results/phase2/vstart_rvv), not on a card.  "
+                "Scalar Linux (LINUX_SCALAR_ONLY) is not affected", plan.VSTART_FIX,
                 "fpga/u50/README.md, limits of the vector unit; vstart_store of sw/apps/u50_accept.c leaves these restarts out, so a "
                 "PASS of FPGA-HW-06 does not cover them",
-                "rebuild BUILD-06 / BUILD-07 of every profile from an Ocelot commit with the RTL fix (generators/boom feb6947c has it), "
-                "run the store regression on the card, then this test"))
+                "on kernels of the pinned Ocelot, run masked and unmasked regular stores with such a vstart on the card, BL and CF, at "
+                "VLEN 128 and 256 (no packaged program does), then this test"))
         if a.supersedes:
             r["config"]["supersedes_run_id"] = a.supersedes
         out = flow.new_dir(a, "u50-board", tid)
@@ -224,7 +225,7 @@ def main() -> int:
         ap.error("blocked needs --bundle")
     stamp = datetime.datetime.now(datetime.timezone.utc)
     a.run_id = a.run_id or f"{stamp.strftime('%Y%m%dT%H%M%SZ')}-u50board-{uuid.uuid4().hex[:6]}"
-    a.date = stamp.strftime("%Y-%m-%d")
+    a.date = flow.run_date(a.run_id, stamp)
     return cmd_blocked(a, reg)
 
 

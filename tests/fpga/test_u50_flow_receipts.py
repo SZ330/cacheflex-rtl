@@ -316,6 +316,29 @@ def test_preflight_and_soc_blocked_emit_valid_receipts(tmp_path):
             assert "build_scope" not in rec["config"], p
 
 
+def test_a_profile_that_was_not_rebuilt_cites_its_earlier_receipts(tmp_path):
+    """the verdict on a kernel of another Ocelot commit is evidence for this run, never its verdict"""
+    (run,) = h.EVIDENCE.glob("*/20261224T132052Z-u50-soc-r5")
+    args = ["--vlen", "1024", "--vlen", "2048", "--earlier", run, "--supersedes", run.name, "--out-root", tmp_path]
+    r = h.run_py([h.SCRIPTS / "run_u50_flow.py", "soc-blocked", "--run-id", "20000101T000000Z-u50-soc-pytest", *args], timeout=600)
+    assert r.returncode == 0, r.stdout + r.stderr
+    found = sorted((tmp_path / "2000-01-01/20000101T000000Z-u50-soc-pytest").rglob("manifest.json"))     # the day of the run id
+    assert len(found) == 12
+    for p in found:
+        rec, (b,) = h.load(p), h.load(p)["blockers"]
+        assert rec["status"] == "BLOCKED" and not h.flow.validate_file(REG, p) and rec["config"]["supersedes_run_id"] == run.name
+        e = rec["config"]["earlier_receipt"]
+        old = h.load(h.REPO_ROOT / e["path"])
+        assert (old["build_profile"], old["test_id"]) == (rec["build_profile"], rec["test_id"])
+        assert e["sha256"] == h.flow.sha256_file(h.REPO_ROOT / e["path"]) and e["status"] == old["status"]
+        assert e["source_revisions"] == old["source_revisions"] != rec["source_revisions"]
+        assert "Ocelot " + old["source_revisions"]["ocelot"][:8] in b["reason"] and old["status"] in b["reason"] and e["path"] in b["evidence"]
+        assert old["status"] != "UNSUPPORTED" or old["blockers"][0]["reason"] in b["reason"]
+    r = h.run_py([h.SCRIPTS / "run_u50_flow.py", "soc-blocked", "--run-id", "x", "--vlen", "128", "--earlier", tmp_path / "none",
+                  "--out-root", tmp_path], timeout=600)
+    assert r.returncode != 0 and "no receipt" in r.stderr, r.stdout + r.stderr
+
+
 def _fake_workdir(tmp_path, stage):
     """a Vivado work directory rebuilt from the reports committed with the latest receipt of this stage."""
     got = _shell(stage)
