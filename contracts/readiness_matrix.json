@@ -14,21 +14,21 @@
   "rules": "YES requires evidence (file:line or a contracts/ artifact); static source evidence never raises the level above NOT_EVALUATED/SOFTWARE_ONLY. Readiness is never collapsed into a single Boolean.",
   "known_upstream_errata": [
     {
-      "id": "OCELOT-ERR-VLSEG-LOAD", "spec": "MICROARCH_HW_SPEC.md section 3, HW-SAFE-01 Known Upstream Ocelot Vector-Memory Errata (a)",
+      "id": "OCELOT-ERR-VLSEG-LOAD", "spec": "MICROARCH_HW_SPEC.md section 3, HW-SAFE-01 Known Upstream Ocelot Vector-Memory Errata (a), scope per SPE-581",
       "status": "known upstream Ocelot baseline limitation, not fixed; identical on BL and CacheFlex", "affects": ["CPU-02", "CPU-14"],
-      "defect": "vlseg segment loads return wrong data at VLEN >= 512 without a trap",
-      "spec_shapes": ["vlseg2e8/m4", "vlseg4e8/m2", "vlseg8e8/m1", "vlseg2e16/m4", "vlseg4e16/m2", "vlseg2e32/m4", "vlseg4e32/m2", "vlseg8e32/m1"],
-      "measured": "wider than the shapes the spec lists, and which shapes fail depends on VLEN: at 512, 1024 and 2048 groups of 2 to 7 registers fail as well as groups of 8, mostly in the last elements of each full register of a later field, which read as zero (vlseg2e16/m1 and vlseg3e8/m1 at vl = VLMAX); vlseg8e16/m1 is right at 512 but wrong at 1024 and 2048, vlseg8e32/m1 is right at 1024 but wrong at 512 and 2048, and vlseg4e8/m1 is wrong below VLMAX too (vl = 95 at 1024, vl = 191 at 2048); e64 segment loads and every shape at VLEN 128 and 256 are right; strided and indexed segment loads were not measured",
-      "software_restriction": "guest kernels, runtime libraries and compiler lowering MUST NOT emit the spec_shapes; because of the measured extent this project emits no vlseg load at all (use vle plus vnsrl, or vlse within the HW-SAFE-01 item 5 line limit)",
+      "defect": "vlseg segment loads with EEW < 64 return wrong data at VLEN >= 512 without a trap, for register groups of 2 to 8 and for some shapes below VLMAX too; which shapes fail depends on VLEN",
+      "forbidden": "every vlseg load at VLEN >= 512",
+      "measured": "at 512, 1024 and 2048 the last elements of each full register of a later field mostly read as zero (vlseg2e16/m1 and vlseg3e8/m1 at vl = VLMAX); vlseg8e16/m1 is right at 512 but wrong at 1024 and 2048, vlseg8e32/m1 is right at 1024 but wrong at 512 and 2048, and vlseg4e8/m1 is wrong below VLMAX too (vl = 95 at 1024, vl = 191 at 2048); e64 segment loads and every shape at VLEN 128 and 256 are right; strided and indexed segment loads were not measured",
+      "software_restriction": "guest kernels, runtime libraries and compiler lowering MUST NOT emit vlseg loads at VLEN >= 512 (use vle plus vnsrl, or vlse within the HW-SAFE-01 item 5 line limit)",
       "evidence": ["directed probe at vstart = 0, 88 vlseg loads per width on the unmodified Phase-1 BL and Phase-2 CacheFlex simulators, judged on the host (TASK-23 scratch run, no receipt published)", "tests/sw/test_sw_compiler.py test_guest_code_avoids_the_upstream_vector_memory_errata: none of the built guest images holds such a load"]
     },
     {
-      "id": "OCELOT-ERR-NARROW-INDEX", "spec": "MICROARCH_HW_SPEC.md section 3, HW-SAFE-01 Known Upstream Ocelot Vector-Memory Errata (b)",
+      "id": "OCELOT-ERR-NARROW-INDEX", "spec": "MICROARCH_HW_SPEC.md section 3, HW-SAFE-01 Known Upstream Ocelot Vector-Memory Errata (b), scope per SPE-581",
       "status": "known upstream Ocelot baseline limitation, not fixed; identical on BL and CacheFlex", "affects": ["CPU-02", "CPU-14"],
-      "defect": "indexed stores (vsuxei / vsoxei) with index EEW < SEW and index EMUL > 1 use wrong indices, at vstart = 0 too, without a trap",
-      "spec_shapes": ["vsuxei16 e64/m8", "vsuxei32 e64/m8", "vsuxei16 e32/m8"],
-      "measured": "every shape with 16- and 32-bit indices at every VLEN 128 to 2048, shapes with 8-bit indices at VLEN 128 to 512 except e32/m8 at 512 (there and at 1024 and 2048 the probe's 8-bit index pattern cannot tell right from wrong); indexed loads (vluxei) of the same shapes are wrong as well; with one index register, or with index EEW = SEW and up to 8 index registers, loads and stores are right",
-      "software_restriction": "guest kernels, runtime libraries and compiler lowering MUST NOT emit these stores, nor (measured extent) the loads: widen the index to EEW = SEW, or lower LMUL until the indices fit one register",
+      "defect": "indexed loads and stores (vluxei / vloxei / vsuxei / vsoxei) with index EEW < SEW and index EMUL > 1 use wrong indices at every VLEN, at vstart = 0 too, without a trap",
+      "forbidden": "every vluxei / vloxei / vsuxei / vsoxei with index EEW < SEW and index EMUL > 1, at any VLEN",
+      "measured": "vluxei and vsoxei are wrong for every such shape with 16- and 32-bit indices at every VLEN 128 to 2048, and with 8-bit indices at VLEN 128 to 512 except e32/m8 at 512 (there and at 1024 and 2048 the probe's 8-bit index pattern cannot tell right from wrong); with one index register, or with index EEW = SEW and up to 8 index registers, they are right; vloxei, vsuxei and indexed segment loads and stores were not measured",
+      "software_restriction": "guest kernels, runtime libraries and compiler lowering MUST NOT emit these loads and stores at any VLEN: widen the index to EEW = SEW, or lower LMUL until the indices fit one register",
       "evidence": ["directed probe at vstart = 0, 40 indexed loads (vluxei) and 40 indexed stores (vsoxei) per width on the same unmodified simulators (TASK-23 scratch run, no receipt published)", "experiments/phase2_cf_rtl/tests/cf_vstart.c strided_indexed_cases: the V-022 image keeps to one index register when index EEW < SEW", "tests/sw/test_sw_compiler.py test_guest_code_avoids_the_upstream_vector_memory_errata"]
     }
   ],

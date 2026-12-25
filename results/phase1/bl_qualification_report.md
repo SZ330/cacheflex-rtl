@@ -1,6 +1,6 @@
 # Phase 1: BL (SZ330 Ocelot) RVV qualification in Verilator
 
-Generated 2026-12-24T23:57:54Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
+Generated 2026-12-25T00:13:12Z by `experiments/phase1_bl_qual/scripts/make_report.py` from the per-width receipts.
 
 Sources: parent `1ea455f783f97a7386800d92c9fa4eeb59b93875` (commit the runs used), Chipyard `0e7b02473accdf99ce06bf4e4b1036bcf86e6f78`, Ocelot (nested `generators/boom`) `419cb9491079f2362eb6d404791c2f588dc84243`. No Chipyard, BOOM or Ocelot source was modified.
 
@@ -83,8 +83,8 @@ This matrix covers the MICROARCH_HW_SPEC §5 rows Phase 1 owns (rows in `results
 
 MICROARCH_HW_SPEC §3 (HW-SAFE-01) requires the full-RVV records to disclose these limitations of the Ocelot baseline. No Phase-1 test exercises them; `contracts/readiness_matrix.json` (`known_upstream_errata`) gives the measured extent.
 
-- **OCELOT-ERR-VLSEG-LOAD** (HW-SAFE-01 upstream errata (a); CPU-02, CPU-14): vlseg segment loads of 8 registers return wrong data at VLEN >= 512 without a trap; measured since on these simulators: smaller groups too (vlseg2e16/m1 at vl = VLMAX), and which shapes fail depends on VLEN. Phase-1 coverage: vmem runs only vlseg2 at LMUL=1 with vl below VLMAX; its core PASS does not cover longer segment loads. Software restriction: guest code, runtime libraries and compiler lowering must not emit them.
-- **OCELOT-ERR-NARROW-INDEX** (HW-SAFE-01 upstream errata (b); CPU-02, CPU-14): indexed stores with index EEW < SEW and index EMUL > 1 use wrong indices at every VLEN, at vstart = 0 too and without a trap; measured since: indexed loads of these shapes as well. Phase-1 coverage: vmem runs only index EEW = SEW at LMUL=1; its core PASS does not cover narrower indices. Software restriction: guest code, runtime libraries and compiler lowering must not emit them.
+- **OCELOT-ERR-VLSEG-LOAD** (HW-SAFE-01 upstream errata (a); CPU-02, CPU-14): vlseg segment loads with EEW < 64 return wrong data at VLEN >= 512 without a trap, for register groups of 2 to 8 and for some shapes below VLMAX too; which shapes fail depends on VLEN. Phase-1 coverage: vmem runs only vlseg2 at LMUL=1 with vl below VLMAX; its core PASS does not cover longer segment loads. Software restriction: guest code, runtime libraries and compiler lowering must not emit vlseg loads at VLEN >= 512.
+- **OCELOT-ERR-NARROW-INDEX** (HW-SAFE-01 upstream errata (b); CPU-02, CPU-14): indexed loads and stores (vluxei / vloxei / vsuxei / vsoxei) with index EEW < SEW and index EMUL > 1 use wrong indices at every VLEN, at vstart = 0 too and without a trap. Phase-1 coverage: vmem runs only index EEW = SEW at LMUL=1; its core PASS does not cover narrower indices. Software restriction: guest code, runtime libraries and compiler lowering must not emit them at any VLEN.
 
 ## Full-RVV gaps (ext tier and diagnostics) per width
 

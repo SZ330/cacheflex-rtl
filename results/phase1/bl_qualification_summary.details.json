@@ -1,6 +1,6 @@
 {
  "task": "Phase 1: independent qualification of the supplied SZ330 Ocelot BL RTL in Verilator",
- "generated_utc": "2026-12-24T23:57:54Z",
+ "generated_utc": "2026-12-25T00:13:12Z",
  "order": [
   128,
   256,
@@ -132,9 +132,9 @@
     "CPU-02",
     "CPU-14"
    ],
-   "defect": "vlseg segment loads of 8 registers return wrong data at VLEN >= 512 without a trap; measured since on these simulators: smaller groups too (vlseg2e16/m1 at vl = VLMAX), and which shapes fail depends on VLEN",
+   "defect": "vlseg segment loads with EEW < 64 return wrong data at VLEN >= 512 without a trap, for register groups of 2 to 8 and for some shapes below VLMAX too; which shapes fail depends on VLEN",
    "exercised": "vmem runs only vlseg2 at LMUL=1 with vl below VLMAX; its core PASS does not cover longer segment loads",
-   "restriction": "guest code, runtime libraries and compiler lowering must not emit them"
+   "restriction": "guest code, runtime libraries and compiler lowering must not emit vlseg loads at VLEN >= 512"
   },
   {
    "id": "OCELOT-ERR-NARROW-INDEX",
@@ -143,9 +143,9 @@
     "CPU-02",
     "CPU-14"
    ],
-   "defect": "indexed stores with index EEW < SEW and index EMUL > 1 use wrong indices at every VLEN, at vstart = 0 too and without a trap; measured since: indexed loads of these shapes as well",
+   "defect": "indexed loads and stores (vluxei / vloxei / vsuxei / vsoxei) with index EEW < SEW and index EMUL > 1 use wrong indices at every VLEN, at vstart = 0 too and without a trap",
    "exercised": "vmem runs only index EEW = SEW at LMUL=1; its core PASS does not cover narrower indices",
-   "restriction": "guest code, runtime libraries and compiler lowering must not emit them"
+   "restriction": "guest code, runtime libraries and compiler lowering must not emit them at any VLEN"
   }
  ],
  "sys22_ordering": [
@@ -7517,6 +7517,6 @@
  ],
  "aggregate": {
   "path": "bl_qualification_summary.json",
-  "sha256": "d48fbc6c1f239d8182ad78de9faabf0b270d025666c5d6c0bf775aafde2a912d"
+  "sha256": "f4faf98b677b2a22eadad587943e73290bc7a48d8fa4557d908bd1ebb6fdc73d"
  }
 }

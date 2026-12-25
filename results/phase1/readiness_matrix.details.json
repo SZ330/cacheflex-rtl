@@ -358,9 +358,9 @@
     "CPU-02",
     "CPU-14"
    ],
-   "defect": "vlseg segment loads of 8 registers return wrong data at VLEN >= 512 without a trap; measured since on these simulators: smaller groups too (vlseg2e16/m1 at vl = VLMAX), and which shapes fail depends on VLEN",
+   "defect": "vlseg segment loads with EEW < 64 return wrong data at VLEN >= 512 without a trap, for register groups of 2 to 8 and for some shapes below VLMAX too; which shapes fail depends on VLEN",
    "exercised": "vmem runs only vlseg2 at LMUL=1 with vl below VLMAX; its core PASS does not cover longer segment loads",
-   "restriction": "guest code, runtime libraries and compiler lowering must not emit them"
+   "restriction": "guest code, runtime libraries and compiler lowering must not emit vlseg loads at VLEN >= 512"
   },
   {
    "id": "OCELOT-ERR-NARROW-INDEX",
@@ -369,9 +369,9 @@
     "CPU-02",
     "CPU-14"
    ],
-   "defect": "indexed stores with index EEW < SEW and index EMUL > 1 use wrong indices at every VLEN, at vstart = 0 too and without a trap; measured since: indexed loads of these shapes as well",
+   "defect": "indexed loads and stores (vluxei / vloxei / vsuxei / vsoxei) with index EEW < SEW and index EMUL > 1 use wrong indices at every VLEN, at vstart = 0 too and without a trap",
    "exercised": "vmem runs only index EEW = SEW at LMUL=1; its core PASS does not cover narrower indices",
-   "restriction": "guest code, runtime libraries and compiler lowering must not emit them"
+   "restriction": "guest code, runtime libraries and compiler lowering must not emit them at any VLEN"
   }
  ],
  "sys22_diagnostic_exception": "Advancing to width N+1 after capturing width N's full failure receipt and root-cause diagnosis is a Phase-1 supplied-BL diagnostic characterization exception while width N's full-RVV G1/TT-03/TT-04 qualification gates remain open (FAIL).",
@@ -699,6 +699,6 @@
  ],
  "aggregate": {
   "path": "readiness_matrix.json",
-  "sha256": "ef3ba1ced6ef5464920a1a2af7113e0d57df2f2f511016c74e06fdec8da385b9"
+  "sha256": "a79f13be019b7e5c77d70eb6fb0fa11e0c7c4f3e0c8fb6cff3018c2ecbbc6c9b"
  }
 }

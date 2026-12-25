@@ -1369,16 +1369,17 @@ def test_readiness_matrix():
 
 def test_readiness_matrix_discloses_the_upstream_vector_memory_errata():
     """MICROARCH_HW_SPEC section 3, HW-SAFE-01: the CPU readiness matrix and the full-RVV qualification records retain and
-    disclose both upstream Ocelot errata, with the software restriction."""
-    spec = re.search(r"\*\*HW-SAFE-01 Known Upstream Ocelot Vector-Memory Errata[^\n]*", _spec_section("MICROARCH_HW_SPEC.md", 3)).group(0)
+    disclose both upstream Ocelot errata, with the software restriction of SPE-581 (vlseg loads at VLEN >= 512; indexed loads
+    and stores with narrow indices in more than one register at any VLEN)."""
+    spec = _spec_section("MICROARCH_HW_SPEC.md", 3).replace("`", "").split("HW-SAFE-01 Known Upstream Ocelot Vector-Memory Errata", 1)[1]
+    assert all(x in spec for x in ("vlseg", "VLEN >= 512", "EEW < SEW", "EMUL > 1", "MUST NOT emit"))
     m = _json("readiness_matrix.json")
     by = {i["id"]: i for i in m["items"]}
     errata = {e["id"]: e for e in m["known_upstream_errata"]}
     assert set(errata) == {"OCELOT-ERR-VLSEG-LOAD", "OCELOT-ERR-NARROW-INDEX"}
-    listed = re.search(r"\(specifically ([^;]*);", spec).group(1)
-    assert errata["OCELOT-ERR-VLSEG-LOAD"]["spec_shapes"] == re.findall(r"`(vlseg[^`]*)`", listed)
-    assert errata["OCELOT-ERR-NARROW-INDEX"]["spec_shapes"] == [
-        "%s %s" % x for x in re.findall(r"`(vsuxei\d+)` on `(e\d+/m\d)`", spec)]
+    assert errata["OCELOT-ERR-VLSEG-LOAD"]["forbidden"] == "every vlseg load at VLEN >= 512"
+    assert errata["OCELOT-ERR-NARROW-INDEX"]["forbidden"] == \
+        "every vluxei / vloxei / vsuxei / vsoxei with index EEW < SEW and index EMUL > 1, at any VLEN"
     for eid, e in errata.items():
         assert "not fixed" in e["status"] and "MUST NOT emit" in e["software_restriction"] and e["evidence"], eid
         for row in e["affects"]:
