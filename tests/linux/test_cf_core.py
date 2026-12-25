@@ -1,6 +1,7 @@
 """/dev/cacheflex policy core (linux/driver/cf_core.c) on the host: the exact C the kernel module
 links, exercised by tests/linux/cf_core_unit.c under AddressSanitizer (OSK-T01..T10 policy:
-ABI version, geometry, quotas, cross-process way isolation, handle generations, copy bounds)."""
+ABI version, ioctl error precedence ABI-LNX-04, geometry, quotas, cross-process way isolation,
+handle generations, copy bounds)."""
 import re
 
 from conftest import run_exe
@@ -12,5 +13,5 @@ def test_cf_core_unit(host_build, asan_flags):
     out = r.stdout + r.stderr
     assert r.returncode == 0, out[-4000:]
     assert re.search(r"^PASS: 0 failure\(s\)$", r.stdout, re.M), out[-2000:]
-    assert len(re.findall(r"^ok   ", r.stdout, re.M)) >= 40, out[-2000:]
+    assert len(re.findall(r"^ok   ", r.stdout, re.M)) >= 60, out[-2000:]
     assert not re.search(r"^FAIL ", r.stdout, re.M), out[-2000:]

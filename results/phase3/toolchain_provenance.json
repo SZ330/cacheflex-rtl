@@ -1,0 +1,114 @@
+{
+ "record": "cacheflex-phase3-toolchain-provenance/1",
+ "date_utc": "2026-12-25",
+ "purpose": "Conda package identity of the guest cross-toolchain behind the published G5L-RTL receipts (BUILD_REPRO_SPEC.md section 4, LNX-023). Those receipts name the compiler version and toolchain hash and bind the bundle manifest, but were written before the packages were pinned. They are immutable, so the packages are recorded here.",
+ "bundle_manifest_sha256": "15ca3f7341c19475fd6e9ab431cef140beb2810c7523620c71fdbe0aa299c740",
+ "published_manifests": {
+  "128": "results/phase3/vlen_128/run/bundle_manifest.json",
+  "256": "results/phase3/vlen_256/run/bundle_manifest.json",
+  "512": "results/phase3/vlen_512/run/bundle_manifest.json",
+  "1024": "results/phase3/vlen_1024/run/bundle_manifest.json",
+  "2048": "results/phase3/vlen_2048/run/bundle_manifest.json"
+ },
+ "recorded_at_build_time": {
+  "compiler_path": "/workspace/.conda/pkgs/riscv-tools-1.0.3-0_h1234567_ga1b1b14/riscv-tools/bin/riscv64-unknown-linux-gnu-gcc",
+  "compiler_sha256": "21bd10dbea240af3d5f12d5270dc4b4d3fdc3389467846ce276ef980db007053",
+  "toolchain_sha256": "cfe99233976bc6a1256fa120fa5b461a452b5abf612607b4aeb0b30cc236c390"
+ },
+ "not_recorded_at_build_time": "the conda package names, versions and archive hashes, and the mpfr, gmp, mpc and flex library packages",
+ "packages": {
+  "compiler": {
+   "package": "riscv-tools",
+   "path": "/workspace/.conda/pkgs/riscv-tools-1.0.3-0_h1234567_ga1b1b14/riscv-tools/bin/riscv64-unknown-linux-gnu-gcc",
+   "sha256": "21bd10dbea240af3d5f12d5270dc4b4d3fdc3389467846ce276ef980db007053",
+   "version": "12.2.0"
+  },
+  "packages": [
+   {
+    "archive": "riscv-tools-1.0.3-0_h1234567_ga1b1b14.conda",
+    "archive_sha256": "8716699011df2900f8f20abcec16a0c08e821cfbe7fc2dad4fc369e483d8ed49",
+    "archive_verified": true,
+    "build": "0_h1234567_ga1b1b14",
+    "channel": "ucb-bar/linux-64",
+    "name": "riscv-tools",
+    "version": "1.0.3"
+   },
+   {
+    "archive": "mpfr-4.2.2-ha2cb11d_1.conda",
+    "archive_sha256": "0be79ef2ee536e0c5d3ddb4a52bbae9f26d08560623299f33db2f4c4a17c525a",
+    "archive_verified": true,
+    "build": "ha2cb11d_1",
+    "channel": "conda-forge/linux-64",
+    "library": {
+     "needed_by": "cc1",
+     "path": "/workspace/.conda/pkgs/mpfr-4.2.2-ha2cb11d_1/lib/libmpfr.so.6",
+     "sha256": "3c17d6de615c27377c6a2fb2dd273f7ce2271a8a08e8c0cf0688f428c36d258f"
+    },
+    "name": "mpfr",
+    "version": "4.2.2"
+   },
+   {
+    "archive": "gmp-6.3.0-hfd2156b_3.conda",
+    "archive_sha256": "f36c336efc874f346a53a9011f67e997f9faac505562cc18c13b6d399cfe61c7",
+    "archive_verified": true,
+    "build": "hfd2156b_3",
+    "channel": "conda-forge/linux-64",
+    "library": {
+     "needed_by": "cc1",
+     "path": "/workspace/.conda/pkgs/gmp-6.3.0-hfd2156b_3/lib/libgmp.so.10",
+     "sha256": "71a072c91addce36c8abd431c35a0662f942bd373b04305f06d4878066323f87"
+    },
+    "name": "gmp",
+    "version": "6.3.0"
+   },
+   {
+    "archive": "mpc-1.4.1-ha2cb11d_0.conda",
+    "archive_sha256": "ab81712f560a055277a23435b17c113e4aa8b2b15d31042dbc959e236cc5c528",
+    "archive_verified": true,
+    "build": "ha2cb11d_0",
+    "channel": "conda-forge/linux-64",
+    "library": {
+     "needed_by": "cc1",
+     "path": "/workspace/.conda/pkgs/mpc-1.4.1-ha2cb11d_0/lib/libmpc.so.3",
+     "sha256": "68424e14d2393007e2eed9db58c19a022ddd91c7f22b10ab3e87d9c48ddaecc3"
+    },
+    "name": "mpc",
+    "version": "1.4.1"
+   },
+   {
+    "archive": "flex-2.6.4-h58526e2_1004.tar.bz2",
+    "archive_sha256": "5a6dba5af1127e859eefd68e77b7af062b42f85401efbb43a970da977ba3e344",
+    "archive_verified": true,
+    "build": "h58526e2_1004",
+    "channel": "conda-forge/linux-64",
+    "library": {
+     "needed_by": "ar, ranlib",
+     "path": "/workspace/.conda/pkgs/flex-2.6.4-h58526e2_1004/lib/libfl.so.2",
+     "sha256": "e6d9e88faa0bcbc650ea0a3a50efaca42e8af2733000f6fb4fe0d84897cad8e7"
+    },
+    "name": "flex",
+    "version": "2.6.4"
+   }
+  ]
+ },
+ "rebuild": {
+  "what": "clean build of the qualified sources (linux/ and sw/ of commit b9adf25, with the current linux/scripts, linux/env.sh and linux/toolchain.lock.json) with exactly these packages",
+  "manifest": "results/phase3/diagnostics/bundle_reproduction/bundle_manifest.json",
+  "manifest_sha256": "a26e668d24cbef84d6fbc2509002022e3d6851ad2431e3dd1b80d9be0d1028e0",
+  "artifacts_identical": {
+   "busybox": true,
+   "dram_image": true,
+   "driver_module": true,
+   "dtb": true,
+   "initramfs": true,
+   "kernel_image": true,
+   "loadmem_hex": true,
+   "opensbi_fw_payload": false,
+   "opensbi_fw_payload_bin": true,
+   "system_map": true,
+   "vmlinux": true
+  },
+  "user_elves_identical": true,
+  "note": "dram_image is the image the simulators loaded. opensbi_fw_payload (the ELF) differs only in the build path inside its debug information; after strip both files are identical, and so is the binary made from it (opensbi_fw_payload_bin)."
+ }
+}

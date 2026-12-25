@@ -1,5 +1,5 @@
 /*
- * /dev/cacheflex UAPI and libcacheflex checks (ABI-LNX-01..03, OS_LINUX_SPEC.md LNX-015..022).
+ * /dev/cacheflex UAPI and libcacheflex checks (ABI-LNX-01..04, OS_LINUX_SPEC.md LNX-015..022).
  *
  *   cf_uapi_test [--ko PATH]     run all phases (needs root to load / unload the module)
  *   cf_uapi_test --exec-probe FD HANDLE      (internal) exec target of the exec-release check
@@ -8,7 +8,8 @@
  *      no driver -> CF_ERR_NOTSUP; module load; QUERY_CAPS feature report; every other
  *      ioctl -> EOPNOTSUPP without CacheFlex hardware; version words of another major or
  *      a newer minor -> EPROTO on all seven commands; unknown command -> ENOTTY; forked
- *      child on an inherited fd -> EPERM; unprivileged user may query but not load or
+ *      child on an inherited fd -> EPERM; the error precedence of ABI-LNX-04 with requests
+ *      that are wrong in several ways at once; unprivileged user may query but not load or
  *      unload the driver; zero SPM operations in the kernel; module unload.
  * DIAG_SWMODEL (only if the module is loaded with swmodel=1, a kernel-memory SPM model on
  *      hardware without CacheFlex): the policy paths that need a working backend - handle
@@ -102,6 +103,82 @@ static void all_cmds(int fd, uint32_t ver, int expect, const char *name)
 		  ver, r[0], r[1], r[2], r[3], r[4], r[5], r[6], expect);
 }
 
+static const struct { unsigned long cmd; const char *name; } cmds[7] = {
+	{ CF_IOC_QUERY_CAPS, "QUERY_CAPS" }, { CF_IOC_ALLOC, "ALLOC" }, { CF_IOC_COPY_IN, "COPY_IN" },
+	{ CF_IOC_COPY_OUT, "COPY_OUT" }, { CF_IOC_FENCE, "FENCE" }, { CF_IOC_RELEASE, "RELEASE" },
+	{ CF_IOC_STATUS, "STATUS" },
+};
+
+/* every command on the same argument pointer: 1 if QUERY_CAPS returns caps and the other six return rest */
+static int all_on(int fd, void *arg, int caps, int rest, const char *what)
+{
+	int i, r, ok = 1;
+
+	for (i = 0; i < 7; i++) {
+		r = rawio(fd, cmds[i].cmd, arg);
+		if (r != (i ? rest : caps)) {
+			ok = 0;
+			printf("@@CF KV %s %s %s=%d (expect %d)\n", test, what, cmds[i].name, r, i ? rest : caps);
+		}
+	}
+	fflush(stdout);
+	return ok;
+}
+
+/* ABI-LNX-04 without a backend: each request is wrong in several ways and the first step decides */
+static void precedence(int fd)
+{
+	long pg = sysconf(_SC_PAGESIZE);
+	uint8_t *m = mmap(NULL, 2 * pg, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	uint32_t *edge = (uint32_t *)(m + pg - 4);	/* a version word whose struct continues in the hole */
+	void *hole = m + pg;
+	struct cf_caps *ro;
+	int status = 0, r, ok;
+	pid_t pid;
+
+	munmap(hole, pg);
+
+	/* 2 before 3: an unreadable version word is EFAULT although there is no hardware either */
+	ok = all_on(fd, NULL, -EFAULT, -EFAULT, "null") & all_on(fd, hole, -EFAULT, -EFAULT, "unmapped");
+	cfl_check(test, "order_unreadable_version_efault", ok, "all seven on NULL and on an unmapped page -> EFAULT");
+	/* 2 before 5: only the version word is readable and it is wrong */
+	*edge = 0x00020000u;
+	cfl_check(test, "order_bad_version_before_payload", all_on(fd, edge, -EPROTO, -EPROTO, "edge_major2"),
+		  "major 2 in the last word before an unmapped page -> EPROTO");
+	/* 3 before 5: a good version word, no hardware, unreadable payload; QUERY_CAPS cannot return its 32 bytes */
+	*edge = CF_UAPI_VERSION;
+	cfl_check(test, "order_no_hw_before_payload", all_on(fd, edge, -EFAULT, -EOPNOTSUPP, "edge_1_0"),
+		  "version 1.0 in the last word before an unmapped page -> EOPNOTSUPP, QUERY_CAPS -> EFAULT");
+	/* 3: QUERY_CAPS succeeds only if the response reaches the caller */
+	ro = (struct cf_caps *)m;
+	memset(ro, 0, sizeof(*ro));
+	ro->abi_version = CF_UAPI_VERSION;
+	mprotect(m, pg, PROT_READ);
+	r = rawio(fd, CF_IOC_QUERY_CAPS, ro);
+	cfl_check(test, "query_caps_copy_out_efault", r == -EFAULT && ro->max_l2_ways == 0,
+		  "request on a read-only page -> %d", r);
+
+	/* 1 before everything: a forked child on the inherited fd, whatever it passes */
+	pid = fork();
+	if (pid == 0) {
+		struct cf_ioc_status good;
+
+		memset(&good, 0, sizeof(good));
+		good.uapi_version = CF_UAPI_VERSION;
+		ok = all_on(fd, &good, -EPERM, -EPERM, "inherited_good") & all_on(fd, NULL, -EPERM, -EPERM, "inherited_null") &
+		     all_on(fd, hole, -EPERM, -EPERM, "inherited_unmapped");
+		good.uapi_version = 0x00020000u;
+		ok &= all_on(fd, &good, -EPERM, -EPERM, "inherited_major2");
+		r = rawio(fd, _IOWR(CF_IOC_TYPE, 8, struct cf_caps), NULL);
+		_exit(ok && r == -EPERM ? 0 : 1);
+	}
+	waitpid(pid, &status, 0);
+	cfl_check(test, "order_inherited_fd_first", WIFEXITED(status) && WEXITSTATUS(status) == 0,
+		  "inherited fd with a good, NULL, unmapped or major-2 request, and an unknown command -> EPERM (status=0x%x)",
+		  status);
+	munmap(m, pg);
+}
+
 static int t16(const char *ko)
 {
 	char feat[1024];
@@ -155,6 +232,7 @@ static int t16(const char *ko)
 	cfl_check(test, "wrong_size_enotty", r == -ENOTTY, "QUERY_CAPS with a 64 B size -> %d", r);
 	r = rawio(fd, CF_IOC_QUERY_CAPS, NULL);
 	cfl_check(test, "null_arg_efault", r == -EFAULT, "QUERY_CAPS(NULL) -> %d", r);
+	precedence(fd);
 
 	r = cf_spm_alloc(4096, 0, &h);
 	cfl_check(test, "lib_alloc_notsup", r == CF_ERR_NOTSUP && h == CF_SPM_HANDLE_INVALID, "cf_spm_alloc=%d handle=%llu",
@@ -189,7 +267,7 @@ static int t16(const char *ko)
 	pid = fork();
 	if (pid == 0) {
 		struct cf_caps cc;
-		struct cf_ioc_alloc aa;
+		struct cf_ioc_status any;	/* the largest request: a version word, the rest zero */
 		int ufd, e1, e2, e3, e4;
 
 		if (setgid(1000) || setuid(1000))
@@ -198,26 +276,25 @@ static int t16(const char *ko)
 		memset(&cc, 0, sizeof(cc));
 		cc.abi_version = CF_UAPI_VERSION;
 		e1 = rawio(ufd, CF_IOC_QUERY_CAPS, &cc);
-		memset(&aa, 0, sizeof(aa));
-		aa.uapi_version = CF_UAPI_VERSION;
-		aa.bytes = 4096;
-		e2 = rawio(ufd, CF_IOC_ALLOC, &aa);
+		memset(&any, 0, sizeof(any));
+		any.uapi_version = CF_UAPI_VERSION;
+		e2 = all_on(ufd, &any, 0, -EOPNOTSUPP, "unprivileged");
 		e3 = load_module(ko, "");
 		e4 = unload_module();
-		printf("@@CF KV %s unprivileged uid=%d open=%d query=%d alloc=%d finit_module=%d delete_module=%d\n", test,
+		printf("@@CF KV %s unprivileged uid=%d open=%d query=%d no_hw_all_commands=%d finit_module=%d delete_module=%d\n", test,
 		       getuid(), ufd >= 0, e1, e2, e3, e4);
 		fflush(stdout);
-		_exit(ufd >= 0 && e1 == 0 && e2 == -EOPNOTSUPP && e3 == -EPERM && e4 == -EPERM ? 0 : 1);
+		_exit(ufd >= 0 && e1 == 0 && e2 && e3 == -EPERM && e4 == -EPERM ? 0 : 1);
 	}
 	waitpid(pid, &status, 0);
 	cfl_check(test, "unprivileged_user", WIFEXITED(status) && WEXITSTATUS(status) == 0,
-		  "uid 1000 may query, gets EOPNOTSUPP for ALLOC, EPERM for module load/unload (status=0x%x)", status);
+		  "uid 1000 may query, gets EOPNOTSUPP for the other six, EPERM for module load/unload (status=0x%x)", status);
 
 	show(CNT);
-	cfl_check(test, "counters", cfl_kv(CNT, "eproto", 0) >= 21 && cfl_kv(CNT, "enotsup", 0) >= 6 &&
-		  cfl_kv(CNT, "eperm", 0) >= 1 && cfl_kv(CNT, "alloc", -1) == 0,
-		  "eproto=%lld enotsup=%lld eperm=%lld alloc=%lld", cfl_kv(CNT, "eproto", 0), cfl_kv(CNT, "enotsup", 0),
-		  cfl_kv(CNT, "eperm", 0), cfl_kv(CNT, "alloc", -1));
+	cfl_check(test, "counters", cfl_kv(CNT, "eproto", 0) >= 28 && cfl_kv(CNT, "enotsup", 0) >= 18 &&
+		  cfl_kv(CNT, "eperm", 0) >= 30 && cfl_kv(CNT, "efault", 0) >= 17 && cfl_kv(CNT, "alloc", -1) == 0,
+		  "eproto=%lld enotsup=%lld eperm=%lld efault=%lld alloc=%lld", cfl_kv(CNT, "eproto", 0),
+		  cfl_kv(CNT, "enotsup", 0), cfl_kv(CNT, "eperm", 0), cfl_kv(CNT, "efault", 0), cfl_kv(CNT, "alloc", -1));
 	cfl_check(test, "zero_spm_ops", cfl_kv(KCF "/spm_ops", NULL, -1) == 0 && cfl_kv(KCF "/ctx_save", NULL, -1) == 0,
 		  "kernel spm_ops=%lld ctx_save=%lld", cfl_kv(KCF "/spm_ops", NULL, -1), cfl_kv(KCF "/ctx_save", NULL, -1));
 
@@ -325,6 +402,32 @@ static int diag_swmodel(const char *ko, const char *self)
 	q.reserved[1] = 5;
 	r = rawio(fd, CF_IOC_ALLOC, &q);
 	cfl_check(test, "reserved_einval", r == -EINVAL, "reserved[1]=5 -> %d", r);
+
+	/* ABI-LNX-04 with a backend: the payload is copied last, after the version check */
+	two = mmap(NULL, 2 * pg, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	munmap(two + pg, pg);
+	*(uint32_t *)(two + pg - 4) = CF_UAPI_VERSION;
+	ok = all_on(fd, two + pg - 4, -EFAULT, -EFAULT, "edge_1_0");
+	*(uint32_t *)(two + pg - 4) = 0x00020000u;
+	ok &= all_on(fd, two + pg - 4, -EPROTO, -EPROTO, "edge_major2");
+	cfl_check(test, "order_payload_last", ok, "unreadable payload -> EFAULT with version 1.0, EPROTO with major 2");
+	munmap(two, pg);
+
+	/* step 4 of ABI-LNX-04 rejects nobody: the seven commands need no privilege */
+	pid = fork();
+	if (pid == 0) {
+		int ufd, e1, e2;
+
+		if (setgid(1000) || setuid(1000))
+			_exit(2);
+		ufd = open(CF_UAPI_DEVICE, O_RDWR | O_CLOEXEC);
+		e1 = alloc(ufd, 64, &b);
+		e2 = release(ufd, b.handle, 0);
+		_exit(e1 == 0 && e2 == 0 ? 0 : 1);
+	}
+	waitpid(pid, &status, 0);
+	cfl_check(test, "unprivileged_owner_alloc_release", WIFEXITED(status) && WEXITSTATUS(status) == 0,
+		  "uid 1000 on its own fd (status=0x%x)", status);
 
 	/* user VA pinning: a bad page anywhere in the range fails before any byte moves */
 	two = mmap(NULL, 2 * pg, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

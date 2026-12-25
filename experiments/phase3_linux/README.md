@@ -43,9 +43,11 @@ Every run cell also requires a clean simulator run: the harness `RESULT verdict=
 `tests/linux/test_receipt_pipeline.py` checks this on synthetic logs.
 
 `make rtl-linux-N` (`scripts/run_rtl.sh linux N`) remains the CacheFlex-profile flow (G5C-RTL).
-It still writes a BLOCKED receipt: the Phase-2 CacheFlex RTL has landed, but its G3 gate is open and the G5C flow script `scripts/flows/rtl_linux.sh` does not exist yet.
+It still writes a BLOCKED receipt: the Phase-2 CacheFlex RTL has landed, but its G3 gate is open and the G5C flow script `scripts/flows/rtl_linux.sh` does not exist yet. That script and the G5C-RTL runs belong to `Phase3-Linux-CF-RTL` (`SPEC.md` §6, `SYS-19`).
 
 ## Status and cost
+
+**The published receipts cover bundle `15ca3f7341c1`, not the current driver.** `ISA_ABI_SPEC.md` §5 fixed the order of the `/dev/cacheflex` error checks (`ABI-LNX-04`) after these runs. `linux/driver` and `cf_uapi_test` now follow it, so a bundle built today has another driver, test ELF and initramfs. Its kernel `Image`, BusyBox and OpenSBI code are the same. The new bundle passes the new checks on Spike (`results/phase3/diagnostics/abi_lnx_04`), but no RTL simulation has run it. New `LNX-T16` receipts require those checks, so the old runs would no longer give a PASS for that cell.
 
 | VLEN | run | result |
 |---|---|---|
@@ -59,9 +61,11 @@ In total, 80 cells PASS (16 per width) and 50 are BLOCKED (10 per width). 512, 1
 
 A first attempt at 512, 1024 and 2048 (`g5l_vlen<N>_a`, 2026-12-23 04:33Z) was killed from outside at about 05:43Z when the coordination system restarted. It has no RTL message and no verdict.
 
-All five Phase-1 configurations generate a byte-identical hardware DTS, so one bundle serves every width. `bundle_manifest.json` records the Chipyard commit, so a bundle rebuilt after an RTL-only Chipyard change gets another manifest hash than `15ca3f7341c1`. Compare the artifact hashes in the manifest instead.
+All five Phase-1 configurations generate a byte-identical hardware DTS, so one bundle serves every width. `bundle_manifest.json` records the Chipyard commit, so a bundle rebuilt after an RTL-only Chipyard change gets another manifest hash than `15ca3f7341c1`. Compare the artifact hashes in the manifest instead. A clean build of the qualified sources (commit `b9adf25`) gives the same `dram_image`, the image the simulators load, bit for bit (`results/phase3/diagnostics/bundle_reproduction`). Only `opensbi_fw_payload` differs, by the build path in its debug information.
 
-These results are for the Phase-1 BL RTL, Ocelot `419cb949`. The vector `vstart` fix that landed on 2026-12-25 (Ocelot `feb6947c`) is not in these simulators, and no G5L-RTL boot has run on it. Its BL changes act only when a vector load or store holds the D-cache port. This guest executes neither (`rv64imafdc` user code, user vector use traps with SIGILL, `rvv=off` in the kernel), so the results should carry over, but that is from reading the diff, not from a run. A claim about the newer RTL needs new simulators and new runs. Each receipt takes its Chipyard and Ocelot revisions from the `results/phase1/vlen_N/build_receipt.json` that names the simulator's sha256 (from git history if that file has since been replaced), not from the checked-out tree. `make_receipts.py` refuses a simulator that no such receipt names.
+The guest toolchain is pinned in `linux/toolchain.lock.json`. `bundle.py` refuses any other, and new receipts list its conda packages (`tools.guest_toolchain_packages`). The published receipts are older than those pins and stay as they are; `results/phase3/toolchain_provenance.json` records the packages for them.
+
+These results are for the Phase-1 BL RTL, Ocelot `419cb949`. The vector `vstart` fix that landed on 2026-12-25 (Ocelot `feb6947c`) is not in these simulators, and no G5L-RTL boot has run on it. `SPEC.md` §4 lets the receipts stand: they are bound to the simulator that ran, and a BL change that acts only while a vector memory operation is in flight needs no rerun. This guest executes none (`rv64imafdc` user code, user vector use traps with SIGILL, `rvv=off` in the kernel). That the fix is inert here is from reading the diff (decision R13), not from a run. Each receipt takes its Chipyard and Ocelot revisions from the `results/phase1/vlen_N/build_receipt.json` that names the simulator's sha256 (from git history if that file has since been replaced), not from the checked-out tree. `make_receipts.py` refuses a simulator that no such receipt names.
 
 Do not quote the `l2bench` times as L2 latency. The cell checks correctness (checksums), and each working set is timed once over 512 accesses. One interruption of about 120 us (12,500 cycles), most likely a kernel timer tick, lands in some samples: in the 1 MiB loop at VLEN 256 and 512 (58 cycles per access instead of 34 to 35), and at 256 KiB between the clock and cycle-counter reads at 128 and 2048 (287 and 290 us instead of 167 to 168, with cycles per access unchanged). Samples without it agree across the widths: 13 to 14 cycles per access at 16 KiB, 30 at 256 KiB and 34 to 35 at 1 MiB.
 
@@ -78,7 +82,7 @@ python3 experiments/phase3_linux/scripts/summarize.py      # once; it also takes
 ```
 Concurrent runs of one bundle share its snapshot safely.
 
-Before an RTL run, check the bundle on Spike (`results/phase3/diagnostics/spike_precheck`), where a boot takes minutes. What Spike reproduces:
+Before an RTL run, check the bundle on Spike, where a boot takes under a minute: `scripts/spike_boot.py` (earlier results: `results/phase3/diagnostics/spike_precheck`). What Spike reproduces:
 - the MAILBOX reserved-memory failure;
 - the L1D failed-SC count, through `sc_fail_replay.py` on a Spike commit log;
 - the receipt-pipeline bugs.

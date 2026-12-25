@@ -237,8 +237,11 @@ default. The `lib` directories of these four packages of the same cache must be 
 * With the four directories set, `cc1` and `ar` load these libraries, the compiler builds a test file and `ar` reads an archive.
   `cc1` still takes `libz.so.1` and the C library from the host's `/lib64`. Without the four directories, `cc1` fails on
   `libmpfr.so.6` and `ar` on `libfl.so.2`.
-* `check-host` does not probe this toolchain yet. `BUILD_REPRO_SPEC.md` §4 assigns that extension of `scripts/lib/host_probe.py` to
-  `Phase3-Linux-Boot-Stack`.
+* `linux/toolchain.lock.json` holds these pins for the tools. `linux/scripts/bundle.py` refuses any other toolchain and records this one
+  in the bundle manifest and the receipts. `check-host` (`scripts/lib/host_probe.py`) compares the host with the pins and reports a
+  missing or different toolchain as a BLOCKED capability.
+* The published `G5L-RTL` receipts are older than the pins. `results/phase3/toolchain_provenance.json` records the packages for them: a
+  clean build with exactly these packages gives the qualified DRAM image bit for bit.
 * `/opt/tools/riscv-tools` also has a `riscv64-unknown-linux-gnu-gcc`. It is GCC 9.2.0, not this package, and must
   not be used for Phase-3 artifacts.
 

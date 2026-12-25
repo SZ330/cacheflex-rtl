@@ -38,6 +38,11 @@ FM = ROOT / "3rdparty/chipyard/software/firemarshal"
 CY = ROOT / "3rdparty/chipyard"
 SOURCE_DATE_EPOCH = 1798761600  # 2027-01-01T00:00:00Z: fixed build timestamp (kernel, cpio, BusyBox)
 BUILD_USER, BUILD_HOST = "cacheflex", "user-phase3"
+# The "#N" of the kernel version string.  Kbuild counts the links of one output directory in .version, so a clean
+# build would not match the Image of the qualified bundle, which was that directory's seventh.  step_kernel seeds the
+# counter.  KBUILD_BUILD_VERSION is no substitute: it also fills the banner that Kbuild compiles before the number is
+# known ("# @..."), which moves every later address.
+BUILD_VERSION = 7
 
 # memory_map.dram_layout (contracts/interface_registry.json)
 DRAM_BASE = 0x80000000
@@ -75,11 +80,10 @@ def env() -> dict:
     out = subprocess.run(["bash", "-c", 'source "$1" && env -0', "_", str(LINUX_DIR / "env.sh")],
                          capture_output=True, check=True).stdout
     e = dict(kv.split("=", 1) for kv in out.decode().split("\0") if "=" in kv)
-    for k in ("KBUILD_BUILD_TIMESTAMP", "KBUILD_BUILD_USER", "KBUILD_BUILD_HOST"):
-        e.pop(k, None)
     e["SOURCE_DATE_EPOCH"] = str(SOURCE_DATE_EPOCH)
     e["KBUILD_BUILD_TIMESTAMP"] = "@%d" % SOURCE_DATE_EPOCH
     e["KBUILD_BUILD_USER"], e["KBUILD_BUILD_HOST"] = BUILD_USER, BUILD_HOST
+    e.pop("KBUILD_BUILD_VERSION", None)
     e["LC_ALL"] = "C"
     e.pop("MAKEFLAGS", None)
     e.pop("MFLAGS", None)
@@ -149,7 +153,21 @@ def patch_set(pdir: pathlib.Path):
     return patches, ents, sha256_bytes(lines.encode())
 
 
+def guest_toolchain_identity(c: Ctx) -> dict:
+    """the pinned conda toolchain (linux/toolchain.lock.json) as it is on this host; refuses anything else"""
+    sys.path.insert(0, str(LINUX_DIR / "scripts"))
+    import guest_toolchain  # noqa: E402
+    ident = guest_toolchain.identify(c.env["P3_CONDA_PKGS"])
+    if ident["compiler"]["path"] != c.cross + "gcc":
+        ident["problems"].append("P3_CROSS selects %sgcc, pinned %s" % (c.cross, ident["compiler"]["path"]))
+    if ident["problems"]:
+        raise SystemExit("bundle: not the pinned guest toolchain (linux/toolchain.lock.json):\n  "
+                         + "\n  ".join(ident["problems"]))
+    return {k: ident[k] for k in ("compiler", "packages")}
+
+
 def step_sources(c: Ctx):
+    guest_toolchain_identity(c)
     lock = json.loads((LINUX_DIR / "sources.lock.json").read_text())
     cy_sha = git("rev-parse", "HEAD", cwd=CY)
     fm_link = gitlink(CY, "software/firemarshal")
@@ -240,7 +258,13 @@ def step_kernel(c: Ctx):
     if (b / ".config").read_text() != pinned.read_text():
         diff = subprocess.run(["diff", str(pinned), str(b / ".config")], capture_output=True, text=True).stdout
         raise SystemExit("kernel: pinned .config drifts under olddefconfig (regenerate with `kconfig`):\n" + diff[:3000])
+    uts = b / "include/generated/utsversion.h"
+    if uts.exists() and '"#%d ' % BUILD_VERSION not in uts.read_text():
+        (b / "vmlinux").unlink(missing_ok=True)     # linked with another number: link again
+    (b / ".version").write_text("%d\n" % (BUILD_VERSION - 1))
     c.kmake("kernel", "Image", "modules", append=True)
+    if '"#%d ' % BUILD_VERSION not in uts.read_text():
+        raise SystemExit("kernel: linked as %s, not #%d" % (uts.read_text().strip(), BUILD_VERSION))
     img = b / "arch/riscv/boot/Image"
     print("kernel: %s (%d bytes) sha256 %s" % (img, img.stat().st_size, sha256_file(img)))
 
@@ -493,6 +517,7 @@ def step_manifest(c: Ctx):
                                                "commit", "commit_note", "components", "toolchain_sha256")}
         except ValueError as e:
             raise SystemExit("manifest: toolchain identity: %s" % e)
+    tc["conda"] = guest_toolchain_identity(c)
     htif = json.loads((c.bundle / "htif.json").read_text())
     kcfg = LINUX_DIR / "kernel/config"
     man = {

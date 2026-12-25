@@ -43,6 +43,10 @@ CacheFlex spm_fault (cause 24) delegated to S-mode: no (medeleg[24] not writable
 """
 
 
+ABI_LNX_04 = ("order_unreadable_version_efault", "order_bad_version_before_payload", "order_no_hw_before_payload",
+              "query_caps_copy_out_efault", "order_inherited_fd_first")
+
+
 def user_lines(gemm, attn):
     out = ["@@CF PID1 pid=1 comm=init cmdline=earlycon=sbi console=hvc0 rdinit=/init",
            "@@CF STAGE pid1 uptime=0.12",
@@ -71,7 +75,8 @@ def user_lines(gemm, attn):
             "[    1.000000] cacheflex: /dev/cacheflex UAPI 1.0 backend=none (no CacheFlex hardware: fail closed)"]
     out += ["@@CF BEGIN T16 pid=35 uid=0"]
     out += ["@@CF CHECK T16 check%02d PASS ok" % i for i in range(30)]
-    out += ["@@CF CHECK T16 zero_spm_ops PASS spm_ops=0", "@@CF RESULT T16 PASS checks=31 failed=0",
+    out += ["@@CF CHECK T16 %s PASS ok" % n for n in ABI_LNX_04]
+    out += ["@@CF CHECK T16 zero_spm_ops PASS spm_ops=0", "@@CF RESULT T16 PASS checks=36 failed=0",
             "@@CF BEGIN DIAG_SWMODEL", "@@CF RESULT DIAG_SWMODEL PASS checks=40 failed=0", "@@CF EXIT uapi rc=0",
             "@@CF LIBCAPS name=/usr/bin/cf_hello.dyn rc=0 (ok) abi_version=0x00010000 flags=0x1",
             "@@CF EXIT uapi_dynamic_caps rc=0"]
@@ -103,7 +108,7 @@ HARNESS_PASS = "verdict=PASS exit_code=0 cycles=123456789 wall_s=3600.0 khz=3.0 
 
 
 def synth_run(tmp: pathlib.Path, workload, drop=(), vlen=128, harness=HARNESS_PASS, rtl_console=(),
-              simulator_sha=None):
+              simulator_sha=None, conda=None):
     bundle = tmp / "bundle"
     bundle.mkdir(parents=True)
     h = "1" * 64
@@ -119,6 +124,8 @@ def synth_run(tmp: pathlib.Path, workload, drop=(), vlen=128, harness=HARNESS_PA
                    "errata": ["ocelot_sfence_addr"]},
         "layout": {"kernel": "0x80200000", "dtb": "0x88000000"},
     }
+    if conda:
+        man["toolchains"]["conda"] = conda
     (bundle / "bundle_manifest.json").write_text(json.dumps(man))
     run = tmp / "run"
     run.mkdir()
@@ -213,6 +220,7 @@ def test_order_check_refuses_out_of_order_width(tmp_path):
     ("errata ocelot_sfence_addr", "LNX-T01"),
     ("@@CF KCOUNTER spm_ops", "LNX-T15"),
     ("@@CF RESULT T16", "LNX-T16"),
+    ("order_inherited_fd_first", "LNX-T16"),        # a guest from before ABI-LNX-04
     ("@@CF EXIT attn_t04 rc", "LNX-T04/attention"),
 ])
 def test_missing_evidence_is_fail_not_pass(tmp_path, guest_workload_lines, drop, cell):
@@ -317,6 +325,18 @@ def test_receipts_name_the_rtl_of_the_simulator(tmp_path, guest_workload_lines):
         for k in ("chipyard", "ocelot"):
             assert x["source_revisions"][k] == p1["source_revisions"][k], (cell, k)
         assert x["tools"]["simulator"] == p1["tools"]["simulator"], cell
+
+
+def test_receipts_record_the_guest_toolchain_packages(tmp_path, guest_workload_lines):
+    conda = {"compiler": {"path": "/pkgs/x-gcc", "sha256": "4" * 64},
+             "packages": [{"name": "riscv-tools", "version": "1.0.3", "archive_sha256": "5" * 64}]}
+    (tmp_path / "new").mkdir()
+    assert make(synth_run(tmp_path / "new", guest_workload_lines, conda=conda), tmp_path / "new/results").returncode == 0
+    assert all(x["tools"]["guest_toolchain_packages"] == conda for x in receipts(tmp_path / "new/results").values())
+    # a manifest from before the pins: recorded as unknown, never filled in from this host
+    (tmp_path / "old").mkdir()
+    assert make(synth_run(tmp_path / "old", guest_workload_lines), tmp_path / "old/results").returncode == 0
+    assert all(x["tools"]["guest_toolchain_packages"] is None for x in receipts(tmp_path / "old/results").values())
 
 
 def test_a_replaced_phase1_build_is_found_in_history(tmp_path, make_receipts_module):

@@ -2,8 +2,7 @@
 /* /dev/cacheflex policy core; see cf_core.h (shared by the module and host tests) */
 #include "cf_core.h"
 
-#define CFC_VERSION_MAJOR	1u	/* CF_UAPI_VERSION 0x00010000: major 1, minor 0 */
-#define CFC_VERSION_MINOR	0u
+#define CFC_VERSION		0x00010000u	/* CF_UAPI_VERSION: major 1, minor 0 */
 
 #ifdef __KERNEL__
 #include <linux/string.h>
@@ -32,11 +31,38 @@ int cfc_init(struct cfc_state *s, const struct cfc_geom *g)
 	return 0;
 }
 
+int cfc_version_compat(cfc_u32 version, cfc_u32 supported)
+{
+	return version >> 16 == supported >> 16 && (version & 0xffffu) <= (supported & 0xffffu) ? 0 : -EPROTO;
+}
+
 int cfc_check_version(cfc_u32 version)
 {
-	cfc_u32 major = version >> 16, minor = version & 0xffffu;
+	return cfc_version_compat(version, CFC_VERSION);
+}
 
-	return major == CFC_VERSION_MAJOR && minor <= CFC_VERSION_MINOR ? 0 : -EPROTO;
+int cfc_check_request(const struct cfc_request *r, cfc_copy_in_fn copy_in, void *buf)
+{
+	cfc_u32 version;
+	int err;
+
+	if (!r->owner)
+		return -EPERM;
+	if (!r->bytes)
+		return -ENOTTY;
+	if (copy_in(&version, r->uaddr, sizeof(version)))
+		return -EFAULT;
+	err = cfc_check_version(version);
+	if (err)
+		return err;
+	memcpy(buf, &version, sizeof(version));
+	if (r->query)
+		return 0;
+	if (!r->backend)
+		return -EOPNOTSUPP;
+	if (copy_in((char *)buf + sizeof(version), r->uaddr + sizeof(version), r->bytes - (cfc_u32)sizeof(version)))
+		return -EFAULT;
+	return 0;
 }
 
 int cfc_reserved_zero(const cfc_u64 *r, unsigned int n)

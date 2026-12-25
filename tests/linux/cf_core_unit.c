@@ -24,6 +24,94 @@ static int failures;
 
 static const struct cfc_geom ref = { 8, 65536, 1, 7, 4 };
 
+/*
+ * Fake user memory for cfc_check_request: only the first `readable` bytes at UADDR are
+ * mapped.  Records what the check read, so the tests see the order, not just the errno.
+ */
+#define UADDR 0x1000u
+static unsigned char umem[64];
+static cfc_u32 readable, version_reads, payload_reads;
+
+static int fake_copy_in(void *dst, cfc_u64 uaddr, cfc_u32 bytes)
+{
+	if (uaddr == UADDR)
+		version_reads++;
+	else
+		payload_reads++;
+	if (uaddr < UADDR || uaddr + bytes > UADDR + readable)
+		return -EFAULT;
+	memcpy(dst, umem + (uaddr - UADDR), bytes);
+	return 0;
+}
+
+/* one request over the fake memory; out receives the kernel copy */
+static int request(int owner, int query, int backend, cfc_u32 bytes, cfc_u32 version, cfc_u32 mapped, void *out)
+{
+	struct cfc_request r = { owner, query, backend, bytes, UADDR };
+	unsigned int i;
+
+	for (i = 0; i < sizeof(umem); i++)
+		umem[i] = (unsigned char)(0x40 + i);
+	memcpy(umem, &version, sizeof(version));
+	readable = mapped;
+	version_reads = payload_reads = 0;
+	return cfc_check_request(&r, fake_copy_in, out);
+}
+
+static void check_precedence(void)
+{
+	const cfc_u32 v = 0x00010000u, v2 = 0x00020000u, newer = 0x00010001u;
+	unsigned char k[64];
+	int r;
+
+	/* 1: fd ownership, before any user byte is read and whatever else is wrong */
+	r = request(0, 0, 1, 64, v, 64, k);
+	CHECK(r == -EPERM && !version_reads, "inherited fd, good request -> EPERM, nothing read (%d)", r);
+	r = request(0, 0, 0, 64, v, 0, k);
+	CHECK(r == -EPERM && !version_reads, "inherited fd, unreadable pointer -> EPERM, not EFAULT (%d)", r);
+	r = request(0, 0, 0, 64, v2, 64, k);
+	CHECK(r == -EPERM && !version_reads, "inherited fd, other major -> EPERM, not EPROTO (%d)", r);
+	r = request(0, 1, 0, 32, v, 32, k);
+	CHECK(r == -EPERM && !version_reads, "inherited fd, QUERY_CAPS -> EPERM (%d)", r);
+	r = request(0, 0, 0, 0, v, 64, k);
+	CHECK(r == -EPERM && !version_reads, "inherited fd, unknown command -> EPERM, not ENOTTY (%d)", r);
+	r = request(1, 0, 1, 0, v, 64, k);
+	CHECK(r == -ENOTTY && !version_reads, "owner, unknown command -> ENOTTY, nothing read (%d)", r);
+
+	/* 2: the version word, before the hardware check and the payload */
+	r = request(1, 0, 0, 64, v, 0, k);
+	CHECK(r == -EFAULT && version_reads == 1, "owner, unreadable version, no hardware -> EFAULT, not EOPNOTSUPP (%d)", r);
+	r = request(1, 1, 0, 32, v, 3, k);
+	CHECK(r == -EFAULT, "QUERY_CAPS with a partly unreadable version word -> EFAULT (%d)", r);
+	r = request(1, 0, 0, 64, v2, 4, k);
+	CHECK(r == -EPROTO && !payload_reads, "other major, no hardware, payload unreadable -> EPROTO (%d)", r);
+	r = request(1, 0, 1, 64, newer, 4, k);
+	CHECK(r == -EPROTO && !payload_reads, "newer minor, payload unreadable -> EPROTO (%d)", r);
+	r = request(1, 1, 0, 32, newer, 32, k);
+	CHECK(r == -EPROTO, "QUERY_CAPS with a newer minor -> EPROTO (%d)", r);
+
+	/* 3: absent hardware, before the payload */
+	r = request(1, 0, 0, 64, v, 4, k);
+	CHECK(r == -EOPNOTSUPP && !payload_reads, "no hardware, payload unreadable -> EOPNOTSUPP, not EFAULT (%d)", r);
+	r = request(1, 1, 0, 32, v, 4, k);
+	CHECK(r == 0 && !payload_reads, "QUERY_CAPS without hardware passes and reads only the version word (%d)", r);
+
+	/* 5: the rest of the payload, last */
+	r = request(1, 0, 1, 64, v, 63, k);
+	CHECK(r == -EFAULT && payload_reads == 1, "hardware present, last payload byte unreadable -> EFAULT (%d)", r);
+	memset(k, 0, sizeof(k));
+	r = request(1, 0, 1, 64, v, 64, k);
+	CHECK(r == 0 && !memcmp(k, umem, 64), "complete request -> 0 and the whole struct is copied (%d)", r);
+	CHECK(version_reads == 1 && payload_reads == 1, "the checked version word is not read a second time");
+
+	/* minor compatibility: 1.0 has no older minor, so check the rule against a 1.2 driver */
+	CHECK(cfc_version_compat(0x00010002u, 0x00010002u) == 0, "1.2 caller, 1.2 driver accepted");
+	CHECK(cfc_version_compat(0x00010001u, 0x00010002u) == 0, "older minor 1.1 accepted by a 1.2 driver");
+	CHECK(cfc_version_compat(0x00010000u, 0x00010002u) == 0, "older minor 1.0 accepted by a 1.2 driver");
+	CHECK(cfc_version_compat(0x00010003u, 0x00010002u) == -EPROTO, "newer minor 1.3 -> EPROTO");
+	CHECK(cfc_version_compat(0x00020000u, 0x00010002u) == -EPROTO, "major 2 with an older minor -> EPROTO");
+}
+
 int main(void)
 {
 	static struct cfc_state s;
@@ -53,6 +141,8 @@ int main(void)
 	CHECK(cfc_reserved_zero(res, 3) == 0, "zero reserved words accepted");
 	res[2] = 1;
 	CHECK(cfc_reserved_zero(res, 3) == -EINVAL, "non-zero reserved word -> EINVAL");
+
+	check_precedence();	/* ABI-LNX-04 */
 
 	/* allocation, quota, windows */
 	cfc_init(&s, &ref);

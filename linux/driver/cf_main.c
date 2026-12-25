@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
  * /dev/cacheflex - CacheFlex SPM kernel driver (OS_LINUX_SPEC.md LNX-015..022,
- * OSK-004..011; frozen UAPI contracts/generated/cacheflex_uapi.h, ABI-LNX-01..03).
+ * OSK-004..011; frozen UAPI contracts/generated/cacheflex_uapi.h, ABI-LNX-01..04).
  *
- * Every request is checked in one fixed order, before any hardware operation:
- *   copy_from_user (EFAULT) -> version word (EPROTO) -> caller is the opening
- *   process (EPERM; a forked child on an inherited fd) -> backend present
- *   (EOPNOTSUPP for everything but QUERY_CAPS) -> flags / reserved words (EINVAL)
- *   -> handle generation (EBADF) -> window and 64 B alignment (EINVAL) -> user VA
- *   pinned in full (EFAULT, zero destination bytes written) -> quota / ways (ENOSPC).
+ * Every request is checked in the order of ABI-LNX-04, before any hardware operation
+ * (steps 1 to 5 up to the payload copy are cfc_check_request() in cf_core.c):
+ *   1 the caller is the process that opened the fd (EPERM; a forked child on an
+ *     inherited fd), before any user memory is read
+ *   2 version word readable (EFAULT) and compatible (EPROTO)
+ *   3 backend present (EOPNOTSUPP for everything but QUERY_CAPS)
+ *   4 operation privilege: the seven commands need none.  The device is mode 0666; the
+ *     privileged SPM instructions are executed by this driver only, never handed out
+ *   5 rest of the request readable (EFAULT) -> flags / reserved words (EINVAL) -> handle
+ *     generation (EBADF) -> window and 64 B alignment (EINVAL) -> user VA pinned in full
+ *     (EFAULT, zero destination bytes written) -> quota / ways (ENOSPC)
  *
  * Backends:
  *   hw      - CacheFlex hardware (cacheflex_hw_key on): spm_allocate/spm_deallocate
@@ -337,7 +342,7 @@ static void cf_fill_caps(struct cf_caps *c)
 	c->flags = cf_caps_flags();
 }
 
-static long cf_count_err(long err)
+static void cf_count_err(long err)
 {
 	switch (err) {
 	case -EPROTO: cf.eproto++; break;
@@ -349,27 +354,19 @@ static long cf_count_err(long err)
 	case -ENOSPC: cf.enospc++; break;
 	case -EIO: cf.eio++; break;
 	}
-	return err;
 }
 
+/* a request cfc_check_request() admitted; QUERY_CAPS is the only one that gets here without a backend */
 static long cf_do_ioctl(struct cf_file *f, unsigned int cmd, void *buf)
 {
 	u64 owner = (u64)(uintptr_t)f;
 	struct cfc_handle *h;
 	int err;
 
-	if (cfc_check_version(*(u32 *)buf))
-		return -EPROTO;
-	if (task_tgid(current) != f->tgid)
-		return -EPERM;
-	if (cmd == CF_IOC_QUERY_CAPS) {
+	switch (cmd) {
+	case CF_IOC_QUERY_CAPS:
 		cf_fill_caps(buf);
 		return 0;
-	}
-	if (cf.backend == CF_BACKEND_NONE)
-		return -EOPNOTSUPP;
-
-	switch (cmd) {
 	case CF_IOC_ALLOC: {
 		struct cf_ioc_alloc *a = buf;
 
@@ -456,6 +453,11 @@ static long cf_do_ioctl(struct cf_file *f, unsigned int cmd, void *buf)
 	return -ENOTTY;
 }
 
+static int cf_copy_in(void *dst, u64 uaddr, u32 bytes)
+{
+	return copy_from_user(dst, (const void __user *)(uintptr_t)uaddr, bytes) ? -EFAULT : 0;
+}
+
 static long cf_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 {
 	union {
@@ -466,25 +468,34 @@ static long cf_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		struct cf_ioc_status status;
 	} u;
 	struct cf_file *f = filp->private_data;
-	size_t size = _IOC_SIZE(cmd);
+	struct cfc_request req = {
+		.owner = task_tgid(current) == f->tgid,
+		.query = cmd == CF_IOC_QUERY_CAPS,
+		.backend = cf.backend != CF_BACKEND_NONE,
+		.uaddr = arg,
+	};
 	long ret;
 
 	switch (cmd) {
 	case CF_IOC_QUERY_CAPS: case CF_IOC_ALLOC: case CF_IOC_COPY_IN: case CF_IOC_COPY_OUT:
 	case CF_IOC_FENCE: case CF_IOC_RELEASE: case CF_IOC_STATUS:
+		req.bytes = _IOC_SIZE(cmd);
 		break;
-	default:
-		return -ENOTTY;
 	}
-	if (copy_from_user(&u, (void __user *)arg, size)) {
-		cf.efault++;
-		return -EFAULT;
+	/* ABI-LNX-04 order; the request struct is copied without cf.lock held */
+	ret = cfc_check_request(&req, cf_copy_in, &u);
+	if (!ret) {
+		mutex_lock(&cf.lock);
+		ret = cf_do_ioctl(f, cmd, &u);
+		mutex_unlock(&cf.lock);
 	}
-	mutex_lock(&cf.lock);
-	ret = cf_count_err(cf_do_ioctl(f, cmd, &u));
-	mutex_unlock(&cf.lock);
-	if (!ret && (_IOC_DIR(cmd) & _IOC_READ) && copy_to_user((void __user *)arg, &u, size))
+	if (!ret && (_IOC_DIR(cmd) & _IOC_READ) && copy_to_user((void __user *)arg, &u, req.bytes))
 		ret = -EFAULT;	/* an ALLOC whose result cannot be returned is undone at close/exec */
+	if (ret) {
+		mutex_lock(&cf.lock);
+		cf_count_err(ret);
+		mutex_unlock(&cf.lock);
+	}
 	return ret;
 }
 

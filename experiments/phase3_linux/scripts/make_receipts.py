@@ -133,6 +133,12 @@ def harness_result(lines):
 
 
 # ------------------------------------------------------------------ classification
+# cf_uapi_test checks that tell the order of the ioctl checks apart (ISA_ABI_SPEC.md section 5).  A bundle older than
+# that rule has none of them, so a run of it cannot give a new LNX-T16 PASS.
+ABI_LNX_04_CHECKS = {"order_inherited_fd_first", "order_unreadable_version_efault", "order_bad_version_before_payload",
+                     "order_no_hw_before_payload", "query_caps_copy_out_efault"}
+
+
 def chk(ok, what):
     return {"check": what, "ok": bool(ok)}
 
@@ -261,6 +267,8 @@ def classify(ev, orc, man, hres):
     out["LNX-T16"] = [
         chk(t16.get("status") == "PASS" and t16.get("failed") == 0 and (t16.get("checks") or 0) >= 20,
             "cf_uapi_test RESULT T16 PASS (driver load, UAPI 1.0, fail closed, EPROTO ABI mismatch, unload)"),
+        chk(ABI_LNX_04_CHECKS <= {c["name"] for c in ev.get("checks", []) if c["test"] == "T16" and c["status"] == "PASS"},
+            "ioctl error precedence ABI-LNX-04: " + ", ".join(sorted(ABI_LNX_04_CHECKS))),
         chk(exits.get("uapi") == 0, "cf_uapi_test exits 0"),
         chk(exits.get("uapi_dynamic_caps") == 0 and ev.get("libcaps"), "shared libcacheflex cf_query_caps"),
         chk(any(d.get("backend") == "none" for d in k.get("driver_loads", [])), "driver dmesg: backend=none"),
@@ -329,6 +337,7 @@ def common(W, ev, hres, cell, status, binary_sha, klog):
     patch_hash = sha256_text("".join("%s:%s\n" % (n, srcs[n]["patch_set_sha256"]) for n in sorted(srcs)))
     elves = W.man["user_elves_sha256"]
     tc = W.man.get("toolchains", {}).get("linux_gnu_gcc", {})
+    conda = W.man.get("toolchains", {}).get("conda")    # absent from bundles built before the package pins
     p1b, p1rev = W.phase1
     run = W.runj
     rec = {
@@ -360,6 +369,7 @@ def common(W, ev, hres, cell, status, binary_sha, klog):
                            "interface_registry_sha256": sha256(ROOT / "contracts/interface_registry.json"),
                            "specs_sha256": spec.hexdigest()},
         "tools": {"compiler": tc.get("version_line"), "compiler_toolchain_sha256": tc.get("toolchain_sha256"),
+                  "guest_toolchain_packages": conda,
                   "simulator": p1b["tools"]["simulator"],
                   "simulator_sha256": run.get("simulator_sha256"), "vivado_xrt": None,
                   "host_os": "%s %s %s" % (platform.system(), platform.release(), platform.machine())},

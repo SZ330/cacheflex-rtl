@@ -42,8 +42,9 @@ export P1_OUT
 # 12.2.0 + binutils 2.39 + glibc 2.33 sysroot -- the toolchain FireMarshal builds
 # its Linux 6.2 / OpenSBI / BusyBox with.  Its cc1 links the conda mpfr/gmp/mpc
 # libraries and its ar links libfl (flex), which live next to it in the same
-# package cache.
-P3_CONDA_PKGS="${P3_CONDA_PKGS:-/workspace/.conda/pkgs}"
+# package cache.  Versions and hashes: linux/toolchain.lock.json, which bundle.py checks before
+# it builds.
+export P3_CONDA_PKGS="${P3_CONDA_PKGS:-/workspace/.conda/pkgs}"
 export P3_LINUX_TC="${P3_LINUX_TC:-$P3_CONDA_PKGS/riscv-tools-1.0.3-0_h1234567_ga1b1b14/riscv-tools}"
 export P3_CROSS="$P3_LINUX_TC/bin/riscv64-unknown-linux-gnu-"
 export P3_SYSROOT="$P3_LINUX_TC/sysroot"

@@ -62,6 +62,35 @@ int cfc_init(struct cfc_state *s, const struct cfc_geom *g);
 /* version word: a different major or a newer minor is -EPROTO (fail closed) */
 int cfc_check_version(cfc_u32 version);
 
+/* the same rule for a driver that supports `supported`: equal or older minors are accepted */
+int cfc_version_compat(cfc_u32 version, cfc_u32 supported);
+
+/* copy bytes from user address uaddr; non-zero if any of them is unreadable */
+typedef int (*cfc_copy_in_fn)(void *dst, cfc_u64 uaddr, cfc_u32 bytes);
+
+/* what the caller of an ioctl is and asks for */
+struct cfc_request {
+	int owner;		/* it is the process that opened the fd */
+	int query;		/* the command is QUERY_CAPS */
+	int backend;		/* a backend (hardware, or the diagnostic model) is present */
+	cfc_u32 bytes;		/* size of the request struct; 0 = unknown command */
+	cfc_u64 uaddr;		/* user address of the request struct */
+};
+
+/*
+ * Admit an ioctl in the order of ABI-LNX-04; the first step that fails decides:
+ *   1. fd ownership: -EPERM for any command, before any user byte is read
+ *      (then -ENOTTY for an unknown command, which has no version word to read)
+ *   2. the version word: -EFAULT if unreadable, -EPROTO if not compatible
+ *   3. no backend: -EOPNOTSUPP, except QUERY_CAPS
+ *   4. operation privilege: no command needs one, so nothing is checked here
+ *   5. the rest of the struct: -EFAULT if unreadable
+ * On 0, buf holds the request: the version word that was checked (it is not read again)
+ * and the rest of the struct, or for QUERY_CAPS the version word only.  The caller then
+ * validates flags, reserved words, handles, windows and quota.
+ */
+int cfc_check_request(const struct cfc_request *r, cfc_copy_in_fn copy_in, void *buf);
+
 /* 0 if all n reserved words are zero, else -EINVAL */
 int cfc_reserved_zero(const cfc_u64 *r, unsigned int n);
 
