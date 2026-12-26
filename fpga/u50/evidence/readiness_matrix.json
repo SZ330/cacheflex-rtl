@@ -1,10 +1,11 @@
 {
  "title": "U50 readiness matrix",
- "generated_utc": "2026-12-26T06:07:13Z",
+ "generated_utc": "2026-12-26T09:03:24Z",
  "runs": [
   "20261225T141500Z-u50-stub-r4",
   "20261225T180000Z-u50-soc-r6",
-  "20261226T061000Z-u50-board-r5"
+  "20261226T090400Z-u50-preflight-r5",
+  "20261226T090500Z-u50-board-r6"
  ],
  "scope": "VERIFICATION_SPEC.md section 5 U50 / FPGA-HW / HOST gates: every BL / CF profile x build gate and build-side check, and every on-card test; BUILD-06 and BUILD-07a are out of context, BUILD-07b is the kernel linked into the platform.  Each entry is the receipt of exactly that test ID: an FPGA-HW PASS is not counted for U50-B or U50-S",
  "builds": {
@@ -778,717 +779,728 @@
  "board": {
   "U50-B01": {
    "status": "BLOCKED",
-   "receipt": "2026-12-25/20261225T141500Z-u50-stub-r4/u50-board-preflight/U50-B01/manifest.json",
-   "sha256": "aee44207d5df9cecb2ce627557f369bdc16b4a62037e073b950e62fb65a25263",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090400Z-u50-preflight-r5/u50-board-preflight/U50-B01/manifest.json",
+   "sha256": "43939c3aacd050d8e1da28d2ac8fe2324e67a05a6b23314238fc1ebc8540e741",
    "reasons": [
     "U50-B01 (SKU / serial / PCIe ID) cannot be verified: no Alveo U50 is attached to build-host.local"
    ]
   },
   "U50-B02": {
    "status": "BLOCKED",
-   "receipt": "2026-12-25/20261225T141500Z-u50-stub-r4/u50-board-preflight/U50-B02/manifest.json",
-   "sha256": "a71671d840a1a10f7ef9d4c2ced1ead41603a4e28cf38a9305f850954a18a153",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090400Z-u50-preflight-r5/u50-board-preflight/U50-B02/manifest.json",
+   "sha256": "05b9fba696e055708dfc977fcb9d7cf0a2a7694e06ffc4b31de0447c45acc9ff",
    "reasons": [
     "U50-B02 (Vivado part / XDC / shell) cannot be verified: no Alveo U50 is attached to build-host.local; static half done in this run: part XCU50-FSVH2104-2-E / -2LV-E checked against the Vivado part database and both board XDCs placed (run_u50_flow.py board-xdc); the installed shell / platforminfo needs the card"
    ]
   },
   "U50-B03": {
    "status": "BLOCKED",
-   "receipt": "2026-12-25/20261225T141500Z-u50-stub-r4/u50-board-preflight/U50-B03/manifest.json",
-   "sha256": "d4c7fbdbe904ad564e88e7c0a3234cbed2b7f284b01c73eb697141e9282a8b4f",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090400Z-u50-preflight-r5/u50-board-preflight/U50-B03/manifest.json",
+   "sha256": "d11b6e2eaabb7aa19daecff0d4cbf69f4e672255a103f085e7440940735c3a1f",
    "reasons": [
-    "U50-B03 (HBM_CATTRIP_LS wiring) cannot be verified: no Alveo U50 is attached to build-host.local; static half done in this run: cf_u50_cattrip_safe drives HBM_CATTRIP_LS (J18) Low without HBM IP / ORs DRAM_0/1_STAT_CATTRIP with it (RTL suites + audit_xdc_cattrip.py); on-card wiring needs the card"
+    "U50-B03 (HBM_CATTRIP_LS wiring) cannot be verified: no Alveo U50 is attached to build-host.local; static half done in this run: cf_u50_cattrip_safe drives HBM_CATTRIP_LS (J18) Low without HBM IP / ORs DRAM_0/1_STAT_CATTRIP with it (RTL suites + audit_xdc_cattrip.py), and both board XDCs give J18 LVCMOS18 with a pulldown.  Before any physical load, under Flow A and under Flow B, a person compares the pin with the UG1371 master XDC of the installed card.  Flow A: per .xclbin digest, against the record of audit_link_cattrip.py (board_session.py attest, run --attest U50-B03=FILE; it loads no other .xclbin).  Flow B: the board XDCs against the same file; this repository has no Flow B bitstream and no program that loads one"
    ]
   },
   "U50-B04": {
    "status": "BLOCKED",
-   "receipt": "2026-12-25/20261225T141500Z-u50-stub-r4/u50-board-preflight/U50-B04/manifest.json",
-   "sha256": "97b8bb233d23a8c572779209e7e4c7ecdbcfb8d8c1ab151944bd195c582c5ca1",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090400Z-u50-preflight-r5/u50-board-preflight/U50-B04/manifest.json",
+   "sha256": "07b4aabd9160b05e0dcaa780d3d89e0367f7aa419639efd54a8e363987d9517b",
    "reasons": [
     "U50-B04 (airflow / 75 W / telemetry) cannot be verified: no Alveo U50 is attached to build-host.local"
    ]
   },
   "U50-B05": {
    "status": "BLOCKED",
-   "receipt": "2026-12-25/20261225T141500Z-u50-stub-r4/u50-board-preflight/U50-B05/manifest.json",
-   "sha256": "2132b6851ae227447881364e3a8b2478f5cc62c44cb0f9329d3c18bc6f102472",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090400Z-u50-preflight-r5/u50-board-preflight/U50-B05/manifest.json",
+   "sha256": "e45f618638f42d63b73d5a90af79a76ea693970b165deb56aa81521c13891428",
    "reasons": [
     "U50-B05 (PCIe / XRT link) cannot be verified: no Alveo U50 is attached to build-host.local"
    ]
   },
   "U50-B06": {
    "status": "BLOCKED",
-   "receipt": "2026-12-25/20261225T141500Z-u50-stub-r4/u50-board-preflight/U50-B06/manifest.json",
-   "sha256": "163d3a08bd6f0f7e09b43c7f7e9cf868f4d5473ffb76f88a8a9dd8b1740fe8c6",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090400Z-u50-preflight-r5/u50-board-preflight/U50-B06/manifest.json",
+   "sha256": "987d84f236098d166e018c46af2baf21166396965fb33435acc47cf4e136929a",
    "reasons": [
     "U50-B06 (volatile golden-safe load) cannot be verified: no Alveo U50 is attached to build-host.local"
    ]
   },
   "U50-B07": {
    "status": "BLOCKED",
-   "receipt": "2026-12-25/20261225T141500Z-u50-stub-r4/u50-board-preflight/U50-B07/manifest.json",
-   "sha256": "b9ec24f879b3bd005c124165a7c9002dcce325ab91a237d7cdf6bd0a6b7bd4e1",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090400Z-u50-preflight-r5/u50-board-preflight/U50-B07/manifest.json",
+   "sha256": "51f2c28d9acea5a1fdd59a49ed169391c2f8c9b525b2aff1ebe1fb0e5345361b",
    "reasons": [
     "U50-B07 (HBM calibration + 4 KiB AXI stress) cannot be verified: no Alveo U50 is attached to build-host.local; RTL half done: 4 KiB / range guard and AXI isolation verified in Verilator (tb_guard, tb_shell); HBM calibration and stress need the card"
    ]
   },
   "U50-B08": {
    "status": "BLOCKED",
-   "receipt": "2026-12-25/20261225T141500Z-u50-stub-r4/u50-board-preflight/U50-B08/manifest.json",
-   "sha256": "a5490357647e0bc269d1639fd52003622cfb30ddf97e468e48a633946b0fae48",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090400Z-u50-preflight-r5/u50-board-preflight/U50-B08/manifest.json",
+   "sha256": "a7a5531bf67fd8e2f4d7e5daf51b786c33617ec62d0ee42bbdee52e6ec291e64",
    "reasons": [
     "U50-B08 (host reset / recovery) cannot be verified: no Alveo U50 is attached to build-host.local"
    ]
   },
   "U50-C00": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-C00/manifest.json",
-   "sha256": "845ab459195e3084ca1c4071b6e2a18bfc4dfab65ff392ea90be46b5454f4618",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-C00/manifest.json",
+   "sha256": "d3bdd4a116669ffb179daedfbe17d726ad17f1c397a4ed2ed76207fc8ee52029",
    "reasons": [
     "U50-C00 (supplied-fork RVV bring-up at VLEN 128, then 256) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-C01": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-C01/manifest.json",
-   "sha256": "93f3cbff394a4dc83a9ee2436a629b841ea687f0ef0b82dd5ed464ae87661e80",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-C01/manifest.json",
+   "sha256": "460b6d3a6df60a82162a4727b90d35a9397ad057ac605c646a0367b31cb7d742",
    "reasons": [
     "U50-C01 (scalar SoC, clock, HBM and host ABI) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-C02": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-C02/manifest.json",
-   "sha256": "09b202475c53d177c5b73426ef900fdbe9e675795534a7175251ab153536fc74",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-C02/manifest.json",
+   "sha256": "95e0774c6e4ceba5a99e6f8b61fb4752b7b955b9cc20f185a2f634e74572f37f",
    "reasons": [
     "U50-C02 (PCIe-loaded scalar run against the host oracle) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-C03": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-C03/manifest.json",
-   "sha256": "914e30980d6372c2fead25aa67d9d0fa7fb5315c623fe49b2aa4938cb8a68d62",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-C03/manifest.json",
+   "sha256": "837c0d20c3f98f22cd01588b039bc5328b094c120dcaccaf13fb5ccd938b31ac",
    "reasons": [
     "U50-C03 (warm-cache HBM host / guest handoff) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-C04": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-C04/manifest.json",
-   "sha256": "17ac7644c5813d04e1b567b5aa4e65422f219d37875844a21a19551389619815",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-C04/manifest.json",
+   "sha256": "3b9c2efe85f34b9f2f182fb508889129631e918215ab2381d59f5da87395f037",
    "reasons": [
     "U50-C04 (trap and privilege receipts) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-V02": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-V02/manifest.json",
-   "sha256": "b0f0dedec1be1a0cd7d86506d96fa215a93d61602ef79bbdec739cf0e7698f48",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-V02/manifest.json",
+   "sha256": "6ca54f21816ce4d558d8b910591c9c66eb1878a98f1deac839a163ee81addb84",
    "reasons": [
     "U50-V02 (runtime vlenb) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-V03": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-V03/manifest.json",
-   "sha256": "e70b3705aefb457b1b8a7f590aed62d4d632e939690822cdf5113670b4ce0d60",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-V03/manifest.json",
+   "sha256": "4f376dc1c5e94ee0f926dad25d3558cca56c4daf0cff253c8a2b77d698ccfa17",
    "reasons": [
     "U50-V03 (full-register roundtrip) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-V04": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-V04/manifest.json",
-   "sha256": "25d6025a26b101e88e4c918a91d3ab99ca55e41f258ac80410187f9bb1ae3f74",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-V04/manifest.json",
+   "sha256": "2df04ac001a32bc175b4a2db8bed9f83f5b4e79333211eb67987ba441746c487",
    "reasons": [
     "U50-V04 (FP16 FMA against the host oracle) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-V05": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-V05/manifest.json",
-   "sha256": "f06dfd939a665723f92601866ac7e6d486b880b1d732943ae658bee22954d121",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-V05/manifest.json",
+   "sha256": "2872e0cb457e379197161387b347a8f4f06bfb31442d6b521a2ec74d45418420",
    "reasons": [
     "U50-V05 (mask, tail, LMUL and stripmining) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-V06": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-V06/manifest.json",
-   "sha256": "0e0bdabbdc78ee73a14cbc1800afcd94c5682c4fe4aff5155f4c5345132d39b3",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-V06/manifest.json",
+   "sha256": "095e3858809f04ee1c8f5b6da732f280f750567a937c93bcd9a67571df031c1e",
    "reasons": [
     "U50-V06 (vector load / store backpressure) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-V09": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-V09/manifest.json",
-   "sha256": "dab09037842c900ce0593d976f3bf3281e91ee7ce67fb8bcc2c057319dfe190e",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-V09/manifest.json",
+   "sha256": "02f98b5735c1ac2429e0f57c8d35392aac57bcfe99b5281780037a7fb452f54e",
    "reasons": [
     "U50-V09 (V02..V06 in one run) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
+    "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
+   ]
+  },
+  "U50-V09b": {
+   "status": "BLOCKED",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-V09b/manifest.json",
+   "sha256": "f1fcf55249bd139dc881d279d6f6fb90c938cc376fb1c39ef6eadfd32dd03b90",
+   "reasons": [
+    "U50-V09b (stores that restart in a register after the first one of its 64-byte beat) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "FPGA-HW-01": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/FPGA-HW-01/manifest.json",
-   "sha256": "8eb24f77a2f10274b485dfae6ba90ecb639dab643d944d3258853aff47fc6d02",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/FPGA-HW-01/manifest.json",
+   "sha256": "9c6268f90256b8f2e829ab5b6da6473692df4a92e6e3c26491424a3db088b8bf",
    "reasons": [
     "FPGA-HW-01 (directed on-board check: scalar) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "FPGA-HW-02": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/FPGA-HW-02/manifest.json",
-   "sha256": "e9115832add44371c1ecf2286e6460dfef7f3c3a60e2c7cc154eae70541a2cf3",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/FPGA-HW-02/manifest.json",
+   "sha256": "117854c0de3ca75ffbbf3a2079499c8b5c08d7bc3c4782b59250fd3b27f6238d",
    "reasons": [
     "FPGA-HW-02 (directed on-board check: full registers and vlenb) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "FPGA-HW-03": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/FPGA-HW-03/manifest.json",
-   "sha256": "ab8ad55a9350a8a7baa430dd5b7016406c288291687aa05e0d6fa79c70ce508b",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/FPGA-HW-03/manifest.json",
+   "sha256": "b4c926455ac4b2e761e9a8de2e1a956c2eeef06c25c24847647c0fd3839812cf",
    "reasons": [
     "FPGA-HW-03 (directed on-board check: FP16 FMA) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "FPGA-HW-04": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/FPGA-HW-04/manifest.json",
-   "sha256": "a1508c94b66db7cdcc016104262dd826ecbffc78d6afaa0cfccba5784cba91cb",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/FPGA-HW-04/manifest.json",
+   "sha256": "69877a344728b49a8d98abeedd8cb7ae4583b28733a69a6b802f60e2f62a0730",
    "reasons": [
     "FPGA-HW-04 (directed on-board check: masks, tails, LMUL, strides, indices) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "FPGA-HW-05": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/FPGA-HW-05/manifest.json",
-   "sha256": "7971960c00858a8209b14be58baa457a951f342ea17168779fc077c2465292e2",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/FPGA-HW-05/manifest.json",
+   "sha256": "601d932e49044533514a4a23c621d06e4edbc7b021639a5683fedbeaa2f1adc5",
    "reasons": [
     "FPGA-HW-05 (directed on-board check: load / store stream) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "FPGA-HW-06": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/FPGA-HW-06/manifest.json",
-   "sha256": "53f1d22ef0b61037355baa20a69b1f00a82a85017cffb888177a0bfe1316027e",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/FPGA-HW-06/manifest.json",
+   "sha256": "bb6b72f8e3bc73d9a3c181c22ec9b746ac15d501d10b2c29ab7972d5eb195374",
    "reasons": [
     "FPGA-HW-06 (directed on-board check: stores that start at vstart != 0) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "FPGA-HW-07": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/FPGA-HW-07/manifest.json",
-   "sha256": "aef20aa07a040f40a2aa39f61e7cd9687191cf6eaab37227f3e8ccc0952290bd",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/FPGA-HW-07/manifest.json",
+   "sha256": "1531408845a3e9aaf6338cfc6f1fe5f78537788a782e28e5f85982b5bcf19295",
    "reasons": [
     "FPGA-HW-07 (directed on-board check: GEMM W1..W3) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "FPGA-HW-08": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/FPGA-HW-08/manifest.json",
-   "sha256": "af71b14381e6b94ae2cf840cb1a4c0b7b4ae6690cc7609a361b144ded359a937",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/FPGA-HW-08/manifest.json",
+   "sha256": "4ffc0498e5661ed70d06003219ef380e4965b50c2147418bc8ce025d9a567699",
    "reasons": [
     "FPGA-HW-08 (directed on-board check: GEMM W4 and W5) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "FPGA-HW-09": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/FPGA-HW-09/manifest.json",
-   "sha256": "b16299486c5366016fa2415d2a4195fcf180af173423f4df92d71c150676f78c",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/FPGA-HW-09/manifest.json",
+   "sha256": "e0ef7de1906c611b7c911eb408e3a7612b842a57f075575c0aa8a0ee063e92df",
    "reasons": [
     "FPGA-HW-09 (directed on-board check: GEMM W6 and W7) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "FPGA-HW-10": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/FPGA-HW-10/manifest.json",
-   "sha256": "5f03999593caf1baf16fe1559f7250b265f280fe4d0f2f50b411a7a05f3db7c6",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/FPGA-HW-10/manifest.json",
+   "sha256": "347d84b211618ac50276e53fa62eadd5d525426ac37d6d6212ff2c3dec7d94de",
    "reasons": [
     "FPGA-HW-10 (directed on-board check: odd-edge GEMM) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "FPGA-HW-11": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/FPGA-HW-11/manifest.json",
-   "sha256": "2a5020bedac4dc2c6d578256f4aea5b941e708bd23db2edb9beff250d8eba403",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/FPGA-HW-11/manifest.json",
+   "sha256": "c49cf696849e290727632a6728c3083f4529f1efc63dd0f1775e63735c41780d",
    "reasons": [
     "FPGA-HW-11 (directed on-board check: unfused and fused attention) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "FPGA-HW-12": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/FPGA-HW-12/manifest.json",
-   "sha256": "7f9bf2346a6f4c04007f3016ef9bca8101586667a1f6c372f9b00fb80768ed32",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/FPGA-HW-12/manifest.json",
+   "sha256": "17546c1ec1254f28f1959513a8495d7ab7d06d50ab67ce12bf11d65260f9c5cf",
    "reasons": [
     "FPGA-HW-12 (directed on-board check: attention followed by a dense layer) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S01": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S01/manifest.json",
-   "sha256": "829f74884b975d5dbf4fbadf89c06fd0fd34f64ec96ed13dd85b3c4b41c8e9cb",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S01/manifest.json",
+   "sha256": "9c4d30a5851b066f922e83191de20fb0190e47704cca59e26199c697ea61e4f7",
    "reasons": [
     "U50-S01 (way allocation and release) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S02": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S02/manifest.json",
-   "sha256": "633b3d6662993de49319569f676ddf002abf7a01f3fd263361fbb857cf714e6e",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S02/manifest.json",
+   "sha256": "9ceff00ab6ebef37cad7678f9cb407f8178a5ffbbe00d0e2b4301307312c3d90",
    "reasons": [
     "U50-S02 (clean 64 B conversion) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S03": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S03/manifest.json",
-   "sha256": "5925b67a4697c2fe52076ba3bd37b22b22c577e68eb00ca7e2bfc1d7177547ba",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S03/manifest.json",
+   "sha256": "1ab52d5ff11d40c1942af178b1175402ec3e41fafbc56f80b36af862f36d7b99",
    "reasons": [
     "U50-S03 (dirty 64 B conversion) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S04": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S04/manifest.json",
-   "sha256": "46dc0fd35e07908646c71808d4f6d4a6fc75300bb712a72175626e92604696fa",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S04/manifest.json",
+   "sha256": "20a08219a4d5bc112d685e8bafe87539400424adbe9c66c5f32dc60465f09997",
    "reasons": [
     "U50-S04 (spm_st / spm_ld) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S05": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S05/manifest.json",
-   "sha256": "a6509e99a605eee2fb39dc37f019242f2febc2e23a588f47736a703c49531160",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S05/manifest.json",
+   "sha256": "fdbd0bc6ccda45e8ab8385ee4d7701e2fae6927758a417fb03b799b1a3eed5be",
    "reasons": [
     "U50-S05 (coherent spm_cp) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S06": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S06/manifest.json",
-   "sha256": "fdf1181cbac6a3a967c197c2bc470b35e1925c37dc074cb8f19b207346767099",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S06/manifest.json",
+   "sha256": "ff6b9a4d5842651a7592c49da5d1baf44cae21d06a2769cdb2f3881b9c4e35f8",
    "reasons": [
     "U50-S06 (coherent spm_wb) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S07": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S07/manifest.json",
-   "sha256": "639249de22f8e389b5d717c866f4df44cb1bb8cc3466a8f8e92be90b132bd93d",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S07/manifest.json",
+   "sha256": "3fc7810e9893ca3027e5de2daf672847b5348ad1cf51ba4eb9132efda4ef3b29",
    "reasons": [
     "U50-S07 (concurrent normal and SPM accesses) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S08": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S08/manifest.json",
-   "sha256": "0c02db998b9731a13160df800b9fca47e59c0eb98ab526e946fdeef8271bf3f5",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S08/manifest.json",
+   "sha256": "e609811aed47f9b148bf25f5a9af912c580ced42ca2d77927adfe8a64b1981c1",
    "reasons": [
     "U50-S08 (branch squash) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S09": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S09/manifest.json",
-   "sha256": "33ee473068f2343b99bed1d0d0ce19974495761007e5239a01533958863db81c",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S09/manifest.json",
+   "sha256": "afe3280b2243316578e07a4074e78ebd6777041ef7be85bcbf457879f58b1202",
    "reasons": [
     "U50-S09 (faulting bridge) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S10": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S10/manifest.json",
-   "sha256": "4f7d6f4a2c78a8571e06aaf178ccea34263e5b31d241798a98e05f64ef10f234",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S10/manifest.json",
+   "sha256": "61a8e28b21a3df95cba22a82eb95226298762d2705a1979a28057ef5e5046e84",
    "reasons": [
     "U50-S10 (O-01..12 ordering hazards) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S11": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S11/manifest.json",
-   "sha256": "15fb84bbc79df4900ee9637eaf8fd40e9ea46cae27b137b77db8936d1e84712d",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S11/manifest.json",
+   "sha256": "2e9f4125b486585e5b7b13b089cbecca7e251f0bc5b52babd415e5b4cf2099ec",
    "reasons": [
     "U50-S11 (HBM backpressure) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S12": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S12/manifest.json",
-   "sha256": "30a78374fda304e329c5a6daed57d50c21788cc9871b154aac32b4f477a81802",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S12/manifest.json",
+   "sha256": "96a3d27c6fb536ee4f221ddbaabab8910d41294c2c6ff87ca16a3cd052a5da31",
    "reasons": [
     "U50-S12 (owner reuse) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S13": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S13/manifest.json",
-   "sha256": "b41c8cd1e432fa449f84e7ee1b3fa98908f248ec8bcf680579c40c6516ddfd28",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S13/manifest.json",
+   "sha256": "460065d55f2da3f85865c718942189b0e962a281bac5431d97d16ebcf160de5b",
    "reasons": [
     "U50-S13 (context switch with live SPM state) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S14": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S14/manifest.json",
-   "sha256": "a303fed8dcb28de978c03781bc47952798e19bbd609d0ef5f3cb100aa646e93a",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S14/manifest.json",
+   "sha256": "898670d91755c72aa0356d4848398ff2aab583aaed7fd2854b55fc3eb354aaa0",
    "reasons": [
     "U50-S14 (reset in the middle of a bridge transfer) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-S15": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-S15/manifest.json",
-   "sha256": "391abc8e323293d7c9a2da62ecba519fc9547f0d2454be081b3fc1e438ee605c",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-S15/manifest.json",
+   "sha256": "a6445a6ac0023af0b928405fdf9732a83848ba2a31ae51f217f766d73637bb3e",
    "reasons": [
     "U50-S15 (SPM counters: BL zero, CF non-zero) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-LNX-01": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-LNX-01/manifest.json",
-   "sha256": "f4ca0f23a1334c8ffa7017df2388657e62623d78d1a055f56442b869861e56f0",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-LNX-01/manifest.json",
+   "sha256": "1eb3a063e1cac6773963affc1b72cbe816e86f48df43c296155704b8dfb440dd",
    "reasons": [
     "U50-LNX-01 (normal-L2 Linux to PID 1) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048",
     "the guest Linux images are produced by the Linux boot stack task (TASK-19)"
    ]
   },
   "U50-LNX-02": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-LNX-02/manifest.json",
-   "sha256": "f3379f3b13382ee6d81b2cba17a0f7c985f834f6647786698ea12d7bfed2c7c2",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-LNX-02/manifest.json",
+   "sha256": "b6308a622bfec8f57752734543434225050ff6cbf0ec7988cf58b0596baaab34",
    "reasons": [
     "U50-LNX-02 (VM, timers, scheduler, fork / exec, reboot) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048",
     "the guest Linux images are produced by the Linux boot stack task (TASK-19)"
    ]
   },
   "U50-LNX-03": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-LNX-03/manifest.json",
-   "sha256": "002b1619bda7a7e52d2ddca620f699d945efa3fca13edd4f414c73af1bd72272",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-LNX-03/manifest.json",
+   "sha256": "e0336d46ca8c630b00d3e988d7a67c5c55a144b06e9df7a89e9e8bfb8f0a9569",
    "reasons": [
     "U50-LNX-03 (CacheFlex driver, UAPI, privilege) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048",
     "the guest Linux images are produced by the Linux boot stack task (TASK-19)"
    ]
   },
   "U50-LNX-04": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-LNX-04/manifest.json",
-   "sha256": "e4075163b591b77ab219268e11a751254517ffcc9cdc1e474860c2690bdab1c1",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-LNX-04/manifest.json",
+   "sha256": "bfc6abe4473a9768a779ce099dc0fa59ba1ca677a145c25e6b15bd49a8d0df45",
    "reasons": [
     "U50-LNX-04 (guest Linux BL / CF GEMM and attention) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048",
     "the guest Linux images are produced by the Linux boot stack task (TASK-19)",
-    "RVV user code under demand paging is not certified on the card: after a page fault a store restarts at vstart != 0, and at VLEN 128 and 256 tt_store_buffer.sv before Ocelot feb6947c then waited for registers it had dropped from the 64-byte beat (HW-SAFE-01 item 3, V-022).  The fix passed in RTL simulation (results/phase2/vstart_rvv), not on a card.  Scalar Linux (LINUX_SCALAR_ONLY) is not affected"
+    "U50-V09b has not passed: RVV user code under demand paging is not certified on the card.  After a page fault a store restarts at vstart != 0, and at VLEN 128 and 256 tt_store_buffer.sv before Ocelot feb6947c then waited for registers it had dropped from the 64-byte beat (HW-SAFE-01 item 3, V-022).  The fix passed in RTL simulation (results/phase2/vstart_rvv), not on a card.  Scalar Linux (LINUX_SCALAR_ONLY) is not affected"
    ]
   },
   "U50-LNX-05": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-LNX-05/manifest.json",
-   "sha256": "146839c3b235d635ae1b87a10dfb3220540ad008c9323f446a81b46973052cfb",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-LNX-05/manifest.json",
+   "sha256": "9c49e84bf5981c744c63bd33ffffb0e9338005b94cc0adcb177ec5b207b33849",
    "reasons": [
     "U50-LNX-05 (forced preemption and exit in the middle of a bridge transfer) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048",
     "the guest Linux images are produced by the Linux boot stack task (TASK-19)",
-    "RVV user code under demand paging is not certified on the card: after a page fault a store restarts at vstart != 0, and at VLEN 128 and 256 tt_store_buffer.sv before Ocelot feb6947c then waited for registers it had dropped from the 64-byte beat (HW-SAFE-01 item 3, V-022).  The fix passed in RTL simulation (results/phase2/vstart_rvv), not on a card.  Scalar Linux (LINUX_SCALAR_ONLY) is not affected"
+    "U50-V09b has not passed: RVV user code under demand paging is not certified on the card.  After a page fault a store restarts at vstart != 0, and at VLEN 128 and 256 tt_store_buffer.sv before Ocelot feb6947c then waited for registers it had dropped from the 64-byte beat (HW-SAFE-01 item 3, V-022).  The fix passed in RTL simulation (results/phase2/vstart_rvv), not on a card.  Scalar Linux (LINUX_SCALAR_ONLY) is not affected"
    ]
   },
   "U50-W01": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-W01/manifest.json",
-   "sha256": "0f94a14c7e8667c533a99bfc3c5e4bd08fc807279ff00579f04f78983a13e7ad",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-W01/manifest.json",
+   "sha256": "3dea056d228a216bdbd65f369d9410299578287e5635929ffc6fd2be3665da44",
    "reasons": [
     "U50-W01 (scalar and FP16) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-W02": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-W02/manifest.json",
-   "sha256": "92ad8074ad165da1391f80bf54d5170bdd21d9f230a34b4ad6191c73b9a1d17e",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-W02/manifest.json",
+   "sha256": "9a3b9139f4d7a450c524c9490845f8dc7bf6575931573979b1d588978c2dcd49",
    "reasons": [
     "U50-W02 (GEMM W1..W7, BL and CF) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-W03": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-W03/manifest.json",
-   "sha256": "efcd6ef944c27157a8a13d3fabdd336deee4f3df25bc9b4b0348dd84dcd7630a",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-W03/manifest.json",
+   "sha256": "56fb6a05e8204f561603526a076195fe5da0ea498fbcbad70f40efa5589e2260",
    "reasons": [
     "U50-W03 (odd-edge GEMM) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-W04": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-W04/manifest.json",
-   "sha256": "2f4f4961ff811c047f6bb2dd65fb9b80a330edc8cb74328a557866fbce1302cd",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-W04/manifest.json",
+   "sha256": "8cc016a05727030fc8db565dcfa7ee3f7f1bd6286dde18486d9f91e958458b30",
    "reasons": [
     "U50-W04 (FlashAttention) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-W05": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-W05/manifest.json",
-   "sha256": "3d08c00bc38e35bbc48b3fb68d11da8429833dc788cc0a6f7d9f960844aadeb6",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-W05/manifest.json",
+   "sha256": "9e41bbde713f2e08d8c2413e842f2b8ff13e50e7cf9bb6d3d81b0c7de76182a2",
    "reasons": [
     "U50-W05 (layer composition) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-W06": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-W06/manifest.json",
-   "sha256": "4cfd40db4555047e8458d054741d9426dba599b0164489679d5955dac7620012",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-W06/manifest.json",
+   "sha256": "eaff86fb8f65aaec9d5a919ed29416ff70b1db6be016cb20905714d36c604385",
    "reasons": [
     "U50-W06 (optional port sweeps) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048",
     "no command is packaged for this test: optional: every profile has one 64-bit HBM port, a sweep needs other builds"
    ]
   },
   "U50-P05": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-P05/manifest.json",
-   "sha256": "28abd350cbedc016a1a895b2d0718de95c182e25b46454271aced96d81de933f",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-P05/manifest.json",
+   "sha256": "76b69799565c7eaf8a456028a146f478539360470411e5836caad7fddda95b59",
    "reasons": [
     "U50-P05 (temperature and power <= 75 W) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-P06": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-P06/manifest.json",
-   "sha256": "dd6739cf47cbe6f651e827a73004033acdb8fbbb642cab71e56878aa6ffa9b65",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-P06/manifest.json",
+   "sha256": "daca8e93030c5913895734b6e0f3cbb760794a91af812032d8111a57b0191892",
    "reasons": [
     "U50-P06 (stress and recovery) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "U50-P07": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/U50-P07/manifest.json",
-   "sha256": "6379b234675e29715f22c857a28785e0e338e1ddf8460337117933529c464d43",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/U50-P07/manifest.json",
+   "sha256": "770e201310806809984d804a5f08fcba0dd722485758c107b72e45d7287e6be2",
    "reasons": [
     "U50-P07 (golden QSPI image protection) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "HOST-T01": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/HOST-T01/manifest.json",
-   "sha256": "af623cdec9c6c65c0e759a42f235d74913787d9172a7a30637235280f756ebb9",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/HOST-T01/manifest.json",
+   "sha256": "2f2fdb629dc48a318a191a967c7dc1b0ca36add06a6570f64b5ccef8db007220",
    "reasons": [
     "HOST-T01 (board and shell enumeration) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "HOST-T02": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/HOST-T02/manifest.json",
-   "sha256": "4882bf5d1d08d64f2b62e0d6dc68a5fb0ff5547e8980828e4cc94129d5d18346",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/HOST-T02/manifest.json",
+   "sha256": "9b216cf691e64f1cfdac02c9f797442c7c3b300eeb8b3478ee695a1c19503455",
    "reasons": [
     "HOST-T02 (wrong image rejection) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "HOST-T03": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/HOST-T03/manifest.json",
-   "sha256": "d03448039e018a4b54a6fcb31a120e66c350ee6482da95846bed25461e01e5fc",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/HOST-T03/manifest.json",
+   "sha256": "600621547fc89ae427ccbc40d2c94be51b02f19803fd8807c8dad5dc310755f1",
    "reasons": [
     "HOST-T03 (HBM buffer alignment, upload, download) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "HOST-T04": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/HOST-T04/manifest.json",
-   "sha256": "63e3a7afd0b27137072b861bf3df6c62bd5b98c1284c624905342192a1bf4321",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/HOST-T04/manifest.json",
+   "sha256": "fe254dcaba1ebb4287960eaaf7e57a26f692779bf9137e9ba380e200d39ec39d",
    "reasons": [
     "HOST-T04 (scalar boot, run, readback) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "HOST-T05": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/HOST-T05/manifest.json",
-   "sha256": "e8a9b14bf778fccd97f1e1027ed6b3c143a44ecc6ffcd860572875446043e90c",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/HOST-T05/manifest.json",
+   "sha256": "fd74566a2caea14957ce9af24149558c784c7e8006cb36597a928a85de5ff745",
    "reasons": [
     "HOST-T05 (guest ABI / vlenb mismatch rejection) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "HOST-T06": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/HOST-T06/manifest.json",
-   "sha256": "2e116bebf309d2fed96625c2b60a6a2a856379180db2f949f766357e32c9b0b1",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/HOST-T06/manifest.json",
+   "sha256": "521d5e3349aca4ae033f8559e9bb395ae4b2b362bf2ef405721146730a176622",
    "reasons": [
     "HOST-T06 (warm-cache DMA handoff) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "HOST-T07": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/HOST-T07/manifest.json",
-   "sha256": "deaacbd2dc2d8838ffc5d0389b9fd1d1a3c01042623baf18574844efdc06f0d6",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/HOST-T07/manifest.json",
+   "sha256": "bf86d1723d4292cbf8e64d7cc28aee7cad270558485ba6a2cb7d3c2912376242",
    "reasons": [
     "HOST-T07 (repeated launch and reset) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "HOST-T08": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/HOST-T08/manifest.json",
-   "sha256": "bd4136bf1feed405c402fb2f4b4c6ae6e8aa8081dfcb808ce4a5c9d58a37a2c4",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/HOST-T08/manifest.json",
+   "sha256": "0dcd9f0d3f142eee2fbf1f0bc750b20497c6a4a8ca2b9440fbb502ddaa6ce201",
    "reasons": [
     "HOST-T08 (trap and timeout receipts) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "HOST-T09": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/HOST-T09/manifest.json",
-   "sha256": "ee8b38ecec535ce7c7ac6e2bd15315488cedc9824d1849f50c7c202f03f0599a",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/HOST-T09/manifest.json",
+   "sha256": "f784c15c49babb7420d60dd8847133aaad95067f7330253452f745ee7533a920",
    "reasons": [
     "HOST-T09 (host SIGINT gives no false PASS) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "HOST-T10": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/HOST-T10/manifest.json",
-   "sha256": "87bcd8c85104dfb05942701e9208e803d643a8b47689483ca7bf40f089e2992a",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/HOST-T10/manifest.json",
+   "sha256": "4d350f3bfdcf6ad55065c067a8f6b52e43eb043bd6352499a53f841a4ae02d46",
    "reasons": [
     "HOST-T10 (bad address rejection) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "HOST-T11": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/HOST-T11/manifest.json",
-   "sha256": "e88b16c3f5abfe588421f2b0fee81d8e77f64e3fcd2bc12768908b948972b3d4",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/HOST-T11/manifest.json",
+   "sha256": "115b8efdb6704bad174ef6f43247ff838ddbcbb657b6bb149518c347b08cd621",
    "reasons": [
     "HOST-T11 (power and thermal telemetry) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   },
   "HOST-T12": {
    "status": "BLOCKED",
-   "receipt": "../../../results/phase4/2026-12-26/20261226T061000Z-u50-board-r5/u50-board/HOST-T12/manifest.json",
-   "sha256": "2b2ca0b8032717c6de9f04fb9bee7222e6c04cb7f78ffd9ce93e539dbb71889c",
+   "receipt": "../../../results/phase4/2026-12-26/20261226T090500Z-u50-board-r6/u50-board/HOST-T12/manifest.json",
+   "sha256": "3155daf059ef4545980fd7867286244085f12e556cdbe4b04cd7b40d0b7ffd38",
    "reasons": [
     "HOST-T12 (BL / CF receipts of every width) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
-    "nobody has confirmed U50-B03 for this card: a person compares HBM_CATTRIP_LS (pin J18), its IOSTANDARD and its pull with the installed UG1371 master XDC; the audits of the RTL and of the shell files on the build host do not replace that",
+    "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
     "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048"
    ]
   }
  },
+ "unmet": [],
  "complete": true,
  "missing": []
 }
