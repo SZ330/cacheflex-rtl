@@ -19,6 +19,8 @@ U50 = REPO_ROOT / "fpga" / "u50"
 SCRIPTS = U50 / "scripts"
 # committed Vivado / board receipts; CF_U50_EVIDENCE points the suite at another run tree (flow bring-up)
 EVIDENCE = pathlib.Path(os.environ.get("CF_U50_EVIDENCE") or U50 / "evidence")
+# receipts of the Phase 4 kernels, their links and their on-card tests; the runs before them are in EVIDENCE
+PHASE4 = REPO_ROOT / "results" / "phase4"
 CONTRACTS = REPO_ROOT / "contracts"
 if str(CONTRACTS) not in sys.path:
     sys.path.insert(0, str(CONTRACTS))
@@ -82,7 +84,19 @@ def unit_result(build: str, test: str) -> str:
 
 
 def evidence_manifests():
-    return sorted(EVIDENCE.rglob("manifest.json")) if EVIDENCE.is_dir() else []
+    roots = (EVIDENCE,) if os.environ.get("CF_U50_EVIDENCE") else (EVIDENCE, PHASE4)
+    return sorted(p for d in roots if d.is_dir() for p in d.rglob("manifest.json"))
+
+
+def newest_run(kind: str) -> pathlib.Path:
+    """the latest committed run directory <date>/<stamp>-<kind>*, of either tree"""
+    return max((p for d in (EVIDENCE, PHASE4) for p in d.glob("*/*-%s*" % kind)), key=lambda p: p.name)
+
+
+def newest_soc_receipt(test_id: str) -> pathlib.Path:
+    """the latest committed receipt of this build step of the BL VLEN 128 kernel"""
+    return max((p for p in evidence_manifests() if p.parts[-3:-1] == ("OcelotReference128", test_id) and "-u50-soc-r" in p.parts[-4]),
+               key=lambda p: p.parts[-4])
 
 
 def load(p: pathlib.Path) -> dict:

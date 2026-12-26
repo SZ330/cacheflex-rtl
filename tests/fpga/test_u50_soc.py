@@ -375,6 +375,7 @@ def test_soc_receipts_are_never_replaced_in_place(tmp_path, monkeypatch):
 @pytest.mark.parametrize("mode,profile,variant,ways", [("bl", "OcelotReference128", "BL", 0),
                                                        ("cf", "U50CacheFlexVLEN128", "CF-ON", 7)])
 def test_soc_receipts_of_a_clean_build(tmp_path, monkeypatch, mode, profile, variant, ways):
+    monkeypatch.setattr(run_u50_soc.flow, "u50_platforms", lambda: [])        # a host without the platform, whatever this one has
     _soc_work(tmp_path, monkeypatch, mode)
     rc, got = _soc_receipts(tmp_path, monkeypatch, mode)
     assert rc == 0
@@ -950,6 +951,22 @@ def test_cosim_results_carry_to_a_restamped_image_only(tmp_path, monkeypatch, ne
         assert c["elf_sha256"] == sf.sha256(old) and c["same_program_as"]["elf_sha256"] == sf.sha256(cur) and c["same_program_as"]["judged_again"]
     else:
         assert rec.read_text() == before
+
+
+def test_cosim_of_restarts_inside_a_beat_exists_up_to_vlen_256_only(tmp_path, monkeypatch, capsys):
+    """U50-V09b needs two registers in a 64-byte beat; a selection that leaves nothing to simulate is an error, not a pass."""
+    import soc_cosim
+    ran = []
+    monkeypatch.setattr(soc_cosim.run_soc_sim, "build", lambda *a: tmp_path / "exe")
+    monkeypatch.setattr(soc_cosim, "run_case", lambda a, prof, name, exe: ran.append((prof, name)) or {
+        "pass": True, "simulator_exit": 0, "oracle": [], "wall_seconds": 0, "messages": []})
+    base = ["--soc-root", str(tmp_path), "--images", str(tmp_path), "--oracle-bin", str(tmp_path / "o"), "--out", str(tmp_path / "out"),
+            "--cases", "vstart_in_beat", "--profiles"]
+    assert soc_cosim.main([*base, "bl_128,cf_128,bl_256,cf_256,bl_512,cf_2048"]) == 0
+    assert ran == [(p, "vstart_in_beat") for p in ("bl_128", "cf_128", "bl_256", "cf_256")]
+    with pytest.raises(SystemExit) as e:
+        soc_cosim.main([*base, "bl_512"])
+    assert e.value.code == 2 and "none of these cases" in capsys.readouterr().err
 
 
 def test_cosim_without_a_result_line_fails(tmp_path, monkeypatch):

@@ -18,7 +18,7 @@ import u50_harness as h
 SEED = 0x5EEDC0DE
 MASK = (1 << 64) - 1
 PAGE = 4096
-GEMM, ATTN, FMA, SCALAR, COPY, VEC, VSTART, LAYER = range(1, 9)
+GEMM, ATTN, FMA, SCALAR, COPY, VEC, VSTART, LAYER, BEAT = range(1, 10)
 RANGES = h.REG["numerical_tolerances"]["input_ranges"]
 
 
@@ -155,6 +155,28 @@ def vstart_section(vlen=512, groups=4):
     return section("vstart_store", VSTART, 1, (groups * g,), bytes(out))
 
 
+def beat_cases(vlen):
+    """(op, EEW bytes, LMUL, first element, vl, masked) of every case of vstart_in_beat, in order (u50_result_fmt.h)."""
+    for op in ("vse", "vsse", "vsuxei"):
+        for eew in (1, 2, 4, 8):
+            for lmul in (2, 4, 8) if op == "vse" else (8,):
+                m = vlen // 8 // eew
+                for q in range(1, lmul):
+                    for v in range(4) if op == "vse" else (q % 4,):
+                        yield op, eew, lmul, q * m + v % 2, lmul * m - v % 2 * (m // 4), v >= 2
+
+
+def beat_section(vlen=128):
+    slot, out = vlen, bytearray()
+    for c, (_, eew, _, first, vl, masked) in enumerate(beat_cases(vlen)):
+        src = b"".join(struct.pack("<Q", stream((c * slot + i) // 8)) for i in range(0, slot, 8))
+        for i, b in enumerate(src):
+            k = i // eew
+            on = first <= k < vl and (not masked or src[k // 8] >> k % 8 & 1)
+            out.append(b if on else b ^ 0xFF)
+    return section("vstart_in_beat", BEAT, 1, (len(out) // slot, slot), bytes(out))
+
+
 def broken(s, byte=3, bit=2):
     d = bytearray(s["data"])
     d[byte] ^= 1 << bit
@@ -189,6 +211,47 @@ def test_one_flipped_bit_fails(tmp_path, name):
     rep = check(tmp_path, image(list(secs.values())), ",".join(ALL), code=1)
     bad = [s for s in rep["sections"] if s["verdict"] == "FAIL"]
     assert len(bad) == 1 and bad[0]["name"].startswith(name) and bad[0]["failing_elements"] == 1
+    assert rep["correctness"]["verdict"] == "FAIL"
+
+
+@pytest.mark.parametrize("vlen", [128, 256])
+def test_restarts_inside_a_store_beat(tmp_path, vlen):
+    """U50-V09b: every byte is recomputed; the cases have what VERIFICATION_SPEC section 5 asks for."""
+    cases = list(beat_cases(vlen))
+    regs = 512 // vlen                 # registers in a 64-byte beat
+    inside = {(op, eew, masked) for op, eew, _, first, vl, masked in cases
+              if first * eew * 8 // vlen % regs and first < vl}
+    assert {(op, eew, m) for op in ("vse", "vsse", "vsuxei") for eew in (1, 2, 4, 8) for m in (False, True)} == inside
+    want = [c for c, x in enumerate(cases) if x[:4] == ("vse", 1, 8, 32)]
+    assert [cases[c][5] for c in want] == [False, True] and all(cases[c][4] > 32 for c in want)
+
+    s = beat_section(vlen)
+    args = ("--vlen", str(vlen))
+    rep = check(tmp_path, image([s], vlen=vlen), "vstart_in_beat", *args)
+    assert rep["correctness"]["verdict"] == "PASS" and rep["sections"][0]["checked"] == len(cases) * vlen
+    for c in (*want, 0, len(cases) - 1):
+        _, eew, lmul, first, vl, _ = cases[c]
+        # an element written below vstart, a byte lost at the end, one written past the group
+        for i in (first * eew - 1, vl * eew - 1, vlen - 1):
+            bad = bytearray(s["data"])
+            bad[c * vlen + i] ^= 0xFF
+            rep = check(tmp_path, image([dict(s, data=bytes(bad))], vlen=vlen), "vstart_in_beat", *args, code=1)
+            assert (rep["sections"][0]["failing_elements"], rep["sections"][0]["first_failing_element"]) == (1, c * vlen + i)
+
+
+def test_beat_sections_that_prove_nothing_are_refused(tmp_path):
+    """No register follows the first of a beat from VLEN 512 on; a short list of cases or a wrong slot is no result."""
+    s = beat_section(256)
+    rep = check(tmp_path, image([dict(s, dims=[s["dims"][0], 256, 0, 0, 0, 0])]), "vstart_in_beat", code=1)
+    assert "64-byte store beat" in json.dumps(rep) and rep["correctness"]["verdict"] == "FAIL"
+    s = beat_section(128)
+    rep = check(tmp_path, image([s], vlen=256), "vstart_in_beat", "--vlen", "256", code=1)
+    assert "eight registers" in json.dumps(rep) and rep["correctness"]["verdict"] == "FAIL"
+    one = dict(s, dims=[1, 128, 0, 0, 0, 0], data=s["data"][:128])
+    rep = check(tmp_path, image([one], vlen=128), "vstart_in_beat", "--vlen", "128", code=1)
+    assert rep["correctness"]["verdict"] == "FAIL"
+    # the older section does not stand in for it
+    rep = check(tmp_path, image([vstart_section(128, 4)], vlen=128), "vstart_in_beat", "--vlen", "128", code=1)
     assert rep["correctness"]["verdict"] == "FAIL"
 
 

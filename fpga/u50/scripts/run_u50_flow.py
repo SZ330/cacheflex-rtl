@@ -375,6 +375,11 @@ def blocker(reason: str, prerequisite: str, evidence: str, next_action: str) -> 
                         ("next_action", next_action)])
 
 
+def run_date(run_id: str, now: datetime.datetime) -> str:
+    """receipts of one run that are written on different days still go to one directory"""
+    return f"{run_id[:4]}-{run_id[4:6]}-{run_id[6:8]}" if re.match(r"\d{8}T", run_id) else now.strftime("%Y-%m-%d")
+
+
 def write_receipt(reg: dict, r: dict, out_dir: Path) -> list[str]:
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "manifest.json"
@@ -479,6 +484,8 @@ def judge(wd: Path, stage: str, rc: int, facts: dict, want_clocks: dict, have_ne
         got[n] = float(p) if p else None
     if got != want_clocks:
         reasons.append(f"clocks {facts.get('clocks')} differ from the XDC-declared clocks {want_clocks}")
+    if facts and not str(facts.get("interrupt_driver") or "").startswith("FD"):
+        reasons.append(f"interrupt is driven by {facts.get('interrupt_driver') or 'an unknown cell'}, not by a flip-flop: a CDC-10 in the shell")
     for k in ("no_clock", "unconstrained_internal_endpoints", "multiple_clock", "loops", "latch_loops",
               "no_input_delay", "no_output_delay", "partial_input_delay", "partial_output_delay"):
         # before opt_design a register whose clock pin is tied off (the unused JTAG clock) may still be there: it never
@@ -745,7 +752,11 @@ def cmd_preflight(args, reg: dict) -> int:
                    "database and both board XDCs placed (run_u50_flow.py board-xdc); the installed shell / platforminfo "
                    "needs the card",
         "U50-B03": "static half done in this run: cf_u50_cattrip_safe drives HBM_CATTRIP_LS (J18) Low without HBM IP / "
-                   "ORs DRAM_0/1_STAT_CATTRIP with it (RTL suites + audit_xdc_cattrip.py); on-card wiring needs the card",
+                   "ORs DRAM_0/1_STAT_CATTRIP with it (RTL suites + audit_xdc_cattrip.py), and both board XDCs give J18 "
+                   "LVCMOS18 with a pulldown.  Before any physical load, under Flow A and under Flow B, a person compares the pin "
+                   "with the UG1371 master XDC of the installed card.  Flow A: per .xclbin digest, against the record of "
+                   "audit_link_cattrip.py (board_session.py attest, run --attest U50-B03=FILE; it loads no other .xclbin).  Flow B: "
+                   "the board XDCs against the same file; this repository has no Flow B bitstream and no program that loads one",
         "U50-B07": "RTL half done: 4 KiB / range guard and AXI isolation verified in Verilator (tb_guard, tb_shell); "
                    "HBM calibration and stress need the card",
     }
@@ -759,17 +770,17 @@ def cmd_preflight(args, reg: dict) -> int:
         r["correctness"]["verdict"] = "NOT_RUN"
         reason = (f"{tid} ({what}) cannot be verified: no Alveo U50 is attached to {probe['hostname']}"
                   if not probe["card_detected"] else
-                  f"{tid} ({what}): a Xilinx PCIe device is present but this flow's on-card {tid} check is not "
-                  "implemented / validated yet, so no board claim is made")
+                  f"{tid} ({what}): a Xilinx PCIe device is present, but this command runs nothing on a card; "
+                  "board_session.py of the deployment bundle does")
         if tid in static_half:
             reason += "; " + static_half[tid]
         r["blockers"] = [blocker(
             reason,
             "physical Alveo U50 (A-U50-P00G-PQ-G or verified LV SKU) with XRT and its installed shell, i.e. the "
-            "authoritative Phase 4 host user@u50-board-host.local (probes there are read-only)",
+            "authoritative Phase 4 host user@u50-board-host.local, in a session that may open a shell there",
             evidence,
-            f"on the U50 host run `python3 fpga/u50/scripts/run_u50_flow.py preflight` after XRT / xbutil are "
-            f"available, then implement the on-card {tid} check against `xbutil examine` before any board claim")]
+            f"copy the deployment bundle to the U50 host (board_remote.py push) and run board_session.py run --tests {tid}: "
+            "the preflight U50-B01..B08 passes before any other test")]
         r["config"]["board"] = OrderedDict([("probe", probe)])
         if getattr(args, "supersedes", None):
             r["config"]["supersedes_run_id"] = args.supersedes
@@ -785,6 +796,14 @@ def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
     profiles = [p for p in profile_by_id(reg).values() if p["vlen_bits"] in args.vlens
                 and p["mode"].lower() in (getattr(args, "mode", None) or ("bl", "cf"))]
     profiles.sort(key=lambda p: (p["vlen_bits"], p["mode"]))
+    earlier = {}
+    if getattr(args, "earlier", None):
+        for p in Path(args.earlier).resolve().rglob("manifest.json"):
+            r = json.loads(p.read_text())
+            earlier[(r["build_profile"], r["test_id"])] = (str(p.relative_to(ROOT)), sha256_file(p), r)
+        lost = [p["id"] for p in profiles if (p["id"], "BUILD-06") not in earlier]
+        if lost:
+            raise SystemExit(f"run_u50_flow: no receipt of {', '.join(lost)} in {args.earlier}")
     for step, test_id in (("synth", "BUILD-06"), ("route", "BUILD-07a"), ("route", "BUILD-07b")):
         if step not in steps:
             continue
@@ -815,6 +834,18 @@ def cmd_soc_blocked(args, reg: dict, steps=("synth", "route")) -> int:
                 f"`CF_U50_SOC_ROOT=<export tree> make u50-{step}-{vlen}`, or stage the export with soc_filelist.py and "
                 f"run `python3 fpga/u50/scripts/run_u50_soc.py build --mode {prof['mode'].lower()} --vlen {vlen}`")]
             r["config"].update(ooc_clock_xdc=None, platform_blocker=lacking)     # nothing was built, so no constraint was used
+            if (prof["id"], test_id) in earlier:       # evidence about another netlist: cited, never this run's verdict
+                path, sha, old = earlier[(prof["id"], test_id)]
+                rev = old["source_revisions"]
+                b = r["blockers"][0]
+                b["reason"] = (f"{prof['id']} was not rebuilt from the pinned Ocelot {r['source_revisions']['ocelot'][:8]}.  Run "
+                               f"{old['run_id']} found {old['status']} for the kernel of Ocelot {rev['ocelot'][:8]}"
+                               + (f": {old['blockers'][0]['reason']}" if old["status"] == "UNSUPPORTED" else ""))
+                b["evidence"] = f"{path} (SHA-256 {sha}), which is about that kernel"
+                r["config"]["earlier_receipt"] = OrderedDict([("path", path), ("sha256", sha), ("run_id", old["run_id"]),
+                                                              ("status", old["status"]), ("source_revisions", rev)])
+            if getattr(args, "supersedes", None):
+                r["config"]["supersedes_run_id"] = args.supersedes
             out_dir = new_dir(args, prof["id"], test_id)
             errs = write_receipt(reg, r, out_dir)
             rc |= report(r, out_dir, errs)
@@ -861,6 +892,7 @@ def main() -> int:
     ap.add_argument("--part", choices=sorted(PARTS), default="u50")
     ap.add_argument("--run-id")
     ap.add_argument("--supersedes", help="run id of the earlier run these receipts replace (SCHEMA-IMMUT-01)")
+    ap.add_argument("--earlier", help="soc-blocked: run directory with receipts of these profiles from other sources, to cite")
     ap.add_argument("--out-root", default=str(ROOT / "out"))
     ap.add_argument("--threads", type=int, default=int(os.environ.get("OCELOT_JOBS", "8") or 8))
     ap.add_argument("--timeout", type=int, default=7200, help="seconds per Vivado invocation")
@@ -875,7 +907,7 @@ def main() -> int:
     args.vlens = sorted(set(VLENS if args.all or not args.vlen else args.vlen))
     stamp = datetime.datetime.now(datetime.timezone.utc)
     args.run_id = args.run_id or f"{stamp.strftime('%Y%m%dT%H%M%SZ')}-u50-{uuid.uuid4().hex[:6]}"
-    args.date = stamp.strftime("%Y-%m-%d")
+    args.date = run_date(args.run_id, stamp)
     reg = load_registry()
     if args.cmd == "validate":
         return cmd_validate(args, reg)

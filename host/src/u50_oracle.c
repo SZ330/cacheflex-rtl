@@ -358,6 +358,32 @@ static const char *check_vstart(sec_t *x, uint32_t vlen_bits) {
     return NULL;
 }
 
+/* U50-V09b: stores that restart at a register after the first of a group, most of them inside a 64-byte store beat */
+static const char *check_vstart_beat(sec_t *x, uint32_t vlen_bits) {
+    const uint64_t vlenb = vlen_bits / 8u, slot = 8u * vlenb;
+    uint64_t c = 0;
+    if (vlenb > U50_BEAT_MAX_VLENB) return "at this VLEN no register comes after the first of a 64-byte store beat";
+    if (x->s.dims[1] != slot) return "a slot is not eight registers";
+    for (unsigned op = 0; op < U50_BEAT_OPS; op++)
+        for (unsigned e = 0; e < 4u; e++)
+            for (unsigned lm = op == U50_BEAT_UNIT ? 1u : 3u; lm <= 3u; lm++)
+                for (unsigned q = 1; q < 1u << lm; q++)
+                    for (unsigned v = 0; v < 4u; v++) {
+                        const uint64_t m = vlenb >> e, at = c * slot;
+                        const uint64_t first = q * m + (v & 1u), end = (m << lm) - (v & 1u ? m / 4u : 0u);
+                        if (op != U50_BEAT_UNIT && v != q % 4u) continue;
+                        for (uint64_t i = 0; i < slot; i++) {
+                            const uint64_t k = i >> e;
+                            const uint8_t s = stream_byte(at + i);
+                            const int active = k >= first && k < end && (!(v & 2u) || (stream_byte(at + k / 8u) >> (k % 8u) & 1u));
+                            cmp_exact(&x->ck, at + i, x->data[at + i], active ? s : (uint8_t)~s);
+                        }
+                        c++;
+                    }
+    x->op = "data_movement";
+    return c == x->s.dims[0] ? NULL : "not the cases of this kind";
+}
+
 /* bytes a section of this kind and shape has; 0 for a shape that is not acceptable */
 static uint64_t shape_bytes(const u50_rb_section_t *s) {
     const uint64_t *d = s->dims, cap = 1ull << 20;
@@ -373,6 +399,7 @@ static uint64_t shape_bytes(const u50_rb_section_t *s) {
     case U50_RB_VEC_U32: return d[1] == U50_VEC_CASES ? 4u * d[0] * d[1] : 0;
     case U50_RB_VSTART: return 4u * d[0];
     case U50_RB_LAYER_FP16: return 2u * d[0] * d[2];
+    case U50_RB_VSTART_BEAT: return d[0] == U50_BEAT_CASES && d[1] <= 8u * U50_BEAT_MAX_VLENB ? d[0] * d[1] : 0;
     default: return 0;
     }
 }
@@ -436,7 +463,7 @@ static const char *open_section(const u50_oracle_in_t *in, const u50_rb_header_t
     if (x->s.offset < *next || x->s.offset % U50_RB_ALIGN || x->s.offset > h->total_bytes ||
         x->s.bytes > h->total_bytes - x->s.offset)
         return "section outside the image or overlapping its predecessor";
-    static const uint8_t elem[] = {0, 2, 2, 2, 8, 8, 4, 1, 2};
+    static const uint8_t elem[] = {0, 2, 2, 2, 8, 8, 4, 1, 2, 1};
     if (x->s.kind == 0 || x->s.kind >= sizeof(elem) || x->s.elem_bytes != elem[x->s.kind]) return "unknown section kind or element size";
     if (shape_bytes(&x->s) != x->s.bytes || x->s.bytes == 0) return "size does not match the shape";
     *next = x->s.offset + x->s.bytes;
@@ -494,6 +521,7 @@ int u50_oracle_check(const u50_oracle_in_t *in, u50_json_t **report) {
             case U50_RB_SCALAR_U64: x->why = check_scalar(x); break;
             case U50_RB_COPY_U64: x->why = check_copy(x); break;
             case U50_RB_VEC_U32: x->why = check_vec(x, h.vlen_bits); break;
+            case U50_RB_VSTART_BEAT: x->why = check_vstart_beat(x, h.vlen_bits); break;
             default: x->why = check_vstart(x, h.vlen_bits); break;
             }
         }

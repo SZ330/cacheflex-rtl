@@ -1,0 +1,590 @@
+#-----------------------------------------------------------
+# Vivado v2025.1 (64-bit)
+# SW Build 6140274 on Wed May 21 22:58:25 MDT 2025
+# IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+# SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+# Start of session at: Fri Dec 25 06:30:55 2026
+# Process ID         : 960072
+# Current directory  : /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/t24/tmp/cf_u50_vivado/20261225T141500Z-u50-stub-r4/board_xdc/u50
+# Command line       : vivado -mode batch -nojournal -log /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/t24/tmp/cf_u50_vivado/20261225T141500Z-u50-stub-r4/board_xdc/u50/vivado_board_xdc.log -source /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/fpga/u50/tcl/audit_board_xdc.tcl -tclargs root=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24 out=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/t24/tmp/cf_u50_vivado/20261225T141500Z-u50-stub-r4/board_xdc/u50 part=xcu50-fsvh2104-2-e xdc=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/fpga/u50/xdc/board/u50_A-U50-P00G-PQ-G.xdc threads=4
+# Log file           : /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/t24/tmp/cf_u50_vivado/20261225T141500Z-u50-stub-r4/board_xdc/u50/vivado_board_xdc.log
+# Journal file       : 
+# Running On         : build-host.local
+# Platform           : AlmaLinux
+# Operating System   : AlmaLinux release 8.10 (Cerulean Leopard)
+# Processor Detail   : AMD EPYC 9374F 32-Core Processor
+# CPU Frequency      : 3849.993 MHz
+# CPU Physical cores : 64
+# CPU Logical cores  : 128
+# Host memory        : 810606 MB
+# Swap memory        : 206997 MB
+# Total Virtual      : 1017603 MB
+# Available Virtual  : 761960 MB
+#-----------------------------------------------------------
+INFO: [Common 17-1239] XILINX_LOCAL_USER_DATA is set to 'no'.
+source /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/fpga/u50/tcl/audit_board_xdc.tcl
+# set script_dir [file dirname [file normalize [info script]]]
+# source "$script_dir/u50_common.tcl"
+## proc cf_parse_args {argv defaults} {
+##   global CF
+##   array set CF $defaults
+##   foreach a $argv {
+##     set i [string first "=" $a]
+##     if {$i < 1} { error "argument '$a' is not key=value" }
+##     set CF([string range $a 0 [expr {$i - 1}]]) [string range $a [expr {$i + 1}] end]
+##   }
+##   foreach {k v} $defaults {
+##     if {$CF($k) eq ""} { error "missing required argument $k=" }
+##   }
+## }
+## proc cf_rtl_files {root} {
+##   set fh [open "$root/fpga/u50/rtl/cf_u50_files.f" r]
+##   set files {}
+##   foreach line [split [read $fh] "\n"] {
+##     set line [string trim $line]
+##     if {$line ne "" && [string index $line 0] ne "#"} { lappend files "$root/fpga/u50/rtl/$line" }
+##   }
+##   close $fh
+##   return $files
+## }
+## proc cf_json_str {s} {
+##   return "\"[string map {"\\" "\\\\" "\"" "\\\"" "\n" "\\n"} $s]\""
+## }
+## proc cf_write_json {path items} {
+##   set fh [open $path w]
+##   puts $fh "\{"
+##   set n [llength $items]
+##   set i 0
+##   foreach it $items {
+##     lassign $it k v kind
+##     incr i
+##     switch -- $kind {
+##       str     { set val [cf_json_str $v] }
+##       default { set val $v }
+##     }
+##     puts -nonewline $fh "  [cf_json_str $k]: $val"
+##     if {$i < $n} { puts $fh "," } else { puts $fh "" }
+##   }
+##   puts $fh "\}"
+##   close $fh
+## }
+## proc cf_json_list {items} {
+##   set out {}
+##   foreach it $items { lappend out [cf_json_str $it] }
+##   return "\[[join $out ", "]\]"
+## }
+## proc cf_reports {out stage} {
+##   report_utilization -file "$out/utilization_${stage}.rpt"
+##   foreach pb [get_pblocks -quiet] {
+##     report_utilization -pblocks $pb -file "$out/utilization_[get_property NAME $pb]_${stage}.rpt"
+##   }
+##   report_utilization -hierarchical -file "$out/utilization_hier_${stage}.rpt"
+##   report_timing_summary -max_paths 10 -report_unconstrained -file "$out/timing_summary_${stage}.rpt"
+##   check_timing -verbose -file "$out/check_timing_${stage}.rpt"
+##   report_clocks -file "$out/clocks_${stage}.rpt"
+##   report_clock_interaction -file "$out/clock_interaction_${stage}.rpt"
+##   report_cdc -details -file "$out/cdc_${stage}.rpt"
+##   report_drc -file "$out/drc_${stage}.rpt"
+## }
+## proc cf_soc_synth_reports {out vlen cf} {
+##   cf_reports $out synth
+##   report_ram_utilization -file "$out/ram_utilization_synth.rpt"
+##   set facts [cf_facts]
+##   lappend facts [list stage synth str] [list part [get_property PART [current_design]] str] [list top cf_u50_shell_top str] \
+##     [list vlen_bits $vlen num] [list cf_enable $cf num] [list guest_kind 1 num] \
+##     [list soc_cells [llength [get_cells -hierarchical -quiet -filter {REF_NAME =~ "ChipTop*" || ORIG_REF_NAME =~ "ChipTop*"}]] num] \
+##     [list vivado_version [version -short] str]
+##   cf_write_json "$out/facts_synth.json" $facts
+## }
+## proc cf_interrupt_driver {} {
+##   set net [get_nets -quiet -segments -of_objects [get_ports -quiet interrupt]]
+##   set pin [get_pins -quiet -leaf -of_objects $net -filter {DIRECTION == OUT}]
+##   return [get_property -quiet REF_NAME [get_cells -quiet -of_objects $pin]]
+## }
+## proc cf_facts {} {
+##   set bb [get_cells -hierarchical -quiet -filter {IS_BLACKBOX == 1}]
+##   set clocks [get_clocks -quiet]
+##   set setup [get_timing_paths -quiet -max_paths 1 -nworst 1 -setup]
+##   set hold  [get_timing_paths -quiet -max_paths 1 -nworst 1 -hold]
+##   set wns [expr {[llength $setup] ? [get_property SLACK $setup] : "null"}]
+##   set whs [expr {[llength $hold] ? [get_property SLACK $hold] : "null"}]
+##   if {$wns eq ""} { set wns null }
+##   if {$whs eq ""} { set whs null }
+##   set periods {}
+##   foreach c $clocks { lappend periods "[get_property NAME $c]=[get_property PERIOD $c]" }
+##   set pb {}
+##   foreach p [get_pblocks -quiet] { lappend pb "[get_property NAME $p]:[llength [get_cells -quiet -of_objects $p]]" }
+##   return [list \
+##     [list black_boxes [llength $bb] num] \
+##     [list black_box_cells [cf_json_list $bb] raw] \
+##     [list clocks [cf_json_list $periods] raw] \
+##     [list pblock_cells [cf_json_list $pb] raw] \
+##     [list interrupt_driver [cf_interrupt_driver] str] \
+##     [list wns_ns $wns num] \
+##     [list whs_ns $whs num] \
+##     [list leaf_cells [llength [get_cells -hierarchical -quiet -filter {IS_PRIMITIVE == 1}]] num]]
+## }
+# cf_parse_args $argv {root "" out "" part "" xdc "" threads 8}
+# set_param general.maxThreads $CF(threads)
+# file mkdir $CF(out)
+# read_verilog -sv [list "$CF(root)/fpga/u50/rtl/cf_u50_cattrip_safe.sv" "$CF(root)/fpga/u50/rtl/board/cf_u50_flowb_safe_top.sv"]
+# read_xdc $CF(xdc)
+# synth_design -top cf_u50_flowb_safe_top -part $CF(part)
+Command: synth_design -top cf_u50_flowb_safe_top -part xcu50-fsvh2104-2-e
+Starting synth_design
+Attempting to get a license for feature 'Synthesis' and/or device 'xcu50'
+INFO: [Common 17-349] Got license for feature 'Synthesis' and/or device 'xcu50'
+INFO: [Device 21-403] Loading part xcu50-fsvh2104-2-e
+INFO: [Synth 8-7079] Multithreading enabled for synth_design using a maximum of 4 processes.
+INFO: [Synth 8-7078] Launching helper process for spawning children vivado processes
+INFO: [Synth 8-7075] Helper process launched with PID 960288
+---------------------------------------------------------------------------------
+Starting RTL Elaboration : Time (s): cpu = 00:00:02 ; elapsed = 00:00:03 . Memory (MB): peak = 3410.234 ; gain = 269.773 ; free physical = 305834 ; free virtual = 724346
+---------------------------------------------------------------------------------
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_flowb_safe_top' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/fpga/u50/rtl/board/cf_u50_flowb_safe_top.sv:7]
+INFO: [Synth 8-6157] synthesizing module 'cf_u50_cattrip_safe' [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/fpga/u50/rtl/cf_u50_cattrip_safe.sv:14]
+	Parameter HAS_HBM_IP bound to: 1'b0 
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_cattrip_safe' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/fpga/u50/rtl/cf_u50_cattrip_safe.sv:14]
+INFO: [Synth 8-6155] done synthesizing module 'cf_u50_flowb_safe_top' (0#1) [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/fpga/u50/rtl/board/cf_u50_flowb_safe_top.sv:7]
+WARNING: [Synth 8-7129] Port dram_0_stat_cattrip in module cf_u50_cattrip_safe is either unconnected or has no load
+WARNING: [Synth 8-7129] Port dram_1_stat_cattrip in module cf_u50_cattrip_safe is either unconnected or has no load
+---------------------------------------------------------------------------------
+Finished RTL Elaboration : Time (s): cpu = 00:00:03 ; elapsed = 00:00:03 . Memory (MB): peak = 3485.172 ; gain = 344.711 ; free physical = 305681 ; free virtual = 724195
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Handling Custom Attributes
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Handling Custom Attributes : Time (s): cpu = 00:00:03 ; elapsed = 00:00:04 . Memory (MB): peak = 3502.984 ; gain = 362.523 ; free physical = 305664 ; free virtual = 724178
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished RTL Optimization Phase 1 : Time (s): cpu = 00:00:03 ; elapsed = 00:00:04 . Memory (MB): peak = 3502.984 ; gain = 362.523 ; free physical = 305664 ; free virtual = 724178
+---------------------------------------------------------------------------------
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 3502.984 ; gain = 0.000 ; free physical = 305664 ; free virtual = 724178
+INFO: [Project 1-570] Preparing netlist for logic optimization
+
+Processing XDC Constraints
+Initializing timing engine
+Parsing XDC File [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/fpga/u50/xdc/board/u50_A-U50-P00G-PQ-G.xdc]
+Finished Parsing XDC File [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/fpga/u50/xdc/board/u50_A-U50-P00G-PQ-G.xdc]
+INFO: [Project 1-236] Implementation specific constraints were found while reading constraint file [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/fpga/u50/xdc/board/u50_A-U50-P00G-PQ-G.xdc]. These constraints will be ignored for synthesis but will be used in implementation. Impacted constraints are listed in the file [.Xil/cf_u50_flowb_safe_top_propImpl.xdc].
+Resolution: To avoid this warning, move constraints listed in [.Xil/cf_u50_flowb_safe_top_propImpl.xdc] to another XDC file and exclude this new file from synthesis with the used_in_synthesis property (File Properties dialog in GUI) and re-run elaboration/synthesis.
+Completed Processing XDC Constraints
+
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 3557.848 ; gain = 0.000 ; free physical = 305593 ; free virtual = 724106
+INFO: [Project 1-111] Unisim Transformation Summary:
+No Unisim elements were transformed.
+
+Constraint Validation Runtime : Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.01 . Memory (MB): peak = 3557.883 ; gain = 0.000 ; free physical = 305585 ; free virtual = 724098
+---------------------------------------------------------------------------------
+Finished Constraint Validation : Time (s): cpu = 00:00:07 ; elapsed = 00:00:08 . Memory (MB): peak = 3557.883 ; gain = 417.422 ; free physical = 305519 ; free virtual = 724032
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Loading Part and Timing Information
+---------------------------------------------------------------------------------
+Loading part: xcu50-fsvh2104-2-e
+INFO: [Synth 8-6742] Reading net delay rules and data
+---------------------------------------------------------------------------------
+Finished Loading Part and Timing Information : Time (s): cpu = 00:00:07 ; elapsed = 00:00:08 . Memory (MB): peak = 3565.852 ; gain = 425.391 ; free physical = 305519 ; free virtual = 724032
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Applying 'set_property' XDC Constraints
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished applying 'set_property' XDC Constraints : Time (s): cpu = 00:00:07 ; elapsed = 00:00:08 . Memory (MB): peak = 3565.852 ; gain = 425.391 ; free physical = 305518 ; free virtual = 724032
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished RTL Optimization Phase 2 : Time (s): cpu = 00:00:07 ; elapsed = 00:00:08 . Memory (MB): peak = 3565.852 ; gain = 425.391 ; free physical = 305518 ; free virtual = 724032
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start RTL Component Statistics 
+---------------------------------------------------------------------------------
+Detailed RTL Component Info : 
+---------------------------------------------------------------------------------
+Finished RTL Component Statistics 
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Part Resource Summary
+---------------------------------------------------------------------------------
+Part Resources:
+DSPs: 5952 (col length:93)
+BRAMs: 2688 (col length: RAMB18 192 RAMB36 96)
+---------------------------------------------------------------------------------
+Finished Part Resource Summary
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Cross Boundary and Area Optimization
+---------------------------------------------------------------------------------
+WARNING: [Synth 8-7080] Parallel synthesis criteria is not met
+WARNING: [Synth 8-3330] design cf_u50_flowb_safe_top has an empty top module
+WARNING: [Synth 8-3917] design cf_u50_flowb_safe_top has port HBM_CATTRIP_LS driven by constant 0
+---------------------------------------------------------------------------------
+Finished Cross Boundary and Area Optimization : Time (s): cpu = 00:00:08 ; elapsed = 00:00:09 . Memory (MB): peak = 3565.852 ; gain = 425.391 ; free physical = 305491 ; free virtual = 724009
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Applying XDC Timing Constraints
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Applying XDC Timing Constraints : Time (s): cpu = 00:00:12 ; elapsed = 00:00:12 . Memory (MB): peak = 4049.887 ; gain = 909.426 ; free physical = 304958 ; free virtual = 723476
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Timing Optimization
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Timing Optimization : Time (s): cpu = 00:00:12 ; elapsed = 00:00:12 . Memory (MB): peak = 4049.887 ; gain = 909.426 ; free physical = 304958 ; free virtual = 723476
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Technology Mapping
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Technology Mapping : Time (s): cpu = 00:00:12 ; elapsed = 00:00:12 . Memory (MB): peak = 4059.902 ; gain = 919.441 ; free physical = 304947 ; free virtual = 723465
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start IO Insertion
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Flattening Before IO Insertion
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Flattening Before IO Insertion
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Final Netlist Cleanup
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Final Netlist Cleanup
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished IO Insertion : Time (s): cpu = 00:00:14 ; elapsed = 00:00:15 . Memory (MB): peak = 4243.715 ; gain = 1103.254 ; free physical = 304641 ; free virtual = 723159
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Renaming Generated Instances
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Renaming Generated Instances : Time (s): cpu = 00:00:14 ; elapsed = 00:00:15 . Memory (MB): peak = 4243.715 ; gain = 1103.254 ; free physical = 304641 ; free virtual = 723159
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Rebuilding User Hierarchy
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Rebuilding User Hierarchy : Time (s): cpu = 00:00:14 ; elapsed = 00:00:15 . Memory (MB): peak = 4243.715 ; gain = 1103.254 ; free physical = 304642 ; free virtual = 723160
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Renaming Generated Ports
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Renaming Generated Ports : Time (s): cpu = 00:00:14 ; elapsed = 00:00:15 . Memory (MB): peak = 4243.715 ; gain = 1103.254 ; free physical = 304642 ; free virtual = 723160
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Handling Custom Attributes
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Handling Custom Attributes : Time (s): cpu = 00:00:14 ; elapsed = 00:00:15 . Memory (MB): peak = 4243.715 ; gain = 1103.254 ; free physical = 304642 ; free virtual = 723160
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Renaming Generated Nets
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Renaming Generated Nets : Time (s): cpu = 00:00:14 ; elapsed = 00:00:15 . Memory (MB): peak = 4243.715 ; gain = 1103.254 ; free physical = 304642 ; free virtual = 723160
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Writing Synthesis Report
+---------------------------------------------------------------------------------
+
+Report BlackBoxes: 
++-+--------------+----------+
+| |BlackBox name |Instances |
++-+--------------+----------+
++-+--------------+----------+
+
+Report Cell Usage: 
++------+-----+------+
+|      |Cell |Count |
++------+-----+------+
+|1     |OBUF |     1|
++------+-----+------+
+---------------------------------------------------------------------------------
+Finished Writing Synthesis Report : Time (s): cpu = 00:00:14 ; elapsed = 00:00:15 . Memory (MB): peak = 4243.715 ; gain = 1103.254 ; free physical = 304642 ; free virtual = 723160
+---------------------------------------------------------------------------------
+Synthesis finished with 0 errors, 0 critical warnings and 3 warnings.
+Synthesis Optimization Runtime : Time (s): cpu = 00:00:13 ; elapsed = 00:00:14 . Memory (MB): peak = 4243.715 ; gain = 1048.355 ; free physical = 304637 ; free virtual = 723155
+Synthesis Optimization Complete : Time (s): cpu = 00:00:14 ; elapsed = 00:00:15 . Memory (MB): peak = 4243.715 ; gain = 1103.254 ; free physical = 304637 ; free virtual = 723155
+INFO: [Project 1-571] Translating synthesized netlist
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 4243.715 ; gain = 0.000 ; free physical = 304783 ; free virtual = 723302
+INFO: [Project 1-570] Preparing netlist for logic optimization
+Parsing XDC File [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/fpga/u50/xdc/board/u50_A-U50-P00G-PQ-G.xdc]
+Finished Parsing XDC File [/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/fpga/u50/xdc/board/u50_A-U50-P00G-PQ-G.xdc]
+INFO: [Opt 31-138] Pushed 0 inverter(s) to 0 load pin(s).
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 4243.715 ; gain = 0.000 ; free physical = 304777 ; free virtual = 723295
+INFO: [Project 1-111] Unisim Transformation Summary:
+No Unisim elements were transformed.
+
+Synth Design complete | Checksum: 3fb47ace
+INFO: [Common 17-83] Releasing license: Synthesis
+18 Infos, 5 Warnings, 0 Critical Warnings and 0 Errors encountered.
+synth_design completed successfully
+synth_design: Time (s): cpu = 00:00:22 ; elapsed = 00:00:22 . Memory (MB): peak = 4243.715 ; gain = 2431.363 ; free physical = 304777 ; free virtual = 723295
+INFO: [Common 17-2834] synth_design peak Physical Memory [PSS] (MB): overall = 3418.892; main = 3418.892; forked = 344.048
+INFO: [Common 17-2834] synth_design peak Virtual Memory [VSS] (MB): overall = 5381.117; main = 4216.020; forked = 1598.391
+# opt_design
+Command: opt_design
+Attempting to get a license for feature 'Implementation' and/or device 'xcu50'
+INFO: [Common 17-349] Got license for feature 'Implementation' and/or device 'xcu50'
+Running DRC as a precondition to command opt_design
+
+Starting DRC Task
+INFO: [DRC 23-27] Running DRC with 4 threads
+INFO: [Project 1-461] DRC finished with 0 Errors
+INFO: [Project 1-462] Please refer to the DRC report (report_drc) for more information.
+
+Time (s): cpu = 00:00:00.27 ; elapsed = 00:00:00.23 . Memory (MB): peak = 4243.715 ; gain = 0.000 ; free physical = 304747 ; free virtual = 723265
+
+Starting Cache Timing Information Task
+INFO: [Timing 38-35] Done setting XDC timing constraints.
+Ending Cache Timing Information Task | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:04 ; elapsed = 00:00:05 . Memory (MB): peak = 4243.715 ; gain = 0.000 ; free physical = 304774 ; free virtual = 723296
+
+Starting Logic Optimization Task
+
+Phase 1 Initialization
+
+Phase 1.1 Core Generation And Design Setup
+Phase 1.1 Core Generation And Design Setup | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 4452.715 ; gain = 0.000 ; free physical = 304521 ; free virtual = 723040
+
+Phase 1.2 Setup Constraints And Sort Netlist
+Phase 1.2 Setup Constraints And Sort Netlist | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 4452.715 ; gain = 0.000 ; free physical = 304521 ; free virtual = 723040
+Phase 1 Initialization | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 4452.715 ; gain = 0.000 ; free physical = 304521 ; free virtual = 723040
+
+Phase 2 Timer Update And Timing Data Collection
+
+Phase 2.1 Timer Update
+Phase 2.1 Timer Update | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.01 . Memory (MB): peak = 4452.715 ; gain = 0.000 ; free physical = 304521 ; free virtual = 723039
+
+Phase 2.2 Timing Data Collection
+Phase 2.2 Timing Data Collection | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.01 . Memory (MB): peak = 4452.715 ; gain = 0.000 ; free physical = 304521 ; free virtual = 723039
+Phase 2 Timer Update And Timing Data Collection | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.01 . Memory (MB): peak = 4452.715 ; gain = 0.000 ; free physical = 304521 ; free virtual = 723039
+
+Phase 3 Retarget
+INFO: [Opt 31-1851] Number of loadless carry chains removed were: 0
+INFO: [Opt 31-1834] Total Chains To Be Transformed Were: 0 AND Number of Transformed insts Created are: 0
+INFO: [Opt 31-138] Pushed 0 inverter(s) to 0 load pin(s).
+INFO: [Opt 31-49] Retargeted 0 cell(s).
+Phase 3 Retarget | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.01 . Memory (MB): peak = 4452.715 ; gain = 0.000 ; free physical = 304521 ; free virtual = 723039
+Retarget | Checksum: 13e6b0c85
+INFO: [Opt 31-389] Phase Retarget created 0 cells and removed 0 cells
+
+Phase 4 Constant propagation
+INFO: [Opt 31-138] Pushed 0 inverter(s) to 0 load pin(s).
+Phase 4 Constant propagation | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.01 . Memory (MB): peak = 4452.715 ; gain = 0.000 ; free physical = 304521 ; free virtual = 723039
+Constant propagation | Checksum: 13e6b0c85
+INFO: [Opt 31-389] Phase Constant propagation created 0 cells and removed 0 cells
+
+Phase 5 Sweep
+INFO: [Constraints 18-11670] Building netlist checker database with flags, 0x8
+Done building netlist checker database: Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 4452.715 ; gain = 0.000 ; free physical = 304521 ; free virtual = 723039
+Phase 5 Sweep | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.02 . Memory (MB): peak = 4452.715 ; gain = 0.000 ; free physical = 304521 ; free virtual = 723039
+Sweep | Checksum: 13e6b0c85
+INFO: [Opt 31-389] Phase Sweep created 0 cells and removed 0 cells
+
+Phase 6 BUFG optimization
+INFO: [Opt 31-1077] Phase BUFG optimization inserted 0 global clock buffer(s) for CLOCK_LOW_FANOUT.
+Phase 6 BUFG optimization | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00.01 ; elapsed = 00:00:00.02 . Memory (MB): peak = 4484.730 ; gain = 32.016 ; free physical = 304520 ; free virtual = 723038
+BUFG optimization | Checksum: 13e6b0c85
+INFO: [Opt 31-662] Phase BUFG optimization created 0 cells of which 0 are BUFGs and removed 0 cells.
+
+Phase 7 Shift Register Optimization
+INFO: [Opt 31-1064] SRL Remap converted 0 SRLs to 0 registers and converted 0 registers of register chains to 0 SRLs
+Phase 7 Shift Register Optimization | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00.01 ; elapsed = 00:00:00.02 . Memory (MB): peak = 4484.730 ; gain = 32.016 ; free physical = 304520 ; free virtual = 723038
+Shift Register Optimization | Checksum: 13e6b0c85
+INFO: [Opt 31-389] Phase Shift Register Optimization created 0 cells and removed 0 cells
+
+Phase 8 Post Processing Netlist
+Phase 8 Post Processing Netlist | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00.01 ; elapsed = 00:00:00.02 . Memory (MB): peak = 4484.730 ; gain = 32.016 ; free physical = 304520 ; free virtual = 723038
+Post Processing Netlist | Checksum: 13e6b0c85
+INFO: [Opt 31-389] Phase Post Processing Netlist created 0 cells and removed 0 cells
+
+Phase 9 Finalization
+
+Phase 9.1 Finalizing Design Cores and Updating Shapes
+Phase 9.1 Finalizing Design Cores and Updating Shapes | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00.01 ; elapsed = 00:00:00.02 . Memory (MB): peak = 4484.730 ; gain = 32.016 ; free physical = 304520 ; free virtual = 723038
+
+Phase 9.2 Verifying Netlist Connectivity
+
+Starting Connectivity Check Task
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 4484.730 ; gain = 0.000 ; free physical = 304520 ; free virtual = 723038
+Phase 9.2 Verifying Netlist Connectivity | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00.01 ; elapsed = 00:00:00.02 . Memory (MB): peak = 4484.730 ; gain = 32.016 ; free physical = 304520 ; free virtual = 723038
+Phase 9 Finalization | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00.01 ; elapsed = 00:00:00.02 . Memory (MB): peak = 4484.730 ; gain = 32.016 ; free physical = 304520 ; free virtual = 723038
+Opt_design Change Summary
+=========================
+
+
+-------------------------------------------------------------------------------------------------------------------------
+|  Phase                        |  #Cells created  |  #Cells Removed  |  #Constrained objects preventing optimizations  |
+-------------------------------------------------------------------------------------------------------------------------
+|  Retarget                     |               0  |               0  |                                              0  |
+|  Constant propagation         |               0  |               0  |                                              0  |
+|  Sweep                        |               0  |               0  |                                              0  |
+|  BUFG optimization            |               0  |               0  |                                              0  |
+|  Shift Register Optimization  |               0  |               0  |                                              0  |
+|  Post Processing Netlist      |               0  |               0  |                                              0  |
+-------------------------------------------------------------------------------------------------------------------------
+
+
+Ending Logic Optimization Task | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00.01 ; elapsed = 00:00:00.02 . Memory (MB): peak = 4484.730 ; gain = 32.016 ; free physical = 304520 ; free virtual = 723038
+
+Starting Power Optimization Task
+INFO: [Pwropt 34-132] Skipping clock gating for clocks with a period < 2.00 ns.
+Ending Power Optimization Task | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 4484.730 ; gain = 0.000 ; free physical = 304517 ; free virtual = 723035
+
+Starting Final Cleanup Task
+Ending Final Cleanup Task | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.01 . Memory (MB): peak = 4484.730 ; gain = 0.000 ; free physical = 304517 ; free virtual = 723035
+
+Starting Netlist Obfuscation Task
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 4484.730 ; gain = 0.000 ; free physical = 304517 ; free virtual = 723035
+Ending Netlist Obfuscation Task | Checksum: 13e6b0c85
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 4484.730 ; gain = 0.000 ; free physical = 304517 ; free virtual = 723035
+INFO: [Common 17-83] Releasing license: Implementation
+21 Infos, 0 Warnings, 0 Critical Warnings and 0 Errors encountered.
+opt_design completed successfully
+opt_design: Time (s): cpu = 00:00:06 ; elapsed = 00:00:07 . Memory (MB): peak = 4484.730 ; gain = 241.016 ; free physical = 304517 ; free virtual = 723035
+# place_design
+Command: place_design
+Attempting to get a license for feature 'Implementation' and/or device 'xcu50'
+INFO: [Common 17-349] Got license for feature 'Implementation' and/or device 'xcu50'
+INFO: [Common 17-83] Releasing license: Implementation
+INFO: [DRC 23-27] Running DRC with 4 threads
+INFO: [Vivado_Tcl 4-198] DRC finished with 0 Errors
+INFO: [Vivado_Tcl 4-199] Please refer to the DRC report (report_drc) for more information.
+Running DRC as a precondition to command place_design
+INFO: [DRC 23-27] Running DRC with 4 threads
+INFO: [Vivado_Tcl 4-198] DRC finished with 0 Errors
+INFO: [Vivado_Tcl 4-199] Please refer to the DRC report (report_drc) for more information.
+INFO: [Place 30-611] Multithreading enabled for place_design using a maximum of 4 CPUs
+
+Starting Placer Task
+
+Phase 1 Placer Initialization
+
+Phase 1.1 Placer Initialization Netlist Sorting
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 4484.730 ; gain = 0.000 ; free physical = 304498 ; free virtual = 723017
+Phase 1.1 Placer Initialization Netlist Sorting | Checksum: feb691b7
+
+Time (s): cpu = 00:00:00 ; elapsed = 00:00:00.02 . Memory (MB): peak = 4484.730 ; gain = 0.000 ; free physical = 304498 ; free virtual = 723017
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 4484.730 ; gain = 0.000 ; free physical = 304498 ; free virtual = 723017
+
+Phase 1.2 IO Placement/ Clock Placement/ Build Placer Device
+INFO: [Timing 38-35] Done setting XDC timing constraints.
+Phase 1.2 IO Placement/ Clock Placement/ Build Placer Device | Checksum: feb691b7
+
+Time (s): cpu = 00:00:00.51 ; elapsed = 00:00:00.36 . Memory (MB): peak = 4484.730 ; gain = 0.000 ; free physical = 304496 ; free virtual = 723015
+
+Phase 1.3 Build Placer Netlist Model
+Phase 1.3 Build Placer Netlist Model | Checksum: 115f89809
+
+Time (s): cpu = 00:00:05 ; elapsed = 00:00:05 . Memory (MB): peak = 4586.805 ; gain = 102.074 ; free physical = 304359 ; free virtual = 722877
+
+Phase 1.4 Constrain Clocks/Macros
+Phase 1.4 Constrain Clocks/Macros | Checksum: 115f89809
+
+Time (s): cpu = 00:00:05 ; elapsed = 00:00:05 . Memory (MB): peak = 4586.805 ; gain = 102.074 ; free physical = 304359 ; free virtual = 722877
+Phase 1 Placer Initialization | Checksum: 115f89809
+
+Time (s): cpu = 00:00:05 ; elapsed = 00:00:05 . Memory (MB): peak = 4586.805 ; gain = 102.074 ; free physical = 304359 ; free virtual = 722877
+
+Phase 2 Final Placement Cleanup
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 4586.805 ; gain = 0.000 ; free physical = 304359 ; free virtual = 722877
+
+Time (s): cpu = 00:00:05 ; elapsed = 00:00:05 . Memory (MB): peak = 4586.805 ; gain = 102.074 ; free physical = 304359 ; free virtual = 722877
+INFO: [Place 30-281] No place-able instance is found; design doesn't contain any instance or all instances are placed
+Ending Placer Task | Checksum: feb691b7
+
+Time (s): cpu = 00:00:05 ; elapsed = 00:00:05 . Memory (MB): peak = 4586.805 ; gain = 102.074 ; free physical = 304359 ; free virtual = 722877
+11 Infos, 0 Warnings, 0 Critical Warnings and 0 Errors encountered.
+place_design completed successfully
+place_design: Time (s): cpu = 00:00:07 ; elapsed = 00:00:06 . Memory (MB): peak = 4586.805 ; gain = 102.074 ; free physical = 304360 ; free virtual = 722879
+# report_io -file "$CF(out)/io_placed.rpt"
+report_io: Time (s): cpu = 00:00:00.18 ; elapsed = 00:00:00.28 . Memory (MB): peak = 4586.805 ; gain = 0.000 ; free physical = 304347 ; free virtual = 722866
+# report_drc -file "$CF(out)/drc_placed.rpt"
+Command: report_drc -file /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/t24/tmp/cf_u50_vivado/20261225T141500Z-u50-stub-r4/board_xdc/u50/drc_placed.rpt
+INFO: [IP_Flow 19-234] Refreshing IP repositories
+INFO: [IP_Flow 19-1704] No user IP repositories specified
+INFO: [IP_Flow 19-2313] Loaded Vivado IP repository '/opt/eda_tools/AMD/2025.1/Vivado/data/ip'.
+INFO: [DRC 23-27] Running DRC with 4 threads
+INFO: [Vivado_Tcl 2-168] The results of DRC are in file /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/t24/tmp/cf_u50_vivado/20261225T141500Z-u50-stub-r4/board_xdc/u50/drc_placed.rpt.
+report_drc completed successfully
+# set port [get_ports HBM_CATTRIP_LS]
+# set pin  [get_property PACKAGE_PIN $port]
+# set pp   [get_package_pins $pin]
+# set bank [get_property BANK $pp]
+# set bank_type [get_property BANK_TYPE [get_iobanks $bank]]
+# set site [get_property LOC $port]
+# set obuf [get_cells -quiet -of_objects [get_nets -of_objects $port] -filter {REF_NAME =~ OBUF*}]
+# set obuf_in "unknown"
+# if {[llength $obuf] == 1} {
+#   set drv [get_cells -quiet -of_objects [get_pins -leaf -of_objects [get_nets -of_objects [get_pins $obuf/I]] -filter {DIRECTION == OUT}]]
+#   set obuf_in [expr {[llength $drv] ? [get_property REF_NAME $drv] : "none"}]
+# }
+# set slr "unknown"
+# catch { set slr [get_property NAME [get_slrs -of_objects [get_sites $site]]] }
+# set drc_err 0
+# foreach v [get_drc_violations -quiet] { if {[get_property SEVERITY $v] in {Error {Critical Warning}}} { incr drc_err } }
+# cf_write_json "$CF(out)/board_xdc_facts.json" [list \
+#   [list part [get_property PART [current_design]] str] \
+#   [list xdc [file tail $CF(xdc)] str] \
+#   [list port HBM_CATTRIP_LS str] \
+#   [list package_pin $pin str] \
+#   [list pin_name [get_property PIN_FUNC $pp] str] \
+#   [list bank $bank str] \
+#   [list bank_type $bank_type str] \
+#   [list diff_pair_pin [get_property DIFF_PAIR_PIN $pp] str] \
+#   [list site $site str] \
+#   [list slr $slr str] \
+#   [list iostandard [get_property IOSTANDARD $port] str] \
+#   [list pulltype [get_property PULLTYPE $port] str] \
+#   [list is_fixed [get_property IS_LOC_FIXED $port] str] \
+#   [list driver_buffers [llength $obuf] num] \
+#   [list driver_input $obuf_in str] \
+#   [list drc_errors_or_critical $drc_err num] \
+#   [list vivado_version [version -short] str]]
+# puts "CF_U50_BOARD_XDC_DONE part=$CF(part)"
+CF_U50_BOARD_XDC_DONE part=xcu50-fsvh2104-2-e
+INFO: [Common 17-206] Exiting Vivado at Fri Dec 25 06:31:33 2026...

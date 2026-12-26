@@ -1,11 +1,14 @@
 // cacheflex_top.sv - the Vitis RTL kernel of the U50 build (Flow A, U50_FPGA_HOST_SPEC.md BOARD-002..006).
 //
 // This is the kernel name the host library opens (host/src/u50_xrt_impl.cpp).  It exposes only what a Vitis
-// platform can connect - ap_clk, ap_rst_n, s_axi_control, m_axi_hbm, interrupt - and ties off the board
+// platform can connect - ap_clk, ap_rst_n, s_axi_control, m_axi_hbm - and ties off the board
 // sideband of cf_u50_shell_top:
 //   hbm_cal_done = 1         the platform calibrates HBM before a kernel can be started;
 //   dram_*_stat_cattrip = 0  the platform's static shell watches the HBM temperature and owns the
 //                            HBM_CATTRIP_LS pin; the kernel has no HBM IP and must not drive that pin.
+// It has no interrupt pin, which Vitis leaves optional: the host polls STATUS and IRQ_STATUS, and in the locked part of
+// the U50 platform the first flip-flop that samples the pin has no ASYNC_REG, so report_cdc finds a CDC-2 there whatever
+// the kernel does (BUILD-07b accepts none).
 // The defaults are those of the packaged SoC kernel; run_u50_soc.py package sets VLEN_BITS / CF_ENABLE.
 module cacheflex_top #(
   parameter int unsigned VLEN_BITS                  = 128,
@@ -70,10 +73,7 @@ module cacheflex_top #(
   input  logic [1:0]                          m_axi_hbm_rresp,
   input  logic                                m_axi_hbm_rlast,
   input  logic                                m_axi_hbm_rvalid,
-  output logic                                m_axi_hbm_rready,
-  /* verilator lint_off SYMRSVDWORD */  // Vitis RTL kernel interrupt port name
-  output logic                                interrupt
-  /* verilator lint_on SYMRSVDWORD */
+  output logic                                m_axi_hbm_rready
 );
 
   cf_u50_shell_top #(
@@ -139,9 +139,9 @@ module cacheflex_top #(
     .m_axi_hbm_rlast       (m_axi_hbm_rlast),
     .m_axi_hbm_rvalid      (m_axi_hbm_rvalid),
     .m_axi_hbm_rready      (m_axi_hbm_rready),
-    /* verilator lint_off SYMRSVDWORD */
-    .interrupt             (interrupt),
-    /* verilator lint_on SYMRSVDWORD */
+    /* verilator lint_off SYMRSVDWORD */ /* verilator lint_off PINCONNECTEMPTY */
+    .interrupt             (),
+    /* verilator lint_on PINCONNECTEMPTY */ /* verilator lint_on SYMRSVDWORD */
     .hbm_cal_done               (1'b1),
     .dram_0_stat_cattrip        (1'b0),
     .dram_1_stat_cattrip        (1'b0),

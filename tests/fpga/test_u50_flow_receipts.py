@@ -1,7 +1,7 @@
 """Vivado 2025.1 U50 flow receipts (BUILD-06 / 07a / 07b, TT-09, VERIFICATION_SPEC.md U50-P01/P02, U50-B01..B08;
 U50_FPGA_HOST_SPEC.md sections 1-2 shell-only (pre-SoC) receipts):
 
-* every committed receipt under fpga/u50/evidence validates against RESULT_SCHEMA (generated JSON Schema +
+* every committed receipt under fpga/u50/evidence and results/phase4 validates against RESULT_SCHEMA (generated JSON Schema +
   contracts/cfcontracts/receipt.py, artifact hashes checked on disk);
 * the latest evidence run synthesized AND routed cf_u50_shell_top on XCU50-FSVH2104-2-E for every VLEN in
   ascending order 128 -> 2048, each with zero black boxes, every clock constrained, report_cdc clean, real
@@ -34,7 +34,7 @@ VLENS = [128, 256, 512, 1024, 2048]
 MANIFESTS = h.evidence_manifests()
 
 
-@pytest.mark.parametrize("path", MANIFESTS or ["<no evidence>"], ids=lambda p: str(p).split("evidence/")[-1])
+@pytest.mark.parametrize("path", MANIFESTS or ["<no evidence>"], ids=lambda p: str(p).split("evidence/")[-1].split("results/")[-1])
 def test_evidence_receipt_valid(path):
     assert path != "<no evidence>", "fpga/u50/evidence has no receipts"
     errs = h.flow.validate_file(REG, path)
@@ -149,13 +149,29 @@ def _soc():
     return out
 
 
+def _not_rebuilt(p, r):
+    """the earlier receipt that this one cites when its run did not build the profile (soc-blocked --earlier), or None"""
+    e = r["config"].get("earlier_receipt")
+    if not e:
+        return None
+    old = h.load(h.REPO_ROOT / e["path"])
+    assert r["status"] == "BLOCKED" and "build_scope" not in r["config"] and r["config"]["ooc_clock_xdc"] is None, p
+    assert e["sha256"] == h.flow.sha256_file(h.REPO_ROOT / e["path"]) and e["status"] == old["status"], p
+    assert (old["build_profile"], old["test_id"]) == (r["build_profile"], r["test_id"]), p
+    assert "was not rebuilt" in r["blockers"][0]["reason"] and e["path"] in r["blockers"][0]["evidence"], p
+    return old
+
+
 def test_soc_builds_are_complete_and_honest():
     """every profile has its three build receipts from one run; BUILD-07b is BLOCKED and names what the link lacks, or it was
-    judged on a link and names the .xclbin"""
+    judged on a link and names the .xclbin; a profile that the run did not build is BLOCKED and cites its earlier receipt"""
     got = _soc()
     assert set(got) == {(prof, tid) for prof in profile_by_id(REG) for tid in SOC_TESTS}
     assert len({r["run_id"] for _, r in got.values()}) == 1
     for (prof, tid), (p, r) in got.items():
+        if _not_rebuilt(p, r):
+            assert all(got[(prof, t)][1]["config"].get("earlier_receipt") for t in SOC_TESTS), p
+            continue
         cfg = r["config"]
         linked = tid == "BUILD-07b"
         assert cfg["build_scope"] == ("platform_linked" if linked else "out_of_context_no_shell"), p
@@ -219,6 +235,7 @@ def test_capacity_is_judged_after_opt_with_both_reports():
     for (prof, tid), (p, r) in _soc().items():
         if tid == "BUILD-07b":
             continue
+        r = _not_rebuilt(p, r) or r
         fp = r["measurements"]["fpga"]
         names = {a["path"].rsplit("/", 1)[-1].replace(".gz", "") for a in r["artifacts"]}
         if tid == "BUILD-06":
@@ -261,15 +278,20 @@ def test_readiness_matrix_matches_the_receipts():
         assert h.flow.sha256_file(p) == e["sha256"] and (r["test_id"], r["status"]) == (tid, e["status"]), p
         assert r["run_id"] in m["runs"]
         assert prof == "none" or soc[(prof, tid)][0].resolve() == p.resolve(), "the matrix cites an older receipt"
+    for e in [e for *_, e in entries] + [e for row in m["per_width_gates"].values() for e in row.values()]:
+        blockers = h.load(h.EVIDENCE / e["receipt"])["blockers"] if e["status"] == "BLOCKED" else []
+        assert e.get("blockers", []) == [{k: b[k] for k in ("reason", "prerequisite", "next_action")} for b in blockers]
+        assert bool(blockers) == (e["status"] == "BLOCKED"), e["receipt"]
     assert all(e["status"] == "BLOCKED" for e in m["board"].values())
     # VERIFICATION_SPEC section 5: every id of the U50 / HOST gates has a row, on the card or per profile
     ids = {"U50-%s%02d" % (k, i) for k, r in (("B", range(1, 9)), ("C", range(5)), ("V", range(1, 10)), ("S", range(1, 16)),
                                               ("W", range(1, 7)), ("P", range(1, 8))) for i in r}
-    ids |= {"U50-LNX-%02d" % i for i in range(1, 6)} | {k % i for k in ("FPGA-HW-%02d", "HOST-T%02d") for i in range(1, 13)}
+    ids |= {"U50-V09b"} | {"U50-LNX-%02d" % i for i in range(1, 6)} | {k % i for k in ("FPGA-HW-%02d", "HOST-T%02d") for i in range(1, 13)}
     assert set(m["per_width_gates"]) == set(profile_by_id(REG))
     for prof, row in m["per_width_gates"].items():
         assert set(row) | set(m["board"]) == ids and not set(row) & set(m["board"])
-        assert row["U50-V01"]["status"] == row["U50-P04"]["status"] == "PASS"
+        elaborated = "BLOCKED" if _not_rebuilt(*soc[(prof, "BUILD-06")]) else "PASS"
+        assert (row["U50-V01"]["status"], row["U50-P04"]["status"]) == (elaborated, "PASS")
         for t, source in (("U50-V07", "BUILD-06"), ("U50-V08", "BUILD-07a"), ("U50-P01", "BUILD-06"), ("U50-P02", "BUILD-07a"),
                           ("U50-P03", "BUILD-07a")):
             assert row[t]["status"] == m["builds"][prof][source]["status"], (prof, t)
@@ -314,6 +336,29 @@ def test_preflight_and_soc_blocked_emit_valid_receipts(tmp_path):
         if rec["test_id"].startswith("BUILD-"):
             assert rec["config"]["ooc_clock_xdc"] is None and "platform_blocker" in rec["config"], p
             assert "build_scope" not in rec["config"], p
+
+
+def test_a_profile_that_was_not_rebuilt_cites_its_earlier_receipts(tmp_path):
+    """the verdict on a kernel of another Ocelot commit is evidence for this run, never its verdict"""
+    (run,) = h.EVIDENCE.glob("*/20261224T132052Z-u50-soc-r5")
+    args = ["--vlen", "1024", "--vlen", "2048", "--earlier", run, "--supersedes", run.name, "--out-root", tmp_path]
+    r = h.run_py([h.SCRIPTS / "run_u50_flow.py", "soc-blocked", "--run-id", "20000101T000000Z-u50-soc-pytest", *args], timeout=600)
+    assert r.returncode == 0, r.stdout + r.stderr
+    found = sorted((tmp_path / "2000-01-01/20000101T000000Z-u50-soc-pytest").rglob("manifest.json"))     # the day of the run id
+    assert len(found) == 12
+    for p in found:
+        rec, (b,) = h.load(p), h.load(p)["blockers"]
+        assert rec["status"] == "BLOCKED" and not h.flow.validate_file(REG, p) and rec["config"]["supersedes_run_id"] == run.name
+        e = rec["config"]["earlier_receipt"]
+        old = h.load(h.REPO_ROOT / e["path"])
+        assert (old["build_profile"], old["test_id"]) == (rec["build_profile"], rec["test_id"])
+        assert e["sha256"] == h.flow.sha256_file(h.REPO_ROOT / e["path"]) and e["status"] == old["status"]
+        assert e["source_revisions"] == old["source_revisions"] != rec["source_revisions"]
+        assert "Ocelot " + old["source_revisions"]["ocelot"][:8] in b["reason"] and old["status"] in b["reason"] and e["path"] in b["evidence"]
+        assert old["status"] != "UNSUPPORTED" or old["blockers"][0]["reason"] in b["reason"]
+    r = h.run_py([h.SCRIPTS / "run_u50_flow.py", "soc-blocked", "--run-id", "x", "--vlen", "128", "--earlier", tmp_path / "none",
+                  "--out-root", tmp_path], timeout=600)
+    assert r.returncode != 0 and "no receipt" in r.stderr, r.stdout + r.stderr
 
 
 def _fake_workdir(tmp_path, stage):
@@ -387,7 +432,7 @@ def test_shell_receipt_names_its_clock_and_what_the_platform_lacks(tmp_path, mon
 @pytest.mark.parametrize("field", ["ooc_clock_xdc", "platform_blocker"])
 def test_a_new_build_receipt_must_have_both_fields(tmp_path, field):
     """an archived receipt may lack them; one that a build producer writes now may not, and a board receipt need not have them"""
-    src = sorted((h.U50 / "evidence").glob("*/*-u50-soc-r*/OcelotReference128/BUILD-06/manifest.json"))[-1]
+    src = h.newest_soc_receipt("BUILD-06")
     shutil.copytree(src.parent, tmp_path / "BUILD-06")
     r = h.load(src)
     assert h.flow.write_receipt(REG, r, tmp_path / "BUILD-06") == []
@@ -405,7 +450,7 @@ def test_a_new_build_receipt_must_have_both_fields(tmp_path, field):
 def test_clock_constraint_must_match_the_build_scope(tmp_path, test_id, scope, given, ok):
     """out of context: the constraint of the build; inside the shell: null, because the platform gives the clock; without a
     build_scope nothing was built, so there is no constraint either"""
-    src = sorted((h.U50 / "evidence").glob("*/*-u50-soc-r*/OcelotReference128/%s/manifest.json" % test_id))[-1]
+    src = h.newest_soc_receipt(test_id)
     shutil.copytree(src.parent, tmp_path / test_id)
     p = tmp_path / test_id / "manifest.json"
     r = h.load(p)
@@ -419,7 +464,7 @@ def test_clock_constraint_must_match_the_build_scope(tmp_path, test_id, scope, g
 
 
 @pytest.mark.parametrize("what", ["negative_wns", "negative_whs", "black_box", "cdc_warning", "unconstrained",
-                                  "unrouted"])
+                                  "unrouted", "interrupt_gate", "interrupt_unknown"])
 def test_route_gate_fails_closed(tmp_path, what):
     wd, args, committed = _fake_workdir(tmp_path, "route")
     if what in ("negative_wns", "negative_whs"):
@@ -436,6 +481,11 @@ def test_route_gate_fails_closed(tmp_path, what):
         f["unrouted_nets"] = 2
         (wd / "facts_routed.json").write_text(h.json.dumps(f))
         reason = "unrouted"
+    elif what.startswith("interrupt"):          # out of context report_cdc does not see this crossing into the shell
+        f = h.load(wd / "facts_routed.json")
+        f["interrupt_driver"] = "LUT2" if what == "interrupt_gate" else ""
+        (wd / "facts_routed.json").write_text(h.json.dumps(f))
+        reason = "interrupt"
     elif what == "black_box":
         f = h.load(wd / "facts_routed.json")
         f["black_boxes"] = 1
@@ -479,7 +529,7 @@ OOC_XDC = {"path": "soc_timing.xdc", "sha256": "a" * 64, "clock": "ap_clk", "per
     ("platform_blocker", "", False), ("platform_blocker", ["no k2f.xsl"], False), ("platform_blocker", False, False)])
 def test_shape_of_the_out_of_context_and_platform_fields(tmp_path, field, value, ok):
     """the shared receipt schema leaves `config` open; for a U50 receipt a wrong shape of these two fields is an error"""
-    src = sorted((h.U50 / "evidence").glob("*/*-u50-soc-r*/OcelotReference128/BUILD-06/manifest.json"))[-1]
+    src = h.newest_soc_receipt("BUILD-06")
     d = tmp_path / "BUILD-06"
     shutil.copytree(src.parent, d)
     r = h.load(d / "manifest.json")

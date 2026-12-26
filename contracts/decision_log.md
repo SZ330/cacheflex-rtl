@@ -110,9 +110,10 @@ only `HOST_SHARED` changed: it is one page shorter (`0x00EFF000`), and the page 
 **Completion.** `host_registers.completion_rules` writes down what the shell RTL, the host library and the mock device do.
 No register, bit or error code changed.
 
-**RTL not yet in line with one rule.** `cf_u50_hreg_ctrl.sv` does not compare the ranges with the page at `START`. The change
-is written and tested, and waits in `fpga/u50/pending/` for the bitstream rebuild that follows the `tt_store_buffer.sv` fix,
-because it would make every BUILD-06 / BUILD-07a receipt stale. Until then the host library refuses such a run before `START`.
+**RTL in line since TASK-24.** Until the rebuild on the Ocelot pin with the `tt_store_buffer.sv` fix, `cf_u50_hreg_ctrl.sv` did not
+compare the ranges with the page at `START`, because the change would have made every BUILD-06 / BUILD-07a receipt stale. The
+change is in the shell now. Kernels packaged before it do not have the check, and the host library refuses such a run before
+`START` in any case.
 
 **Scope.** The block belongs to bare-metal runs (`run_param_layout.boot_modes`): the write, the device sync, the guest's read
 and the repeated `RESULT_ADDR` / `RESULT_SIZE` fields. A `linux_*` run gets no block. The page is reserved in every mode, because

@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
 """Self-contained, SHA-256-indexed deployment bundle for the on-card part of Gate G5.
 
-  make_bundle.py make  --images DIR --out DIR --bundle-id ID [--soc-work DIR] [--xclbin DIR] [--index FILE]
+  make_bundle.py make  --images DIR --out DIR --bundle-id ID [--soc-work DIR]
+                       [--xclbin DIR --cattrip FILE] [--index FILE]
   make_bundle.py check BUNDLE [--all]
 
   --images    build directory of `make -C sw ENV=u50_board` (elf/<mode>-<vlen>/O3) and then of
               `make -C experiments/u50_rvv` (elf/cf-<vlen>/directed)
   --soc-work  work directory of run_u50_soc.py (<mode><vlen>/routed.dcp and xo/): kernels for link_u50.py, which
               links them on the build host
-  --xclbin    directory with <profile id>.xclbin files
+  --xclbin    --out directory of link_u50.py; an .xclbin whose link is not signed off is refused
+  --cattrip   record of audit_link_cattrip.py about pin J18; an .xclbin whose SHA-256 has no passing entry in it is refused, and the
+              record goes into the bundle, where board_session.py judges it again before U50-B03
   --index     copy of INDEX.json to commit; the bundle itself never goes into git
 
 Layout (`transfer`: goes to the board host; the rest stays on the build host):
-  INDEX.json README.md board_plan.py board_session.py       transfer
+  INDEX.json README.md board_plan.py board_session.py cattrip_gate.py           transfer
   guest/<profile id>/<program>.{elf,manifest.json}          transfer
   src/{host,contracts} src/SOURCE_REVISIONS.json            transfer: sources of the host tools, built there against XRT
-  xclbin/<profile id>.xclbin                                transfer, when linked
+  xclbin/<profile id>.xclbin evidence/link_cattrip.json     transfer, when linked
   kernels/<profile id>/{cacheflex_top.xo,link.cfg,routed.dcp,*_routed.rpt}     build host only
 """
 from __future__ import annotations
@@ -33,6 +36,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "board"))
 import board_plan as plan  # noqa: E402
+import cattrip_gate  # noqa: E402
+import link_signoff  # noqa: E402
 import run_u50_flow as flow  # noqa: E402
 import soc_filelist  # noqa: E402
 
@@ -110,7 +115,9 @@ def make(a) -> int:
     built = json.loads((a.images / "build_manifest.json").read_text())
     if built["environment"] != "u50_board":
         raise SystemExit(f"make_bundle: {a.images} holds {built['environment']} images, not u50_board")
-    for f in ("board_plan.py", "board_session.py", "README.md"):
+    record = json.loads(a.cattrip.read_text()) if a.cattrip else {}
+    covered = cattrip_gate.covered(record)
+    for f in ("board_plan.py", "board_session.py", "cattrip_gate.py", "README.md"):
         put(BOARD / f, out / f)
     for base, globs in (("host", HOST), ("contracts", CONTRACTS)):
         for g in globs:
@@ -131,11 +138,16 @@ def make(a) -> int:
             if (m["hardware_profile_id"], m["vlen_bits"]) != (pid, vlen):
                 raise SystemExit(f"make_bundle: {elf / prog} is for {m['hardware_profile_id']}, not {pid}")
             sources.add(m["source_sha"])
-        e = OrderedDict([("id", pid), ("vlen_bits", vlen), ("mode", mode), ("xclbin", None), ("kernel", None)])
+        e = OrderedDict([("id", pid), ("vlen_bits", vlen), ("mode", mode), ("xclbin", None), ("xclbin_sha256", None), ("kernel", None)])
         x = a.xclbin / f"{pid}.xclbin" if a.xclbin else None
         if x and x.is_file():
+            if why := link_signoff.judge(a.xclbin / f"{pid}.link")["reasons"]:      # what is in the bundle gets onto a card
+                raise SystemExit(f"make_bundle: {x} is not signed off: {'; '.join(why)}")
+            sha = flow.sha256_file(x)
+            if covered.get(sha, {}).get("profile") != pid:
+                raise SystemExit(f"make_bundle: {x} ({sha}) has no passing audit of pin J18 in --cattrip (audit_link_cattrip.py)")
             put(x, out / "xclbin" / x.name)
-            e["xclbin"] = f"xclbin/{x.name}"
+            e["xclbin"], e["xclbin_sha256"] = f"xclbin/{x.name}", sha
         wd = a.soc_work / f"{mode}{vlen}" if a.soc_work else None
         if wd and (wd / "xo" / "cacheflex_top.xo").is_file() and (wd / "routed.dcp").is_file():
             try:
@@ -147,6 +159,8 @@ def make(a) -> int:
                 put(p, k / p.name)
             e["kernel"] = f"kernels/{pid}/cacheflex_top.xo"
         profiles.append(e)
+    if any(e["xclbin"] for e in profiles):
+        put(a.cattrip, out / cattrip_gate.AUDIT_FILE)
     if why := stale_images(sources):
         raise SystemExit("make_bundle: " + why)
     files = [OrderedDict([("path", str(p.relative_to(out))), ("bytes", p.stat().st_size), ("sha256", flow.sha256_file(p)),
@@ -159,9 +173,8 @@ def make(a) -> int:
         ("memory", "256 MiB of guest DRAM at 0x80000000 (HBM PC0), result buffer 0x8F000000"),
         ("platform", plan.SHELL), ("profiles", profiles),
         ("blocked", [] if all(p["xclbin"] for p in profiles) else [
-            "no .xclbin: v++ --link against " + plan.SHELL + " (link_u50.py, on the build host, with a complete Vitis 2025.1 that has "
-            "scripts/xsd/k2f.xsl) has not been run; "
-            "profiles without a kernel do not fit the card or its shell (BUILD-06 / BUILD-07a receipts)"]),
+            "no .xclbin for " + ", ".join(p["id"] for p in profiles if not p["xclbin"]) + ": the BUILD-07b receipt of each says why "
+            "(not linked with v++ --link, link_u50.py, a failed sign-off, or a kernel that does not fit the card or its shell)"]),
         ("on_card_tests", on_card_tests()),
         ("files", files)])
     text = json.dumps(index, indent=1) + "\n"
@@ -192,7 +205,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("make")
-    for name, need in (("--images", True), ("--out", True), ("--soc-work", False), ("--xclbin", False), ("--index", False)):
+    for name, need in (("--images", True), ("--out", True), ("--soc-work", False), ("--xclbin", False), ("--cattrip", False),
+                       ("--index", False)):
         m.add_argument(name, type=Path, required=need)
     m.add_argument("--bundle-id", required=True)
     c = sub.add_parser("check")

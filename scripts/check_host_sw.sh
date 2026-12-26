@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# fresh-check: Phase4-U50-Xclbin-OnCard (TASK-24): comment only, no behavior change.
 # fresh-check: Spec-Phase3-Linux-Align (TASK-25): comment only, no behavior change.
 # cache-refresh: Spec-SYS22-G5L-Parallel (TASK-21): comment only, no behavior change.
 # V1 host-sw check: host register header with gcc-toolset-14 C++, register map parity and
