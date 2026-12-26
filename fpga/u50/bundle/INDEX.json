@@ -1,16 +1,16 @@
 {
  "schema": "u50-deployment-bundle/1",
- "bundle_id": "u50-g5-20261226-r4",
- "created_utc": "2026-12-26T06:06:54Z",
+ "bundle_id": "u50-g5-20261226-r5",
+ "created_utc": "2026-12-26T09:01:18Z",
  "source_revisions": {
-  "parent": "4f4d43e8873c1f3dde8a131d826a43437a2eb9d4",
+  "parent": "219f0425a24eb163ccb8f435e5cef3dffbe11c3d",
   "chipyard": "b3186e4a70f01d57d0adfa413661369541add63b",
   "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
-  "specs_sha256": "ce8a537e692f96bbf78c07fa8314edb7865753f20effbb8c2d2d3bdbc0ab5a49",
+  "specs_sha256": "6517a40027cb818a03a570c089fad1382bd2fed995cf54a906896abe511099f5",
   "worktree_clean": true
  },
  "guest_environment": "u50_board",
- "guest_source_sha": "48e8febfecf52bc7bf80b46d9c8c1e50e45ee42b",
+ "guest_source_sha": "219f0425a24eb163ccb8f435e5cef3dffbe11c3d",
  "memory": "256 MiB of guest DRAM at 0x80000000 (HBM PC0), result buffer 0x8F000000",
  "platform": "xilinx_u50_gen3x16_xdma_5_202210_1",
  "profiles": [
@@ -19,6 +19,7 @@
    "vlen_bits": 128,
    "mode": "bl",
    "xclbin": "xclbin/OcelotReference128.xclbin",
+   "xclbin_sha256": "029d1bbab6516dd6afba1749447bb61fc0bc806088fdf8c4b199d991ee9b1bb8",
    "kernel": "kernels/OcelotReference128/cacheflex_top.xo"
   },
   {
@@ -26,6 +27,7 @@
    "vlen_bits": 128,
    "mode": "cf",
    "xclbin": "xclbin/U50CacheFlexVLEN128.xclbin",
+   "xclbin_sha256": "0a4a153f66ded73ef56c173bf99b17ee800d08748b90e4620bdb02d773cc796e",
    "kernel": "kernels/U50CacheFlexVLEN128/cacheflex_top.xo"
   },
   {
@@ -33,6 +35,7 @@
    "vlen_bits": 256,
    "mode": "bl",
    "xclbin": "xclbin/OcelotReference256.xclbin",
+   "xclbin_sha256": "dbb51c0b9b03dce55d9972d4618afbe945a9b028da9b690986eb98d1c083be1a",
    "kernel": "kernels/OcelotReference256/cacheflex_top.xo"
   },
   {
@@ -40,6 +43,7 @@
    "vlen_bits": 256,
    "mode": "cf",
    "xclbin": "xclbin/U50CacheFlexVLEN256.xclbin",
+   "xclbin_sha256": "63d9c584f8e064ce2d2d8adf78214d9ef7b2ab3495cd01990d1c96688ce8b20d",
    "kernel": "kernels/U50CacheFlexVLEN256/cacheflex_top.xo"
   },
   {
@@ -47,6 +51,7 @@
    "vlen_bits": 512,
    "mode": "bl",
    "xclbin": "xclbin/U50CacheBaselineVLEN512.xclbin",
+   "xclbin_sha256": "c0541170ea1d5e16dc2a526012efe3815152e13867f725316b6723e0b207d5d2",
    "kernel": "kernels/U50CacheBaselineVLEN512/cacheflex_top.xo"
   },
   {
@@ -54,6 +59,7 @@
    "vlen_bits": 512,
    "mode": "cf",
    "xclbin": "xclbin/U50CacheFlexVLEN512.xclbin",
+   "xclbin_sha256": "f0b6fb5fbafb1f283775d821890462260ab9870933412ba9c0596e41039c0871",
    "kernel": "kernels/U50CacheFlexVLEN512/cacheflex_top.xo"
   },
   {
@@ -61,6 +67,7 @@
    "vlen_bits": 1024,
    "mode": "bl",
    "xclbin": null,
+   "xclbin_sha256": null,
    "kernel": null
   },
   {
@@ -68,6 +75,7 @@
    "vlen_bits": 1024,
    "mode": "cf",
    "xclbin": null,
+   "xclbin_sha256": null,
    "kernel": null
   },
   {
@@ -75,6 +83,7 @@
    "vlen_bits": 2048,
    "mode": "bl",
    "xclbin": null,
+   "xclbin_sha256": null,
    "kernel": null
   },
   {
@@ -82,6 +91,7 @@
    "vlen_bits": 2048,
    "mode": "cf",
    "xclbin": null,
+   "xclbin_sha256": null,
    "kernel": null
   }
  ],
@@ -107,7 +117,7 @@
   "U50-B03": {
    "what": "HBM_CATTRIP_LS is owned by the static shell (Flow A)",
    "commands": [],
-   "missing": "a person compares pin J18 of the installed UG1371 master XDC with fpga/u50/xdc/board; the kernel has no CATTRIP port, so it cannot drive the pin"
+   "missing": "a person compares pin J18 of every .xclbin, by its SHA-256 in evidence/link_cattrip.json, with the UG1371 master XDC installed on this host and fills in the form of `board_session.py attest` (--attest U50-B03=FILE)"
   },
   "U50-B04": {
    "what": "airflow, power limit and telemetry",
@@ -234,6 +244,13 @@
    "what": "V02..V06 in one run",
    "commands": [
     "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar,fp16_fma,vector_registers,vector_ops,load_store_stream,vstart_store --param CF_ACCEPT_TESTS=0x3f --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-V09b": {
+   "what": "stores that restart in a register after the first one of its 64-byte beat",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle vstart_in_beat --param CF_ACCEPT_TESTS=0x80 --no-spm"
    ],
    "missing": null
   },
@@ -634,620 +651,632 @@
  "files": [
   {
    "path": "README.md",
-   "bytes": 2888,
-   "sha256": "31b66b1b7501764833a6217d0e462e0534afbe563fb803c1b74539da7716b8bb",
+   "bytes": 4289,
+   "sha256": "09fda2fa6ce703b5183769061cd8dbe2bb8ed86710f4d424e8c07828f7b0e4b7",
    "transfer": true
   },
   {
    "path": "board_plan.py",
-   "bytes": 18024,
-   "sha256": "4f92b0cb71efb0437e880550e33fa1a9dea2e2cad6d1cb2189366eb87c4ad6fb",
+   "bytes": 18765,
+   "sha256": "b3811034cfbe867bcdb4f95e769fb6b6ad2a072751ec0b8664d825c080d2b1e8",
    "transfer": true
   },
   {
    "path": "board_session.py",
-   "bytes": 19455,
-   "sha256": "ff559db6708d19c0c4a6560b7d6ffe37cf217e97b9099b94cf73aebe8420624a",
+   "bytes": 23475,
+   "sha256": "448045bcb0874751835e0e8748bdf6829fac829d55ab54ed1d626814ce0098eb",
+   "transfer": true
+  },
+  {
+   "path": "cattrip_gate.py",
+   "bytes": 10431,
+   "sha256": "a186e5e5bdf63f85162db85657c515d7d416bd06448eef57db1eb6f862612391",
+   "transfer": true
+  },
+  {
+   "path": "evidence/link_cattrip.json",
+   "bytes": 14679,
+   "sha256": "638355c7212b4646d9dc145d8eea263ecce700fea354764b8983807634c6fb7c",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference128/attn_bench.elf",
    "bytes": 245704,
-   "sha256": "52b855cd0f4f677e6c27bce591363766aba546e9a898d694c117ffe60f2237d5",
+   "sha256": "cc05972615436c5fe9f31ddd3695d225c317123536be674279a675da17e3f2cb",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference128/attn_bench.manifest.json",
    "bytes": 1068,
-   "sha256": "12ae4e2ae5563a2ea87d5e121a46cd7782a9d48cc63b97c6a9db67f001895b66",
+   "sha256": "04a197cf56e19a7735fb2b85272fd901ddf9e0324a5053b8b42f4a4a1654a697",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference128/cf_selftest.elf",
    "bytes": 252504,
-   "sha256": "24ed7b0e9f6d65de34d0d8097446871a8af1c19e8b8a199083ff1f66a80bc45b",
+   "sha256": "0de200994311bcf6fd078b2d0b3c15323133f4367966896a2fa9c86cb8bdca00",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference128/cf_selftest.manifest.json",
    "bytes": 1068,
-   "sha256": "4470b6fd1b2a8639742243885ff5754abf1dade89c52e8ab8adc64da5c3e843b",
+   "sha256": "01d2ce6799c0a658f44957e8fd23ccc8d500ae32a66679f08ee29ddded683dd7",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference128/gemm_bench.elf",
    "bytes": 260824,
-   "sha256": "ef987ff9df6e077af844bfa8e48f1ba4e73cce239d032e5cb91c4c01f1b4e6a5",
+   "sha256": "7bbbce346371ca49524c125ee402edc3e318834d41d5393a3dac4f4eda0d4ddc",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference128/gemm_bench.manifest.json",
    "bytes": 1068,
-   "sha256": "52703eaca648b3a2ad6a1568c471ad6f12bd0984cf2281c79fdc9de0375bac39",
+   "sha256": "7928b5c40ecd96a7776971e4fb64db8bc7937f51f48fc63ef73bc4f00a5498ca",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference128/u50_accept.elf",
-   "bytes": 254816,
-   "sha256": "f9e1a9b2198cd5a2d5a9f16cebfb2b66b9972cde1f824a52739bdcbf5dda1ecf",
+   "bytes": 268608,
+   "sha256": "fc2d1973897b9454a2f727aa18c26c23541e96d54bae79277da030b3be3c4cf1",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference128/u50_accept.manifest.json",
    "bytes": 1068,
-   "sha256": "810728b13365ba26d81b08e4a82f6a2402543b5e90499e8b5af589a45f7ee4c9",
+   "sha256": "68c8ed3de5f415af73816ba9114e991df2c6f7c8b9d5c7b1b7315537e69c49d5",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference256/attn_bench.elf",
    "bytes": 245704,
-   "sha256": "138159bfc53dbbd3e816b8d5067e7d7e783b42953befd16a46ed16a0c2ae59bc",
+   "sha256": "e1e737d5f8c27b67fa65e34e3a5df19d9b60b520b8107a40c5e89dde45aed985",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference256/attn_bench.manifest.json",
    "bytes": 1068,
-   "sha256": "06a7aa36dbf3801d358ef3a7ef912388a78b0c4101db04d532eda81f2f164109",
+   "sha256": "93078d987f3ea1a6e4ac6e15151c969500e6a19876ba128ede7977b3aa573f50",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference256/cf_selftest.elf",
    "bytes": 252504,
-   "sha256": "dedd687a722e27997f70959504c99687a832d1e721cd551d89398102d50ad722",
+   "sha256": "105454014b6c0b41be1eee065e8473375480f4f8a8eaca84b72b61b3534d06fa",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference256/cf_selftest.manifest.json",
    "bytes": 1068,
-   "sha256": "e609c19a5acbeedc316b6bf55fda5d62b7906b6c1732ae362e42e080fc359987",
+   "sha256": "e69310d0e178dd8aff9f1643ee95ebc325ae4e02740ea9cfa7e28a3b923fc0b6",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference256/gemm_bench.elf",
    "bytes": 260824,
-   "sha256": "40304b4e3e6b0faaec9f76a0027b68aba948da7dd7efe74e42a221eff31dea15",
+   "sha256": "2c3447e6d99762b22764ab4a3ae6f5b4337529c0136b1af2b142271959ff0d22",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference256/gemm_bench.manifest.json",
    "bytes": 1068,
-   "sha256": "48bb0953acbc767744246e0d002371057703d1d6009de4053b485b15ad0c1b5c",
+   "sha256": "53f89ed5338686b06bd0393295c1e15d091a53acf13e42073656f2a328b7b8fe",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference256/u50_accept.elf",
-   "bytes": 254816,
-   "sha256": "4a4cc22346a9c97a72d13517b7b7a1e1802a78319af9a8529ea98803d04b5605",
+   "bytes": 268608,
+   "sha256": "ee3cf5c3163ad12ee43aaa2363ca9ffc5e6041fde2b92d62c519740046d338f9",
    "transfer": true
   },
   {
    "path": "guest/OcelotReference256/u50_accept.manifest.json",
    "bytes": 1068,
-   "sha256": "8ec17eb537d129bbeaa251ba7ca3806351e3ac5c0b3ada2168aebcf6e233bb3d",
+   "sha256": "b1dea9fc434b40145cba2207c34c27c899ce91abdc78617cd18f335b3bfa6683",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN1024/attn_bench.elf",
    "bytes": 245704,
-   "sha256": "b0cc3b056e39a8411e769d74283d358a5435ae14cba778b279ad919052c6c125",
+   "sha256": "df8657a9bd1563790367d3d00e1057f25bfc56162b3f1bbde1909f8d39020b37",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN1024/attn_bench.manifest.json",
    "bytes": 1075,
-   "sha256": "dbf4f8c0f545b37ac84cd0bfbe6e13eebe03b21b5ea041735d19a1b1ec980dfa",
+   "sha256": "c43679257e0608cf3ee94466be47ad10ebfbaab9689a39e5f92d09dca504295f",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN1024/cf_selftest.elf",
    "bytes": 252504,
-   "sha256": "4320ba3f977d47356c16a346795c55088dfd62223ebcc8241b915d1f17180bd7",
+   "sha256": "1717772e1f7436d185465530020226d0c56cf883a21ab363692c38b7dae46a85",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN1024/cf_selftest.manifest.json",
    "bytes": 1075,
-   "sha256": "5e6876d0739c5a5e9f3c2bba57b596e91d1566d82bee527a0ec84ed4602e2c2b",
+   "sha256": "9902e5b924c23eadd643fc5c5b9f55818b289e14cde009d4c728610e609b6420",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN1024/gemm_bench.elf",
    "bytes": 260824,
-   "sha256": "6de6369f7708a094a374206a8342c7ad5b43a8854418762831d9e1f1c1441e43",
+   "sha256": "45ddb71240ebd8bded14a07c5d05a5c829fb3776a3d73b34221caf7f289b1908",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN1024/gemm_bench.manifest.json",
    "bytes": 1075,
-   "sha256": "f0b072598e744552e4d0376f8e5dd93f9e24bc0fe32ec9490272a11a220a4284",
+   "sha256": "126be12175a659467b880b98f231981a16d8fa9e4b1feb9277350a660dbcf316",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN1024/u50_accept.elf",
-   "bytes": 254816,
-   "sha256": "06b1005921162cb9db7169223479d358371f83eda2ed37e2907313a610c999aa",
+   "bytes": 268608,
+   "sha256": "2375313fc0b63ce0393898fd7865d66fff52af60d397c4585f55273f89709faf",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN1024/u50_accept.manifest.json",
    "bytes": 1075,
-   "sha256": "042cfc7023f6334e17628e8740c12f883e6dcb54046360c3b7c055db8bf01a55",
+   "sha256": "892f7491c282a039a2b3e66b990f8b2d6cf502a8ff6a794548d160607ed278c6",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN2048/attn_bench.elf",
    "bytes": 245704,
-   "sha256": "e472d343296242c981eb7c9cb8f4198d05907cfb0cfd689c74f2346fd58372f8",
+   "sha256": "9ec680bcc7c861471599e679d4fea79e0dc0cc969d8a3f7bd62555ed8cc99745",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN2048/attn_bench.manifest.json",
    "bytes": 1075,
-   "sha256": "47b4df1e22654ff823fade98893981efe5c988421b34a2c1239768ccffb966e7",
+   "sha256": "ca22eee173afcc72c617877ad6c76fe79ac72f6fe9fd046e35a01a679ded27f3",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN2048/cf_selftest.elf",
    "bytes": 252504,
-   "sha256": "6156b21482bcb46fd52b4695b9526d2abbd88fe15b56fd2d82e08f9f2197491f",
+   "sha256": "b7138be25a98a8540bba616fd765ffd54b14b2679e6e5d56ac2f669a73fddd5b",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN2048/cf_selftest.manifest.json",
    "bytes": 1075,
-   "sha256": "c8b60b2b506b9d88ffc62fe58f53fa550a9e7310fb9df8ab72bf73ad8d5725ba",
+   "sha256": "2b525d45072a85feb39d22137535eae01897cd2f29ff044e50c7a534b1e10a8d",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN2048/gemm_bench.elf",
    "bytes": 260824,
-   "sha256": "ea1ed225b09e7d2d506ca0ef1e521490a00300161f42e437cfc500e90a18bda6",
+   "sha256": "fbf1784c4e96a6096baa313dfd64296a306df173b1b89cc2bb272bb8bae5e0a7",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN2048/gemm_bench.manifest.json",
    "bytes": 1075,
-   "sha256": "33025a8e8cee3820f71fd1159959bbd2925487e4ada79b7ffb4c36b4d5971201",
+   "sha256": "f391ec26666871f51582d5b14fefead4ea7c64d57475977bfcaa4fc726ced5e4",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN2048/u50_accept.elf",
-   "bytes": 254816,
-   "sha256": "27bb139e848636d62b96efa001e2295cd96acb3d32757198622d39a88b545e67",
+   "bytes": 268608,
+   "sha256": "1c921c657454c33541cb3fc63305ce6450766e102491696086015c86c00c709b",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN2048/u50_accept.manifest.json",
    "bytes": 1075,
-   "sha256": "0fbaa15c6abe01c67c7d89c50a31d40dd56496c39e54be5f1bdc79e5d98f90b7",
+   "sha256": "d6522e7b3a3aaa48b37686596cdd2987364898fc33dbd2d96de5e39e7af20ad3",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN512/attn_bench.elf",
    "bytes": 245704,
-   "sha256": "fefa7a4aeae1ac5996f931623f9cf136d08cd2ae00db9c75ac2d19fc6dce19d5",
+   "sha256": "ea90f04a9d76b0274aa6ac8674c0af6cfcbb034f0d8713446f075eaea6c65617",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN512/attn_bench.manifest.json",
    "bytes": 1073,
-   "sha256": "a3ccd6f8b292236c11a4959a1bd2b8fb89358d0dd236214bf92dde58c2e2bc15",
+   "sha256": "70679ef47813741b07f331721694a313c3c93eb7b281988c6190a582c6f17e00",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN512/cf_selftest.elf",
    "bytes": 252504,
-   "sha256": "c271dadface080387820d5937a741448a66bb391ee4432da5de06644001849e4",
+   "sha256": "005cedbc051d69897eff3f8dc71a332e2351f6116fde1298aaa02bc133dd2610",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN512/cf_selftest.manifest.json",
    "bytes": 1073,
-   "sha256": "00f70cbbed43dc4a3446c9c9c19b6bc7fa9eda518aebb4437be7d6f7f22a06cb",
+   "sha256": "0374dbdca3db12a3c0fcd3d0b770ca9dfcaf598ab11524a1ac8691857ffd5786",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN512/gemm_bench.elf",
    "bytes": 260824,
-   "sha256": "65969046e717ee5310ecedc250be87e9ee783724d6982cbffe18ad6389ae3f9c",
+   "sha256": "fce9a258fadbeb696df3a5e0f55961097be5c8fc23ffcd3cc738d7f21c703499",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN512/gemm_bench.manifest.json",
    "bytes": 1073,
-   "sha256": "359a695e04d011f3a294a55dcd3fcaad1ab1ccea745b191562dced1c289183aa",
+   "sha256": "7ada77282927a76a38a4ef8740108d13c19bd9ec6cbb86e113c9f7a38ff3df90",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN512/u50_accept.elf",
-   "bytes": 254816,
-   "sha256": "b48803aa2d783e5d9bbc41e518a11fc2acd14835cd6e33bc61ea747cba627f29",
+   "bytes": 268608,
+   "sha256": "b0d6011f8d0ed1dfbd4da7295b79664d4ef96c94667544c149c9405c1c67863d",
    "transfer": true
   },
   {
    "path": "guest/U50CacheBaselineVLEN512/u50_accept.manifest.json",
    "bytes": 1073,
-   "sha256": "397c4e6409fc0ea6d6cbe5b5b9d02dfe733196c547236eb30dfd4f8e558ffbd5",
+   "sha256": "d9ff5124fcec27a9887644980afc00f0756d24a7110af7e7d17f7395f87dd595",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN1024/attn_bench.elf",
    "bytes": 333728,
-   "sha256": "af9de57f6d0c6d54add1a518c84dd86ff3b2d28a97e44441b708801cbfdba339",
+   "sha256": "8ad1ad49be89071cb021bfdfba59a063b8567e02693f376a5074cbccd9b0b6a5",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN1024/attn_bench.manifest.json",
    "bytes": 1071,
-   "sha256": "7515e6b5be84de0d18b905b90532ce56704d688bb65cf3aaf1a0ce59c83b0e46",
+   "sha256": "dc235ac7f04487dc3f1c207bdade4ec482a2bd15e9f248e871eeb5b534ca3057",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN1024/cf_bridge.elf",
    "bytes": 174824,
-   "sha256": "854903a862b82a67f9371229caf959c211804be027e06b9a7537fcb38ffa16b4",
+   "sha256": "95c191c86ef7114a03ab80e769f67ea989b4d2b952e33b28ae3a74961d8be644",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN1024/cf_bridge.manifest.json",
    "bytes": 1071,
-   "sha256": "5af9b07ab0339beeccd471a73c55ea0207196552e49ec67e7aee00180cc8f1ca",
+   "sha256": "7b3ad1a72bb70cd2a1f53ce75bf70c2a2b4727e2ed2a06215495f950139d579a",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN1024/cf_selftest.elf",
    "bytes": 385704,
-   "sha256": "9f196fd7c21c139c8f3c8cf1b96a91983e771faf160c04365fdc9a5cd20eb137",
+   "sha256": "99c3cb790b3512d1658ef13220aee988f7b809485fc52f9546300478c23f9f93",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN1024/cf_selftest.manifest.json",
    "bytes": 1072,
-   "sha256": "17e35d20ffb9b23d74a8fb080367ac33cf1db49c33c5b6e091e0e7fa73c14812",
+   "sha256": "4138064562ffc8e27b043f2531116419b11e42fb038ade5be3565ce3e6a3a1e5",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN1024/cf_vec.elf",
    "bytes": 172040,
-   "sha256": "b0f003c77c7f3e3a505cd0ab97a7368513ee697e78145945722f2d2433be69a2",
+   "sha256": "54eb798735aa0d7b1be16a998df471d76d62d75c87848da9d83ee13f59460b9c",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN1024/cf_vec.manifest.json",
    "bytes": 1071,
-   "sha256": "41910dd987ee104d4b63ad15186195cc2f7b210eb9ea649198bda78e45995bf5",
+   "sha256": "fb57bed8b66e81753a4bb0b1a952372ef22682214073a660e8af74f5e673155d",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN1024/gemm_bench.elf",
    "bytes": 349056,
-   "sha256": "a1026c41e7181150a5c282dc97b456ea21c973149a9e695a6329f6a43776b789",
+   "sha256": "e79f754b086fda70148b080becace7b932ad8fc562ae265690d729a6b7a4060e",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN1024/gemm_bench.manifest.json",
    "bytes": 1071,
-   "sha256": "00bdd549cc6e2d515a98429ee8ebb97774a10c5b3330bbaa59c905213ccd225b",
+   "sha256": "eb82a7d3ba88c2a51ed62a751815a0ef067272f1fd7cec18a96349590164c695",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN1024/u50_accept.elf",
-   "bytes": 347008,
-   "sha256": "5bc0256669b1e91fe3b14b2fbee60cdef50f913ccc2f00961a479d2e48edd0c6",
+   "bytes": 356672,
+   "sha256": "14d49429ed0a29cc3fdff9b9cc7f3bd86ab97fd4121c63babe4ecb3653f6f23c",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN1024/u50_accept.manifest.json",
    "bytes": 1071,
-   "sha256": "da9a7f7fff2897cca2814e0f82ac83067e948d73bad891e1f4a8eb79331016e7",
+   "sha256": "f87624dd9e42489c938b0a8eb11fd571f1e1e84ab6a78617d30e891a715e795d",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN128/attn_bench.elf",
    "bytes": 333728,
-   "sha256": "c9eb978eaeda73a181f5a8fdbd8ff6e8f9af2187fd11a370c09df752c63db5a8",
+   "sha256": "d16bc93d0b46e7244fae78777da2115889fd59b0a0e0fe3b866cf51813a1f041",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN128/attn_bench.manifest.json",
    "bytes": 1069,
-   "sha256": "4b32934755de9b6253924f33a3c51d3be6ad0c41c33dde3abf7b6ab6ffe4702f",
+   "sha256": "880d30ef78d5682abc9287b97924058bacf51d02472dca85d3a4b7fee197f87e",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN128/cf_bridge.elf",
    "bytes": 174824,
-   "sha256": "f11f2ad8ef4e0d704f2fd35924b72119e4aa99348039ae05b207db7976fb5bd5",
+   "sha256": "2f210c16e9148bed2f255af0e9e1f5c714b6cfcb9c056bbbbba6354edadb8ad3",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN128/cf_bridge.manifest.json",
    "bytes": 1069,
-   "sha256": "b1b017a1b1fae09991692348cd16cb062c0bca735a10d67cd1d8d72a4b04a8b0",
+   "sha256": "721e1f714af92dd62a253fb82a7f1429e17c8478f16abce500383c45018cd715",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN128/cf_selftest.elf",
    "bytes": 385704,
-   "sha256": "239d1b57eaad7fbc964ad7737bba70539140165de3f7e07077d4225814c960e2",
+   "sha256": "ce479992f5ebb1df9662d4f68944f6894eeae5331bb19eda3a839ea04971132a",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN128/cf_selftest.manifest.json",
    "bytes": 1070,
-   "sha256": "9028ccf097401ec1aafdcbea027c7f009d07268b6afaf0afd23a36bb322bf6b1",
+   "sha256": "8b903174ed0dbad299a00797b09d6ba419705a1327bffc136959863122227554",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN128/cf_vec.elf",
    "bytes": 172040,
-   "sha256": "341d43adb54d28bdbc6b5278b9cb108351cf90660c294e6c92ccee705dbe9d38",
+   "sha256": "387b5ca7360b5f0543247b14167da398abd1da14db7bd8756f4da76f7fd323bb",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN128/cf_vec.manifest.json",
    "bytes": 1069,
-   "sha256": "6037a923f544d34331d4b134105c49ff19d2afe59c396269b47c673d49f76e8f",
+   "sha256": "35d63faaa3aeb2259826eb146899d19f60b0c230dd51e969c8558d6aa0f4a043",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN128/gemm_bench.elf",
    "bytes": 349056,
-   "sha256": "b088706b65f090cbaf91b15baaf1660bdf88f3425ad83ab3e12c618c2397cbbf",
+   "sha256": "03b6b7e4237ad84bfdcc8661f9fe474a602ffe6fdeded42e2a31fa68b1e4bbf9",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN128/gemm_bench.manifest.json",
    "bytes": 1069,
-   "sha256": "1ab8f4d0e6212968c3a7c97b10cee68d9ddaad139fa851a0db4f018e176255aa",
+   "sha256": "cb21b9684201f95bb037234026d5c963c995812c494962eb059e2e7d91e269ae",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN128/u50_accept.elf",
-   "bytes": 347008,
-   "sha256": "505e25c3f6879d546c886506d586d11776d5b6bd268daca79d755120d9303e63",
+   "bytes": 356672,
+   "sha256": "40e73e2738699a2538435cc4c7bded7810dbd8b4bd2d3d57f775ba9180a5d5b6",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN128/u50_accept.manifest.json",
    "bytes": 1069,
-   "sha256": "13f5d25f4d7a27da7fecb6d34039222fda8e08147502841a2bc2098481a69444",
+   "sha256": "00bd55a97072f15f976485ca6b67639cc8e3692531fc01352972cd62c9786257",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN2048/attn_bench.elf",
    "bytes": 333728,
-   "sha256": "5f65f1937125fb86b960e680296b88e57613d4b9a4c319429f4814182664695f",
+   "sha256": "482031b472e37c1af3c6fe6e042ec86fe92ac7816ad53883d592e596ccd4c1b0",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN2048/attn_bench.manifest.json",
    "bytes": 1071,
-   "sha256": "35c1eeabce1b0ebf28a02ec944b8a40a02b6b115dd1de75fdee339baace573cb",
+   "sha256": "b0c32758bbc0f691240675b136bbbf1a1b97434a8560be368ad18b34fcec3309",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN2048/cf_bridge.elf",
    "bytes": 174824,
-   "sha256": "eb65c345a1707287fa2720d16916fe4f997790586a72dfa3898d11760a8aa1cd",
+   "sha256": "aa6917026c568719c5c2e10fd1dd20164a05018865fa0ff419ed692dc5ec278b",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN2048/cf_bridge.manifest.json",
    "bytes": 1071,
-   "sha256": "e533fb420f8c86db9433befbae98dffc670136d45ef760b8497ca2b6bcccff0a",
+   "sha256": "f08ea90e790ab0aacc3e6f28ada324f58f660950251a29aa7f67696326e07a0a",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN2048/cf_selftest.elf",
    "bytes": 385704,
-   "sha256": "a5be965dcce6956e18b7ec11abfcba8eb638872b503e0f1b9a45744a9e99e64b",
+   "sha256": "8a2313eaa057c05f87ae31e7a939794ea78b027752e108be7e2ad06776371cf5",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN2048/cf_selftest.manifest.json",
    "bytes": 1072,
-   "sha256": "9eb97554a0d78e301bf9ffddda732deebfc4b588c6f39c236eac670a17bd38bc",
+   "sha256": "b5f35578adada2c684acc128ee3a0ab9056beb517ec2401167c32a85711ae0a3",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN2048/cf_vec.elf",
    "bytes": 172056,
-   "sha256": "f31e5cb44901b2af8e77503f5962dc89b025d550bf46ca1f10461e646f0ea365",
+   "sha256": "83163bea3873d0578e36bc0c8c7bdcc6cce9d0f5acf282718bf74a31ff5f3c1a",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN2048/cf_vec.manifest.json",
    "bytes": 1071,
-   "sha256": "4966096ecb7a673bde874440bfd098dbda25817e2fbac5b8f8fc6997eedc10c8",
+   "sha256": "169e5a5abf529731b561f111d32185f0d7974df82242d6efbb32c7c331c3db27",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN2048/gemm_bench.elf",
    "bytes": 349056,
-   "sha256": "e931b24cdb20ed6ff6220f434c4d2e75aca8b030e325467e5384275fadf5d1a0",
+   "sha256": "fe02628035313136bc49605aa431a279dc779784ab1a090c1b0781c3e29e7e4c",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN2048/gemm_bench.manifest.json",
    "bytes": 1071,
-   "sha256": "dc23d9e3e63e55933261305d3ca73037deeda4720f3853c78dd39276792874c0",
+   "sha256": "4614222ee8a85b6563bb4db72af26c42a93f56568296e4b88cd706772cf98f1a",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN2048/u50_accept.elf",
-   "bytes": 347008,
-   "sha256": "a1c0e791e4020086f5a6f5ca410617f96c27454f15759e4ebcb9216e1a03909d",
+   "bytes": 356672,
+   "sha256": "868bc0da581b0a10d219d525580ca77c97fcfa205abe89225f5963153a373e90",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN2048/u50_accept.manifest.json",
    "bytes": 1071,
-   "sha256": "1785b4bf6354e2c7ec8874a62bf06c7c13e8c0ee7d413f0117b26d652153d63a",
+   "sha256": "f44ee3bf67eafbec835a4067da9a8cd21f6e34d7649acc8ed1530d5e8e0129e5",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN256/attn_bench.elf",
    "bytes": 333728,
-   "sha256": "dc6550b45f737359cfc5c5bc61c16fe354f2adb40cc0d3097c05504cfd2ac5e8",
+   "sha256": "9adf529f22def4daf0f6b7ad8296ebb3b8e812056e6b3d6a109512330ff86f9b",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN256/attn_bench.manifest.json",
    "bytes": 1069,
-   "sha256": "a39c5358171fa6bed291d76f794b9d9a45026493e80b7918901157ffb151e6ad",
+   "sha256": "7e2f7879aebc1e7b660d231a1f00bd5ac43f6afd3a7f12bcd080d9d2b0052607",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN256/cf_bridge.elf",
    "bytes": 174824,
-   "sha256": "8b169ada95ac7e76ffed4b0f883718a13061cc34970e174a05cced2291bfa766",
+   "sha256": "9c1b46b152d4ebe59d8591a35b3cc9b349c74d26dc533065c9119538b9952413",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN256/cf_bridge.manifest.json",
    "bytes": 1069,
-   "sha256": "8485a6f9bfaea59194ee113cb4796861918346e6b63991d1cd2437e794efd841",
+   "sha256": "45480143189ae7fc36ec670c2034af0d49231e48e43a6a57df980bce05258e9c",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN256/cf_selftest.elf",
    "bytes": 385704,
-   "sha256": "a4c009dfc0550a7e50a1e3f3f479a3557165e385eb2559ec658c76a2e20b07e7",
+   "sha256": "3ce31fd085a355c039440ae7da1530de60befc31cf47d847e164bed4c22c9447",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN256/cf_selftest.manifest.json",
    "bytes": 1070,
-   "sha256": "7cc9fc958fe4cecfc46debe534a42540948459fc31324c2d8416fbab068402a7",
+   "sha256": "ce43126e5acbd68f5d10f0990b015826070e231e470dcf65bd737896e4add30c",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN256/cf_vec.elf",
    "bytes": 172040,
-   "sha256": "91cc9303d00139f2239c0477cb80e3838499daf2bfd5987d7ad8d049fbf56d72",
+   "sha256": "ff223555f5f04e8df6d9d3d1d4f71ef334d196c7bf17006c73f38cfd4760d8d7",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN256/cf_vec.manifest.json",
    "bytes": 1069,
-   "sha256": "f9788da84635ba3e9dbd4b627b085b2003a38c2f980fda34984769600fc4b8b5",
+   "sha256": "c857fdaafd60e1ce3cfe23fe57a5f3c97199869a3f43851ee9ad510b66808885",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN256/gemm_bench.elf",
    "bytes": 349056,
-   "sha256": "e10fccd8a3ab2dcb4fef0d3666a29446444888ba9ee19ee4086d03fd3a6ede95",
+   "sha256": "74ae42790c20c25321b17b07152e89303dc685cc8376443235c748d21c8fca30",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN256/gemm_bench.manifest.json",
    "bytes": 1069,
-   "sha256": "b280eccabd53049cdae37c77cde4f77c2f4eadd805a7d80bf164301f3e322776",
+   "sha256": "769c1cad0530a24258345336d8eb63122e0e5ffd577624c5503b0fc38b846a88",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN256/u50_accept.elf",
-   "bytes": 347008,
-   "sha256": "b38d91998d72d43b6b4538c5ac2981c5002db7aca66381c638b122e2832a18c7",
+   "bytes": 356672,
+   "sha256": "77547768b5976fd914fcd403485f031e8a09c3d15c53093b8737e6152f476fcb",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN256/u50_accept.manifest.json",
    "bytes": 1069,
-   "sha256": "a69a3a5cc0b85eb7eeb5b1345bd37c12515d8b26afe779bdadf65f94e25852f8",
+   "sha256": "63bb1a5839303b3518c5fd90dcb88e82b42d4a23d0a1aa3ea06822a8abe0f085",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN512/attn_bench.elf",
    "bytes": 333728,
-   "sha256": "b5600d4425c1c6c05940f3d21d8b753b65037783563dff068dba61b185624c56",
+   "sha256": "39572d5e79a1b5a35a8753646ce3ab2b01b68f579fd51f6fe8c926c59de6522f",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN512/attn_bench.manifest.json",
    "bytes": 1069,
-   "sha256": "546c76fdf25f7820f51b081ebdccc2bc1ef4fb12524665a080bc216ea90541de",
+   "sha256": "96e3e14dcdeb2355c15f1afb3b740c31b7ae6f748ffa9159eb44c9a442ad5bc6",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN512/cf_bridge.elf",
    "bytes": 174824,
-   "sha256": "1ff4e39408e84110724bc9569adcf4df4038cbe899d0d4d21cfb704ca2dc3e74",
+   "sha256": "03bdf123b14752ac645b796d96f71b6b47c65792b9f61a94d67293534fab5360",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN512/cf_bridge.manifest.json",
    "bytes": 1069,
-   "sha256": "ed40176f1912e2972e62882a2b4a9174203561cd68fbfc6c936ef89587e6ce06",
+   "sha256": "eb47caa879c533771ff6504aea255b9a360cf760eebfb6a63f59051df24b9797",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN512/cf_selftest.elf",
    "bytes": 385704,
-   "sha256": "c45ea63c00f2a7b6f92392a67d9545a0842d62d2de602e50c68fb1a216e5c85a",
+   "sha256": "5236f29a5c2b48df30bc1ed174c522bb42eba934e8b98bd92cf6dea9f5a81319",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN512/cf_selftest.manifest.json",
    "bytes": 1070,
-   "sha256": "b01320f8560fd8cf580561b18d16b6d178d114aa6a5b8880303430824ec67654",
+   "sha256": "ec906de75a01a5bbec4135116c38684141fdd8e3a1e7bc2cb181dc48afbd45a3",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN512/cf_vec.elf",
    "bytes": 172040,
-   "sha256": "f6ce85130cd1fbe4e4be53db40d82fbb5b7f9ecfa14ecfd97f38e831643ca901",
+   "sha256": "a7dc5c5bdcc3456defa4e3bfea38eba92894608d59ff38ebe832d98cd016e169",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN512/cf_vec.manifest.json",
    "bytes": 1069,
-   "sha256": "c2490da6f86a0785dcbce8e872199f7d92b078740e5850b92adaaa58f624b1a8",
+   "sha256": "91fcc22783b36294208d6b2d2e506edf7050ba4b9369526fee89964cd94dc64a",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN512/gemm_bench.elf",
    "bytes": 349056,
-   "sha256": "61209738da7df96cd81aec9aeb90fea2f40d7699c02fd84dde0ae86cdb020c69",
+   "sha256": "3be75f0517a1373222c94ffc3e502a57c1b16594381da71c81595f55562a754e",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN512/gemm_bench.manifest.json",
    "bytes": 1069,
-   "sha256": "6a4297624497ad8ef6138bec06bfcb60ae1de51b11380722904d0497fd8ba80a",
+   "sha256": "d6c69d0aef990d1164f46b640368bd458673bbe976e1d2b435d637c7e01365a1",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN512/u50_accept.elf",
-   "bytes": 347008,
-   "sha256": "46b16b67c6a5d7cdf8e6a9dce4d2cd987a9d6eaedf180b9db77e87947ea84af0",
+   "bytes": 356672,
+   "sha256": "d5330f68f2347dfbf8d091a4eb144853ee9858bda4bc0cdea8ace4d11ae590f8",
    "transfer": true
   },
   {
    "path": "guest/U50CacheFlexVLEN512/u50_accept.manifest.json",
    "bytes": 1069,
-   "sha256": "98c72034bf4bede514b5662b191da6bb6f1f21c905143e47b8f6d66dd964ade6",
+   "sha256": "bf9d45006c34ab280d7e35ce6334ae445b369a9ebb8948ca490328c759d059e1",
    "transfer": true
   },
   {
@@ -1505,7 +1534,7 @@
   {
    "path": "src/SOURCE_REVISIONS.json",
    "bytes": 280,
-   "sha256": "8051490868b7266433af5fda481c6f3ce0ee709878e725a98f810c4922afd4b4",
+   "sha256": "73b5e53523573b00e2667a8188b06e5452b34fbc428b95c213a132da67c59676",
    "transfer": true
   },
   {
@@ -1606,8 +1635,8 @@
   },
   {
    "path": "src/host/include/u50_result_fmt.h",
-   "bytes": 9017,
-   "sha256": "fd83edca3926277c7e51f120939b64640a6b5bbbef18d9dc3d0303a01843436e",
+   "bytes": 10722,
+   "sha256": "ca07e094ee7d3a8b4d9d06de4363aabf63a1609d0674c4e6b09a4b10f142013b",
    "transfer": true
   },
   {
@@ -1642,8 +1671,8 @@
   },
   {
    "path": "src/host/src/u50_oracle.c",
-   "bytes": 26195,
-   "sha256": "f066f3ed07ff9a0f27ec70b75d929e82888c506fd4a8176d31861e5a7bd9f830",
+   "bytes": 27981,
+   "sha256": "31611981148537f0f7dbcb12f05b2b7e03ddb08366a6995606dfc5ad743551c5",
    "transfer": true
   },
   {
