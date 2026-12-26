@@ -134,7 +134,7 @@ python3 $S/soc_filelist.py stage --export-root <export tree> --mode bl --vlen 12
 make -C sw ENV=u50_board B=$PWD/out/sw_u50 all && make -C experiments/u50_rvv B=$PWD/out/sw_u50
 make -C host BUILD_DIR=$PWD/out/host
 python3 $S/soc_cosim.py --soc-root out/soc --images out/sw_u50/elf --oracle-bin out/host/bin/u50-oracle --out out/cosim \
-    --profiles bl_128 --cases accept,accept_no_flush,vstart,fault_illegal,selftest
+    --profiles bl_128 --cases accept,accept_no_flush,vstart,vstart_in_beat,fault_illegal,selftest
 python3 $S/run_u50_soc.py build --mode bl --vlen 128 --soc out/soc/bl_128      # synth,floorplan,place,route,report
 python3 $S/run_u50_soc.py receipts --mode bl --vlen 128 --out-root results/phase4 --link-dir out/link
 ```
@@ -266,9 +266,9 @@ Receipts are never replaced in place, because a published matrix names them by S
 receipt command refuses a run id that already has the receipt, the Vivado flows before they start: rerun with a new `--run-id`
 and `--supersedes <old run id>`, then make the matrix again.
 
-The bundle whose index is committed (`bundle/INDEX.json`, id `u50-g5-20261226-r4`) has the signed-off `.xclbin` files of VLEN 128, 256
+The bundle whose index is committed (`bundle/INDEX.json`, id `u50-g5-20261226-r5`) has the signed-off `.xclbin` files of VLEN 128, 256
 and 512, BL and CF, the guest images and the host sources.  The index names every file with its SHA-256.  The files themselves are not
-in git: `make_bundle.py` left them in `out/bundle/u50-g5-20261226-r4/` of the work tree that linked the kernels.
+in git: `make_bundle.py` left them in `out/bundle/u50-g5-20261226-r5/` of the work tree that linked the kernels.
 
 U50-S02, S03, S06, S08, S09 and S10 run directed Phase 2 programs and replay their instruction logs on the ISA model:
 [experiments/u50_rvv/README.md](../../experiments/u50_rvv/README.md).  A PASS of U50-S10 is about the results of the O-01..O-12
@@ -329,9 +329,10 @@ The device has 871,680 LUTs.  The base_5 dynamic region, where the kernel must f
 * Earlier runs are kept unchanged.  `evidence/2026-12-24/20261224T132052Z-u50-soc-r5` is the same flow for Ocelot `419cb949`; `-r2`,
   `-r3` and `-r4` of that day describe its builds with an outdated reason in BUILD-07b, and
   `evidence/2026-12-23/20261223T090000Z-u50-soc` is the first build.
-* The same SoCs with this shell passed RTL co-simulation: 36 cases, `cosim.json` beside the receipts.  Every profile ran `accept`,
-  `accept_no_flush`, `vstart`, `fault_illegal` and `selftest`; CF also ran `directed_cf_vec` and `directed_cf_bridge`.  `accept` leaves
-  raw results in HBM and the host oracle recomputes them.  `accept_no_flush` points the shell's flush at another
+* The same SoCs with this shell passed RTL co-simulation with the guest images of the bundle: 40 cases,
+  `results/phase4/2026-12-26/20261226T084000Z-u50-bundle-r5/cosim.json`.  Every profile ran `accept`, `accept_no_flush`, `vstart`,
+  `fault_illegal` and `selftest`; CF also ran `directed_cf_vec` and `directed_cf_bridge`; VLEN 128 and 256 also ran `vstart_in_beat`,
+  the program of U50-V09b (from VLEN 512 on, no register but the first starts inside a 64-byte beat).  `accept` leaves raw results in HBM and the host oracle recomputes them.  `accept_no_flush` points the shell's flush at another
   buffer, and the oracle then has to find no results: that shows the flush is needed.  This is simulation, not a board result.
 
 ## Receipt gates (fail closed)
