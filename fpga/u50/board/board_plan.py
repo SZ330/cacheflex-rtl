@@ -86,7 +86,7 @@ def info(**kw):
 
 
 def reset(mode):
-    return tool("u50-reset", "--device", "{dev}", "--mode", mode)
+    return tool("u50-reset", "--device", "{dev}", "--program", "{xclbin}", "--mode", mode)
 
 
 def gemm(names, **kw):
