@@ -16,7 +16,8 @@ Rules it enforces (U50_FPGA_HOST_SPEC.md, VERIFICATION_SPEC.md section 5):
     master XDC installed on this host; cattrip_gate.py has the rules, and one wrong or empty field voids the whole statement;
   * every .xclbin is hashed right before a command that names it, and refused unless that digest is in the audit and in FILE;
   * a session never writes over an earlier one: DIR must not hold a session.json;
-  * U50-LNX-04 and 05 (RVV under demand paging) run only after U50-V09b passed on every profile up to theirs;
+  * U50-LNX-04 and 05 (RVV under demand paging) run only after U50-V09b passed on BL and on CF at every width up to theirs,
+    so they come after the other tests of both variants of their width;
   * ascending VLEN, BL before CF; a width with a failed test stops the session unless --continue-after-fail;
   * the card is only ever programmed through `u50-run|u50-load|u50-info --program X.xclbin` (volatile); xbutil and
     xbmgmt are used read-only and any other sub-command is refused, so the golden QSPI image cannot be touched;
@@ -92,14 +93,16 @@ def selection(a):
 
 def jobs(tests, profiles):
     """(test, vlen, mode, profile) in execution order: preflight, then per-card tests, then profile by profile.  U50-B03 is the
-    first: pin J18 is confirmed before any image is loaded (U50_FPGA_HOST_SPEC section 1), and U50-B01 loads one."""
+    first: pin J18 is confirmed before any image is loaded (U50_FPGA_HOST_SPEC section 1), and U50-B01 loads one.  Tests that need
+    others (`needs` in board_plan.py) come last in their width, BL before CF again: what they need covers both variants."""
     out = [(t,) + profiles[0] for t in sorted(tests, key=lambda t: t != "U50-B03") if t in plan.PREFLIGHT] if profiles else []
-    for i, prof in enumerate(profiles):
-        for t in tests:
-            if t in plan.PREFLIGHT or not plan.applies(t, prof[0], prof[1]):
-                continue
-            if plan.T[t]["scope"] == plan.PER_WIDTH or i == 0:
-                out.append((t,) + prof)
+    for vlen, late in ((v, late) for v in dict.fromkeys(p[0] for p in profiles) for late in (False, True)):
+        for prof in (p for p in profiles if p[0] == vlen):
+            for t in tests:
+                if t in plan.PREFLIGHT or not plan.applies(t, prof[0], prof[1]) or bool(plan.T[t]["needs"]) != late:
+                    continue
+                if plan.T[t]["scope"] == plan.PER_WIDTH or prof == profiles[0]:
+                    out.append((t,) + prof)
     return out
 
 
@@ -278,9 +281,9 @@ class Session:
         self.data["tests"].append(e)
         if tid == "U50-B03":
             e["status"], e["reasons"] = self.confirm(self.out / prof / tid)
-        elif [n for n in plan.needed(tid, vlen, mode) if n not in self.passed]:
+        elif [n for n in plan.needed(tid, vlen) if n not in self.passed]:
             e["status"] = "BLOCKED"
-            e["reasons"] = ["%s has not passed on %s in this session" % n for n in plan.needed(tid, vlen, mode) if n not in self.passed]
+            e["reasons"] = ["%s has not passed on %s in this session" % n for n in plan.needed(tid, vlen) if n not in self.passed]
             e["reasons"] += [t["missing"]] if t["missing"] else []
         elif t["missing"]:
             e["status"], e["reasons"] = "BLOCKED", [t["missing"]]

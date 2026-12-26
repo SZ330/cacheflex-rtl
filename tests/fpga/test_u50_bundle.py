@@ -246,8 +246,10 @@ def test_a_whole_width(card):
         assert set(st) == want
         for t in want:
             assert st[t] == ("BLOCKED" if plan.T[t]["missing"] and t != "U50-B03" else "PASS"), t
-    order = [t["profile"] for t in card.data["tests"]]
-    assert order == sorted(order, key=lambda p: p != "OcelotReference128")
+    for late in (False, True):                                   # BL before CF, and U50-LNX-04 and 05 after the other tests of both
+        order = [t["profile"] for t in card.data["tests"] if bool(plan.T[t["test_id"]]["needs"]) == late]
+        assert set(order) == {"OcelotReference128", "U50CacheFlexVLEN128"}
+        assert order == sorted(order, key=lambda p: p != "OcelotReference128")
     step = next(t for t in card.data["tests"] if t["test_id"] == "U50-V04")["steps"][0]
     assert session.sha256(card.out / step["receipt"]["path"]) == step["receipt"]["sha256"]
     assert all("--require-telemetry" in c for c in card.calls() if c.startswith("u50-run"))
@@ -404,10 +406,33 @@ def test_linux_with_rvv_needs_the_restarts_within_a_beat(card, monkeypatch):
     assert "U50-V09b has not passed on OcelotReference128" in card.data["tests"][-1]["reasons"][0]
     card.out = card.out.with_name("with")
     assert card.run(tests="U50-V09b,U50-LNX-04") == 0
-    card.rules(change={"U50-V09b OcelotReference128": {"status": "FAIL", "exit": 1}})
-    card.out = card.out.with_name("failed")
-    assert card.run("--continue-after-fail", tests="U50-V09b,U50-LNX-04", vlens="128,256") == 1
-    assert {t["status"] for t in card.data["tests"] if t["test_id"] == "U50-LNX-04"} == {"BLOCKED"}
+    card.out = card.out.with_name("bl_only")
+    assert card.run("--modes", "bl", tests="U50-V09b,U50-LNX-04") == 2
+    assert card.data["tests"][-1]["reasons"] == ["U50-V09b has not passed on U50CacheFlexVLEN128 in this session"]
+    for i, bad in enumerate(("OcelotReference128", "U50CacheFlexVLEN128")):   # one variant that fails holds back both, and every wider one
+        card.rules(change={f"U50-V09b {bad}": {"status": "FAIL", "exit": 1}})
+        card.out = card.out.with_name("failed_%d" % i)          # the stand-ins also match words of the paths
+        assert card.run("--continue-after-fail", tests="U50-V09b,U50-LNX-04", vlens="128,256") == 1
+        got = [t for t in card.data["tests"] if t["test_id"] == "U50-LNX-04"]
+        assert len(got) == 4 and {t["status"] for t in got} == {"BLOCKED"}
+        assert all(t["reasons"] == [f"U50-V09b has not passed on {bad} in this session"] for t in got)
+
+
+def test_the_restarts_are_needed_on_both_variants_of_every_width_up_to_the_own(monkeypatch):
+    """the owner's answer to TASK-24: U50-LNX-04 and 05 at a VLEN need U50-V09b PASS on BL and CF at every U50-V09b width up to it.
+    CF runs after BL, so within a width the tests that need others come after the other tests of both variants"""
+    for tid in ("U50-LNX-04", "U50-LNX-05"):
+        for v, _, _ in plan.order():
+            assert plan.needed(tid, v) == [("U50-V09b", p) for w, _, p in plan.order((128, 256)) if w <= v]
+    assert plan.needed("U50-LNX-02", 256) == [] == plan.needed("FPGA-HW-06", 256)
+    todo = [j for j in session.jobs(list(plan.T), plan.order()) if j[0] not in plan.PREFLIGHT]
+    assert [v for _, v, _, _ in todo] == sorted(v for _, v, _, _ in todo)
+    for i, (t, v, m, p) in enumerate(todo):
+        assert {(n, q) for n, q in plan.needed(t, v)} <= {(j[0], j[3]) for j in todo[:i]}, (t, p)
+    for v in plan.VLENS:
+        for late in (False, True):
+            modes = [m for t, w, m, _ in todo if w == v and bool(plan.T[t]["needs"]) == late]
+            assert modes == sorted(modes) and set(modes) == {"bl", "cf"}
 
 
 def test_a_session_never_writes_over_an_earlier_one(card, capsys):

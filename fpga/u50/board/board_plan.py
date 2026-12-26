@@ -110,7 +110,7 @@ T = OrderedDict()
 
 def test(tid, what, *steps, **kw):
     """`scope`: PER_WIDTH or ONCE; `mode`: runtime_mode of its receipts; `missing`: why nothing can be run yet;
-    `needs`: tests that must have passed before this one, on every profile up to and including its own.  U50-V09b for the tests that
+    `needs`: tests that must have passed before this one, on BL and on CF, at every width up to its own.  U50-V09b for the tests that
     run RVV code on demand-paged memory, where any store can be restarted at any vstart (VERIFICATION_SPEC.md section 5)."""
     T[tid] = dict(what=what, steps=list(steps), scope=kw.pop("scope", PER_WIDTH), mode=kw.pop("mode", "bare_metal"),
                   vlens=kw.pop("vlens", VLENS), variant=kw.pop("variant", None), missing=kw.pop("missing", None),
@@ -258,10 +258,10 @@ def applies(tid, vlen, mode):
     return vlen in t["vlens"] and t["variant"] in (None, mode)
 
 
-def needed(tid, vlen, mode):
-    """[(test, profile id)] that must have passed before `tid` runs on this profile."""
-    upto = order()[:order().index((vlen, mode, dict(PROFILES[vlen])[mode])) + 1]
-    return [(n, p) for n in T[tid]["needs"] for v, m, p in upto if applies(n, v, m)]
+def needed(tid, vlen):
+    """[(test, profile id)] that must have passed before `tid` runs on either variant of this width: both variants of every width up
+    to it.  CF comes after BL, so `tid` waits for the other tests of both (board_session.jobs)."""
+    return [(n, p) for n in T[tid]["needs"] for v, m, p in order() if v <= vlen and applies(n, v, m)]
 
 
 def fill(cmd, **kw):

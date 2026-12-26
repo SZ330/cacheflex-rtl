@@ -234,7 +234,9 @@ earlier kernels were already too large: their receipts are BLOCKED and name the 
   so its PASS does not certify demand paging.  The section `vstart_in_beat` of `u50_accept` (`CF_ACCEPT_TESTS=0x80`, not part of
   the default) restarts unit-stride, strided and indexed stores of every element width in the registers after the first, masked
   and not, on BL and CF at VLEN 128 and 256, among them `e8`/`m8` with `vstart=32` and `vl>32`; the host oracle recomputes every
-  byte.  U50-LNX-04 and U50-LNX-05 are not run before it has passed.  G5 and scalar Linux do not need it.
+  byte.  Within a session, U50-LNX-04 and U50-LNX-05 at a VLEN are not run before it has passed on BL and on CF at both of its widths
+  up to that VLEN, so they come after the other tests of both variants; the sign-off in the readiness matrix needs all four
+  profiles.  G5 and scalar Linux do not need it.
 * An earlier bundle, or an `.xo` of `/workspace/cacheflex_u50_artifacts/`, still has the old store buffer: a store that restarts
   inside a beat can wait forever there.
 

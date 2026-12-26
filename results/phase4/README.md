@@ -57,5 +57,5 @@ python3 fpga/u50/scripts/board_remote.py collect --bundle out/bundle/u50-g5-2026
 
 Without `--execute` each line only prints its commands.  `run` loads only `.xclbin` files whose SHA-256 is in the audit record and in
 the filled-in form ([fpga/u50/board/README.md](../../fpga/u50/board/README.md)), and stops at 75 W, at a temperature limit and when
-telemetry is lost.  Guest Linux with RVV (U50-LNX-04 and -05) waits for a PASS of U50-V09b.  `collect` writes to
+telemetry is lost.  Guest Linux with RVV (U50-LNX-04 and -05) waits for a PASS of U50-V09b on BL and on CF at every width up to its own.  `collect` writes to
 `results/phase4/<bundle id>/<session>/`.
