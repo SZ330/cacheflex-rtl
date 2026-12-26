@@ -268,9 +268,9 @@ Receipts are never replaced in place, because a published matrix names them by S
 receipt command refuses a run id that already has the receipt, the Vivado flows before they start: rerun with a new `--run-id`
 and `--supersedes <old run id>`, then make the matrix again.
 
-The bundle whose index is committed (`bundle/INDEX.json`, id `u50-g5-20261226-r5`) has the signed-off `.xclbin` files of VLEN 128, 256
+The bundle whose index is committed (`bundle/INDEX.json`, id `u50-g5-20261226-r6`) has the signed-off `.xclbin` files of VLEN 128, 256
 and 512, BL and CF, the guest images and the host sources.  The index names every file with its SHA-256.  The files themselves are not
-in git: `make_bundle.py` left them in `out/bundle/u50-g5-20261226-r5/` of the work tree that linked the kernels.
+in git: `make_bundle.py` left them in `out/bundle/u50-g5-20261226-r6/` of the work tree that linked the kernels.
 
 U50-S02, S03, S06, S08, S09 and S10 run directed Phase 2 programs and replay their instruction logs on the ISA model:
 [experiments/u50_rvv/README.md](../../experiments/u50_rvv/README.md).  A PASS of U50-S10 is about the results of the O-01..O-12

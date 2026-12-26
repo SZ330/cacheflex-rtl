@@ -13,7 +13,8 @@ profile, with the path and SHA-256 of its receipt, is in `fpga/u50/evidence/read
 | `2026-12-26/20261226T084000Z-u50-bundle-r5/link_cattrip.json` | the audit of pin J18 per `.xclbin` SHA-256 that the bundle carries (U50_FPGA_HOST_SPEC section 1, BOARD-007..010) |
 | `2026-12-26/20261226T084000Z-u50-bundle-r5/cosim.json` | RTL co-simulation of the same shell and SoCs with the guest images of the bundle, with U50-V09b |
 | `2026-12-26/20261226T090400Z-u50-preflight-r5/u50-board-preflight/<test>` | the preflight U50-B01..B08: BLOCKED |
-| `2026-12-26/20261226T090500Z-u50-board-r6/u50-board/<test>` | the on-card tests: BLOCKED, with the commands and the bundle that each needs |
+| `2026-12-26/20261226T101800Z-u50-board-r7/u50-board/<test>` | the on-card tests: BLOCKED, with the commands and the bundle that each needs |
+| `2026-12-26/20261226T090500Z-u50-board-r6/` | the same for the bundle `u50-g5-20261226-r5`; superseded |
 | `2026-12-26/20261226T061000Z-u50-board-r5/` | the same for the earlier bundle `u50-g5-20261226-r4`; superseded |
 
 ## Kernels linked into the platform (Vitis 2025.1, `xcu50-fsvh2104-2-e`, stated clock 50 MHz)
@@ -42,17 +43,17 @@ profile, with the path and SHA-256 of its receipt, is in `fpga/u50/evidence/read
 
 Nothing in this directory was measured on a card.  The tests need two things that the build session did not have: a shell on the board
 host, and a person who compares pin J18 with the UG1371 master XDC of the installed card (U50-B03) before anything is loaded.  With the
-bundle `u50-g5-20261226-r5` (its index is `fpga/u50/bundle/INDEX.json`), from a session that may open remote shells:
+bundle `u50-g5-20261226-r6` (its index is `fpga/u50/bundle/INDEX.json`), from a session that may open remote shells:
 
 ```sh
-python3 fpga/u50/scripts/board_remote.py push    --bundle out/bundle/u50-g5-20261226-r5 --execute --authorized-by "<who, when>"
-python3 fpga/u50/scripts/board_remote.py build   --bundle out/bundle/u50-g5-20261226-r5 --execute --authorized-by "<who, when>"
-# on the board host, in cacheflex_u50_runs/u50-g5-20261226-r5: write the form of U50-B03, which a person then fills in
+python3 fpga/u50/scripts/board_remote.py push    --bundle out/bundle/u50-g5-20261226-r6 --execute --authorized-by "<who, when>"
+python3 fpga/u50/scripts/board_remote.py build   --bundle out/bundle/u50-g5-20261226-r6 --execute --authorized-by "<who, when>"
+# on the board host, in cacheflex_u50_runs/u50-g5-20261226-r6: write the form of U50-B03, which a person then fills in
 python3 board_session.py attest --out b03.json
 # again on the build host
-python3 fpga/u50/scripts/board_remote.py run     --bundle out/bundle/u50-g5-20261226-r5 --session g5-1 --execute --authorized-by "<who, when>" \
+python3 fpga/u50/scripts/board_remote.py run     --bundle out/bundle/u50-g5-20261226-r6 --session g5-1 --execute --authorized-by "<who, when>" \
     --device 0000:01:00.1 --mgmt 0000:01:00.0 -- --attest U50-B03=b03.json
-python3 fpga/u50/scripts/board_remote.py collect --bundle out/bundle/u50-g5-20261226-r5 --session g5-1 --execute --authorized-by "<who, when>"
+python3 fpga/u50/scripts/board_remote.py collect --bundle out/bundle/u50-g5-20261226-r6 --session g5-1 --execute --authorized-by "<who, when>"
 ```
 
 Without `--execute` each line only prints its commands.  `run` loads only `.xclbin` files whose SHA-256 is in the audit record and in
