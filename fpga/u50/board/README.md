@@ -19,6 +19,11 @@ when a test failed, and at once when power reaches 75 W, a temperature limit is 
 is programmed only through `--program X.xclbin` of the `u50-*` tools, which is volatile; the golden QSPI image is read
 before and after and never written.
 
+What the linked designs show about J18, for that comparison: the static shell drives the pin with a register that samples the
+CATTRIP output of the HBM, IOSTANDARD is LVCMOS18, no part of the kernel is connected, and **no pull is set on the pad**, while
+`U50_FPGA_HOST_SPEC.md` section 1 expects `PULLDOWN` (`link_cattrip.json` beside the link receipts, `scripts/audit_link_cattrip.py`).
+Whether that is what the master XDC and AR#72607 want of the shell is for the person who attests U50-B03 to decide.
+
 Results are `results/session.json` and one directory per step with the command, its output and the receipt of the tool
 (RESULT_SCHEMA, environment `u50_board`).  Tests that need numbers pass only when the host oracle recomputed the raw
 result buffer the guest wrote to HBM.  The directed CacheFlex programs (U50-S02, S03, S06, S08, S09, S10) log every

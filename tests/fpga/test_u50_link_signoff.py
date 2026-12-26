@@ -1,5 +1,5 @@
 """BUILD-07b: what the receipt of a platform link accepts.  A stand-in v++ and Vivado (link_standins.py) produce the files of a
-link, link_u50.py and run_u50_soc.py run unchanged; no real link has passed through this gate yet."""
+link, link_u50.py and run_u50_soc.py run unchanged; the receipts of the real links are in results/phase4."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,8 @@ import pytest
 import link_standins as si
 from test_u50_soc import _soc_receipts, _soc_work
 
-import link_signoff  # noqa: E402  (link_standins put the scripts directory on sys.path)
+import audit_link_cattrip  # noqa: E402  (link_standins put the scripts directory on sys.path)
+import link_signoff  # noqa: E402
 import link_u50  # noqa: E402
 import run_u50_soc  # noqa: E402
 
@@ -295,3 +296,29 @@ def test_signoff_script_reads_the_reports_it_writes():
         assert f'"$out/{name}"' in tcl, name
     assert re.search(r'report_cdc -details -cells \$k -file "\$out/cdc_routed\.rpt"', tcl)
     assert re.search(r'^report_timing_summary -max_paths 10 -report_unconstrained -file "\$out/timing_summary_routed\.rpt"', tcl, re.M)
+
+
+FACTS = {"kernel_cell": "level0_i/ulp/cacheflex_top/inst", "package_pin": "J18", "bank": "68", "direction": "OUT", "iostandard": "LVCMOS18",
+         "pulltype": "", "pad_drivers": ["FDRE level0_i/ii_level0_pipe/q_i_reg[0]"], "cells_traced": 5, "cells_in_kernel": [],
+         "register_sources": ["HBM_SNGLBLI_INTF_APB level0_i/ulp/hmss_0/APB_INST", "FDRE level0_i/ii_level0_pipe/rst_reg"]}
+
+
+def test_cattrip_audit_of_a_link_accepts_the_shell_as_the_only_driver():
+    assert all(audit_link_cattrip.judge(FACTS).values())
+
+
+@pytest.mark.parametrize("change, check", [
+    ({"iostandard": "LVCMOS12"}, "iostandard_lvcmos18_in_bank_68"),
+    ({"direction": "IN"}, "one_output_port_on_j18"),
+    ({"pad_drivers": []}, "one_register_outside_the_kernel_drives_it"),
+    ({"pad_drivers": ["FDRE level0_i/ulp/cacheflex_top/inst/x_reg"]}, "one_register_outside_the_kernel_drives_it"),
+    ({"pad_drivers": FACTS["pad_drivers"] * 2}, "one_register_outside_the_kernel_drives_it"),
+    ({"register_sources": ["GND level0_i/GND"]}, "the_register_samples_the_hbm"),
+    ({"cells_in_kernel": ["level0_i/ulp/cacheflex_top/inst/lut"]}, "no_cell_of_the_kernel_on_the_way"),
+    ({"cells_traced": 0}, "no_cell_of_the_kernel_on_the_way")])
+def test_cattrip_audit_of_a_link_finds_another_driver(change, check):
+    assert [k for k, ok in audit_link_cattrip.judge({**FACTS, **change}).items() if not ok] == [check]
+
+
+def test_cattrip_audit_without_facts_fails():
+    assert not any(audit_link_cattrip.judge({}).values())
