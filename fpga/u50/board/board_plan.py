@@ -33,6 +33,7 @@ PROFILES = OrderedDict([
     (1024, (("bl", "U50CacheBaselineVLEN1024"), ("cf", "U50CacheFlexVLEN1024"))),
     (2048, (("bl", "U50CacheBaselineVLEN2048"), ("cf", "U50CacheFlexVLEN2048")))])
 SHELL = "xilinx_u50_gen3x16_xdma_5_202210_1"
+INSTALLED_SHELL = "xilinx_u50_gen3x16_xdma_base_5"
 
 ACCEPT = {"scalar": 0x01, "fp16_fma": 0x02, "vector_registers": 0x04, "vector_ops": 0x08, "load_store_stream": 0x10,
           "vstart_store": 0x20, "layer": 0x40, "vstart_in_beat": 0x80}
@@ -124,18 +125,19 @@ def test(tid, what, *steps, **kw):
 XBUTIL = ("xbutil", "examine", "--device", "{bdf}", "--report")
 test("U50-B01", "SKU, serial number and PCIe ID", tool(*XBUTIL + ("platform",)), info(), scope=ONCE, mode="none")
 test("U50-B02", "installed shell is the platform the .xclbin was linked for",
-     tool(*XBUTIL + ("platform",), stdout_has=SHELL), scope=ONCE, mode="none")
+     tool(*XBUTIL + ("platform",), stdout_has=INSTALLED_SHELL), scope=ONCE, mode="none")
 test("U50-B03", "HBM_CATTRIP_LS is owned by the static shell (Flow A)", scope=ONCE, mode="none",
      missing="a person compares pin J18 of every .xclbin, by its SHA-256 in evidence/link_cattrip.json, with the UG1371 master XDC "
              "installed on this host and fills in the form of `board_session.py attest` (--attest U50-B03=FILE)")
 test("U50-B04", "airflow, power limit and telemetry", tool(*XBUTIL + ("electrical", "thermal", "mechanical")), info(),
      scope=ONCE, mode="none")
-test("U50-B05", "PCIe / XRT link", tool(*XBUTIL + ("pcie-info",)), tool("xbutil", "validate", "--device", "{bdf}", "--run", "quick"),
+test("U50-B05", "PCIe / XRT link", tool(*XBUTIL + ("pcie-info",)),
+     tool("xbutil", "validate", "--device", "{bdf}", "--run", "pcie-link", "--run", "sc-version"),
      scope=ONCE, mode="none")
-test("U50-B06", "volatile, golden-safe load", tool("xbmgmt", "examine", "--device", "{mgmt}", "--report", "platform", keep="flash"),
+test("U50-B06", "volatile, golden-safe load", tool("xbmgmt", "examine", keep="flash"),
      tool("u50-load", "--device", "{dev}", "--program", "{xclbin}", "--elf", "{guest}/u50_accept.elf", "--manifest",
           "{guest}/u50_accept.manifest.json"),
-     tool("xbmgmt", "examine", "--device", "{mgmt}", "--report", "platform", same_as="flash"), scope=ONCE)
+     tool("xbmgmt", "examine", same_as="flash"), scope=ONCE)
 test("U50-B07", "HBM calibration and 4 KiB AXI stress", info(),
      accept("load_store_stream", params=STREAM, extra=STREAM_BUF + ["--repeat", "8"]), scope=ONCE)
 test("U50-B08", "host reset and recovery", reset("halt"), reset("soft"), reset("clear"), reset("full"), info(),

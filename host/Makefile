@@ -45,7 +45,7 @@ $(error U50_WITH_XRT=1 needs XILINX_XRT (source /opt/xilinx/xrt/setup.sh))
 endif
 CPPFLAGS += -DU50_WITH_XRT -I$(XILINX_XRT)/include
 LIB_OBJS += $(OBJ_DIR)/u50_xrt_impl.o
-LDLIBS += -L$(XILINX_XRT)/lib -lxrt_coreutil -lstdc++
+LDLIBS += -L$(XILINX_XRT)/lib -lxrt_coreutil -lstdc++ -luuid
 endif
 LIB := $(BUILD_DIR)/libu50host.a
 TOOLS := u50-info u50-load u50-run u50-dump u50-reset u50-bench u50-oracle
