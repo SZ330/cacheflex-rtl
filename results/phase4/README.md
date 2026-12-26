@@ -2,7 +2,9 @@
 
 Phase 4 evidence since 2026-12-25.  The flow, its gates and how to repeat it are in [fpga/u50/README.md](../../fpga/u50/README.md).
 Earlier shell-only, out-of-context and board-preflight receipts stay in `fpga/u50/evidence/`.  The status of every gate and
-profile, with the path and SHA-256 of its receipt, is in `fpga/u50/evidence/readiness_matrix.json`.
+profile, with the path and SHA-256 of its receipt, is in `fpga/u50/evidence/readiness_matrix.json`; a `BLOCKED` row also
+carries the reason, the prerequisite and the next action of its receipt.  `complete` there means that every test has a receipt, not
+that every test passed.
 
 | Directory | What |
 |---|---|

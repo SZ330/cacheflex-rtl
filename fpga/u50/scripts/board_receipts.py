@@ -154,6 +154,12 @@ def cmd_matrix(a, reg: dict) -> int:
                 best[key] = (r, p)
     root = a.out.resolve().parent if a.out else Path.cwd()
 
+    def blocked(e: OrderedDict, r: dict) -> OrderedDict:
+        """a BLOCKED row says what is missing and what to do next; the evidence stays in the receipt"""
+        if e["status"] == "BLOCKED":
+            e["blockers"] = [OrderedDict((k, b[k]) for k in ("reason", "prerequisite", "next_action")) for b in r["blockers"]]
+        return e
+
     def entry(tid: str, prof: str) -> OrderedDict | None:
         if (tid, prof) not in best:
             missing.append(f"{tid} {prof}")
@@ -167,9 +173,7 @@ def cmd_matrix(a, reg: dict) -> int:
                 e[k] = fp[k]
         if fp.get("status_reasons"):
             e["reasons"] = fp["status_reasons"]
-        elif r["blockers"]:
-            e["reasons"] = [b["reason"] for b in r["blockers"]]
-        return e
+        return blocked(e, r)
 
     def per_width(tid: str, prof: str) -> OrderedDict | None:
         source, note = PER_WIDTH[tid]
@@ -183,8 +187,8 @@ def cmd_matrix(a, reg: dict) -> int:
         status, fp = r["status"], r["measurements"].get("fpga") or {}
         if tid == "U50-V01" and fp.get("black_boxes") == 0:
             status = "PASS"
-        return OrderedDict([("status", status), ("answered_by", r["test_id"]), ("note", note),
-                            ("receipt", str(flow.os.path.relpath(p.resolve(), root))), ("sha256", flow.sha256_file(p))])
+        return blocked(OrderedDict([("status", status), ("answered_by", r["test_id"]), ("note", note), ("receipt", str(
+            flow.os.path.relpath(p.resolve(), root))), ("sha256", flow.sha256_file(p))]), r)
 
     missing: list[str] = []
     profiles = sorted(flow.profile_by_id(reg).values(), key=lambda p: (p["vlen_bits"], p["mode"]))

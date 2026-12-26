@@ -172,6 +172,9 @@ def test_matrix_is_complete_only_with_every_receipt(tmp_path, monkeypatch, block
     for e in list(m["board"].values()) + [x for row in m["builds"].values() for x in row.values()]:
         assert e["status"] == "BLOCKED" and re.fullmatch("[0-9a-f]{64}", e["sha256"])
         assert h.flow.sha256_file(tmp_path / e["receipt"]) == e["sha256"]
+    for e in [x for part in ("builds", "per_width_gates") for row in m[part].values() for x in row.values()] + list(m["board"].values()):
+        assert ("blockers" in e) == (e["status"] == "BLOCKED")     # what is missing and what to do next, without opening the receipt
+        assert all(b[k] for b in e.get("blockers", []) for k in ("reason", "prerequisite", "next_action"))
     r = h.load(blocked[0])
     r["status"] = "PASS"
     blocked[0].write_text(json.dumps(r))

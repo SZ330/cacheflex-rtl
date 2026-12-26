@@ -278,6 +278,10 @@ def test_readiness_matrix_matches_the_receipts():
         assert h.flow.sha256_file(p) == e["sha256"] and (r["test_id"], r["status"]) == (tid, e["status"]), p
         assert r["run_id"] in m["runs"]
         assert prof == "none" or soc[(prof, tid)][0].resolve() == p.resolve(), "the matrix cites an older receipt"
+    for e in [e for *_, e in entries] + [e for row in m["per_width_gates"].values() for e in row.values()]:
+        blockers = h.load(h.EVIDENCE / e["receipt"])["blockers"] if e["status"] == "BLOCKED" else []
+        assert e.get("blockers", []) == [{k: b[k] for k in ("reason", "prerequisite", "next_action")} for b in blockers]
+        assert bool(blockers) == (e["status"] == "BLOCKED"), e["receipt"]
     assert all(e["status"] == "BLOCKED" for e in m["board"].values())
     # VERIFICATION_SPEC section 5: every id of the U50 / HOST gates has a row, on the card or per profile
     ids = {"U50-%s%02d" % (k, i) for k, r in (("B", range(1, 9)), ("C", range(5)), ("V", range(1, 10)), ("S", range(1, 16)),
