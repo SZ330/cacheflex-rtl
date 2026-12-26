@@ -70,7 +70,8 @@ scripts/run_u50_soc.py      resumable Vivado build of the shell with the staged 
 scripts/link_u50.py         v++ --link of the packaged kernels, one at a time
 scripts/link_signoff.py     judges a finished link: timing, routing, CDC, clocks and digests
 scripts/audit_link_cattrip.py
-                            who drives pin J18 in the linked designs, and how the pad is set up (diagnostic, no receipt)
+                            pin J18 in the linked designs, per .xclbin digest: who drives it, how the pad is set up (diagnostic, no receipt)
+board/cattrip_gate.py       the rules for J18 that the audit, the bundle and the board runner share
 scripts/board_remote.py     copies a bundle to the board host, runs its session there, brings the results back
 scripts/hw015_eval.py       lane decoupling estimate of the widths that do not fit (HW015_LANE_DECOUPLING.md)
 scripts/make_bundle.py      SHA-256-indexed deployment bundle for the board host
@@ -168,10 +169,12 @@ shell, which takes hours.
 
 No number of the out-of-context build is used.
 
-`audit_link_cattrip.py --links out/link --out <file>` reads pin J18 (`HBM_CATTRIP_LS`) in every linked design.  In all of them the
-static shell drives it, with one register that samples the CATTRIP output of the HBM; IOSTANDARD is LVCMOS18, in bank 68, and no
-cell of the kernel is on the way.  The pad has no pull property, although section 1 of the specification expects `PULLDOWN`: that
-belongs to U50-B03, which a person decides before a card is loaded.
+`audit_link_cattrip.py --links out/link --out <file>` checks pin J18 (`HBM_CATTRIP_LS`) in every linked design against section 1 of
+the specification, per `.xclbin` digest.  All six pass: one output port with LVCMOS18 in bank 68 (SLR1) and no pull set; an `OBUF`,
+which has no tristate, driven by one register of the static shell that samples the CATTRIP output of the HBM; no cell of the kernel
+on the way, and no input of the link that names the pin.  `PULLUP`, `KEEPER`, a tristate that is not tied to "drive" and any other
+driver fail.  `make_bundle.py --xclbin` takes only files with a passing entry (`--cattrip`), and `board_session.py` loads only those
+that the attestation U50-B03 of a person covers too ([board/README.md](board/README.md)).
 
 **Linking needs the complete Vitis 2025.1.**  `/opt/eda_tools/AMD/2025.1` was installed as Vivado ML Standard with "Vitis for
 HLS", which has no `scripts/xsd/k2f.xsl`; without that file `system_link` ends for any RTL kernel.  `scripts/check_host.sh` looks
@@ -366,6 +369,6 @@ Every new build receipt has two fields that archived and board-test receipts may
   strict ABI v1 IMAGE / RESULT non-overlap (`0x02`); a separately declared input buffer overlapping RESULT
   is rejected before START by the host library (`U50_E_OVERLAP`, `host/src/u50_host.c`, HOST-T10).
 * `HBM_CATTRIP_LS`: J18, HP bank 68, **SLR1** (HBM2 is in SLR0), `LVCMOS18`, `PULLDOWN` (UG1371 /
-  AR#72607).  Under Flow A the static shell owns the pin and no kernel XDC touches it; the Flow B board
-  templates must still be checked against the installed UG1371 master XDC on the U50 host during U50-B03,
-  before any physical board load.
+  AR#72607) in the Flow B board XDCs.  Under Flow A the static shell owns the pin and no kernel XDC touches it.
+  A person compares both with the installed UG1371 master XDC on the U50 host during U50-B03, before any physical
+  board load under either flow.

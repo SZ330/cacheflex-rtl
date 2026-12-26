@@ -752,7 +752,11 @@ def cmd_preflight(args, reg: dict) -> int:
                    "database and both board XDCs placed (run_u50_flow.py board-xdc); the installed shell / platforminfo "
                    "needs the card",
         "U50-B03": "static half done in this run: cf_u50_cattrip_safe drives HBM_CATTRIP_LS (J18) Low without HBM IP / "
-                   "ORs DRAM_0/1_STAT_CATTRIP with it (RTL suites + audit_xdc_cattrip.py); on-card wiring needs the card",
+                   "ORs DRAM_0/1_STAT_CATTRIP with it (RTL suites + audit_xdc_cattrip.py), and both board XDCs give J18 "
+                   "LVCMOS18 with a pulldown.  Before any physical load, under Flow A and under Flow B, a person compares the pin "
+                   "with the UG1371 master XDC of the installed card.  Flow A: per .xclbin digest, against the record of "
+                   "audit_link_cattrip.py (board_session.py attest, run --attest U50-B03=FILE; it loads no other .xclbin).  Flow B: "
+                   "the board XDCs against the same file; this repository has no Flow B bitstream and no program that loads one",
         "U50-B07": "RTL half done: 4 KiB / range guard and AXI isolation verified in Verilator (tb_guard, tb_shell); "
                    "HBM calibration and stress need the card",
     }
@@ -766,17 +770,17 @@ def cmd_preflight(args, reg: dict) -> int:
         r["correctness"]["verdict"] = "NOT_RUN"
         reason = (f"{tid} ({what}) cannot be verified: no Alveo U50 is attached to {probe['hostname']}"
                   if not probe["card_detected"] else
-                  f"{tid} ({what}): a Xilinx PCIe device is present but this flow's on-card {tid} check is not "
-                  "implemented / validated yet, so no board claim is made")
+                  f"{tid} ({what}): a Xilinx PCIe device is present, but this command runs nothing on a card; "
+                  "board_session.py of the deployment bundle does")
         if tid in static_half:
             reason += "; " + static_half[tid]
         r["blockers"] = [blocker(
             reason,
             "physical Alveo U50 (A-U50-P00G-PQ-G or verified LV SKU) with XRT and its installed shell, i.e. the "
-            "authoritative Phase 4 host user@u50-board-host.local (probes there are read-only)",
+            "authoritative Phase 4 host user@u50-board-host.local, in a session that may open a shell there",
             evidence,
-            f"on the U50 host run `python3 fpga/u50/scripts/run_u50_flow.py preflight` after XRT / xbutil are "
-            f"available, then implement the on-card {tid} check against `xbutil examine` before any board claim")]
+            f"copy the deployment bundle to the U50 host (board_remote.py push) and run board_session.py run --tests {tid}: "
+            "the preflight U50-B01..B08 passes before any other test")]
         r["config"]["board"] = OrderedDict([("probe", probe)])
         if getattr(args, "supersedes", None):
             r["config"]["supersedes_run_id"] = args.supersedes

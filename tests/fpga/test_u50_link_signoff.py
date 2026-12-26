@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import zipfile
+from collections import OrderedDict
 
 import pytest
 
@@ -11,6 +13,7 @@ import link_standins as si
 from test_u50_soc import _soc_receipts, _soc_work
 
 import audit_link_cattrip  # noqa: E402  (link_standins put the scripts directory on sys.path)
+import cattrip_gate  # noqa: E402  (audit_link_cattrip put the board directory on sys.path)
 import link_signoff  # noqa: E402
 import link_u50  # noqa: E402
 import run_u50_soc  # noqa: E402
@@ -298,26 +301,104 @@ def test_signoff_script_reads_the_reports_it_writes():
     assert re.search(r'^report_timing_summary -max_paths 10 -report_unconstrained -file "\$out/timing_summary_routed\.rpt"', tcl, re.M)
 
 
-FACTS = {"kernel_cell": "level0_i/ulp/cacheflex_top/inst", "package_pin": "J18", "bank": "68", "direction": "OUT", "iostandard": "LVCMOS18",
-         "pulltype": "", "pad_drivers": ["FDRE level0_i/ii_level0_pipe/q_i_reg[0]"], "cells_traced": 5, "cells_in_kernel": [],
-         "register_sources": ["HBM_SNGLBLI_INTF_APB level0_i/ulp/hmss_0/APB_INST", "FDRE level0_i/ii_level0_pipe/rst_reg"]}
+FACTS = si.CATTRIP_FACTS
+T_LOW = {"pin": "x/T", "net_type": "GROUND", "inverted": False}
 
 
-def test_cattrip_audit_of_a_link_accepts_the_shell_as_the_only_driver():
-    assert all(audit_link_cattrip.judge(FACTS).values())
+def _buf(ref, *tristate):
+    return [{"cell": "x", "ref": ref, "tristate_pins": list(tristate)}]
+
+
+@pytest.mark.parametrize("change", [
+    {}, {"pulltype": "PULLDOWN"}, {"pulltype": "NONE"}, {"pad_buffers": _buf("OBUFT", T_LOW)},
+    {"pad_buffers": _buf("OBUFT", {"pin": "x/T", "net_type": "POWER", "inverted": True})}], ids=str)
+def test_cattrip_audit_of_a_link_accepts_the_shell_as_the_only_driver(change):
+    assert all(audit_link_cattrip.judge({**FACTS, **change}).values())
+
+
+PORT_CHECK, STD_CHECK, PULL_CHECK = "one_output_port_on_j18", "lvcmos18_in_bank_68_of_slr1", "pull_is_pulldown_or_unset"
+BUFFER_CHECK, REGISTER_CHECK = "one_output_buffer_always_drives_the_pad", "one_register_of_the_static_shell_drives_it"
+HBM_CHECK, KERNEL_CHECK = "the_register_samples_hbm_cattrip", "no_cell_of_the_kernel_on_the_way"
 
 
 @pytest.mark.parametrize("change, check", [
-    ({"iostandard": "LVCMOS12"}, "iostandard_lvcmos18_in_bank_68"),
-    ({"direction": "IN"}, "one_output_port_on_j18"),
-    ({"pad_drivers": []}, "one_register_outside_the_kernel_drives_it"),
-    ({"pad_drivers": ["FDRE level0_i/ulp/cacheflex_top/inst/x_reg"]}, "one_register_outside_the_kernel_drives_it"),
-    ({"pad_drivers": FACTS["pad_drivers"] * 2}, "one_register_outside_the_kernel_drives_it"),
-    ({"register_sources": ["GND level0_i/GND"]}, "the_register_samples_the_hbm"),
-    ({"cells_in_kernel": ["level0_i/ulp/cacheflex_top/inst/lut"]}, "no_cell_of_the_kernel_on_the_way"),
-    ({"cells_traced": 0}, "no_cell_of_the_kernel_on_the_way")])
-def test_cattrip_audit_of_a_link_finds_another_driver(change, check):
+    ({"package_pin": "K18"}, PORT_CHECK), ({"direction": "IN"}, PORT_CHECK), ({"direction": "INOUT"}, PORT_CHECK),
+    ({"ports_on_pin": 0}, PORT_CHECK), ({"ports_on_pin": 2}, PORT_CHECK),
+    ({"iostandard": "LVCMOS12"}, STD_CHECK), ({"iostandard": None}, STD_CHECK), ({"bank": "67"}, STD_CHECK), ({"slr": "SLR0"}, STD_CHECK),
+    ({"pulltype": "PULLUP"}, PULL_CHECK), ({"pulltype": "KEEPER"}, PULL_CHECK), ({"pulltype": "PULLUP PULLDOWN"}, PULL_CHECK),
+    ({"pulltype": None}, PULL_CHECK),
+    ({"pad_buffers": []}, BUFFER_CHECK), ({"pad_buffers": _buf("OBUF") * 2}, BUFFER_CHECK), ({"pad_buffers": _buf("IOBUF", T_LOW)}, BUFFER_CHECK),
+    ({"pad_buffers": _buf("OBUFT")}, BUFFER_CHECK), ({"pad_buffers": _buf("OBUFT", {**T_LOW, "net_type": "SIGNAL"})}, BUFFER_CHECK),
+    ({"pad_buffers": _buf("OBUFT", {**T_LOW, "net_type": "POWER"})}, BUFFER_CHECK),
+    ({"pad_buffers": _buf("OBUFT", {**T_LOW, "inverted": True})}, BUFFER_CHECK),
+    ({"pad_drivers": []}, REGISTER_CHECK), ({"pad_drivers": FACTS["pad_drivers"] * 2}, REGISTER_CHECK),
+    ({"pad_drivers": ["GND level0_i/GND"]}, REGISTER_CHECK),
+    ({"pad_drivers": ["FDRE level0_i/ulp/cacheflex_top/inst/x_reg"]}, REGISTER_CHECK),
+    ({"pad_drivers": ["FDRE level0_i/ulp/hmss_0/x_reg"]}, REGISTER_CHECK),          # user region, though not the kernel
+    ({"reconfigurable_cells": []}, REGISTER_CHECK),                                 # static or not cannot be told
+    ({"hbm_output_pins": []}, HBM_CHECK), ({"hbm_output_pins": ["level0_i/ulp/hmss_0/APB_INST/PRDATA[0]"]}, HBM_CHECK),
+    ({"cells_in_kernel": ["level0_i/ulp/cacheflex_top/inst/lut"]}, KERNEL_CHECK), ({"cells_traced": 0}, KERNEL_CHECK)], ids=str)
+def test_cattrip_audit_of_a_link_rejects(change, check):
     assert [k for k, ok in audit_link_cattrip.judge({**FACTS, **change}).items() if not ok] == [check]
+
+
+def _audited_link(tmp_path, member="cacheflex_top/constraints/kernel.xdc", text="set_false_path -to [get_ports ap_clk]\n", **sha):
+    d = tmp_path / "U50CacheFlexVLEN128.link"
+    d.mkdir()
+    (d / "kernel_clock.tcl").write_text(f"source {audit_link_cattrip.CLOCK_TCL}\n")
+    (d / "link.cfg").write_text("[connectivity]\n")
+    with zipfile.ZipFile(d / "cacheflex_top.xo", "w") as z:
+        z.writestr(member, text)
+    x = d.with_suffix(".xclbin")
+    x.write_bytes(b"bitstream")
+    (d / "link.json").write_text(json.dumps({
+        "xclbin": {"path": str(x), "sha256": sha.get("xclbin") or flow.sha256_file(x)},
+        "inputs": {n: sha.get(n) or flow.sha256_file(d / n) for n in ("cacheflex_top.xo", "link.cfg")},
+        "kernel_clock_tcl": {"sha256": flow.sha256_file(audit_link_cattrip.CLOCK_TCL)}}))
+    return d
+
+
+def _failed(d, facts=FACTS, rc=0):
+    e = audit_link_cattrip.entry(d, facts, rc, OrderedDict())
+    covered = cattrip_gate.covered(json.loads(json.dumps(audit_link_cattrip.record([e]))))
+    assert e["pass"] == (e["xclbin_sha256"] in covered)
+    return e["pass"], [c for c, ok in e["checks"].items() if not ok]
+
+
+def test_cattrip_audit_covers_the_digest_of_the_linked_xclbin(tmp_path):
+    assert _failed(_audited_link(tmp_path)) == (True, [])
+
+
+@pytest.mark.parametrize("kw", [
+    {"text": "set_property PULLUP true [get_ports -of [get_package_pins J18]]\n"}, {"text": "set_property IOB TRUE [get_ports hbm_cattrip]\n"},
+    {"member": "xgui/x.tcl", "text": "place_ports x J18\n"}, {"link.cfg": "0" * 64}, {"cacheflex_top.xo": "0" * 64}], ids=str)
+def test_cattrip_audit_rejects_a_link_input_that_touches_the_pin(tmp_path, kw):
+    assert _failed(_audited_link(tmp_path, **kw)) == (False, ["no_link_input_constrains_the_pin"])
+
+
+def test_cattrip_audit_is_about_the_file_that_was_linked(tmp_path):
+    assert _failed(_audited_link(tmp_path, xclbin="0" * 64)) == (False, ["the_xclbin_is_the_one_that_was_linked"])
+
+
+def test_cattrip_audit_does_not_pass_when_the_design_was_not_read(tmp_path):
+    assert _failed(_audited_link(tmp_path), rc=1)[0] is False
+
+
+@pytest.mark.parametrize("change", [
+    {"schema": "u50-link-cattrip/1"}, {"facts": {**FACTS, "pulltype": "PULLUP"}}, {"pass": False}, {"xclbin_sha256": "abc"},
+    {"checks": {}}, {"twice": True}], ids=lambda c: next(iter(c)))
+def test_a_record_covers_nothing_when_its_facts_do_not_pass(tmp_path, change):
+    """the board runner judges the recorded facts itself: an edited verdict does not cover a digest"""
+    e = audit_link_cattrip.entry(_audited_link(tmp_path), FACTS, 0, OrderedDict())
+    r = json.loads(json.dumps(audit_link_cattrip.record([e])))
+    assert list(cattrip_gate.covered(r)) == [e["xclbin_sha256"]]
+    if "schema" in change:
+        r.update(change)
+    elif "twice" in change:
+        r["links"] *= 2
+    else:
+        r["links"][0].update(change)
+    assert not cattrip_gate.covered(r)
 
 
 def test_cattrip_audit_without_facts_fails():

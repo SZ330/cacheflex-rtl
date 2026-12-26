@@ -249,10 +249,10 @@ def test_push_leaves_the_kernels_here_and_checks_the_copy(bundle):
 def test_run_passes_the_selection_to_the_board_session(bundle):
     seen = []
     assert remote(bundle, "run", "--session", "s1", *ADDR, "--execute", "--authorized-by", "x", "--", "--vlens", "128",
-                  "--attest", "U50-B03=me, J18, today", seen=seen) == 0
+                  "--attest", "U50-B03=my form.json", seen=seen) == 0
     script = shlex.split(seen[0][-1])[-1]                             # ssh HOST "bash -c '...'"
     subprocess.run(["bash", "-n", "-c", script], check=True)
-    assert "source /opt/xilinx/xrt/setup.sh" in script and "'U50-B03=me, J18, today'" in script
+    assert "source /opt/xilinx/xrt/setup.sh" in script and "'U50-B03=my form.json'" in script
     assert "--device 0000:01:00.1 --mgmt 0000:01:00.0 --out results/s1 --vlens 128" in script
     # a name that was used is refused before the shell truncates the log of that session
     home = bundle.parent / "home"

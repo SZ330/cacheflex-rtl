@@ -87,3 +87,13 @@ def make(tmp_path, monkeypatch, kernels=()) -> pathlib.Path:
 
 
 CONFIG = "[connectivity]\nnk=cacheflex_top:1:cacheflex_top\n[clock]\nfreqHz=50000000:cacheflex_top.ap_clk\n"
+
+
+# what tcl/audit_link_cattrip.tcl read from the routed design of U50CacheFlexVLEN128, long cell names shortened
+CATTRIP_FACTS = {
+    "kernel_cell": "level0_i/ulp/cacheflex_top/inst", "reconfigurable_cells": ["level0_i/ulp"], "port": "io_hbm_cattrip_00[0]",
+    "ports_on_pin": 1, "package_pin": "J18", "bank": "68", "slr": "SLR1", "direction": "OUT", "iostandard": "LVCMOS18",
+    "pulltype": "", "pad_buffers": [{"cell": "io_hbm_cattrip_00_OBUF[0]_inst", "ref": "OBUF", "tristate_pins": []}],
+    "pad_drivers": ["FDRE level0_i/ii_level0_pipe/q_i_reg[0]"], "cells_traced": 5, "cells_in_kernel": [],
+    "register_sources": ["HBM_SNGLBLI_INTF_APB level0_i/ulp/hmss_0/APB_INST", "FDRE level0_i/ii_level0_pipe/rst_reg"],
+    "hbm_output_pins": ["level0_i/ulp/hmss_0/APB_INST/CATTRIP_PIPE"]}

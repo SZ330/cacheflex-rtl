@@ -9,20 +9,38 @@ guest images are built on the build host and only copied.
 2. **Check** every hash: `python3 board_session.py check`
 3. **Build** the host tools against the installed XRT: `source /opt/xilinx/xrt/setup.sh && python3 board_session.py build`
 4. **Look at the commands** first, nothing runs: `python3 board_session.py plan --vlens 128`
-5. **Run**, ascending VLEN, BL before CF:
-   `python3 board_session.py run --device <user BDF> --mgmt <management BDF> --out results --attest U50-B03="<who compared J18 with which XDC, when>"`
+5. **Compare pin J18 (U50-B03)**, a person, before anything is loaded: `python3 board_session.py attest --out b03.json` writes the
+   form for the `.xclbin` files of the bundle, and the person fills it in (below)
+6. **Run**, ascending VLEN, BL before CF:
+   `python3 board_session.py run --device <user BDF> --mgmt <management BDF> --out results --attest U50-B03=b03.json`
 
-`run` starts with the preflight U50-B01..B08 and stops there unless all of it passes.  U50-B03 comes first: a person
-compares pin J18, its IOSTANDARD and its pull with the installed UG1371 master XDC, and without that `--attest` no command
-runs and nothing is loaded.  Every session needs a new `--out` directory.  `run` stops before the next VLEN
-when a test failed, and at once when power reaches 75 W, a temperature limit is reached or telemetry is lost.  The card
-is programmed only through `--program X.xclbin` of the `u50-*` tools, which is volatile; the golden QSPI image is read
-before and after and never written.
+`run` starts with the preflight U50-B01..B08 and stops there unless all of it passes; U50-B03 is the first, and without a valid
+form no command runs.  Every session needs a new `--out` directory.  `run` stops before the next VLEN when a test failed, and at
+once when power reaches 75 W, a temperature limit is reached or telemetry is lost.  The card is programmed only through
+`--program X.xclbin` of the `u50-*` tools, which is volatile; the golden QSPI image is read before and after and never written.
 
-What the linked designs show about J18, for that comparison: the static shell drives the pin with a register that samples the
-CATTRIP output of the HBM, IOSTANDARD is LVCMOS18, no part of the kernel is connected, and **no pull is set on the pad**, while
-`U50_FPGA_HOST_SPEC.md` section 1 expects `PULLDOWN` (`link_cattrip.json` beside the link receipts, `scripts/audit_link_cattrip.py`).
-Whether that is what the master XDC and AR#72607 want of the shell is for the person who attests U50-B03 to decide.
+## U50-B03: pin J18 (`HBM_CATTRIP_LS`)
+
+`U50_FPGA_HOST_SPEC.md` section 1 lets the runner load an `.xclbin` only when two files cover its SHA-256.  `cattrip_gate.py` has the
+rules, and `run` hashes every `.xclbin` again right before the command that loads it.
+
+* **The audit**, `evidence/link_cattrip.json`: what `scripts/audit_link_cattrip.py` read from the routed design on the build host.
+  J18 is one output port in bank 68 (SLR1) with `LVCMOS18`; its pull is `PULLDOWN` or not set; one output buffer without a tristate
+  drives it, from one register of the static shell that samples CATTRIP of the HBM; no cell of the kernel is on the way and no input
+  of the link names the pin.  In all six linked designs **no pull is set**, which the specification accepts.
+* **The attestation**, the filled-in form.  Who and when (UTC, `2026-12-26T09:30:00Z`); the absolute path and the SHA-256 of the
+  UG1371 master XDC installed on the board host; and for every `.xclbin` the pin, bank, `IOSTANDARD` and pull seen in the audit, and
+  `true` for "driven by the static shell only" and for "agrees with the master XDC".  Leave out an `.xclbin` that must not be loaded.
+
+`run` rejects the whole form, and loads nothing, when a field is empty or differs from the audit, when the pull is `PULLUP`, `KEEPER`
+or anything else, when it was made for another host or another audit, or when the lines of J18 in the master XDC cannot be read or
+say something else.  A master XDC with `PULLDOWN` and a design without a pull do not contradict each other: whether they agree is for the
+person to say.  The form is copied into the results.
+
+A Flow B image needs the same comparison, of `fpga/u50/xdc/board/*.xdc` with the master XDC, before it is loaded.  There is no
+Flow B image and no program that loads one here.
+
+## Results
 
 Results are `results/session.json` and one directory per step with the command, its output and the receipt of the tool
 (RESULT_SCHEMA, environment `u50_board`).  Tests that need numbers pass only when the host oracle recomputed the raw
@@ -32,4 +50,5 @@ instruction instead, and the next step, `replay`, repeats the log on the ISA mod
 `FAIL` and the session says `PASS`.
 
 Without an `.xclbin` for a profile its tests are recorded as `BLOCKED`.  To add one: link it on the build host
-(`fpga/u50/scripts/link_u50.py`), make a new bundle with `--xclbin`, and copy that.
+(`fpga/u50/scripts/link_u50.py`), audit its pin J18, make a new
+bundle with `--xclbin` and `--cattrip`, and copy that.

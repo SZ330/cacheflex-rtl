@@ -34,6 +34,7 @@ FPGA = U50.parent
 # BOARD-001 SKU <-> Vivado part (U50_FPGA_HOST_SPEC.md section 1)
 SKU_PART = {"A-U50-P00G-PQ-G": "XCU50-FSVH2104-2-E", "A-U50-P00G-LV-G": "XCU50-FSVH2104-2LV-E"}
 CATTRIP_PIN = "J18"
+CATTRIP_IOSTANDARD = "LVCMOS18"
 CATTRIP_PORT = "HBM_CATTRIP_LS"
 KERNEL_XDCS = ("u50_kernel_timing.xdc", "u50_cdc.xdc", "u50_slr_pblocks.xdc")
 
@@ -93,7 +94,7 @@ def audit_board_xdcs(a: Audit) -> None:
         pins = prop_cmds(body, "PACKAGE_PIN", CATTRIP_PORT)
         a.check(f"{f.name}:cattrip_pin_j18_once", pins == [CATTRIP_PIN], f"PACKAGE_PIN values {pins}")
         std = prop_cmds(body, "IOSTANDARD", CATTRIP_PORT)
-        a.check(f"{f.name}:cattrip_iostandard", len(std) == 1, f"IOSTANDARD values {std}")
+        a.check(f"{f.name}:cattrip_iostandard", std == [CATTRIP_IOSTANDARD], f"IOSTANDARD values {std}")
         pull = prop_cmds(body, "PULLDOWN", CATTRIP_PORT)
         a.check(f"{f.name}:cattrip_pulldown", [p.upper() for p in pull] == ["TRUE"], f"PULLDOWN values {pull}")
         others = [m.group(0) for m in re.finditer(r"PACKAGE_PIN\s+J18\s+\[get_ports\s+\{?([^\]\}]+)\}?\]", body)
