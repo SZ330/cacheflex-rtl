@@ -459,7 +459,8 @@ def test_shared_kernels_keep_strided_accesses_short():
         assert re.findall(r"vsetvli[^\n]*?, (e\d+, mf?\d)", stmt) == ["e32, m1"], m.group(0)
     # BEAT_EEW appends the width, so the pattern above does not see the stores of U50-V09b.  Their stride is the element size and
     # index k is the offset of element k: each stays inside one register group of 8, which is 32 lines at VLEN 2048
-    assert re.findall(r"\b(v[ls][a-z]*)\"", accept) == ["vse", "vsse", "vsuxei"]
+    split = re.compile(r"\b(v[ls](?:s|ux|ox)(?:seg\d)?(?:e|ei))\"")
+    assert [(p.name, m) for p, t in text.items() for m in split.findall(t)] == [("u50_accept.c", "vsse"), ("u50_accept.c", "vsuxei")]
     assert '[st] "r"((size_t)1 << e)' in accept and "idx[i] = i & (((size_t)1 << e) - 1u) ? 0u : (uint8_t)i;" in accept
     src = (REPO_ROOT / "sw" / "kernels" / "cf_vec.c").read_text()
     assert int(re.search(r"#define CF_VEC_STRIDED_MAX_VL (\d+)u", src).group(1)) <= 256
