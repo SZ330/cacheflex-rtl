@@ -24,12 +24,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import link_signoff  # noqa: E402
 import run_u50_flow as flow  # noqa: E402
 
+PIN = "J18"
+
 
 def judge(f: dict) -> OrderedDict:
     drv, src = f.get("pad_drivers") or [], f.get("register_sources") or []
     k = f"{f.get('kernel_cell')}/"
     return OrderedDict([
-        ("one_output_port_on_j18", f.get("package_pin") == "J18" and f.get("direction") == "OUT"),
+        ("one_output_port_on_j18", f.get("package_pin") == PIN and f.get("direction") == "OUT"),
         ("iostandard_lvcmos18_in_bank_68", f.get("iostandard") == "LVCMOS18" and str(f.get("bank")) == "68"),
         ("one_register_outside_the_kernel_drives_it",
          len(drv) == 1 and drv[0].startswith("FD") and not drv[0].split(" ", 1)[1].startswith(k)),
@@ -62,7 +64,7 @@ def main(argv=None) -> int:
             continue
         (out / "link_cattrip_facts.json").unlink(missing_ok=True)
         rc, _, start, end = flow.run_vivado("audit_link_cattrip.tcl", OrderedDict([
-            ("dcp", dcp), ("out", out), ("threads", flow.threads(a.threads))]), out, "vivado_cattrip.log", 1800)
+            ("dcp", dcp), ("out", out), ("pin", PIN), ("threads", flow.threads(a.threads))]), out, "vivado_cattrip.log", 1800)
         p = out / "link_cattrip_facts.json"
         facts = json.loads(p.read_text(), object_pairs_hook=OrderedDict) if rc == 0 and p.is_file() else {}
         checks = judge(facts)

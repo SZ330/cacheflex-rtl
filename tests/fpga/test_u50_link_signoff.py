@@ -322,3 +322,11 @@ def test_cattrip_audit_of_a_link_finds_another_driver(change, check):
 
 def test_cattrip_audit_without_facts_fails():
     assert not any(audit_link_cattrip.judge({}).values())
+
+
+def test_cattrip_audit_only_reads_the_linked_design():
+    tcl = (flow.U50 / "tcl/audit_link_cattrip.tcl").read_text()
+    changes = r"\b(?:set|reset|create|connect|disconnect|place|route|opt|phys_opt|write)_(?!param\b)\w+"
+    assert re.findall(changes, tcl) == []
+    assert re.findall(changes, tcl + "set_property IOSTANDARD LVCMOS18 $port\nwrite_checkpoint x.dcp") == [
+        "set_property", "write_checkpoint"]

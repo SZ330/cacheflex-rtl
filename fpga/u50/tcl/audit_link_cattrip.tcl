@@ -1,19 +1,21 @@
-# audit_link_cattrip.tcl - who drives pin J18 (HBM_CATTRIP_LS) in the routed design of a v++ link, and how the pad is set up.
+# audit_link_cattrip.tcl - who drives a package pin in the routed design of a v++ link, and how the pad is set up.
 #
-#   vivado -mode batch -source audit_link_cattrip.tcl -tclargs dcp=<final routed checkpoint> out=<dir> [kernel=cacheflex_top] [threads=2]
+#   vivado -mode batch -source audit_link_cattrip.tcl -tclargs dcp=<final routed checkpoint> out=<dir> pin=<package pin> \
+#          [kernel=cacheflex_top] [threads=2]
 #
-# Under Flow A the static shell owns the pin and a kernel must not drive it (U50_FPGA_HOST_SPEC.md section 1).  Nothing is changed.
-# Started by scripts/audit_link_cattrip.py, which judges the facts.
+# Started by scripts/audit_link_cattrip.py for pin J18 (HBM_CATTRIP_LS), which the static shell owns under Flow A
+# (U50_FPGA_HOST_SPEC.md section 1); that script judges the facts.  This one only reads the design.  It gets the pin as an argument:
+# no file but the board XDCs may name J18 in a command (scripts/audit_xdc_cattrip.py, cattrip_single_owner).
 source [file join [file dirname [file normalize [info script]]] u50_common.tcl]
-cf_parse_args $argv {dcp "" out "" kernel cacheflex_top threads 2}
+cf_parse_args $argv {dcp "" out "" pin "" kernel cacheflex_top threads 2}
 set_param general.maxThreads $CF(threads)
 
 open_checkpoint $CF(dcp)
 set k [get_cells -hierarchical -quiet -filter "REF_NAME == $CF(kernel) || ORIG_REF_NAME == $CF(kernel)"]
 if {[llength $k] != 1} { error "expected one instance of $CF(kernel) in $CF(dcp), found [llength $k]: $k" }
-set port [get_ports -quiet -filter {PACKAGE_PIN == J18}]
-if {[llength $port] != 1} { error "expected one port on J18, found [llength $port]: $port" }
-set pp [get_package_pins J18]
+set port [get_ports -quiet -filter "PACKAGE_PIN == $CF(pin)"]
+if {[llength $port] != 1} { error "expected one port on $CF(pin), found [llength $port]: $port" }
+set pp [get_package_pins $CF(pin)]
 set site [get_property LOC $port]
 set slr unknown
 catch { set slr [get_property NAME [get_slrs -of_objects [get_sites $site]]] }
