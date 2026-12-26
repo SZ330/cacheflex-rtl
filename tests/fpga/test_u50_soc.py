@@ -375,6 +375,7 @@ def test_soc_receipts_are_never_replaced_in_place(tmp_path, monkeypatch):
 @pytest.mark.parametrize("mode,profile,variant,ways", [("bl", "OcelotReference128", "BL", 0),
                                                        ("cf", "U50CacheFlexVLEN128", "CF-ON", 7)])
 def test_soc_receipts_of_a_clean_build(tmp_path, monkeypatch, mode, profile, variant, ways):
+    monkeypatch.setattr(run_u50_soc.flow, "u50_platforms", lambda: [])        # a host without the platform, whatever this one has
     _soc_work(tmp_path, monkeypatch, mode)
     rc, got = _soc_receipts(tmp_path, monkeypatch, mode)
     assert rc == 0

@@ -282,7 +282,7 @@ def test_readiness_matrix_matches_the_receipts():
     # VERIFICATION_SPEC section 5: every id of the U50 / HOST gates has a row, on the card or per profile
     ids = {"U50-%s%02d" % (k, i) for k, r in (("B", range(1, 9)), ("C", range(5)), ("V", range(1, 10)), ("S", range(1, 16)),
                                               ("W", range(1, 7)), ("P", range(1, 8))) for i in r}
-    ids |= {"U50-LNX-%02d" % i for i in range(1, 6)} | {k % i for k in ("FPGA-HW-%02d", "HOST-T%02d") for i in range(1, 13)}
+    ids |= {"U50-V09b"} | {"U50-LNX-%02d" % i for i in range(1, 6)} | {k % i for k in ("FPGA-HW-%02d", "HOST-T%02d") for i in range(1, 13)}
     assert set(m["per_width_gates"]) == set(profile_by_id(REG))
     for prof, row in m["per_width_gates"].items():
         assert set(row) | set(m["board"]) == ids and not set(row) & set(m["board"])
