@@ -84,6 +84,14 @@ proc cf_soc_synth_reports {out vlen cf} {
   cf_write_json "$out/facts_synth.json" $facts
 }
 
+# the primitive that drives the kernel's interrupt output, "" without one.  Out of context nothing samples the output, so
+# report_cdc is silent about a gate there; in the linked design the same gate is a critical CDC-10.
+proc cf_interrupt_driver {} {
+  set net [get_nets -quiet -segments -of_objects [get_ports -quiet interrupt]]
+  set pin [get_pins -quiet -leaf -of_objects $net -filter {DIRECTION == OUT}]
+  return [get_property -quiet REF_NAME [get_cells -quiet -of_objects $pin]]
+}
+
 # design facts every stage records: black boxes, clocks, worst setup / hold slack
 proc cf_facts {} {
   set bb [get_cells -hierarchical -quiet -filter {IS_BLACKBOX == 1}]
@@ -103,6 +111,7 @@ proc cf_facts {} {
     [list black_box_cells [cf_json_list $bb] raw] \
     [list clocks [cf_json_list $periods] raw] \
     [list pblock_cells [cf_json_list $pb] raw] \
+    [list interrupt_driver [cf_interrupt_driver] str] \
     [list wns_ns $wns num] \
     [list whs_ns $whs num] \
     [list leaf_cells [llength [get_cells -hierarchical -quiet -filter {IS_PRIMITIVE == 1}]] num]]

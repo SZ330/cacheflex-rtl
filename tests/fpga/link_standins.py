@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import pathlib
 import sys
+import zipfile
 
 import fpga_harness as h
 
@@ -13,7 +14,8 @@ import run_u50_flow as flow  # noqa: E402  (the module object that link_u50 and 
 
 CLOCKS = "Clocks\n------\n   Name:      DATA_CLK\n   Index:     0\n   Type:      DATA\n   Frequency: 50 MHz\n"
 FACTS = {"black_boxes": 0, "unrouted_nets": 0, "kernel_cell": "level0_i/ulp/cacheflex_top", "part": "xcu50-fsvh2104-2-e",
-         "kernel_clocks": ["clk_kernel_00"], "kernel_clock_periods_ns": [20.0], "vivado_version": "2025.1"}
+         "kernel_clocks": ["clk_kernel_00"], "kernel_clock_periods_ns": [20.0], "cdc_findings": 0, "cdc_design_findings": 0,
+         "vivado_version": "2025.1"}
 # stops at a step when told to; a kernel that says BROKEN is not linked
 VPP = r'''#!/bin/bash
 here="$(dirname "$0")"
@@ -35,6 +37,15 @@ echo "stand-in" > "$log"
 cp "$here"/reports/* "$out/"
 [ ! -f "$here/fail" ]
 '''
+
+
+def xsa(path: pathlib.Path) -> None:
+    """the hw.xsa of a platform with both copies of the clock adapter, as in xilinx_u50_gen3x16_xdma_5_202210_1"""
+    with zipfile.ZipFile(path, "w") as z:
+        for d, xml, hdl in (("ii_infra_ipdefs", "<old/>", "`pragma protect begin_protected\n"),
+                            ("other_ipdefs", "<new/>", "assign clk_out=clk_in;")):
+            z.writestr(f"iprepo/ipdefs/{d}/clk_metadata_adapter_v1_0/component.xml", xml)
+            z.writestr(f"iprepo/ipdefs/{d}/clk_metadata_adapter_v1_0/hdl/a.v", hdl)
 
 
 def make(tmp_path, monkeypatch, kernels=()) -> pathlib.Path:
@@ -76,3 +87,13 @@ def make(tmp_path, monkeypatch, kernels=()) -> pathlib.Path:
 
 
 CONFIG = "[connectivity]\nnk=cacheflex_top:1:cacheflex_top\n[clock]\nfreqHz=50000000:cacheflex_top.ap_clk\n"
+
+
+# what tcl/audit_link_cattrip.tcl read from the routed design of U50CacheFlexVLEN128, long cell names shortened
+CATTRIP_FACTS = {
+    "kernel_cell": "level0_i/ulp/cacheflex_top/inst", "reconfigurable_cells": ["level0_i/ulp"], "port": "io_hbm_cattrip_00[0]",
+    "ports_on_pin": 1, "package_pin": "J18", "bank": "68", "slr": "SLR1", "direction": "OUT", "iostandard": "LVCMOS18",
+    "pulltype": "", "pad_buffers": [{"cell": "io_hbm_cattrip_00_OBUF[0]_inst", "ref": "OBUF", "tristate_pins": []}],
+    "pad_drivers": ["FDRE level0_i/ii_level0_pipe/q_i_reg[0]"], "cells_traced": 5, "cells_in_kernel": [],
+    "register_sources": ["HBM_SNGLBLI_INTF_APB level0_i/ulp/hmss_0/APB_INST", "FDRE level0_i/ii_level0_pipe/rst_reg"],
+    "hbm_output_pins": ["level0_i/ulp/hmss_0/APB_INST/CATTRIP_PIPE"]}

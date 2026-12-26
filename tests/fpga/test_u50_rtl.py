@@ -11,10 +11,7 @@
   match host/include/u50_mock_guest.h.
 """
 
-import os
 import re
-import shutil
-import subprocess
 
 import pytest
 
@@ -52,34 +49,26 @@ def test_rtl_is_synthesizable_style():
         assert not bad, "%s uses %s" % (f.name, bad)
 
 
+def test_linked_kernel_has_no_interrupt_pin():
+    """the platform samples a kernel's interrupt with a locked flip-flop that has no ASYNC_REG: a CDC-2 Warning, which
+    BUILD-07b does not accept, whatever drives the pin.  The host polls STATUS and IRQ_STATUS; the pin is optional."""
+    top = re.sub(r"//[^\n]*|/\*.*?\*/", "", (h.U50 / "rtl/cacheflex_top.sv").read_text(), flags=re.S)
+    ports = top[top.index(") ("):top.index(");")]
+    assert not re.search(r"\binterrupt\b", ports), "cacheflex_top still has an interrupt port"
+    assert re.search(r"\.interrupt\s*\(\s*\)", top), "the shell's interrupt output is not left open explicitly"
+
+
+def test_interrupt_leaves_the_kernel_from_a_register():
+    """the shell samples `interrupt` on another clock: a gate after the last register is a CDC-10 of the linked kernel"""
+    code = "\n".join(ln.split("//", 1)[0] for ln in (h.U50 / "rtl" / "cf_u50_hreg_ctrl.sv").read_text().splitlines())
+    assert not re.search(r"\bassign\s+irq_o\b|\birq_o\s*=[^=]", code) and len(re.findall(r"\birq_o\s*<=", code)) >= 2
+    top = (h.U50 / "rtl" / "cf_u50_shell_top.sv").read_text()
+    assert ".irq_o (interrupt)" in top and not re.search(r"\bassign\s+interrupt\b", top)
+
+
 def test_generated_package_matches_registry():
     r = h.run_py([h.SCRIPTS / "gen_hreg_pkg.py", "--check"])
     assert r.returncode == 0, r.stdout + r.stderr
-
-
-PENDING = h.U50 / "pending" / "0001-start-rejects-run-param-page.patch"
-
-
-def test_pending_start_check(tmp_path):
-    """The START check of the run-parameter page waits for the next rebuild (fpga/u50/pending): it applies to the
-    current shell, gives the package the registry asks for, and passes the register tests."""
-    (tmp_path / "contracts").mkdir()
-    for f in ("interface_registry.json", "host_tools.json"):
-        shutil.copy(h.REPO_ROOT / "contracts" / f, tmp_path / "contracts")
-    for d in ("rtl", "tb", "scripts"):
-        shutil.copytree(h.U50 / d, tmp_path / "fpga/u50" / d, ignore=shutil.ignore_patterns("__pycache__"))
-    ctrl = tmp_path / "fpga/u50/rtl/cf_u50_hreg_ctrl.sv"
-    assert "RUN_PARAMS" not in ctrl.read_text(), "the check is in the shell now: remove the patch and this test"
-    r = subprocess.run(["patch", "-p1", "--batch", "--fuzz=0", "-i", str(PENDING)], cwd=tmp_path, capture_output=True, text=True)
-    assert r.returncode == 0, r.stdout + r.stderr
-    scripts = tmp_path / "fpga/u50/scripts"
-    r = h.run_py([scripts / "gen_hreg_pkg.py", "--check"])
-    assert r.returncode == 0, r.stdout + r.stderr
-    r = subprocess.run([h.sys.executable, str(scripts / "run_tb.py"), "run", "hreg_cf512"], capture_output=True, text=True,
-                       timeout=900, env=dict(os.environ, TMPDIR=str(tmp_path)))
-    assert r.returncode == 0 and "FAIL" not in r.stdout, r.stdout[-3000:] + r.stderr[-3000:]
-    for t in ("start_looks_at_the_state_first", "start_bounds_rejections", "start_bounds_acceptances"):
-        assert "PASS %s" % t in r.stdout
 
 
 def _c_defines(path):

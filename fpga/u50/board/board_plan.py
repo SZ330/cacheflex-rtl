@@ -35,16 +35,17 @@ PROFILES = OrderedDict([
 SHELL = "xilinx_u50_gen3x16_xdma_5_202210_1"
 
 ACCEPT = {"scalar": 0x01, "fp16_fma": 0x02, "vector_registers": 0x04, "vector_ops": 0x08, "load_store_stream": 0x10,
-          "vstart_store": 0x20, "layer": 0x40}
+          "vstart_store": 0x20, "layer": 0x40, "vstart_in_beat": 0x80}
 GEMM = ("W1", "W2", "W3", "W4", "W5", "W6", "W7")
 
 
-# HW-SAFE-01 item 3 / V-022.  Goes into every test that runs `vstart_store`, and U50-LNX-* with RVV wait for the fix
+# HW-SAFE-01 item 3 / V-022.  Goes into every test that runs `vstart_store`; what it leaves out is U50-V09b, `vstart_in_beat`
 VSTART_NOTE = ("vstart_store leaves out restarts in a register after the first one of its 64-byte store beat (possible at VLEN 128 and "
-               "256), because tt_store_buffer.sv hangs on them: a PASS certifies neither those restarts nor RVV demand paging")
-VSTART_FIX = ("Phase2-Ocelot-Vstart-Fix landed (tt_store_buffer.sv rounds the first register group down to the 64-byte beat), the U50 "
-              "BL and CF bitstreams rebuilt with it, and masked and unmasked regular RVV stores passing on both at VLEN 128 and at "
-              "VLEN 256 with vstart in a register after the first one of its 64-byte beat, such as e8/m8 with vstart=32 and vl>32")
+               "256), on which tt_store_buffer.sv hung before Ocelot feb6947c: a PASS certifies neither those restarts (U50-V09b does) "
+               "nor RVV demand paging")
+VSTART_FIX = ("U50-V09b PASS on the card, on BL and on CF, at VLEN 128 and at VLEN 256, with bitstreams whose Ocelot is feb6947c or newer: "
+              "masked and unmasked regular RVV stores with vstart in a register after the first one of its 64-byte beat, such as e8/m8 "
+              "with vstart=32 and vl>32, byte for byte against the host oracle")
 
 NO_SPM = ["--no-spm"]     # only `layer` uses the SPM: the other sections run as CF-OFF on a CacheFlex card
 
@@ -109,10 +110,11 @@ T = OrderedDict()
 
 def test(tid, what, *steps, **kw):
     """`scope`: PER_WIDTH or ONCE; `mode`: runtime_mode of its receipts; `missing`: why nothing can be run yet;
-    `rvv_paging`: runs RVV code on demand-paged memory, so any store can be restarted at any vstart."""
+    `needs`: tests that must have passed before this one, on BL and on CF, at every width up to its own.  U50-V09b for the tests that
+    run RVV code on demand-paged memory, where any store can be restarted at any vstart (VERIFICATION_SPEC.md section 5)."""
     T[tid] = dict(what=what, steps=list(steps), scope=kw.pop("scope", PER_WIDTH), mode=kw.pop("mode", "bare_metal"),
                   vlens=kw.pop("vlens", VLENS), variant=kw.pop("variant", None), missing=kw.pop("missing", None),
-                  note=kw.pop("note", None), rvv_paging=kw.pop("rvv_paging", False))
+                  note=kw.pop("note", None), needs=kw.pop("needs", ()))
     if any("vstart_store" in w.split(",") for s in steps for w in s["cmd"]):
         T[tid]["note"] = "; ".join(x for x in (T[tid]["note"], VSTART_NOTE) if x)
     assert not kw, kw
@@ -124,8 +126,8 @@ test("U50-B01", "SKU, serial number and PCIe ID", tool(*XBUTIL + ("platform",)),
 test("U50-B02", "installed shell is the platform the .xclbin was linked for",
      tool(*XBUTIL + ("platform",), stdout_has=SHELL), scope=ONCE, mode="none")
 test("U50-B03", "HBM_CATTRIP_LS is owned by the static shell (Flow A)", scope=ONCE, mode="none",
-     missing="a person compares pin J18 of the installed UG1371 master XDC with fpga/u50/xdc/board; the kernel has no "
-             "CATTRIP port, so it cannot drive the pin")
+     missing="a person compares pin J18 of every .xclbin, by its SHA-256 in evidence/link_cattrip.json, with the UG1371 master XDC "
+             "installed on this host and fills in the form of `board_session.py attest` (--attest U50-B03=FILE)")
 test("U50-B04", "airflow, power limit and telemetry", tool(*XBUTIL + ("electrical", "thermal", "mechanical")), info(),
      scope=ONCE, mode="none")
 test("U50-B05", "PCIe / XRT link", tool(*XBUTIL + ("pcie-info",)), tool("xbutil", "validate", "--device", "{bdf}", "--run", "quick"),
@@ -159,6 +161,8 @@ test("U50-V05", "mask, tail, LMUL and stripmining", accept("vector_ops", "vstart
 test("U50-V06", "vector load / store backpressure", accept("load_store_stream", params=STREAM, extra=STREAM_BUF))
 test("U50-V09", "V02..V06 in one run", accept("scalar", "fp16_fma", "vector_registers", "vector_ops", "load_store_stream",
                                                 "vstart_store"))
+# not part of Gate G5 (FPGA-HW-06 stays as it is) or of scalar Linux: it decides about RVV under demand paging, U50-LNX-04 and 05
+test("U50-V09b", "stores that restart in a register after the first one of its 64-byte beat", accept("vstart_in_beat"), vlens=BASIC)
 HW = (("scalar", accept("scalar")), ("full registers and vlenb", accept("vector_registers")),
       ("FP16 FMA", accept("fp16_fma")), ("masks, tails, LMUL, strides, indices", accept("vector_ops")),
       ("load / store stream", accept("load_store_stream", params=STREAM, extra=STREAM_BUF)),
@@ -210,7 +214,7 @@ LINUX = "the guest Linux images come from the Linux boot stack task (TASK-19)"
 for _i, _w in enumerate(("normal-L2 Linux to PID 1", "VM, timers, scheduler, fork / exec, reboot",
                          "CacheFlex driver, UAPI, privilege", "guest Linux BL / CF GEMM and attention",
                          "forced preemption and exit in the middle of a bridge transfer"), 1):
-    test("U50-LNX-%02d" % _i, _w, mode="linux_guest", missing=LINUX, rvv_paging=_i in (4, 5))
+    test("U50-LNX-%02d" % _i, _w, mode="linux_guest", missing=LINUX, needs=("U50-V09b",) if _i in (4, 5) else ())
 
 # ---- workloads and physical sign-off --------------------------------------------------------------------------------
 test("U50-W01", "scalar and FP16", accept("scalar", "fp16_fma"))
@@ -252,6 +256,12 @@ PREFLIGHT = tuple(t for t in T if t.startswith("U50-B"))
 def applies(tid, vlen, mode):
     t = T[tid]
     return vlen in t["vlens"] and t["variant"] in (None, mode)
+
+
+def needed(tid, vlen):
+    """[(test, profile id)] that must have passed before `tid` runs on either variant of this width: both variants of every width up
+    to it.  CF comes after BL, so `tid` waits for the other tests of both (board_session.jobs)."""
+    return [(n, p) for n in T[tid]["needs"] for v, m, p in order() if v <= vlen and applies(n, v, m)]
 
 
 def fill(cmd, **kw):

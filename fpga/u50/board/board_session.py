@@ -4,15 +4,20 @@
   board_session.py check                         hash every file of the bundle against INDEX.json
   board_session.py plan   [selection]            print the exact commands, run nothing
   board_session.py build                         compile the host tools against the installed XRT
-  board_session.py run    --device BDF --mgmt BDF --out DIR [selection] [--attest U50-B03="who, what, when"]
-                          [--continue-after-fail]
+  board_session.py attest --out FILE             write the form of U50-B03 for the .xclbin files of the bundle; a person fills it in
+  board_session.py run    --device BDF --mgmt BDF --out DIR [selection] [--attest U50-B03=FILE] [--continue-after-fail]
 
   selection: --tests ID[,ID...]  --vlens 128,256,...  --modes bl,cf
 
 Rules it enforces (U50_FPGA_HOST_SPEC.md, VERIFICATION_SPEC.md section 5):
   * nothing runs from a bundle whose hashes do not match;
-  * the preflight U50-B01..B08 is a hard gate; U50-B03 needs a person (--attest) and is the first, no command runs without it;
+  * the preflight U50-B01..B08 is a hard gate; U50-B03 is the first and no command runs without it.  It needs FILE, in which a
+    person confirms pin J18 per .xclbin digest against the audit record of the bundle (evidence/link_cattrip.json) and the UG1371
+    master XDC installed on this host; cattrip_gate.py has the rules, and one wrong or empty field voids the whole statement;
+  * every .xclbin is hashed right before a command that names it, and refused unless that digest is in the audit and in FILE;
   * a session never writes over an earlier one: DIR must not hold a session.json;
+  * U50-LNX-04 and 05 (RVV under demand paging) run only after U50-V09b passed on BL and on CF at every width up to theirs,
+    so they come after the other tests of both variants of their width;
   * ascending VLEN, BL before CF; a width with a failed test stops the session unless --continue-after-fail;
   * the card is only ever programmed through `u50-run|u50-load|u50-info --program X.xclbin` (volatile); xbutil and
     xbmgmt are used read-only and any other sub-command is refused, so the golden QSPI image cannot be touched;
@@ -24,7 +29,6 @@ step with the command, its output and the u50 tool's RESULT_SCHEMA receipt.  Exi
 1 a test failed, 2 something was blocked, 3 stopped by telemetry.
 """
 import argparse
-import hashlib
 import json
 import os
 import shlex
@@ -37,6 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board_plan as plan  # noqa: E402
+import cattrip_gate as gate  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
 READ_ONLY = {"xbutil": ("examine", "validate"), "xbmgmt": ("examine",)}
@@ -47,12 +52,11 @@ class Stop(Exception):
     """The session must end now (telemetry)."""
 
 
-def sha256(path):
-    h = hashlib.sha256()
-    with open(str(path), "rb") as f:
-        for b in iter(lambda: f.read(1 << 20), b""):
-            h.update(b)
-    return h.hexdigest()
+class NotCovered(Exception):
+    """An .xclbin that the audit of J18 and the attestation U50-B03 do not both cover; it is not loaded."""
+
+
+sha256 = gate.digest
 
 
 def utc():
@@ -89,14 +93,16 @@ def selection(a):
 
 def jobs(tests, profiles):
     """(test, vlen, mode, profile) in execution order: preflight, then per-card tests, then profile by profile.  U50-B03 is the
-    first: pin J18 is confirmed before any image is loaded (U50_FPGA_HOST_SPEC section 1), and U50-B01 loads one."""
+    first: pin J18 is confirmed before any image is loaded (U50_FPGA_HOST_SPEC section 1), and U50-B01 loads one.  Tests that need
+    others (`needs` in board_plan.py) come last in their width, BL before CF again: what they need covers both variants."""
     out = [(t,) + profiles[0] for t in sorted(tests, key=lambda t: t != "U50-B03") if t in plan.PREFLIGHT] if profiles else []
-    for i, prof in enumerate(profiles):
-        for t in tests:
-            if t in plan.PREFLIGHT or not plan.applies(t, prof[0], prof[1]):
-                continue
-            if plan.T[t]["scope"] == plan.PER_WIDTH or i == 0:
-                out.append((t,) + prof)
+    for vlen, late in ((v, late) for v in dict.fromkeys(p[0] for p in profiles) for late in (False, True)):
+        for prof in (p for p in profiles if p[0] == vlen):
+            for t in tests:
+                if t in plan.PREFLIGHT or not plan.applies(t, prof[0], prof[1]) or bool(plan.T[t]["needs"]) != late:
+                    continue
+                if plan.T[t]["scope"] == plan.PER_WIDTH or prof == profiles[0]:
+                    out.append((t,) + prof)
     return out
 
 
@@ -104,7 +110,9 @@ class Session:
     def __init__(self, a, root=ROOT):
         self.a, self.root, self.out = a, root, Path(a.out).resolve()
         self.bin = Path(a.tools).resolve() if a.tools else root / "build" / "bin"
-        self.attest = dict(x.split("=", 1) for x in a.attest or [])
+        self.attest = dict(x.split("=", 1) for x in a.attest or []).get("U50-B03")
+        self.covered = OrderedDict()     # {sha256: profile} that may be loaded; empty until U50-B03 passes
+        self.passed = set()              # (test, profile)
         self.data = OrderedDict([("schema", "u50-board-session/1"), ("started_utc", utc()), ("host", os.uname().nodename),
                                  ("bundle", json.loads((root / "INDEX.json").read_text())["bundle_id"]),
                                  ("index_sha256", sha256(root / "INDEX.json")), ("device", a.device), ("tests", [])])
@@ -125,8 +133,36 @@ class Session:
                     xclbin=r / "xclbin" / (prof + ".xclbin"), guest=r / "guest" / prof, other=r / "guest" / other,
                     otherx=r / "xclbin" / (other + ".xclbin"), vlen=vlen, prev=prev)
 
+    def confirm(self, out):
+        """U50-B03: (status, reasons).  The statement and what it covers stay in the session directory."""
+        audit = self.root / gate.AUDIT_FILE
+        if not self.attest:
+            return "BLOCKED", [plan.T["U50-B03"]["missing"]]
+        if not audit.is_file():
+            return "FAIL", ["the bundle has no %s: nothing says who drives J18 in its .xclbin files" % gate.AUDIT_FILE]
+        try:
+            said = Path(self.attest).read_bytes()
+            ok, bad = gate.attested(json.loads(said.decode()), gate.load(audit), sha256(audit), os.uname().nodename)
+        except (OSError, ValueError) as x:
+            return "FAIL", ["cannot read the attestation %s: %s" % (self.attest, x)]
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "attestation.json").write_bytes(said)
+        self.data["u50_b03"] = OrderedDict([
+            ("attestation", str((out / "attestation.json").relative_to(self.out))), ("sha256", sha256(out / "attestation.json")),
+            ("audit_sha256", sha256(audit)), ("covers", OrderedDict() if bad else ok)])
+        if bad:
+            return "FAIL", ["the attestation is rejected: " + b for b in bad]
+        self.covered = ok
+        return "PASS", ["attested for " + ", ".join("%s %s" % (p, s) for s, p in ok.items())]
+
     def execute(self, tid, step, words, out):
         cmd = plan.fill(step["cmd"], **words)
+        for w in cmd:                    # the only place where a command starts, so nothing is loaded around it
+            if w.endswith(".xclbin"):
+                sha = sha256(w)
+                if self.covered.get(sha) != Path(w).name[:-len(".xclbin")]:
+                    raise NotCovered("%s (sha256 %s) is not covered by the audit of J18 and the attestation U50-B03: not loaded"
+                                     % (Path(w).name, sha))
         ours, replay = cmd[0].startswith("u50-"), tuple(cmd[:2]) == plan.REPLAY
         if replay:
             cmd = [sys.executable, "-I", str(self.root / cmd[1])] + cmd[2:]
@@ -243,8 +279,12 @@ class Session:
         e = OrderedDict([("test_id", tid), ("profile", prof), ("vlen_bits", vlen), ("mode", mode), ("what", t["what"]),
                          ("status", "NOT_RUN"), ("reasons", []), ("steps", [])])
         self.data["tests"].append(e)
-        if tid in self.attest:
-            e["status"], e["reasons"] = "PASS", ["attested: " + self.attest[tid]]
+        if tid == "U50-B03":
+            e["status"], e["reasons"] = self.confirm(self.out / prof / tid)
+        elif [n for n in plan.needed(tid, vlen) if n not in self.passed]:
+            e["status"] = "BLOCKED"
+            e["reasons"] = ["%s has not passed on %s in this session" % n for n in plan.needed(tid, vlen) if n not in self.passed]
+            e["reasons"] += [t["missing"]] if t["missing"] else []
         elif t["missing"]:
             e["status"], e["reasons"] = "BLOCKED", [t["missing"]]
         else:
@@ -258,7 +298,12 @@ class Session:
                     e["status"] = "BLOCKED"
                     e["reasons"].append("no " + ", ".join(os.path.relpath(g, str(self.root)) for g in gone))
                     break
-                cmd, code, hung, rec, secs = self.execute(tid, step, words, out)
+                try:
+                    cmd, code, hung, rec, secs = self.execute(tid, step, words, out)
+                except NotCovered as x:
+                    e["status"] = "BLOCKED"
+                    e["reasons"].append(str(x))
+                    break
                 bad = self.judge(step, mode, code, hung, rec, out)
                 s = OrderedDict([("command", cmd), ("expect", step["expect"]), ("exit_code", code), ("seconds", secs),
                                  ("problems", bad)])
@@ -280,6 +325,7 @@ class Session:
                     break
             else:
                 e["status"] = "PASS"
+                self.passed.add((tid, prof))
         self.save()
         print("%-9s %-11s %-26s %s" % (e["status"], tid, prof, "; ".join(e["reasons"])[:200]), flush=True)
         return e["status"]
@@ -293,8 +339,8 @@ class Session:
                 if j[0] == "U50-B03" and seen[-1] != "PASS":
                     break
             if len(seen) < len(gate):
-                self.data["stopped"] = ("the preflight ends at U50-B03: nobody confirmed pin J18 of the installed XDC (--attest), so "
-                                        "nothing was loaded and no other test was started")
+                self.data["stopped"] = ("the preflight ends at U50-B03: no valid statement of a person covers pin J18 of these .xclbin "
+                                        "files (--attest), so nothing was loaded and no other test was started")
             elif any(s != "PASS" for s in seen):
                 self.data["stopped"] = "the preflight U50-B01..B08 did not pass; no other test was started"
             else:
@@ -319,14 +365,14 @@ class Session:
 
 def main(argv=None, root=ROOT):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("action", choices=("check", "plan", "build", "run"))
+    ap.add_argument("action", choices=("check", "plan", "build", "attest", "run"))
     ap.add_argument("--device", default="$U50_BDF", help="PCIe address of the user function (xbutil examine)")
     ap.add_argument("--mgmt", default="$U50_MGMT_BDF", help="PCIe address of the management function (xbmgmt examine)")
     ap.add_argument("--out", default="$OUT")
     ap.add_argument("--tests")
     ap.add_argument("--vlens", default=",".join(map(str, plan.VLENS)))
     ap.add_argument("--modes", default="bl,cf")
-    ap.add_argument("--attest", action="append", metavar="ID=TEXT", help="a check a person made; the text is recorded")
+    ap.add_argument("--attest", action="append", metavar="U50-B03=FILE", help="the filled-in form that `attest` writes")
     ap.add_argument("--continue-after-fail", action="store_true")
     ap.add_argument("--tools", help="directory of the u50-* tools (default: build/bin of the bundle)")
     a = ap.parse_args(argv)
@@ -355,10 +401,23 @@ def main(argv=None, root=ROOT):
             return 2
         return subprocess.call(["make", "-C", str(root / "src" / "host"), "-j4", "U50_WITH_XRT=1",
                                 "BUILD_DIR=" + str(root / "build"), "tools"])
+    if a.action == "attest":
+        if "$" in a.out or Path(a.out).exists():
+            ap.error("attest needs --out FILE, and FILE must not exist")
+        audit = root / gate.AUDIT_FILE
+        there = [root / "xclbin" / (p + ".xclbin") for _, _, p in plan.order()]
+        shas = [sha256(p) for p in there if p.is_file()]
+        form = gate.template(gate.load(audit), sha256(audit), shas, os.uname().nodename) if audit.is_file() else {}
+        if not form.get("xclbins"):
+            print("no .xclbin of the bundle is covered by a passing audit of J18 (%s)" % gate.AUDIT_FILE)
+            return 2
+        Path(a.out).write_text(json.dumps(form, indent=1) + "\n")
+        print("%s: %d .xclbin files; a person fills in every empty field" % (a.out, len(form["xclbins"])))
+        return 0
     if "$" in a.device + a.mgmt + a.out:
         ap.error("run needs --device, --mgmt and --out")
-    if [x for x in a.attest or [] if "=" not in x or x.split("=", 1)[0] != "U50-B03"]:
-        ap.error("--attest takes U50-B03=TEXT")
+    if len(a.attest or []) > 1 or [x for x in a.attest or [] if not x.startswith("U50-B03=") or not Path(x[8:]).is_file()]:
+        ap.error("--attest takes one U50-B03=FILE, the form that `board_session.py attest --out FILE` writes, filled in by a person")
     if (Path(a.out) / "session.json").exists():
         ap.error("%s holds an earlier session, which is never written over: give a new --out" % a.out)
     return Session(a, root).run(tests, profiles)

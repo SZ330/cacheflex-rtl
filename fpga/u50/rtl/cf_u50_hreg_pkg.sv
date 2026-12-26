@@ -103,6 +103,8 @@ package cf_u50_hreg_pkg;
   localparam logic [63:0] MM_MMIO_LIMIT = 64'h000000005FFFFFFF;
   localparam logic [63:0] MM_MAILBOX_BASE = 64'h000000008FF00000;
   localparam logic [63:0] MM_MAILBOX_SIZE = 64'h0000000000100000;
+  localparam logic [63:0] MM_RUN_PARAMS_BASE = 64'h000000008FEFF000;
+  localparam logic [63:0] MM_RUN_PARAMS_SIZE = 64'h0000000000001000;
 
   // Mailbox layout (byte offsets from MM_MAILBOX_BASE)
   localparam int unsigned MB_MAGIC_OFFSET = 'h00; // u32

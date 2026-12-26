@@ -191,6 +191,22 @@ TB_TEST(control_noop_and_illegal_combinations) {
 
 struct Cfg { const char *what; uint64_t entry, img, isz, res; uint32_t rsz; };
 
+static const uint64_t PB = 0x8FEFF000ull;           // RUN_PARAMS: [0x8FEFF000, 0x8FF00000) is reserved
+
+TB_TEST(start_looks_at_the_state_first) {
+    H h;
+    h.program_ok();
+    h.start_ok();
+    h.program(DRAM, DRAM, 0x1000, PB, 0x1000);
+    h.wr_ok(CONTROL, C_START);
+    TB_EQ(h.err(), E_STATE, "0x01 while BUSY, although the ranges are bad too");
+    h.wr_ok(CONTROL, C_HALT);
+    h.wait_idle();
+    h.wr_ok(CONTROL, C_CLEAR);
+    h.wr_ok(CONTROL, C_START);
+    TB_EQ(h.err(), E_BOUNDS, "0x02 in a legal state");
+}
+
 TB_TEST(start_bounds_rejections) {
     H h;
     const uint64_t top = DRAM + TB_DRAM_SIZE;
@@ -217,6 +233,11 @@ TB_TEST(start_bounds_rejections) {
         {"result overlaps image tail", DRAM, DRAM, 0x2000, DRAM + 0x1000, 0x1000},
         {"result contains image", DRAM + 0x4000, DRAM + 0x4000, 0x1000, DRAM, 0x10000},
         {"image contains result", DRAM, DRAM, 0x10000, DRAM + 0x4000, 0x100},
+        {"result == run-parameter page", DRAM, DRAM, 0x1000, PB, 0x1000},
+        {"result ends inside the run-parameter page", DRAM, DRAM, 0x1000, 0x8F000000ull, 0x00EFF001},
+        {"result contains the run-parameter page", DRAM, DRAM, 0x1000, 0x8F000000ull, 0x01000000},
+        {"image == run-parameter page", PB, PB, 4, DRAM, 0x1000},
+        {"image ends inside the run-parameter page", PB - 0x1000, PB - 0x1000, 0x1001, DRAM, 0x1000},
     };
     for (const Cfg &c : bad) {
         h.wr_ok(CONTROL, C_CLEAR);
@@ -236,7 +257,9 @@ TB_TEST(start_bounds_acceptances) {
         {"adjacent image / result", DRAM, DRAM, 0x1000, DRAM + 0x1000, 0x1000},
         {"result before image", DRAM + 0x2000, DRAM + 0x2000, 0x1000, DRAM, 0x2000},
         {"image ends at the window top, entry on its last word", top - 4, top - 0x1000, 0x1000, DRAM, 0x1000},
-        {"result ends at the window top", DRAM, DRAM, 0x1000, DRAM + 0x1000, TB_DRAM_SIZE - 0x1000},
+        {"result ends at the run-parameter page", DRAM, DRAM, 0x1000, DRAM + 0x1000, uint32_t(PB - DRAM - 0x1000)},
+        {"result starts behind the run-parameter page", DRAM, DRAM, 0x1000, PB + 0x1000, uint32_t(top - PB - 0x1000)},
+        {"image ends at the run-parameter page", PB - 4, PB - 0x1000, 0x1000, DRAM, 0x1000},
         {"odd sizes", DRAM + 0x10, DRAM, 0x11, DRAM + 0x3000, 0x123},
     };
     for (const Cfg &c : good) {

@@ -690,7 +690,7 @@ def receipts(a) -> int:
         raise SystemExit(f"run_u50_soc: no receipts: {e}") from None
     stamp = datetime.datetime.now(datetime.timezone.utc)
     a.run_id = a.run_id or f"{stamp.strftime('%Y%m%dT%H%M%SZ')}-u50soc-{uuid.uuid4().hex[:6]}"
-    a.date = f"{a.run_id[:4]}-{a.run_id[4:6]}-{a.run_id[6:8]}" if re.match(r"\d{8}T", a.run_id) else stamp.strftime("%Y-%m-%d")
+    a.date = flow.run_date(a.run_id, stamp)
     reg = flow.load_registry()
     done = {x["step"] for x in load_steps(wd)}
     rc = 0

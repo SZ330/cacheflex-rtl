@@ -20,8 +20,11 @@ set clk [get_clocks -of_objects [get_pins -of_objects [get_cells -hierarchical -
 report_timing_summary -max_paths 10 -report_unconstrained -file "$out/timing_summary_routed.rpt"
 report_timing_summary -cells $k -max_paths 10 -file "$out/timing_summary_kernel_routed.rpt"
 check_timing -verbose -cells $k -file "$out/check_timing_routed.rpt"
+# the number of findings is also asked for: for a cell without a crossing the report is an empty table, like a cut-off one
 report_cdc -details -cells $k -file "$out/cdc_routed.rpt"
+set cdc_kernel [llength [get_cdc_violations -quiet]]
 report_cdc -details -file "$out/cdc_design_routed.rpt"
+set cdc_design [llength [get_cdc_violations -quiet]]
 report_clocks -file "$out/clocks_routed.rpt"
 report_route_status -file "$out/route_status_routed.rpt"
 report_drc -file "$out/drc_routed.rpt"
@@ -42,5 +45,6 @@ set facts [cf_facts]
 lappend facts [list stage link_routed str] [list part [get_property PART [current_design]] str] \
   [list kernel_cell $k str] [list kernel_clocks [cf_json_list $names] raw] \
   [list kernel_clock_periods_ns "\[[join $periods ", "]\]" raw] [list unrouted_nets $unrouted num] \
+  [list cdc_findings $cdc_kernel num] [list cdc_design_findings $cdc_design num] \
   [list vivado_version [version -short] str]
 cf_write_json "$out/facts_routed.json" $facts     ;# written last: without it the sign-off did not finish

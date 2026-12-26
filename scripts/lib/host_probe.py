@@ -29,6 +29,7 @@ CHISEL_BIN = "/workspace/local_tools/bin"
 AMD = "/opt/eda_tools/AMD/2025.1"
 AMD_ROOTS = ("/opt/eda_tools/AMD", "/opt/eda_tools/Xilinx", "/tools/Xilinx", "/opt/Xilinx", "/tools/AMD", "/opt/AMD",
              "/workspace/local_tools/Xilinx")
+STAGED_VITIS = "/workspace/vitis_2025_1/Vitis"     # the installation above completed with the files that --link needs
 AMD_VERSION = "2025.1"
 K2F_XSL = "scripts/xsd/k2f.xsl"
 GCC14 = "/opt/rh/gcc-toolset-14/root/usr/bin/gcc"
@@ -79,11 +80,12 @@ def probe_riscv_gcc(tmp: pathlib.Path):
 
 def vitis_candidates() -> List[pathlib.Path]:
     """Vitis 2025.1 directories to look at: $XILINX_VITIS, then both install layouts (<root>/2025.1/Vitis, the one of
-    2025.1, and the older <root>/Vitis/2025.1) under the usual roots."""
+    2025.1, and the older <root>/Vitis/2025.1) under the usual roots, and the staged one."""
     env = os.environ.get("XILINX_VITIS")
     dirs = [pathlib.Path(env)] if env else []
     for root in AMD_ROOTS:
         dirs += [pathlib.Path(root) / AMD_VERSION / "Vitis", pathlib.Path(root) / "Vitis" / AMD_VERSION]
+    dirs.append(pathlib.Path(STAGED_VITIS))
     return list(OrderedDict.fromkeys(dirs))
 
 

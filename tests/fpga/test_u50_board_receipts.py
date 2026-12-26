@@ -29,7 +29,8 @@ def _run(monkeypatch, *argv):
 def bundle(tmp_path):
     p = tmp_path / "INDEX.json"
     p.write_text(json.dumps({"bundle_id": "b", "source_revisions": {"chipyard": "a" * 40, "ocelot": "b" * 40},
-                             "profiles": [{"id": i, "xclbin": None} for _, _, i in plan.order()], "on_card_tests": make_bundle.on_card_tests()}))
+                             "profiles": [{"id": i, "xclbin": None, "xclbin_sha256": None} for _, _, i in plan.order()],
+                             "files": [], "on_card_tests": make_bundle.on_card_tests()}))
     return p
 
 
@@ -41,7 +42,7 @@ def blocked(tmp_path, monkeypatch, bundle):
 
 def test_every_on_card_test_has_a_blocked_receipt(blocked, bundle):
     got = {r["test_id"]: r for r in map(h.load, blocked)}
-    want = {"U50-C%02d" % i for i in range(5)} | {"U50-V%02d" % i for i in (2, 3, 4, 5, 6, 9)} \
+    want = {"U50-C%02d" % i for i in range(5)} | {"U50-V%02d" % i for i in (2, 3, 4, 5, 6, 9)} | {"U50-V09b"} \
         | {"FPGA-HW-%02d" % i for i in range(1, 13)} | {"U50-S%02d" % i for i in range(1, 16)} \
         | {"U50-LNX-%02d" % i for i in range(1, 6)} | {"U50-W%02d" % i for i in range(1, 7)} \
         | {"U50-P%02d" % i for i in (5, 6, 7)} | {"HOST-T%02d" % i for i in range(1, 13)}
@@ -53,15 +54,35 @@ def test_every_on_card_test_has_a_blocked_receipt(blocked, bundle):
         assert all(v is None for v in r["measurements"].values()), tid
         b = r["config"]["board"]
         assert b["profiles_not_run"] == [p for v, m, p in plan.order() if plan.applies(tid, v, m)]
-        assert b["bundle"] == {"bundle_id": "b", "index_sha256": h.flow.sha256_file(bundle)}
+        assert b["bundle"] == {"bundle_id": "b", "index_sha256": h.flow.sha256_file(bundle), "link_cattrip_sha256": None, "xclbin_sha256": {}}
         (art,) = r["artifacts"]
         assert art["sha256"] == b["bundle"]["index_sha256"] and art["kind"] == "deployment_bundle_index"
         assert len(b["commands"]) == len(plan.T[tid]["steps"]) and tid in b["runner"]
         why = [x["reason"] for x in r["blockers"]]
-        assert "no Alveo U50" in why[0] and ".xclbin" in why[1] and all(x["next_action"] for x in r["blockers"])
+        assert "no Alveo U50" in why[0] and all(x["next_action"] for x in r["blockers"])
+        assert "J18" in why[1] and "--attest U50-B03=b03.json" in r["blockers"][1]["next_action"]      # a person's, whatever is linked
+        assert "no profile has an .xclbin" in why[2]
         t = plan.T[tid]
-        assert len(why) == 2 + bool(t["missing"]) + t["rvv_paging"], (tid, why)      # a test without commands says so
-        assert "scripts/xsd/k2f.xsl" in r["blockers"][1]["prerequisite"] and b["note"] == t["note"]
+        assert len(why) == 3 + bool(t["missing"]) + bool(t["needs"]), (tid, why)      # a test without commands says so
+        assert "scripts/xsd/k2f.xsl" in r["blockers"][2]["prerequisite"] and b["note"] == t["note"]
+
+
+def test_blocked_receipts_name_the_profiles_without_a_bitstream(tmp_path, monkeypatch, bundle):
+    """a partly linked bundle: the receipt says which profiles have an .xclbin, and does not say that no link was run"""
+    j = json.loads(bundle.read_text())
+    for p in j["profiles"][:6]:
+        p["xclbin"], p["xclbin_sha256"] = "xclbin/%s.xclbin" % p["id"], "c" * 64
+    j["files"] = [{"path": "evidence/link_cattrip.json", "sha256": "d" * 64}]
+    bundle.write_text(json.dumps(j))
+    assert _run(monkeypatch, "blocked", "--run-id", "t", "--out-root", tmp_path / "out", "--bundle", bundle) == 0
+    r = h.load(next((tmp_path / "out").rglob("U50-C00/manifest.json")))
+    board = r["config"]["board"]["bundle"]
+    assert board["xclbin_sha256"] == {p["id"]: "c" * 64 for p in j["profiles"][:6]} and board["link_cattrip_sha256"] == "d" * 64
+    (b,) = [b for b in r["blockers"] if "J18" in b["reason"]]
+    assert "(6 in this bundle)" in b["reason"] and "d" * 64 in b["evidence"]
+    (b,) = [b for b in r["blockers"] if "no .xclbin for" in b["reason"]]
+    assert all(p["id"] in b["reason"] for p in j["profiles"][6:]) and not any(p["id"] in b["reason"] for p in j["profiles"][:6])
+    assert "has not been run" not in b["reason"] and "BUILD-07b" in b["evidence"]
 
 
 def test_the_store_buffer_hang_blocks_rvv_demand_paging_only(blocked):
@@ -73,9 +94,11 @@ def test_the_store_buffer_hang_blocks_rvv_demand_paging_only(blocked):
     for t in ("U50-LNX-04", "U50-LNX-05"):
         (b,) = hit[t]
         assert "demand paging" in b["reason"] and "LINUX_SCALAR_ONLY" in b["reason"]
-        for x in ("Phase2-Ocelot-Vstart-Fix", "BL and CF bitstreams rebuilt", "masked and unmasked", "at VLEN 128 and at VLEN 256", "vstart=32"):
+        assert b["reason"].startswith("U50-V09b has not passed")
+        for x in ("U50-V09b PASS on the card", "feb6947c or newer", "masked and unmasked", "at VLEN 128 and at VLEN 256", "vstart=32"):
             assert x in b["prerequisite"]
-    noted = {t for t, r in got.items() if "certifies neither those restarts nor RVV demand paging" in (r["config"]["board"]["note"] or "")}
+    assert got["U50-V09b"]["config"]["board"]["profiles_not_run"] == [p for _, _, p in plan.order((128, 256))]
+    noted = {t for t, r in got.items() if "neither those restarts (U50-V09b does) nor RVV demand paging" in (r["config"]["board"]["note"] or "")}
     assert noted == {"FPGA-HW-06", "U50-C00", "U50-V05", "U50-V09", "HOST-T12"}
 
 
@@ -87,13 +110,30 @@ def test_fpga_hw_pass_is_never_credited_to_another_gate(tmp_path, monkeypatch, b
         if r["test_id"].startswith("FPGA-HW-"):
             p.write_text(json.dumps(dict(r, status="PASS", blockers=[])))
     out = tmp_path / "matrix.json"
-    _run(monkeypatch, "matrix", tmp_path / "out", max(h.EVIDENCE.glob("*/*-u50-board-r*")), "--out", out)
+    _run(monkeypatch, "matrix", tmp_path / "out", h.newest_run("u50-board-r"), "--out", out)
     m = json.loads(out.read_text())
     status = {t: (e or {}).get("status") for t, e in m["board"].items()}
     assert {t for t, s in status.items() if s == "PASS"} == {"FPGA-HW-%02d" % i for i in range(1, 13)}
     assert all(status["U50-S%02d" % i] == "BLOCKED" for i in range(1, 16))
     assert {status["U50-B%02d" % i] for i in range(1, 9)} <= {"BLOCKED", None}
     assert not [s for s, _ in br.PER_WIDTH.values() if s.startswith("FPGA-HW")] and "not counted for U50-B or U50-S" in m["scope"]
+
+
+@pytest.mark.parametrize("passed,unmet", [
+    ({"U50-LNX-04", "U50-LNX-05"}, {"U50-LNX-04", "U50-LNX-05"}), ({"U50-LNX-04", "U50-V09b"}, set()),
+    ({"FPGA-HW-%02d" % i for i in range(1, 13)} | {"U50-LNX-01", "U50-LNX-02"}, set())], ids=["rvv linux", "with V09b", "G5, scalar linux"])
+def test_the_matrix_wants_v09b_before_linux_with_rvv(tmp_path, monkeypatch, blocked, passed, unmet):
+    """VERIFICATION_SPEC section 5: U50-V09b is a prerequisite of U50-LNX-04 and 05, not of FPGA-HW-01..12, U50-LNX-01 or 02"""
+    monkeypatch.setattr(br.flow, "validate_file", lambda *_: [])
+    for p in blocked:
+        r = h.load(p)
+        if r["test_id"] in passed:
+            p.write_text(json.dumps(dict(r, status="PASS", blockers=[])))
+    out = tmp_path / "matrix.json"
+    rc = _run(monkeypatch, "matrix", tmp_path / "out", "--out", out)
+    m = json.loads(out.read_text())
+    assert {x.split()[0] for x in m["unmet"]} == unmet and not (unmet and (rc == 0 or m["complete"]))
+    assert all("U50-V09b" in x and "BLOCKED" in x for x in m["unmet"])
 
 
 def test_receipts_of_a_run_are_never_replaced(tmp_path, monkeypatch, blocked, bundle):
@@ -132,6 +172,9 @@ def test_matrix_is_complete_only_with_every_receipt(tmp_path, monkeypatch, block
     for e in list(m["board"].values()) + [x for row in m["builds"].values() for x in row.values()]:
         assert e["status"] == "BLOCKED" and re.fullmatch("[0-9a-f]{64}", e["sha256"])
         assert h.flow.sha256_file(tmp_path / e["receipt"]) == e["sha256"]
+    for e in [x for part in ("builds", "per_width_gates") for row in m[part].values() for x in row.values()] + list(m["board"].values()):
+        assert ("blockers" in e) == (e["status"] == "BLOCKED")     # what is missing and what to do next, without opening the receipt
+        assert all(b[k] for b in e.get("blockers", []) for k in ("reason", "prerequisite", "next_action"))
     r = h.load(blocked[0])
     r["status"] = "PASS"
     blocked[0].write_text(json.dumps(r))

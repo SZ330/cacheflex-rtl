@@ -11,8 +11,8 @@ synthesizable SystemVerilog plus the scripts that verify it; nothing on this hos
 | `rtl/` shell (HREG-MAP-1 registers, HBM range / 4 KiB guard + AXI isolation, CATTRIP, SLR slices) | Verilator suites pass; Vivado 2025.1 OOC synth + route PASS at VLEN 128..2048 |
 | Guest | **CFMG scripted guest stub** (`cf_u50_guest_stub`, mirrors `host/include/u50_mock_guest.h`), *not* a RISC-V core.  CAPABILITIES = `0x1C` (HBM, COUNTERS, GUEST_RESET): no RVV / CF / PRECISE whatever `VLEN_BITS` / `CF_ENABLE` say |
 | Ocelot BL/CF SoC at the guest port (`GUEST_KIND=1`) | Integrated (`rtl/soc/`): the Phase 1/2 Chipyard exports, co-simulated through the shell and built out of context by `run_u50_soc.py`; see "Ocelot SoC build" below and the BUILD-06 / BUILD-07a / BUILD-07b receipts for the state of each profile |
-| `.xclbin` / bitstream | **BLOCKED** - the kernels of VLEN 128, 256 and 512 are packaged (`.xo`); the installed Vitis cannot link an RTL kernel (below) |
-| Board tests | **BLOCKED** - no U50 attached; read-only probes only, never a `u50_board` PASS.  Everything they need is packaged by `scripts/make_bundle.py`; see "On-card tests" |
+| `.xclbin` / bitstream | VLEN 128, 256 and 512, BL and CF: linked into the platform with `v++` and signed off at 50 MHz (BUILD-07b).  VLEN 1024 and 2048 do not fit the platform and have none; see "Results" |
+| Board tests | **BLOCKED** - nothing has run on a card yet: this host has no U50, and the session that linked the kernels was not allowed to open a remote shell on the one that has.  Everything they need, bitstreams included, is packaged by `scripts/make_bundle.py`; see "On-card tests" |
 
 The receipts of `run_u50_flow.py synth | route` are shell-only (pre-SoC) receipts (U50_FPGA_HOST_SPEC.md sections 1-2):
 `runtime_mode: none`, `build_profile: none`, `variant: U50-SHELL-GUEST-STUB`, `classification:
@@ -46,7 +46,8 @@ rtl/soc/cf_u50_ocelot_guest.sv
                             GUEST_KIND=1: exported ChipTop + SerialRAM, telemetry taps, power-on reset
 rtl/soc/cf_u50_tsi_host.sv  hardware TSI host: mailbox clear, boot at ENTRY_PC, poll, L2 line flush, DONE / FAULT
 rtl/soc/cf_u50_soc_cells.sv clock-gate pass-through and divide-by-1 cells replacing two harness models
-rtl/cacheflex_top.sv        Vitis RTL kernel (the name the host library opens): shell + SoC, board sideband tied off
+rtl/cacheflex_top.sv        Vitis RTL kernel (the name the host library opens): shell + SoC, board sideband tied off, no
+                            interrupt pin
 rtl/board/cf_u50_flowb_safe_top.sv
                             Flow B board top used only to place the board XDCs (J18 driven Low)
 tb/                         Verilator 5.026 C++ suites: tb_hreg, tb_guard, tb_cattrip, tb_shell, tb_tsi; tb_soc (manual co-sim)
@@ -55,7 +56,8 @@ xdc/u50_cdc.xdc             ASYNC_REG on every synchronizer
 xdc/u50_slr_pblocks.xdc     pblock_slr0 (HREG, guard, HBM slice) / pblock_slr1 (guest, guest slice)
 xdc/board/u50_A-U50-P00G-PQ-G.xdc, xdc/board/u50lv_A-U50-P00G-LV-G.xdc
                             Flow B board templates: XCU50-FSVH2104-2-E / -2LV-E, HBM_CATTRIP_LS on J18
-tcl/                        Vivado batch scripts: synth_u50.tcl, route_u50.tcl, audit_board_xdc.tcl, u50_common.tcl
+tcl/                        Vivado scripts of the shell (synth_u50, route_u50, audit_board_xdc, u50_common), of the SoC build
+                            (synth_soc, impl_soc, package_kernel) and of the link (link_kernel_clock, signoff_link, audit_link_cattrip)
 scripts/run_tb.py           build / run / lint the Verilator suites
 scripts/audit_xdc_cattrip.py
                             static CATTRIP / XDC audit (+ Vivado-placed board facts with --facts)
@@ -65,11 +67,18 @@ scripts/run_soc_sim.py      Verilator co-simulation of the shell with the staged
 scripts/soc_cosim.py        directed co-simulation cases judged by the host oracle, with a summary (diagnostic, no receipt)
 scripts/board_receipts.py   BLOCKED receipts of the on-card tests; evidence/readiness_matrix.json (every gate, every profile)
 scripts/run_u50_soc.py      resumable Vivado build of the shell with the staged SoC + BUILD-06 / 07a / 07b receipts
+scripts/link_u50.py         v++ --link of the packaged kernels, one at a time
+scripts/link_signoff.py     judges a finished link: timing, routing, CDC, clocks and digests
+scripts/audit_link_cattrip.py
+                            pin J18 in the linked designs, per .xclbin digest: who drives it, how the pad is set up (diagnostic, no receipt)
+board/cattrip_gate.py       the rules for J18 that the audit, the bundle and the board runner share
+scripts/board_remote.py     copies a bundle to the board host, runs its session there, brings the results back
 scripts/hw015_eval.py       lane decoupling estimate of the widths that do not fit (HW015_LANE_DECOUPLING.md)
 scripts/make_bundle.py      SHA-256-indexed deployment bundle for the board host
 board/                      top of that bundle: test plan (every on-card command), session runner, instructions
 bundle/INDEX.json           index of the bundle the BLOCKED board receipts name; the bundle itself is not in git
-evidence/<date>/<run_id>/   committed receipts (manifest.json) and Vivado reports of the evidence run
+evidence/<date>/<run_id>/   committed receipts (manifest.json) and Vivado reports of the shell, and of the first SoC builds
+../../results/phase4/       SoC builds, links and board tests since 2026-12-25
 ```
 
 The domain suite is `tests/fpga/` (run by `scripts/check_fpga.sh`).
@@ -93,7 +102,8 @@ python3 fpga/u50/scripts/run_u50_flow.py route --vlen 128          # shell-only 
 python3 fpga/u50/scripts/run_u50_flow.py synth --all               # ascending 128 -> 2048
 python3 fpga/u50/scripts/run_u50_flow.py board-xdc                 # place both board XDCs, J18 facts + audit
 python3 fpga/u50/scripts/run_u50_flow.py preflight                 # U50-B01..B08 (BLOCKED without a card)
-python3 fpga/u50/scripts/run_u50_flow.py soc-blocked --vlen 2048   # BLOCKED BUILD-06/07a/07b of SoC profiles not built
+python3 fpga/u50/scripts/run_u50_flow.py soc-blocked --vlen 2048   # BLOCKED BUILD-06/07a/07b of SoC profiles not built;
+                                                                   # --earlier <run dir> cites the receipts of an earlier build
 python3 fpga/u50/scripts/run_u50_flow.py all --out-root fpga/u50/evidence   # the committed evidence run
 python3 fpga/u50/scripts/run_u50_flow.py validate <manifest.json>...
 
@@ -124,9 +134,9 @@ python3 $S/soc_filelist.py stage --export-root <export tree> --mode bl --vlen 12
 make -C sw ENV=u50_board B=$PWD/out/sw_u50 all && make -C experiments/u50_rvv B=$PWD/out/sw_u50
 make -C host BUILD_DIR=$PWD/out/host
 python3 $S/soc_cosim.py --soc-root out/soc --images out/sw_u50/elf --oracle-bin out/host/bin/u50-oracle --out out/cosim \
-    --profiles bl_128 --cases accept,accept_no_flush,vstart,fault_illegal,selftest
+    --profiles bl_128 --cases accept,accept_no_flush,vstart,vstart_in_beat,fault_illegal,selftest
 python3 $S/run_u50_soc.py build --mode bl --vlen 128 --soc out/soc/bl_128      # synth,floorplan,place,route,report
-python3 $S/run_u50_soc.py receipts --mode bl --vlen 128 --out-root fpga/u50/evidence
+python3 $S/run_u50_soc.py receipts --mode bl --vlen 128 --out-root results/phase4 --link-dir out/link
 ```
 
 Every guest image carries the commit it was built from, so a rebuild changes its hash even when the program is the same.
@@ -157,25 +167,44 @@ shell, which takes hours.
 * `report_cdc` of the whole design is archived beside it; crossings inside the platform's IP are counted there, not judged;
 * every clock the `.xclbin` lists, and `ap_clk` in the routed design, reaches the stated frequency.
 
-No number of the out-of-context build is used.  `signoff_link.tcl` was run on real out-of-context checkpoints; the PASS and FAIL
-paths were tested with a stand-in `v++`, because no kernel has been linked yet.
+No number of the out-of-context build is used.
+
+`audit_link_cattrip.py --links out/link --out <file>` checks pin J18 (`HBM_CATTRIP_LS`) in every linked design against section 1 of
+the specification, per `.xclbin` digest.  All six pass: one output port with LVCMOS18 in bank 68 (SLR1) and no pull set; an `OBUF`,
+which has no tristate, driven by one register of the static shell that samples the CATTRIP output of the HBM; no cell of the kernel
+on the way, and no input of the link that names the pin.  `PULLUP`, `KEEPER`, a tristate that is not tied to "drive" and any other
+driver fail.  `make_bundle.py --xclbin` takes only files with a passing entry (`--cattrip`), and `board_session.py` loads only those
+that the attestation U50-B03 of a person covers too ([board/README.md](board/README.md)).
 
 **Linking needs the complete Vitis 2025.1.**  `/opt/eda_tools/AMD/2025.1` was installed as Vivado ML Standard with "Vitis for
-HLS".  Its `v++` reads the platform and the kernel, then `system_link` ends with `cannot parse .../Vitis/scripts/xsd/k2f.xsl`,
-a file that this edition does not have.  The attempt with the BL 128 kernel is archived in its BUILD-07b receipt.
-`scripts/check_host.sh` looks for a complete installation and records the answer as `vitis_rtl_link` in
-`contracts/host_tools.json`; there is none on this host, and the board host was not probed.  `link_u50.py` uses the recorded
-installation or `--vitis DIR`, and reports BLOCKED without one.  How far the link gets after that step is unknown.  [platform/](platform/) holds the `platforminfo` of the U50 platform: 351,840 + 353,680 LUTs
-in SLR0 + SLR1, so the base_5 budgets used here (351K + 353K) are right.
+HLS", which has no `scripts/xsd/k2f.xsl`; without that file `system_link` ends for any RTL kernel.  `scripts/check_host.sh` looks
+for a complete installation and records it as `vitis_rtl_link` in `contracts/host_tools.json`: on this host
+`/workspace/vitis_2025_1/Vitis`.  `link_u50.py` uses the recorded one or `--vitis DIR`, and reports BLOCKED without one.
+
+Four things about this platform and Vitis 2025.1 that `link_u50.py` and the kernel take care of:
+
+* `hw.xsa` has the IP `clk_metadata_adapter` twice, and Vivado prefers the copy it cannot decrypt (Synth 8-5809).  The link gets
+  the platform's own plain copy first (`--user_ip_repo_paths`).
+* `[clock] freqHz` in `link.cfg` does not constrain the kernel: it was implemented for the default of 300 MHz.  `--kernel_frequency`
+  is always given.
+* With `--kernel_frequency 50` `v++` constrains the kernel at 100 MHz.  `tcl/link_kernel_clock.tcl`, a hook before `opt_design`, sets
+  the stated clock and stops the link when it is not in force.  XRT programs the clock that the `.xclbin` lists, which is 50 MHz.
+* The first flip-flop of the platform that samples a kernel's `interrupt` has no ASYNC_REG property, so `report_cdc` finds a CDC-2
+  (Warning) there for every kernel, and BUILD-07b accepts none.  `cacheflex_top` therefore has no interrupt pin, which
+  U50_FPGA_HOST_SPEC section 2 leaves optional in Flow A.  The host polls `STATUS` until DONE or FAULT with BUSY clear, reads
+  `IRQ_STATUS` (RW1C) after that for the receipt, and gives no `START` while BUSY is set.  The shell keeps its registered
+  `interrupt` output for Flow B.
+
+[platform/](platform/) holds the `platforminfo` of the U50 platform: 351,840 + 353,680 LUTs in SLR0 + SLR1, so the base_5 budgets
+used here (351K + 353K) are right.
 
 * `package` elaborates the packaged IP and fails on a black box.  `link.cfg` maps `m_axi_hbm` to HBM PC0 (the 256 MiB
-  the SoC decodes) and asks for the stated clock.  Sign off timing again inside the shell after linking.
+  the SoC decodes) and asks for the stated clock.
 * The SoC, the L2 and the shell run on the single `ap_clk`; the stated clock of each profile is in `STATED`
   (`run_u50_soc.py`).  Each step is one Vivado process and can be rerun alone with `--steps`; an `opt` step before `place`
   and `--split-synth` with a `synth_report` step cut the long ones of VLEN 1024 and 2048 into shorter jobs.
-* The build is **out of context on the bare XCU50**: routed WNS / TNS are not an in-shell sign-off, and there is no
-  `.xclbin`.  BUILD-07a (place, route, timing out of context) and BUILD-07b (platform link and bitstream) are separate
-  receipts, and BUILD-07b is BLOCKED for every profile: `scripts/xsd/k2f.xsl` is missing.
+* `run_u50_soc.py build` is **out of context on the bare XCU50**: its routed WNS / TNS are not an in-shell sign-off.  BUILD-07a
+  (place, route, timing out of context) and BUILD-07b (platform link and bitstream) are separate receipts.
 * Capacity is judged after `opt_design`, and the receipt holds the utilization before and after it.  A width that does not
   fit the chip (BUILD-06, BUILD-07a) or the base_5 dynamic region (BUILD-07a) is UNSUPPORTED for exactly that part,
   variant, VLEN and DLEN.  [HW015_LANE_DECOUPLING.md](HW015_LANE_DECOUPLING.md) estimates what narrower lanes would save.
@@ -184,42 +213,32 @@ in SLR0 + SLR1, so the base_5 budgets used here (351K + 353K) are right.
   it, because receipts and bundles name the pins.  Changes in Ocelot's Chisel sources cannot be seen this way: export from a
   clean checkout of the pins.
 * `soc_filelist.py` edits two exported files (`tt_id.sv`, `tt_mask_fsm.sv`) so that Vivado accepts them without latches; no
-  reachable state behaves differently.  Each edit is recorded with its reason in `soc.json` and in the receipts.  The kernels
-  in the results below were staged with a third edit, for BL only: see the next section.
+  reachable state behaves differently.  Each edit is recorded with its reason in `soc.json` and in the receipts.
 * The host is not coherent with the SoC's L2, so `cf_u50_tsi_host` flushes the mailbox, the used part of the log
   ring and the result window with the L2 `Flush64` register before it raises DONE.  On a fault, a timeout or an HBM error
   the flush is bounded, and skipped when HBM is not usable, so it never holds back FAULT, ERROR_CODE or FAULT_PC.
 * The exported SoC decodes 256 MiB of DRAM at `0x8000_0000` (HBM PC0), not the registry's 2 GiB `u50_board` window.  The
   guest images are linked for it, and the monitor rejects pointers above it.
 
-### These kernels predate the current Ocelot pin
+### Which Ocelot is in the kernels
 
-The tree pins `generators/boom` `feb6947c`.  **Every SoC kernel, build receipt, co-simulation and bundle recorded here was made
-from `419cb949`** (Chipyard `0e7b0247`), as the `source_revisions` of the receipts say.  The four commits in between are not in
-them: the store buffer of restarted vector stores, the owner of the D-cache port for page-table walks and scalar loads, segment
-stores of more than 256 fields, and descending store strides.  The exports in the build cache are of the old commit too and are
-now refused.  To get kernels of the current pin, export all ten SoCs again (`experiments/phase1_bl_qual/scripts/build_sim.sh`,
-`experiments/phase2_cf_rtl/scripts/build_sim.sh`), then repeat the staging, co-simulation, build, packaging and receipts.  The
-Vivado steps of the recorded kernels took about 23 hours in total.
+The kernels of VLEN 128, 256 and 512 are made from the pinned Ocelot `feb6947c` and Chipyard `b3186e4a`, as the
+`source_revisions` of their receipts say.  Compared with the earlier kernels (`419cb949`) they have the repaired store buffer of
+restarted vector stores, the owner of the D-cache port for page-table walks and scalar loads, segment stores of more than 256
+fields and descending store strides; `START` answers `0x02` to an image or a result buffer that reaches into the reserved
+run-parameter page; and both variants take the store buffer from the pin.  VLEN 1024 and 2048 were not built again, because the
+earlier kernels were already too large: their receipts are BLOCKED and name the earlier ones.
 
-What this means for the recorded kernels:
-
-* **A vector store restarted with `vstart != 0` can hang**, on BL and on CF.  Their store buffer sends 64-byte beats and
-  drops the registers below `vstart` instead of padding the beat.  At VLEN 128 and 256 a store that restarts at a register
-  which does not begin a 64-byte beat waits forever; the host sees a timeout.  `u50_accept` tests restarts only at
-  registers that do begin a beat (at an unaligned element, such as byte 65 for `e8`), so a PASS of FPGA-HW-06 does not certify
-  RVV demand paging.  The pinned Ocelot has the fix (HW-SAFE-01 item 3; RTL simulation results in `results/phase2/vstart_rvv/`).
-  RVV code under demand paging on the card needs BL and CF bitstreams rebuilt with it, and masked and unmasked regular stores
-  that pass on both at VLEN 128 and 256 with `vstart` in a register after the first of its beat (`e8`/`m8`, `vstart=32`,
-  `vl>32`); scalar Linux does not.
-* **`START` does not check the run-parameter page on the card.**  These kernels reject an image and a result buffer that overlap
-  each other, but not one that reaches into the reserved page `[0x8FEFF000, 0x8FF00000)`.  Until it does, others refuse it, in
-  every boot mode: the host library (image, input and result) and the mock device (image and result); the bare-metal guest
-  programs check their result buffer.  The missing check is ready in [pending/](pending/README.md), keeps the existing one, and
-  must go in with the next bitstream rebuild.
-* The BL kernels are not the Phase 1 BL netlist: their staged `tt_store_buffer.sv` has the VLEN-parameterized `vstart`
-  register-group decode that the CacheFlex overlay had at the time.  Without it the BL core restarted a multi-register store at the
-  wrong register when VLEN was not 256.  Now both variants take that file from the pinned Ocelot.
+* **RVV demand paging needs U50-V09b, a card test of its own.**  The pinned Ocelot restarts a store at any element (HW-SAFE-01
+  item 3; RTL simulation in `results/phase2/vstart_rvv/`).  FPGA-HW-06 restarts stores only at registers that begin a 64-byte beat,
+  so its PASS does not certify demand paging.  The section `vstart_in_beat` of `u50_accept` (`CF_ACCEPT_TESTS=0x80`, not part of
+  the default) restarts unit-stride, strided and indexed stores of every element width in the registers after the first, masked
+  and not, on BL and CF at VLEN 128 and 256, among them `e8`/`m8` with `vstart=32` and `vl>32`; the host oracle recomputes every
+  byte.  Within a session, U50-LNX-04 and U50-LNX-05 at a VLEN are not run before it has passed on BL and on CF at both of its widths
+  up to that VLEN, so they come after the other tests of both variants; the sign-off in the readiness matrix needs all four
+  profiles.  G5 and scalar Linux do not need it.
+* An earlier bundle, or an `.xo` of `/workspace/cacheflex_u50_artifacts/`, still has the old store buffer: a store that restarts
+  inside a beat can wait forever there.
 
 ### Limits of the vector unit
 
@@ -234,13 +253,14 @@ What this means for the recorded kernels:
 `board/board_session.py` runs them on the board host: [board/README.md](board/README.md).  `scripts/board_remote.py` is the
 build-host side: `push`, `build`, `run` and `collect` copy the bundle over, start the session and bring all receipts, logs and
 telemetry back to `results/phase4/<bundle id>/<session>/`.  It prints the `ssh` / `rsync` commands and runs them only with
-`--execute --authorized-by "<who, when>"`; it is not a way around a session that refuses remote shells.  On this host the tests
-are BLOCKED receipts that name the bundle:
+`--execute --authorized-by "<who, when>"`; it is not a way around a session that refuses remote shells.  Until a session has run
+on the card, the tests are BLOCKED receipts that name the bundle:
 
 ```sh
 make -C sw -j4 ENV=u50_board B=$PWD/out/sw_u50 all && make -C experiments/u50_rvv -j4 B=$PWD/out/sw_u50
-python3 $S/make_bundle.py make --images out/sw_u50 --soc-work <work> --out <dir> --bundle-id <id> --index fpga/u50/bundle/INDEX.json
-python3 $S/board_receipts.py blocked --bundle fpga/u50/bundle/INDEX.json --out-root fpga/u50/evidence
+python3 $S/make_bundle.py make --images out/sw_u50 --soc-work <work> --xclbin out/link --out <dir> --bundle-id <id> \
+    --index fpga/u50/bundle/INDEX.json
+python3 $S/board_receipts.py blocked --bundle fpga/u50/bundle/INDEX.json --out-root results/phase4
 python3 $S/board_receipts.py matrix <evidence run directories>... --out fpga/u50/evidence/readiness_matrix.json
 ```
 
@@ -248,9 +268,9 @@ Receipts are never replaced in place, because a published matrix names them by S
 receipt command refuses a run id that already has the receipt, the Vivado flows before they start: rerun with a new `--run-id`
 and `--supersedes <old run id>`, then make the matrix again.
 
-The bundle whose index is committed (`bundle/INDEX.json`) has no `.xclbin` and an older `board_session.py`, which would load an
-image before U50-B03 is confirmed.  Do not start a session from it: a bundle with `.xclbin` files has to be made anyway and
-takes the current script.
+The bundle whose index is committed (`bundle/INDEX.json`, id `u50-g5-20261226-r6`) has the signed-off `.xclbin` files of VLEN 128, 256
+and 512, BL and CF, the guest images and the host sources.  The index names every file with its SHA-256.  The files themselves are not
+in git: `make_bundle.py` left them in `out/bundle/u50-g5-20261226-r6/` of the work tree that linked the kernels.
 
 U50-S02, S03, S06, S08, S09 and S10 run directed Phase 2 programs and replay their instruction logs on the ISA model:
 [experiments/u50_rvv/README.md](../../experiments/u50_rvv/README.md).  A PASS of U50-S10 is about the results of the O-01..O-12
@@ -259,51 +279,63 @@ section 3.
 
 `u50-bench` runs scripted guests that only the mock executes, so on the card HOST-T12 is `u50-run` once per profile.
 
-### Results (Vivado 2025.1, `xcu50-fsvh2104-2-e`, stated clock 50 MHz, out of context)
+### Results (Vivado and Vitis 2025.1, `xcu50-fsvh2104-2-e`, stated clock 50 MHz)
 
 The device has 871,680 LUTs.  The base_5 dynamic region, where the kernel must fit once it is linked into the platform, has
-704,000 (SLR0 351,000, SLR1 353,000).  Fmax is `1 / (period - WNS)` of the routed design, not a frequency that was run.
-The table is made from the receipts in `evidence/2026-12-24/20261224T132052Z-u50-soc-r5/`, which are of Ocelot `419cb949`.
-The kernels, checkpoints, logs and guest images of these builds are kept on the build host in
-`/workspace/cacheflex_u50_artifacts/u50-g5-20261224-r3/`, with a README and `SHA256SUMS`.
+704,000 (SLR0 351,000, SLR1 353,000).  Both tables are made from the receipts in
+`results/phase4/2026-12-25/20261225T180000Z-u50-soc-r6/`; the rows of VLEN 1024 and 2048 are of the earlier run
+`evidence/2026-12-24/20261224T132052Z-u50-soc-r5/`, which those receipts cite.
 
-| Profile | LUTs after synthesis | after `opt_design` | routed | SLR0 / SLR1 | WNS / WHS ns | Fmax MHz | BUILD-06 | BUILD-07a | BUILD-07b |
+**Linked into the platform (BUILD-07b).**  This is the timing of the bitstreams that go to the card.
+
+| Profile | WNS / WHS ns, whole design | WNS ns, kernel | kernel LUT (SLR0 / SLR1) | FF | BRAM | DSP | `ap_clk` MHz | BUILD-07b | `.xclbin` SHA-256 |
 |---|---|---|---|---|---|---|---|---|---|
-| BL 128 | 241,882 | 240,920 | 237,980 | 1,650 / 236,330 | +1.778 / +0.016 | 54.88 | PASS | PASS | BLOCKED |
-| CF 128 | 252,299 | 251,323 | 248,343 | 1,707 / 246,636 | +1.774 / +0.007 | 54.87 | PASS | PASS | BLOCKED |
-| BL 256 | 326,967 | 325,575 | 321,763 | 1,648 / 320,115 | +0.635 / +0.019 | 51.64 | PASS | PASS | BLOCKED |
-| CF 256 | 338,438 | 336,991 | 333,461 | 1,709 / 331,752 | +1.332 / +0.019 | 53.57 | PASS | PASS | BLOCKED |
-| BL 512 | 498,284 | 496,585 | 493,901 | 207,593 / 286,308 | +1.035 / +0.014 | 52.73 | PASS | PASS | BLOCKED |
-| CF 512 | 503,568 | 502,187 | 497,807 | 234,320 / 263,487 | +0.293 / +0.019 | 50.74 | PASS | PASS | BLOCKED |
-| BL 1024 | 876,287 | 841,158 | - | 409,606 / 417,792 | placed only: +0.506 | - | PASS | UNSUPPORTED | BLOCKED |
-| CF 1024 | 879,370 | 850,604 | - | 420,782 / 415,297 | placed only: +0.643 | - | PASS | UNSUPPORTED | BLOCKED |
-| BL 2048 | 1,882,832 | 1,820,007 | - | - | - | - | UNSUPPORTED | UNSUPPORTED | BLOCKED |
-| CF 2048 | 1,888,776 | 1,827,354 | - | - | - | - | UNSUPPORTED | UNSUPPORTED | BLOCKED |
+| BL 128 | +0.055 / +0.009 | +1.183 | 238,220 (115,237 / 122,983) | 93,290 | 133 | 171 | 50 | PASS | `029d1bbab6516dd6` |
+| CF 128 | +0.055 / +0.009 | +2.110 | 247,395 (143,398 / 103,997) | 97,599 | 139 | 171 | 50 | PASS | `0a4a153f66ded73e` |
+| BL 256 | +0.037 / +0.009 | +0.456 | 322,302 (125,540 / 196,762) | 107,115 | 133 | 277 | 50 | PASS | `dbb51c0b9b03dce5` |
+| CF 256 | +0.055 / +0.009 | +0.924 | 333,832 (183,378 / 150,454) | 111,631 | 139 | 277 | 50 | PASS | `63d9c584f8e064ce` |
+| BL 512 | +0.055 / +0.009 | +0.862 | 491,370 (222,083 / 269,287) | 134,656 | 133 | 489 | 50 | PASS | `c0541170ea1d5e16` |
+| CF 512 | +0.033 / +0.009 | +0.586 | 499,254 (233,042 / 266,212) | 139,510 | 139 | 489 | 50 | PASS | `f0b6fb5fbafb1f28` |
 
-* VLEN 128 and 256 keep the SoC in SLR1.  CF 256 takes 331,752 of the 353,000 LUTs there (94%), so little
-  room is left for anything the platform link adds.  From 512 the SoC spans both SLRs and uses the directives of Vivado's
-  `Congestion_SSI_SpreadLogic_high` strategy; with the default ones BL 512 did not route.
+* Whole design means the routed design with the platform in it.  Its worst paths are the platform's own, in the clocks of its
+  PCIe and HBM logic; the next column is the kernel's.  Every link passed at the first implementation strategy.
+* `report_cdc` of the kernel has no finding.  The findings inside the platform's own IP are counted in each receipt.
+* `v++` spreads the kernel over both SLRs at every width; only the out-of-context build keeps VLEN 128 and 256 in SLR1.
+
+**Out of context (BUILD-06 and BUILD-07a).**  Fmax is `1 / (period - WNS)` of the routed design, not a frequency that was run.
+
+| Profile | LUTs after synthesis | after `opt_design` | routed | SLR0 / SLR1 | WNS / WHS ns | Fmax MHz | BUILD-06 | BUILD-07a |
+|---|---|---|---|---|---|---|---|---|
+| BL 128 | 242,118 | 241,161 | 238,229 | 1,790 / 236,439 | +2.176 / +0.006 | 56.10 | PASS | PASS |
+| CF 128 | 252,425 | 251,448 | 248,416 | 1,815 / 246,601 | +2.866 / +0.019 | 58.36 | PASS | PASS |
+| BL 256 | 327,314 | 325,914 | 322,251 | 1,791 / 320,460 | +0.469 / +0.010 | 51.20 | PASS | PASS |
+| CF 256 | 338,444 | 336,989 | 333,467 | 1,816 / 331,651 | +1.122 / +0.008 | 52.97 | PASS | PASS |
+| BL 512 | 499,504 | 497,795 | 495,411 | 207,908 / 287,503 | +0.651 / +0.019 | 51.68 | PASS | PASS |
+| CF 512 | 503,586 | 502,203 | 497,043 | 207,689 / 289,354 | +0.302 / +0.019 | 50.77 | PASS | PASS |
+| BL 1024 (r5) | 876,287 | 841,158 | - | 409,606 / 417,792 | placed only: +0.506 | - | PASS | UNSUPPORTED |
+| CF 1024 (r5) | 879,370 | 850,604 | - | 420,782 / 415,297 | placed only: +0.643 | - | PASS | UNSUPPORTED |
+| BL 2048 (r5) | 1,882,832 | 1,820,007 | - | - | - | - | UNSUPPORTED | UNSUPPORTED |
+| CF 2048 (r5) | 1,888,776 | 1,827,354 | - | - | - | - | UNSUPPORTED | UNSUPPORTED |
+
+* From VLEN 512 the SoC spans both SLRs and uses the directives of Vivado's `Congestion_SSI_SpreadLogic_high` strategy; with the
+  default ones BL 512 did not route.
 * VLEN 1024 is larger than the device after synthesis.  The area-driven `opt_design` brings it under that limit, which is what
-  BUILD-06 judges, but not into the base_5 region, so BUILD-07a is UNSUPPORTED.  Both designs were placed on the bare part
-  (estimated WNS +0.506 / +0.643 ns) and not routed.  In the first run routing was tried and did not
-  converge in 118 minutes.
+  BUILD-06 judges, but not into the base_5 region, so BUILD-07a is UNSUPPORTED.  Both designs were placed on the bare part and not
+  routed; in the first run routing did not converge in 118 minutes.
 * VLEN 2048 is more than twice the device, and Vivado refuses to place it (DRC UTLZ-1).  It is synthesized with
   `RuntimeOptimized`, which also keeps 488 JTAG debug registers whose clock pin is constant; `check_timing` lists them
   as unconstrained.  The default directive removes them at the other widths.
-* The verdicts of 1024 and 2048 are about this part with full-width lanes (DLEN = VLEN).
+* The verdicts of 1024 and 2048 are about this part with full-width lanes (DLEN = VLEN), and about Ocelot `419cb949`.  They were
+  not built again from the current pin: their receipts in the new run are BLOCKED for that reason and cite the earlier ones.
   [HW015_LANE_DECOUPLING.md](HW015_LANE_DECOUPLING.md) estimates what narrower lanes would need.  VLEN is never reduced.
-* `synth_soc.tcl` and `impl_soc.tcl` changed while the widths were built: `opt_design` became a step of its own (used for 1024
-  and 2048) and the reports of the 2048 synthesis were split off.  Each step in a receipt has the SHA-256 of the script it ran
-  with, and the synthesis, optimization and placement commands are the same in every version.
-* These receipts replace earlier runs, which are kept unchanged: `-r2`, `-r3` and `-r4` of the same day describe the same
-  builds with an outdated reason in BUILD-07b, and `evidence/2026-12-23/20261223T090000Z-u50-soc` is the first build.  Since that one
-  the shell flushes the whole mailbox page and bounds its flush, the BL store buffer has the `vstart` decode edit, and
-  capacity is judged after `opt_design`.
-* `cosim.json` in the evidence run records the RTL co-simulation of the shell with every profile: 68 cases, all as
-  expected.  6 of them ran the images of the current bundle; 62 ran the build before, whose images differ in the source
-  stamp only (`same_program_as`).  `accept` reads the raw result buffer back from HBM after the flush and the host oracle recomputes it;
-  `accept_no_flush` points the shell at another buffer and the same oracle then finds no results, so the flush is what makes
-  them visible.  Not run (NOT_RUN, the simulator of this width needs hours): BL 2048 `selftest`, CF 2048 `selftest`.
+* Earlier runs are kept unchanged.  `evidence/2026-12-24/20261224T132052Z-u50-soc-r5` is the same flow for Ocelot `419cb949`; `-r2`,
+  `-r3` and `-r4` of that day describe its builds with an outdated reason in BUILD-07b, and
+  `evidence/2026-12-23/20261223T090000Z-u50-soc` is the first build.
+* The same SoCs with this shell passed RTL co-simulation with the guest images of the bundle: 40 cases,
+  `results/phase4/2026-12-26/20261226T084000Z-u50-bundle-r5/cosim.json`.  Every profile ran `accept`, `accept_no_flush`, `vstart`,
+  `fault_illegal` and `selftest`; CF also ran `directed_cf_vec` and `directed_cf_bridge`; VLEN 128 and 256 also ran `vstart_in_beat`,
+  the program of U50-V09b (from VLEN 512 on, no register but the first starts inside a 64-byte beat).  `accept` leaves raw results in HBM and the host oracle recomputes them.  `accept_no_flush` points the shell's flush at another
+  buffer, and the oracle then has to find no results: that shows the flush is needed.  This is simulation, not a board result.
 
 ## Receipt gates (fail closed)
 
@@ -342,6 +374,6 @@ Every new build receipt has two fields that archived and board-test receipts may
   strict ABI v1 IMAGE / RESULT non-overlap (`0x02`); a separately declared input buffer overlapping RESULT
   is rejected before START by the host library (`U50_E_OVERLAP`, `host/src/u50_host.c`, HOST-T10).
 * `HBM_CATTRIP_LS`: J18, HP bank 68, **SLR1** (HBM2 is in SLR0), `LVCMOS18`, `PULLDOWN` (UG1371 /
-  AR#72607).  Under Flow A the static shell owns the pin and no kernel XDC touches it; the Flow B board
-  templates must still be checked against the installed UG1371 master XDC on the U50 host during U50-B03,
-  before any physical board load.
+  AR#72607) in the Flow B board XDCs.  Under Flow A the static shell owns the pin and no kernel XDC touches it.
+  A person compares both with the installed UG1371 master XDC on the U50 host during U50-B03, before any physical
+  board load under either flow.

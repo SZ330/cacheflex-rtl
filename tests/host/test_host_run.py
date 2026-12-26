@@ -125,6 +125,9 @@ def test_t04_boot_run_readback(tmp_path, vlen, cf):
     assert r["workload"]["input_sha256"] == h.sha256(data)
     run = r["host"]["run"]
     assert run["launched"] and run["rc"] == "OK" and run["run_token_echo"] == run["run_token"] != 0
+    # completion: STATUS polled to DONE with BUSY clear, IRQ_STATUS read after it (U50_FPGA_HOST_SPEC section 2)
+    assert int(run["status_reg"], 16) & (h.C["CF_HREG_STATUS_DONE"] | h.C["CF_HREG_STATUS_BUSY"]) == h.C["CF_HREG_STATUS_DONE"]
+    assert int(run["irq_status"], 16) == h.C["CF_HREG_IRQ_DONE_IRQ"]
     assert run["mailbox"]["vlen_bits"] == vlen and run["mailbox"]["vlenb"] == vlen // 8
     assert run["device_error_name"] == "OK" and run["timed_out"] == "no"
     assert r["host"]["guest"]["manifest_validated"] is True

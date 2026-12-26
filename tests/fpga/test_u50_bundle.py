@@ -13,11 +13,13 @@ import sys
 import pytest
 
 import fpga_harness as h
+import link_standins as si
 
 sys.path.insert(0, str(h.U50 / "board"))
 sys.path.insert(0, str(h.SCRIPTS))
 import board_plan as plan  # noqa: E402
 import board_session as session  # noqa: E402
+import cattrip_gate as gate  # noqa: E402
 import make_bundle  # noqa: E402
 
 GOOD_TELEMETRY = {"rc": "OK", "valid": True, "board_power_w": 21, "fpga_temp_c": 44, "hbm_temp_c": 41}
@@ -26,7 +28,7 @@ GOOD_TELEMETRY = {"rc": "OK", "valid": True, "board_power_w": 21, "fpga_temp_c":
 # ------------------------------------------------------------------------------------------------ the plan
 def test_plan_covers_every_on_card_test():
     want = {f"U50-B{i:02d}" for i in range(1, 9)} | {f"U50-C{i:02d}" for i in range(5)}
-    want |= {f"U50-V{i:02d}" for i in (2, 3, 4, 5, 6, 9)} | {f"FPGA-HW-{i:02d}" for i in range(1, 13)}
+    want |= {f"U50-V{i:02d}" for i in (2, 3, 4, 5, 6, 9)} | {"U50-V09b"} | {f"FPGA-HW-{i:02d}" for i in range(1, 13)}
     want |= {f"U50-S{i:02d}" for i in range(1, 16)} | {f"U50-LNX-{i:02d}" for i in range(1, 6)}
     want |= {f"U50-W{i:02d}" for i in range(1, 7)} | {f"U50-P{i:02d}" for i in (5, 6, 7)}
     want |= {f"HOST-T{i:02d}" for i in range(1, 13)}
@@ -46,7 +48,8 @@ def test_plan_numbers_match_the_guest_programs():
     src = (h.REPO_ROOT / "sw/apps/u50_accept.c").read_text()
     bits = dict(re.findall(r"#define T_(\w+) (0x[0-9A-Fa-f]+)u", src))
     assert {k: int(bits[n], 16) for k, n in (("scalar", "SCALAR"), ("fp16_fma", "FMA"), ("vector_registers", "REGS"),
-            ("vector_ops", "VEC"), ("load_store_stream", "LSU"), ("vstart_store", "VSTART"), ("layer", "LAYER"))} == plan.ACCEPT
+            ("vector_ops", "VEC"), ("load_store_stream", "LSU"), ("vstart_store", "VSTART"), ("layer", "LAYER"),
+            ("vstart_in_beat", "BEAT"))} == plan.ACCEPT
     faults = {n: int(v) for n, v in re.findall(r"FAULT_(\w+) = (\d)", src)}
     assert (faults["ILLEGAL"], faults["ACCESS"], faults["PRIV"], faults["HANG"], faults["EXIT"]) == (1, 2, 3, 4, 5)
     work = re.findall(r"X\((W\d),", (h.REPO_ROOT / "sw/kernels/cf_workloads.h").read_text())
@@ -57,7 +60,7 @@ def test_plan_numbers_match_the_guest_programs():
 
 def test_numerical_tests_need_the_raw_result_oracle():
     """HOST-ORACLE-01: these never pass on guest log lines alone."""
-    for tid in ("U50-C02", "U50-V04", "U50-V09", "U50-W01", "U50-W02", "U50-W03", "U50-W04", "U50-W05"):
+    for tid in ("U50-C02", "U50-V04", "U50-V09", "U50-V09b", "U50-W01", "U50-W02", "U50-W03", "U50-W04", "U50-W05"):
         for s in plan.T[tid]["steps"]:
             assert s["expect"] == "pass" and "--oracle" in s["cmd"], tid
     for tid, t in plan.T.items():
@@ -144,9 +147,24 @@ sys.exit(1 if bad else 0)
 """
 
 
+MASTER_XDC = """# Alveo U50 master XDC, the lines about the pin
+set_property PACKAGE_PIN J18       [get_ports HBM_CATTRIP] ;# Bank  68 VCCO - VCC1V8   - IO_L6N_T0U_N11_AD6N_68
+set_property IOSTANDARD  LVCMOS18  [get_ports HBM_CATTRIP] ;# Bank  68 VCCO - VCC1V8   - IO_L6N_T0U_N11_AD6N_68
+set_property PULLDOWN TRUE [get_ports HBM_CATTRIP]
+"""
+
+
+def cattrip_audit(xclbins, **facts):
+    """the record of audit_link_cattrip.py for {profile id: digest}"""
+    f = {**si.CATTRIP_FACTS, **facts}
+    return {"schema": gate.AUDIT_SCHEMA, "links": [
+        {"profile": p, "xclbin_sha256": x, "pass": True, "facts": f, "checks": {**gate.judge(f), **dict.fromkeys(gate.FILE_CHECKS, True)}}
+        for p, x in xclbins.items()]}
+
+
 @pytest.fixture
 def card(tmp_path, monkeypatch):
-    """An unpacked bundle with stand-in tools, all .xclbin files, and short waits."""
+    """An unpacked bundle with stand-in tools, all .xclbin files, the audit of J18, a filled-in U50-B03 form, and short waits."""
     root, tools = tmp_path / "bundle", tmp_path / "tools"
     (root / "xclbin").mkdir(parents=True)
     tools.mkdir()
@@ -164,7 +182,9 @@ def card(tmp_path, monkeypatch):
         x.write_text(p)
         files.append({"path": f"xclbin/{p}.xclbin", "sha256": session.sha256(x), "transfer": True})
     files.append({"path": "kernels/x", "sha256": "0", "transfer": False})     # stays on the build host
-    (root / "INDEX.json").write_text(json.dumps({"bundle_id": "t", "files": files}))
+    audit, xdc = root / gate.AUDIT_FILE, tmp_path / "u50_master.xdc"
+    audit.parent.mkdir()
+    xdc.write_text(MASTER_XDC)
     monkeypatch.setenv("PATH", f"{tools}:{os.environ['PATH']}")
     monkeypatch.setattr(plan, "T", {t: dict(v, steps=[dict(s, after_s=0.4) if "after_s" in s else s for s in v["steps"]])
                                     for t, v in plan.T.items()})
@@ -176,9 +196,30 @@ def card(tmp_path, monkeypatch):
         def rules(self, **kw):
             (tools / "rules.json").write_text(json.dumps(kw))
 
+        def audit(self, **facts):
+            """write the audit record and the index of the bundle"""
+            audit.write_text(json.dumps(cattrip_audit({f["path"][7:-7]: f["sha256"] for f in files if f["path"].endswith("xclbin")}, **facts)))
+            (root / "INDEX.json").write_text(json.dumps({"bundle_id": "t", "files": files + [
+                {"path": gate.AUDIT_FILE, "sha256": session.sha256(audit), "transfer": True}]}))
+
+        def form(self):
+            """the form that `attest` writes, as a person fills it in"""
+            blank = tmp_path / "blank.json"
+            blank.unlink(missing_ok=True)
+            assert session.main(["attest", "--out", str(blank)], root) == 0
+            f = json.loads(blank.read_text())
+            f.update(attested_by="tester", attested_utc="2026-12-26T09:30:00Z", master_xdc={"path": str(xdc), "sha256": session.sha256(xdc)})
+            for e in f["xclbins"]:
+                e.update(package_pin="J18", bank="68", iostandard="LVCMOS18", pulltype="NONE", active_shell_only_drive=True,
+                         agrees_with_master_xdc=True)
+            return f
+
+        def attest(self, form=None):
+            (tmp_path / "b03.json").write_text(json.dumps(form or self.form()))
+
         def run(self, *args, attest=True, tests=None, vlens="128"):
             argv = ["run", "--device", "0000:3b:00.1", "--mgmt", "0000:3b:00.0", "--out", str(self.out), "--tools", str(tools),
-                    "--vlens", vlens, *(["--attest", "U50-B03=J18 compared, tester, today"] if attest else []),
+                    "--vlens", vlens, *(["--attest", f"U50-B03={tmp_path / 'b03.json'}"] if attest else []),
                     *(["--tests", tests] if tests else []), *args]
             rc = session.main(argv, root)
             self.data = json.loads((self.out / "session.json").read_text()) if (self.out / "session.json").is_file() else None
@@ -190,7 +231,11 @@ def card(tmp_path, monkeypatch):
         def calls(self):
             return (tools / "calls").read_text().splitlines() if (tools / "calls").is_file() else []
 
-    return Card()
+    c = Card()
+    c.xdc = xdc
+    c.audit()
+    c.attest()
+    return c
 
 
 def test_a_whole_width(card):
@@ -201,8 +246,10 @@ def test_a_whole_width(card):
         assert set(st) == want
         for t in want:
             assert st[t] == ("BLOCKED" if plan.T[t]["missing"] and t != "U50-B03" else "PASS"), t
-    order = [t["profile"] for t in card.data["tests"]]
-    assert order == sorted(order, key=lambda p: p != "OcelotReference128")
+    for late in (False, True):                                   # BL before CF, and U50-LNX-04 and 05 after the other tests of both
+        order = [t["profile"] for t in card.data["tests"] if bool(plan.T[t["test_id"]]["needs"]) == late]
+        assert set(order) == {"OcelotReference128", "U50CacheFlexVLEN128"}
+        assert order == sorted(order, key=lambda p: p != "OcelotReference128")
     step = next(t for t in card.data["tests"] if t["test_id"] == "U50-V04")["steps"][0]
     assert session.sha256(card.out / step["receipt"]["path"]) == step["receipt"]["sha256"]
     assert all("--require-telemetry" in c for c in card.calls() if c.startswith("u50-run"))
@@ -229,6 +276,163 @@ def test_nothing_is_loaded_before_pin_j18_is_confirmed(card):
     card.out = card.out.with_name("confirmed")
     assert card.run(tests="HOST-T04") == 0
     assert [t["test_id"] for t in card.data["tests"]][:3] == ["U50-B03", "U50-B01", "U50-B02"] and card.status()["U50-B08"] == "PASS"
+
+
+B03_FORM = {                                   # what a person can get wrong, or see: {field: value}
+    "nobody": {"attested_by": " "}, "no time": {"attested_utc": "today"}, "another host": {"host": "elsewhere"},
+    "another audit": {"audit_sha256": "0" * 64}, "another schema": {"schema": "x"}, "no xdc": {"master_xdc": {"path": "", "sha256": ""}},
+    "relative xdc": {"master_xdc": {"path": "INDEX.json", "sha256": "0" * 64}}, "no xclbin": {"xclbins": []}}
+B03_ENTRY = {
+    "PULLUP": {"pulltype": "PULLUP"}, "KEEPER": {"pulltype": "KEEPER"}, "pull not looked at": {"pulltype": ""},
+    "pull is not the audit's": {"pulltype": "PULLDOWN"}, "wrong pin": {"package_pin": "K18"}, "wrong bank": {"bank": "67"},
+    "wrong IOSTANDARD": {"iostandard": "LVCMOS12"}, "floating": {"active_shell_only_drive": False},
+    "drive not looked at": {"active_shell_only_drive": None}, "a word for yes": {"active_shell_only_drive": "true"},
+    "XDC differs": {"agrees_with_master_xdc": False}, "digest without an audit": {"sha256": "0" * 64},
+    "digest of another profile": {"profile": "U50CacheFlexVLEN128"}}
+
+
+def _refused(card, *reasons):
+    """the session ends at U50-B03, before the first command"""
+    assert card.run(tests="HOST-T04") == 1
+    assert card.calls() == [] and card.status() == {"U50-B03": "FAIL"} and card.data["u50_b03"]["covers"] == {}
+    said = " ".join(card.data["tests"][0]["reasons"])
+    assert all(r in said for r in reasons), said
+
+
+def test_the_form_as_it_is_written_is_rejected(card):
+    """a program writes digests into it, never an observation"""
+    blank = card.root.parent / "untouched.json"
+    assert session.main(["attest", "--out", str(blank)], card.root) == 0
+    form = json.loads(blank.read_text())
+    assert [e["sha256"] for e in form["xclbins"]] == [session.sha256(card.root / "xclbin" / f"{p}.xclbin") for _, _, p in plan.order()]
+    assert {k: v for e in form["xclbins"] for k, v in e.items() if v}.keys() == {"profile", "sha256"}
+    with pytest.raises(SystemExit):
+        session.main(["attest", "--out", str(blank)], card.root)              # never over a form that somebody may have filled in
+    card.attest(form)
+    _refused(card, "attested_by is empty", "master_xdc.path", "pulltype is ''", "active_shell_only_drive is not confirmed")
+
+
+@pytest.mark.parametrize("change", B03_FORM.values(), ids=list(B03_FORM))
+def test_an_attestation_with_a_wrong_field_is_rejected(card, change):
+    card.attest({**card.form(), **change})
+    if "schema" in change:
+        assert card.run(tests="HOST-T04") == 1 and card.calls() == []
+    else:
+        _refused(card)
+
+
+@pytest.mark.parametrize("change", B03_ENTRY.values(), ids=list(B03_ENTRY))
+def test_one_wrong_observation_voids_the_attestation(card, change):
+    form = card.form()
+    form["xclbins"][0].update(change)
+    card.attest(form)
+    _refused(card)
+
+
+@pytest.mark.parametrize("old,new,reason", [
+    ("PACKAGE_PIN J18", "PACKAGE_PIN K18", "0 ports on J18"), ("LVCMOS18", "LVCMOS12", "IOSTANDARD"), ("Bank  68", "Bank  67", "names bank 67"),
+    ("PULLDOWN", "PULLUP", "its pull is PULLUP"), ("PULLDOWN", "KEEPER", "its pull is KEEPER"), ("HBM_CATTRIP", "QSFP_LED", "the port on J18 is"),
+    ("set_property PACKAGE_PIN J18 ", "place_cell J18 ", "cannot read the line")])
+def test_the_installed_master_xdc_is_read(card, old, new, reason):
+    card.xdc.write_text(MASTER_XDC.replace(old, new))
+    card.attest()                                                            # with the digest of that file
+    _refused(card, reason)
+
+
+def test_the_installed_master_xdc_is_the_attested_one(card):
+    card.xdc.write_text(MASTER_XDC + "# newer\n")
+    _refused(card, "master_xdc.sha256")
+
+
+def test_a_master_xdc_without_a_pull_agrees_with_an_unset_pull(card):
+    """BOARD-007..010 takes PULLDOWN and unset: the two files need not have the same one"""
+    card.xdc.write_text(MASTER_XDC.replace("set_property PULLDOWN TRUE", "# set_property PULLDOWN TRUE"))
+    card.attest()
+    assert card.run(tests="HOST-T04") == 0
+    b03 = card.data["u50_b03"]
+    assert len(b03["covers"]) == 10 and session.sha256(card.out / b03["attestation"]) == b03["sha256"]
+
+
+@pytest.mark.parametrize("facts", [{"pulltype": "PULLUP"}, {"pad_drivers": []}, {"cells_in_kernel": ["x"]}], ids=str)
+def test_an_audit_with_a_bad_fact_covers_nothing(card, facts):
+    form = card.form()
+    card.audit(**facts)
+    form["audit_sha256"] = session.sha256(card.root / gate.AUDIT_FILE)
+    card.attest(form)
+    _refused(card, "no passing audit of this digest")
+    assert session.main(["attest", "--out", str(card.root.parent / "none.json")], card.root) == 2
+
+
+def test_only_covered_digests_are_loaded(card):
+    """the attestation names BL 128 only: nothing of CF 128 is started, and U50-B01 (it loads an image) comes after U50-B03"""
+    form = card.form()
+    form["xclbins"] = form["xclbins"][:1]
+    card.attest(form)
+    assert card.run(tests="HOST-T04") == 2
+    assert card.status("OcelotReference128")["HOST-T04"] == "PASS"
+    assert card.status("U50CacheFlexVLEN128") == {"HOST-T04": "BLOCKED"} and "not covered" in card.data["tests"][-1]["reasons"][0]
+    assert not [c for c in card.calls() if "U50CacheFlexVLEN128.xclbin" in c]
+
+
+def test_an_xclbin_changed_during_the_session_is_not_loaded(card, monkeypatch):
+    x, real = card.root / "xclbin" / "U50CacheFlexVLEN128.xclbin", session.Session.run_test
+
+    def run_test(self, tid, vlen, mode, prof):
+        if prof == "U50CacheFlexVLEN128":
+            x.write_text("another design")
+        return real(self, tid, vlen, mode, prof)
+    monkeypatch.setattr(session.Session, "run_test", run_test)
+    assert card.run(tests="HOST-T04") == 2 and card.status("U50CacheFlexVLEN128") == {"HOST-T04": "BLOCKED"}
+    assert not [c for c in card.calls() if x.name in c]
+
+
+def test_attest_takes_a_file(card, capsys):
+    for words in (["U50-B03=J18 compared, tester, today"], ["U50-B03=b.json", "--attest", "U50-B03=c.json"], ["U50-B02=b.json"]):
+        with pytest.raises(SystemExit):
+            card.run("--attest", *words, attest=False)
+        assert "--attest takes one U50-B03=FILE" in capsys.readouterr().err
+    assert card.calls() == []
+
+
+def test_linux_with_rvv_needs_the_restarts_within_a_beat(card, monkeypatch):
+    """VERIFICATION_SPEC section 5: U50-V09b comes before U50-LNX-04 and 05; Gate G5 and scalar Linux do not need it"""
+    assert {t for t, v in plan.T.items() if v["needs"]} == {"U50-LNX-04", "U50-LNX-05"}
+    assert all(plan.T[t]["needs"] == ("U50-V09b",) for t in ("U50-LNX-04", "U50-LNX-05"))
+    assert {(v, m) for v, m, _ in plan.order() if plan.applies("U50-V09b", v, m)} == {(v, m) for v in (128, 256) for m in ("bl", "cf")}
+    for t in ("U50-LNX-01", "U50-LNX-04"):               # stand-ins for the commands that the Linux images will bring
+        monkeypatch.setitem(plan.T, t, dict(plan.T[t], missing=None, steps=plan.T["U50-W01"]["steps"]))
+    assert card.run(tests="U50-LNX-01,U50-LNX-04") == 2
+    assert card.status() == {**card.status(), "U50-LNX-01": "PASS", "U50-LNX-04": "BLOCKED"}
+    assert "U50-V09b has not passed on OcelotReference128" in card.data["tests"][-1]["reasons"][0]
+    card.out = card.out.with_name("with")
+    assert card.run(tests="U50-V09b,U50-LNX-04") == 0
+    card.out = card.out.with_name("bl_only")
+    assert card.run("--modes", "bl", tests="U50-V09b,U50-LNX-04") == 2
+    assert card.data["tests"][-1]["reasons"] == ["U50-V09b has not passed on U50CacheFlexVLEN128 in this session"]
+    for i, bad in enumerate(("OcelotReference128", "U50CacheFlexVLEN128")):   # one variant that fails holds back both, and every wider one
+        card.rules(change={f"U50-V09b {bad}": {"status": "FAIL", "exit": 1}})
+        card.out = card.out.with_name("failed_%d" % i)          # the stand-ins also match words of the paths
+        assert card.run("--continue-after-fail", tests="U50-V09b,U50-LNX-04", vlens="128,256") == 1
+        got = [t for t in card.data["tests"] if t["test_id"] == "U50-LNX-04"]
+        assert len(got) == 4 and {t["status"] for t in got} == {"BLOCKED"}
+        assert all(t["reasons"] == [f"U50-V09b has not passed on {bad} in this session"] for t in got)
+
+
+def test_the_restarts_are_needed_on_both_variants_of_every_width_up_to_the_own(monkeypatch):
+    """the owner's answer to TASK-24: U50-LNX-04 and 05 at a VLEN need U50-V09b PASS on BL and CF at every U50-V09b width up to it.
+    CF runs after BL, so within a width the tests that need others come after the other tests of both variants"""
+    for tid in ("U50-LNX-04", "U50-LNX-05"):
+        for v, _, _ in plan.order():
+            assert plan.needed(tid, v) == [("U50-V09b", p) for w, _, p in plan.order((128, 256)) if w <= v]
+    assert plan.needed("U50-LNX-02", 256) == [] == plan.needed("FPGA-HW-06", 256)
+    todo = [j for j in session.jobs(list(plan.T), plan.order()) if j[0] not in plan.PREFLIGHT]
+    assert [v for _, v, _, _ in todo] == sorted(v for _, v, _, _ in todo)
+    for i, (t, v, m, p) in enumerate(todo):
+        assert {(n, q) for n, q in plan.needed(t, v)} <= {(j[0], j[3]) for j in todo[:i]}, (t, p)
+    for v in plan.VLENS:
+        for late in (False, True):
+            modes = [m for t, w, m, _ in todo if w == v and bool(plan.T[t]["needs"]) == late]
+            assert modes == sorted(modes) and set(modes) == {"bl", "cf"}
 
 
 def test_a_session_never_writes_over_an_earlier_one(card, capsys):
@@ -298,7 +502,8 @@ def test_no_xclbin_is_blocked_not_skipped(card):
     index = json.loads((card.root / "INDEX.json").read_text())
     index["files"] = [f for f in index["files"] if not f["path"].endswith(x.name)]
     (card.root / "INDEX.json").write_text(json.dumps(index))
-    x.unlink()
+    x.unlink()                                                   # the audit still names it; the form is about files that are there
+    assert "U50CacheFlexVLEN128" not in [e["profile"] for e in card.form()["xclbins"]]
     assert card.run(tests="HOST-T04") == 2
     assert card.status("U50CacheFlexVLEN128") == {"HOST-T04": "BLOCKED"} and card.status("OcelotReference128")["HOST-T04"] == "PASS"
 
@@ -354,10 +559,33 @@ def test_bundle_is_complete_and_indexed(tmp_path, monkeypatch):
     assert make_bundle.main(argv) == 0
     j = json.loads(idx.read_text())
     assert idx.read_bytes() == (out / "INDEX.json").read_bytes() and set(j["on_card_tests"]) == set(plan.T)
-    assert [bool(p["kernel"]) for p in j["profiles"]] == [True] + [False] * 9 and j["blocked"]
+    assert [bool(p["kernel"]) for p in j["profiles"]] == [True] + [False] * 9
+    assert all(p["id"] in j["blocked"][0] for p in j["profiles"]) and "BUILD-07b" in j["blocked"][0]
     assert {f["path"] for f in j["files"] if not f["transfer"]} == {f"kernels/OcelotReference128/{n}" for n in
                                                                    ("cacheflex_top.xo", "link.cfg", "routed.dcp", *make_bundle.REPORTS)}
     have = {f["path"] for f in j["files"]}
+    links = tmp_path / "links"                    # a bundle with the bitstream of one profile names the other nine
+    links.mkdir()
+    (links / "OcelotReference128.xclbin").write_text("x")
+    more = [str(tmp_path / "b2") if w == str(out) else str(tmp_path / "INDEX2.json") if w == str(idx) else w for w in argv]
+    with pytest.raises(SystemExit, match="OcelotReference128.xclbin is not signed off: "):      # it would go to a card
+        make_bundle.main([*more, "--xclbin", str(links)])
+    judged, sha, record = [], session.sha256(links / "OcelotReference128.xclbin"), tmp_path / "link_cattrip.json"
+    monkeypatch.setattr(make_bundle.link_signoff, "judge", lambda d: judged.append(d) or {"reasons": []})
+    for n, audit in enumerate((None, {"OcelotReference128": "0" * 64}, {"U50CacheFlexVLEN128": sha})):     # nor without the audit of J18
+        record.write_text(json.dumps(cattrip_audit(audit or {})))
+        more[more.index("--out") + 1] = str(tmp_path / f"refused{n}")
+        with pytest.raises(SystemExit, match="has no passing audit of pin J18"):
+            make_bundle.main([*more, "--xclbin", str(links), *(["--cattrip", str(record)] if audit else [])])
+    assert not (tmp_path / "INDEX2.json").exists()
+    record.write_text(json.dumps(cattrip_audit({"OcelotReference128": sha})))
+    more[more.index("--out") + 1], judged = str(tmp_path / "b3"), []
+    assert make_bundle.main([*more, "--xclbin", str(links), "--cattrip", str(record)]) == 0 and judged == [links / "OcelotReference128.link"]
+    assert (tmp_path / "b3" / gate.AUDIT_FILE).read_bytes() == record.read_bytes()
+    j2 = json.loads((tmp_path / "INDEX2.json").read_text())
+    assert j2["profiles"][0]["xclbin_sha256"] == sha and {p["xclbin_sha256"] for p in j2["profiles"][1:]} == {None}
+    assert [p["id"] for p in j2["profiles"] if p["xclbin"]] == ["OcelotReference128"]
+    assert "OcelotReference128" not in j2["blocked"][0] and all(p["id"] in j2["blocked"][0] for p in j2["profiles"][1:])
     for tid, t in plan.T.items():                 # every image and script a planned command names is in the bundle
         for vlen, mode, pid in plan.order():
             for s in t["steps"] if plan.applies(tid, vlen, mode) else []:

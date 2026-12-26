@@ -97,6 +97,19 @@ CF_STATIC_ASSERT(sizeof(u50_rb_header_t) + U50_RB_MAX_SECTIONS * sizeof(u50_rb_s
  * LAYER_FP16      {T, D, N, A}: C[T][N] = A * W, FP16, where A[t][h * d + e] = O[h][t][e] is section number A, an
  *                 ATTENTION_FP16 of the same image with H * d = D, and W[D][N] are the stream elements from 0 in
  *                 the GEMM range.
+ * VSTART_BEAT     {cases, slot}: stores that restart at a register after the first of a register group (U50-V09b),
+ *                 one slot of 8 registers of bytes (slot = VLEN) for each case.  A 64-byte store beat carries 64 / vlenb
+ *                 registers of the group (4 at VLEN 128, 2 at VLEN 256), so most cases restart inside a beat; the kind
+ *                 does not exist from VLEN 512 on, where no register does.  Slots held ~s_i (s: the bytes of the raw
+ *                 stream, over all slots).  Cases run in the order of these loops, m = VLEN / EEW elements a register:
+ *                   op U50_BEAT_UNIT (vse), U50_BEAT_STRIDED (vsse, stride EEW / 8), U50_BEAT_INDEXED (vsuxei with
+ *                      indices of EEW bits, i * EEW / 8), so all three write element i to byte i * EEW / 8 of the slot;
+ *                   EEW 8, 16, 32, 64;  LMUL 2, 4, 8 (only 8 for strided and indexed);
+ *                   q = 1 .. LMUL - 1, the register that holds element vstart;
+ *                   v = 0 .. 3 (only v = q % 4 for strided and indexed): v & 1 ? vstart = q * m + 1, vl = LMUL * m - m / 4
+ *                      : vstart = q * m, vl = LMUL * m;  v & 2: masked, with the mask rule of VSTART.
+ *                 Only active elements from vstart to vl - 1 are s_i.  EEW 8, LMUL 8, vstart 32, vl > 32 is q = 2 at
+ *                 VLEN 128 and q = 1 at VLEN 256.
  */
 #define U50_RB_GEMM_FP16 1u
 #define U50_RB_ATTENTION_FP16 2u
@@ -106,6 +119,7 @@ CF_STATIC_ASSERT(sizeof(u50_rb_header_t) + U50_RB_MAX_SECTIONS * sizeof(u50_rb_s
 #define U50_RB_VEC_U32 6u
 #define U50_RB_VSTART 7u
 #define U50_RB_LAYER_FP16 8u
+#define U50_RB_VSTART_BEAT 9u
 
 #define U50_FMA_MACC 0u  /* vfmacc.vv   (a * b) + c */
 #define U50_FMA_NMACC 1u /* vfnmacc.vv -(a * b) - c */
@@ -138,6 +152,13 @@ CF_STATIC_ASSERT(sizeof(u50_rb_header_t) + U50_RB_MAX_SECTIONS * sizeof(u50_rb_s
 #define U50_VSTART_ELEM 1u
 #define U50_VSTART_GROUPS 4u
 #define U50_VSTART_BYTE(group, vlenb) (((group) & 1u) == 0u ? 0u : (vlenb) > 64u ? (vlenb) : 64u)
+
+#define U50_BEAT_UNIT 0u
+#define U50_BEAT_STRIDED 1u
+#define U50_BEAT_INDEXED 2u
+#define U50_BEAT_OPS 3u
+#define U50_BEAT_CASES 232u     /* 4 EEW * (1 + 3 + 7) registers * 4 + 2 ops * 4 EEW * 7 registers */
+#define U50_BEAT_MAX_VLENB 32u  /* two registers in a 64-byte beat */
 
 /* ---- run parameters --------------------------------------------------------------------------- */
 #define U50_PB_MAGIC CF_PB_MAGIC_VALUE /* "CFPB" */

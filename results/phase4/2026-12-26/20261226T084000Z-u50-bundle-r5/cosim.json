@@ -1,0 +1,3595 @@
+{
+ "what": "Verilator co-simulation of cf_u50_shell_top with the Ocelot SoC (GUEST_KIND=1); results read from HBM after STATUS.DONE and judged by host/bin/u50-oracle; diagnostic record, not a RESULT_SCHEMA receipt",
+ "cases": [
+  {
+   "case": "accept",
+   "mode": "bl",
+   "vlen_bits": 128,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "fc2d1973897b9454a2f727aa18c26c23541e96d54bae79277da030b3be3c4cf1",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x7f"
+   ],
+   "export_sha256": "012ae4ab2b9ba95edec867c72b6ad133c893540d4832b7949d5467fcd4d9143e",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl128-6e0fc84adc9c93eb",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 7649748,
+     "heartbeat": 4794946,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 336576,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 128,
+     "profile_code": "0x107",
+     "log_bytes": 1747,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 8,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "scalar",
+      "fp16_fma",
+      "vector_registers",
+      "vector_ops",
+      "load_store_stream",
+      "vstart_store",
+      "layer"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0.000271286613001904,
+     "sections": [
+      {
+       "name": "scalar",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "fp16_fma",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vector_registers",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vector_ops",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "load_store_stream",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vstart_store",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "layer_attention",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "layer_dense",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 1134
+  },
+  {
+   "case": "accept_no_flush",
+   "mode": "bl",
+   "vlen_bits": 128,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "fc2d1973897b9454a2f727aa18c26c23541e96d54bae79277da030b3be3c4cf1",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x3",
+    "--shell-result-gpa",
+    "8fd00000"
+   ],
+   "export_sha256": "012ae4ab2b9ba95edec867c72b6ad133c893540d4832b7949d5467fcd4d9143e",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl128-6e0fc84adc9c93eb",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 654018,
+     "heartbeat": 376747,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 52992,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 128,
+     "profile_code": "0x107",
+     "log_bytes": 909,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 2,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "scalar",
+      "fp16_fma"
+     ],
+     "verdict": "NO_IMAGE",
+     "expected_verdict": "NO_IMAGE",
+     "error": "no result image: the guest wrote nothing or into another buffer",
+     "norm_error": null,
+     "sections": []
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 95
+  },
+  {
+   "case": "vstart",
+   "mode": "bl",
+   "vlen_bits": 128,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "fc2d1973897b9454a2f727aa18c26c23541e96d54bae79277da030b3be3c4cf1",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x20"
+   ],
+   "export_sha256": "012ae4ab2b9ba95edec867c72b6ad133c893540d4832b7949d5467fcd4d9143e",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl128-6e0fc84adc9c93eb",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 491793,
+     "heartbeat": 226270,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 54976,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 128,
+     "profile_code": "0x107",
+     "log_bytes": 781,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 1,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "vstart_store"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0,
+     "sections": [
+      {
+       "name": "vstart_store",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 71
+  },
+  {
+   "case": "vstart_in_beat",
+   "mode": "bl",
+   "vlen_bits": 128,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "fc2d1973897b9454a2f727aa18c26c23541e96d54bae79277da030b3be3c4cf1",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x80"
+   ],
+   "export_sha256": "012ae4ab2b9ba95edec867c72b6ad133c893540d4832b7949d5467fcd4d9143e",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl128-6e0fc84adc9c93eb",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 3164317,
+     "heartbeat": 2711938,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 178944,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 128,
+     "profile_code": "0x107",
+     "log_bytes": 785,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 1,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "vstart_in_beat"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0,
+     "sections": [
+      {
+       "name": "vstart_in_beat",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 435
+  },
+  {
+   "case": "fault_illegal",
+   "mode": "bl",
+   "vlen_bits": 128,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "fc2d1973897b9454a2f727aa18c26c23541e96d54bae79277da030b3be3c4cf1",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x1",
+    "--param",
+    "CF_ACCEPT_FAULT=1",
+    "--expect",
+    "trap"
+   ],
+   "export_sha256": "012ae4ab2b9ba95edec867c72b6ad133c893540d4832b7949d5467fcd4d9143e",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl128-6e0fc84adc9c93eb",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 26,
+     "error_code": 4,
+     "mailbox_state": 3,
+     "exit_code": 258,
+     "cycles": 305256,
+     "heartbeat": 201679,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 48000,
+     "fault_pc": "0x8000a978",
+     "mcause": 2,
+     "mepc": "0x8000a978",
+     "vlen_bits": 128,
+     "profile_code": "0x107",
+     "log_bytes": 781,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [],
+   "oracle": [],
+   "messages": [],
+   "wall_seconds": 44
+  },
+  {
+   "case": "selftest",
+   "mode": "bl",
+   "vlen_bits": 128,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "cf_selftest.elf",
+   "elf_sha256": "24ed7b0e9f6d65de34d0d8097446871a8af1c19e8b8a199083ff1f66a80bc45b",
+   "arguments": [],
+   "export_sha256": "012ae4ab2b9ba95edec867c72b6ad133c893540d4832b7949d5467fcd4d9143e",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl128-cab7adf5e784f62b",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 3694154,
+     "heartbeat": 1530708,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 133440,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 128,
+     "profile_code": "0x107",
+     "log_bytes": 1068,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "cf_selftest",
+     "checks": 44,
+     "failed": 0,
+     "pass": 1
+    }
+   ],
+   "oracle": [],
+   "messages": [],
+   "wall_seconds": 529,
+   "same_program_as": {
+    "elf_sha256": "0de200994311bcf6fd078b2d0b3c15323133f4367966896a2fa9c86cb8bdca00",
+    "differs_in": "source commit and build ID of the ABI stamp",
+    "judged_again": false
+   }
+  },
+  {
+   "case": "accept",
+   "mode": "cf",
+   "vlen_bits": 128,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "40e73e2738699a2538435cc4c7bded7810dbd8b4bd2d3d57f775ba9180a5d5b6",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x7f"
+   ],
+   "export_sha256": "88a07bb534ef42d04024a450868256e5712ec9c63257a7bd7ab35733ebcedcb5",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf128-8016f55c383c93cd",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 7764535,
+     "heartbeat": 4802018,
+     "spm_reads": 11805,
+     "spm_writes": 640,
+     "hbm_bytes": 364608,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 128,
+     "profile_code": "0x207",
+     "log_bytes": 1749,
+     "telemetry": true,
+     "spm_bridge_ops": 256,
+     "spm_lsq_ops": 11648
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 8,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "scalar",
+      "fp16_fma",
+      "vector_registers",
+      "vector_ops",
+      "load_store_stream",
+      "vstart_store",
+      "layer"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0.000271286613001904,
+     "sections": [
+      {
+       "name": "scalar",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "fp16_fma",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vector_registers",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vector_ops",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "load_store_stream",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vstart_store",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "layer_attention",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "layer_dense",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 1219
+  },
+  {
+   "case": "accept_no_flush",
+   "mode": "cf",
+   "vlen_bits": 128,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "40e73e2738699a2538435cc4c7bded7810dbd8b4bd2d3d57f775ba9180a5d5b6",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x3",
+    "--shell-result-gpa",
+    "8fd00000"
+   ],
+   "export_sha256": "88a07bb534ef42d04024a450868256e5712ec9c63257a7bd7ab35733ebcedcb5",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf128-8016f55c383c93cd",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 658353,
+     "heartbeat": 377433,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 56000,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 128,
+     "profile_code": "0x207",
+     "log_bytes": 911,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 2,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "scalar",
+      "fp16_fma"
+     ],
+     "verdict": "NO_IMAGE",
+     "expected_verdict": "NO_IMAGE",
+     "error": "no result image: the guest wrote nothing or into another buffer",
+     "norm_error": null,
+     "sections": []
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 95
+  },
+  {
+   "case": "vstart",
+   "mode": "cf",
+   "vlen_bits": 128,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "40e73e2738699a2538435cc4c7bded7810dbd8b4bd2d3d57f775ba9180a5d5b6",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x20"
+   ],
+   "export_sha256": "88a07bb534ef42d04024a450868256e5712ec9c63257a7bd7ab35733ebcedcb5",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf128-8016f55c383c93cd",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 494722,
+     "heartbeat": 226949,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 58304,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 128,
+     "profile_code": "0x207",
+     "log_bytes": 783,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 1,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "vstart_store"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0,
+     "sections": [
+      {
+       "name": "vstart_store",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 71
+  },
+  {
+   "case": "vstart_in_beat",
+   "mode": "cf",
+   "vlen_bits": 128,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "40e73e2738699a2538435cc4c7bded7810dbd8b4bd2d3d57f775ba9180a5d5b6",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x80"
+   ],
+   "export_sha256": "88a07bb534ef42d04024a450868256e5712ec9c63257a7bd7ab35733ebcedcb5",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf128-8016f55c383c93cd",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 3168112,
+     "heartbeat": 2712617,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 185216,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 128,
+     "profile_code": "0x207",
+     "log_bytes": 787,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 1,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "vstart_in_beat"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0,
+     "sections": [
+      {
+       "name": "vstart_in_beat",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 453
+  },
+  {
+   "case": "fault_illegal",
+   "mode": "cf",
+   "vlen_bits": 128,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "40e73e2738699a2538435cc4c7bded7810dbd8b4bd2d3d57f775ba9180a5d5b6",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x1",
+    "--param",
+    "CF_ACCEPT_FAULT=1",
+    "--expect",
+    "trap"
+   ],
+   "export_sha256": "88a07bb534ef42d04024a450868256e5712ec9c63257a7bd7ab35733ebcedcb5",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf128-8016f55c383c93cd",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 26,
+     "error_code": 4,
+     "mailbox_state": 3,
+     "exit_code": 258,
+     "cycles": 308267,
+     "heartbeat": 202476,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 51264,
+     "fault_pc": "0x8000dd48",
+     "mcause": 2,
+     "mepc": "0x8000dd48",
+     "vlen_bits": 128,
+     "profile_code": "0x207",
+     "log_bytes": 787,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [],
+   "oracle": [],
+   "messages": [],
+   "wall_seconds": 44
+  },
+  {
+   "case": "selftest",
+   "mode": "cf",
+   "vlen_bits": 128,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "cf_selftest.elf",
+   "elf_sha256": "239d1b57eaad7fbc964ad7737bba70539140165de3f7e07077d4225814c960e2",
+   "arguments": [],
+   "export_sha256": "88a07bb534ef42d04024a450868256e5712ec9c63257a7bd7ab35733ebcedcb5",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf128-c28ba3991412954c",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 6759336,
+     "heartbeat": 2860258,
+     "spm_reads": 18817,
+     "spm_writes": 11572,
+     "hbm_bytes": 1016128,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 128,
+     "profile_code": "0x207",
+     "log_bytes": 1933,
+     "telemetry": true,
+     "spm_bridge_ops": 691,
+     "spm_lsq_ops": 12032
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "cf_selftest",
+     "checks": 160,
+     "failed": 0,
+     "pass": 1
+    }
+   ],
+   "oracle": [],
+   "messages": [],
+   "wall_seconds": 863,
+   "same_program_as": {
+    "elf_sha256": "ce479992f5ebb1df9662d4f68944f6894eeae5331bb19eda3a839ea04971132a",
+    "differs_in": "source commit and build ID of the ABI stamp",
+    "judged_again": false
+   }
+  },
+  {
+   "case": "directed_cf_vec",
+   "mode": "cf",
+   "vlen_bits": 128,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "cf_vec.elf",
+   "elf_sha256": "341d43adb54d28bdbc6b5278b9cb108351cf90660c294e6c92ccee705dbe9d38",
+   "arguments": [
+    "--result-gpa",
+    "0x8f000000",
+    "--result-size",
+    "0x80000",
+    "--max-cycles",
+    "8000000"
+   ],
+   "export_sha256": "88a07bb534ef42d04024a450868256e5712ec9c63257a7bd7ab35733ebcedcb5",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf128-c28ba3991412954c",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 1069037,
+     "heartbeat": 387095,
+     "spm_reads": 221,
+     "spm_writes": 122,
+     "hbm_bytes": 244736,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 128,
+     "profile_code": "0x207",
+     "log_bytes": 234,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 297
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "directed",
+     "checks": 4,
+     "failed": 0,
+     "pass": 1
+    }
+   ],
+   "oracle": [],
+   "replay": [
+    {
+     "requested": [
+      "V-005/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 319,
+     "cases": 11,
+     "not_observable": [],
+     "failures": []
+    },
+    {
+     "requested": [
+      "V-006/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 319,
+     "cases": 11,
+     "not_observable": [],
+     "failures": []
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 150,
+   "same_program_as": {
+    "elf_sha256": "387b5ca7360b5f0543247b14167da398abd1da14db7bd8756f4da76f7fd323bb",
+    "differs_in": "source commit and build ID of the ABI stamp",
+    "judged_again": false
+   }
+  },
+  {
+   "case": "directed_cf_bridge",
+   "mode": "cf",
+   "vlen_bits": 128,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "cf_bridge.elf",
+   "elf_sha256": "f11f2ad8ef4e0d704f2fd35924b72119e4aa99348039ae05b207db7976fb5bd5",
+   "arguments": [
+    "--result-gpa",
+    "0x8f000000",
+    "--result-size",
+    "0x80000",
+    "--max-cycles",
+    "8000000"
+   ],
+   "export_sha256": "88a07bb534ef42d04024a450868256e5712ec9c63257a7bd7ab35733ebcedcb5",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf128-c28ba3991412954c",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 941523,
+     "heartbeat": 262172,
+     "spm_reads": 164,
+     "spm_writes": 98,
+     "hbm_bytes": 152640,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 128,
+     "profile_code": "0x207",
+     "log_bytes": 240,
+     "telemetry": true,
+     "spm_bridge_ops": 74,
+     "spm_lsq_ops": 131
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "directed",
+     "checks": 7,
+     "failed": 0,
+     "pass": 1
+    }
+   ],
+   "oracle": [],
+   "replay": [
+    {
+     "requested": [
+      "V-009/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 213,
+     "cases": 28,
+     "not_observable": [
+      "V-021/cp_non_allocating: number of HBM transactions of line 0x81900000",
+      "V-021/wb_write_around: number of HBM transactions of line 0x81910040"
+     ],
+     "failures": []
+    },
+    {
+     "requested": [
+      "V-012/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 213,
+     "cases": 28,
+     "not_observable": [
+      "V-021/cp_non_allocating: number of HBM transactions of line 0x81900000",
+      "V-021/wb_write_around: number of HBM transactions of line 0x81910040"
+     ],
+     "failures": []
+    },
+    {
+     "requested": [
+      "V-011/",
+      "O-11/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 213,
+     "cases": 28,
+     "not_observable": [
+      "V-021/cp_non_allocating: number of HBM transactions of line 0x81900000",
+      "V-021/wb_write_around: number of HBM transactions of line 0x81910040"
+     ],
+     "failures": []
+    },
+    {
+     "requested": [
+      "O-01/",
+      "O-02/",
+      "O-03/",
+      "O-04/",
+      "O-05/",
+      "O-06/",
+      "O-07/",
+      "O-08/",
+      "O-09/",
+      "O-10/",
+      "O-11/",
+      "O-12/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 213,
+     "cases": 28,
+     "not_observable": [
+      "V-021/cp_non_allocating: number of HBM transactions of line 0x81900000",
+      "V-021/wb_write_around: number of HBM transactions of line 0x81910040"
+     ],
+     "failures": []
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 115,
+   "same_program_as": {
+    "elf_sha256": "2f210c16e9148bed2f255af0e9e1f5c714b6cfcb9c056bbbbba6354edadb8ad3",
+    "differs_in": "source commit and build ID of the ABI stamp",
+    "judged_again": false
+   }
+  },
+  {
+   "case": "accept",
+   "mode": "bl",
+   "vlen_bits": 256,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "ee3cf5c3163ad12ee43aaa2363ca9ffc5e6041fde2b92d62c519740046d338f9",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x7f"
+   ],
+   "export_sha256": "f4309a66aed894b836b69405c56712424ed04005a241eb2e4da47d429aefc7d1",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl256-6d902b1b7d599bde",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 6938312,
+     "heartbeat": 4805719,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 347584,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 256,
+     "profile_code": "0x108",
+     "log_bytes": 1748,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 8,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "scalar",
+      "fp16_fma",
+      "vector_registers",
+      "vector_ops",
+      "load_store_stream",
+      "vstart_store",
+      "layer"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0.000271286613001904,
+     "sections": [
+      {
+       "name": "scalar",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "fp16_fma",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vector_registers",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vector_ops",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "load_store_stream",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vstart_store",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "layer_attention",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "layer_dense",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 1284
+  },
+  {
+   "case": "accept_no_flush",
+   "mode": "bl",
+   "vlen_bits": 256,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "ee3cf5c3163ad12ee43aaa2363ca9ffc5e6041fde2b92d62c519740046d338f9",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x3",
+    "--shell-result-gpa",
+    "8fd00000"
+   ],
+   "export_sha256": "f4309a66aed894b836b69405c56712424ed04005a241eb2e4da47d429aefc7d1",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl256-6d902b1b7d599bde",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 652064,
+     "heartbeat": 376126,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 53440,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 256,
+     "profile_code": "0x108",
+     "log_bytes": 909,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 2,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "scalar",
+      "fp16_fma"
+     ],
+     "verdict": "NO_IMAGE",
+     "expected_verdict": "NO_IMAGE",
+     "error": "no result image: the guest wrote nothing or into another buffer",
+     "norm_error": null,
+     "sections": []
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 119
+  },
+  {
+   "case": "vstart",
+   "mode": "bl",
+   "vlen_bits": 256,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "ee3cf5c3163ad12ee43aaa2363ca9ffc5e6041fde2b92d62c519740046d338f9",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x20"
+   ],
+   "export_sha256": "f4309a66aed894b836b69405c56712424ed04005a241eb2e4da47d429aefc7d1",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl256-6d902b1b7d599bde",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 676011,
+     "heartbeat": 400641,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 62400,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 256,
+     "profile_code": "0x108",
+     "log_bytes": 781,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 1,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "vstart_store"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0,
+     "sections": [
+      {
+       "name": "vstart_store",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 123
+  },
+  {
+   "case": "vstart_in_beat",
+   "mode": "bl",
+   "vlen_bits": 256,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "ee3cf5c3163ad12ee43aaa2363ca9ffc5e6041fde2b92d62c519740046d338f9",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x80"
+   ],
+   "export_sha256": "f4309a66aed894b836b69405c56712424ed04005a241eb2e4da47d429aefc7d1",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl256-6d902b1b7d599bde",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 6003900,
+     "heartbeat": 5366421,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 335040,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 256,
+     "profile_code": "0x108",
+     "log_bytes": 785,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 1,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "vstart_in_beat"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0,
+     "sections": [
+      {
+       "name": "vstart_in_beat",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 1087
+  },
+  {
+   "case": "fault_illegal",
+   "mode": "bl",
+   "vlen_bits": 256,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "ee3cf5c3163ad12ee43aaa2363ca9ffc5e6041fde2b92d62c519740046d338f9",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x1",
+    "--param",
+    "CF_ACCEPT_FAULT=1",
+    "--expect",
+    "trap"
+   ],
+   "export_sha256": "f4309a66aed894b836b69405c56712424ed04005a241eb2e4da47d429aefc7d1",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl256-6d902b1b7d599bde",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 26,
+     "error_code": 4,
+     "mailbox_state": 3,
+     "exit_code": 258,
+     "cycles": 305197,
+     "heartbeat": 201682,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 48384,
+     "fault_pc": "0x8000a978",
+     "mcause": 2,
+     "mepc": "0x8000a978",
+     "vlen_bits": 256,
+     "profile_code": "0x108",
+     "log_bytes": 781,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [],
+   "oracle": [],
+   "messages": [],
+   "wall_seconds": 56
+  },
+  {
+   "case": "selftest",
+   "mode": "bl",
+   "vlen_bits": 256,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "cf_selftest.elf",
+   "elf_sha256": "dedd687a722e27997f70959504c99687a832d1e721cd551d89398102d50ad722",
+   "arguments": [],
+   "export_sha256": "f4309a66aed894b836b69405c56712424ed04005a241eb2e4da47d429aefc7d1",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl256-24ff88f9a4821100",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 3155241,
+     "heartbeat": 1410109,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 141952,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 256,
+     "profile_code": "0x108",
+     "log_bytes": 1068,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "cf_selftest",
+     "checks": 44,
+     "failed": 0,
+     "pass": 1
+    }
+   ],
+   "oracle": [],
+   "messages": [],
+   "wall_seconds": 560,
+   "same_program_as": {
+    "elf_sha256": "105454014b6c0b41be1eee065e8473375480f4f8a8eaca84b72b61b3534d06fa",
+    "differs_in": "source commit and build ID of the ABI stamp",
+    "judged_again": false
+   }
+  },
+  {
+   "case": "accept",
+   "mode": "cf",
+   "vlen_bits": 256,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "77547768b5976fd914fcd403485f031e8a09c3d15c53093b8737e6152f476fcb",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x7f"
+   ],
+   "export_sha256": "9a33e87e8bee8336d54cabad08563a844587cf8fff5743fd3e15c861472215d9",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf256-e4724ba5df8ed819",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 6995568,
+     "heartbeat": 4811345,
+     "spm_reads": 5982,
+     "spm_writes": 448,
+     "hbm_bytes": 375552,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 256,
+     "profile_code": "0x208",
+     "log_bytes": 1750,
+     "telemetry": true,
+     "spm_bridge_ops": 256,
+     "spm_lsq_ops": 5824
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 8,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "scalar",
+      "fp16_fma",
+      "vector_registers",
+      "vector_ops",
+      "load_store_stream",
+      "vstart_store",
+      "layer"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0.000271286613001904,
+     "sections": [
+      {
+       "name": "scalar",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "fp16_fma",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vector_registers",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vector_ops",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "load_store_stream",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vstart_store",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "layer_attention",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "layer_dense",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 1306
+  },
+  {
+   "case": "accept_no_flush",
+   "mode": "cf",
+   "vlen_bits": 256,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "77547768b5976fd914fcd403485f031e8a09c3d15c53093b8737e6152f476fcb",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x3",
+    "--shell-result-gpa",
+    "8fd00000"
+   ],
+   "export_sha256": "9a33e87e8bee8336d54cabad08563a844587cf8fff5743fd3e15c861472215d9",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf256-e4724ba5df8ed819",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 654093,
+     "heartbeat": 376812,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 55616,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 256,
+     "profile_code": "0x208",
+     "log_bytes": 911,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 2,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "scalar",
+      "fp16_fma"
+     ],
+     "verdict": "NO_IMAGE",
+     "expected_verdict": "NO_IMAGE",
+     "error": "no result image: the guest wrote nothing or into another buffer",
+     "norm_error": null,
+     "sections": []
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 122
+  },
+  {
+   "case": "vstart",
+   "mode": "cf",
+   "vlen_bits": 256,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "77547768b5976fd914fcd403485f031e8a09c3d15c53093b8737e6152f476fcb",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x20"
+   ],
+   "export_sha256": "9a33e87e8bee8336d54cabad08563a844587cf8fff5743fd3e15c861472215d9",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf256-e4724ba5df8ed819",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 678178,
+     "heartbeat": 401320,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 64832,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 256,
+     "profile_code": "0x208",
+     "log_bytes": 783,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 1,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "vstart_store"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0,
+     "sections": [
+      {
+       "name": "vstart_store",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 118
+  },
+  {
+   "case": "vstart_in_beat",
+   "mode": "cf",
+   "vlen_bits": 256,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "77547768b5976fd914fcd403485f031e8a09c3d15c53093b8737e6152f476fcb",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x80"
+   ],
+   "export_sha256": "9a33e87e8bee8336d54cabad08563a844587cf8fff5743fd3e15c861472215d9",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf256-e4724ba5df8ed819",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 5999263,
+     "heartbeat": 5367100,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 336448,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 256,
+     "profile_code": "0x208",
+     "log_bytes": 787,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 1,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "vstart_in_beat"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0,
+     "sections": [
+      {
+       "name": "vstart_in_beat",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 1062
+  },
+  {
+   "case": "fault_illegal",
+   "mode": "cf",
+   "vlen_bits": 256,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "77547768b5976fd914fcd403485f031e8a09c3d15c53093b8737e6152f476fcb",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x1",
+    "--param",
+    "CF_ACCEPT_FAULT=1",
+    "--expect",
+    "trap"
+   ],
+   "export_sha256": "9a33e87e8bee8336d54cabad08563a844587cf8fff5743fd3e15c861472215d9",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf256-e4724ba5df8ed819",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 26,
+     "error_code": 4,
+     "mailbox_state": 3,
+     "exit_code": 258,
+     "cycles": 308517,
+     "heartbeat": 202479,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 51648,
+     "fault_pc": "0x8000dd48",
+     "mcause": 2,
+     "mepc": "0x8000dd48",
+     "vlen_bits": 256,
+     "profile_code": "0x208",
+     "log_bytes": 787,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [],
+   "oracle": [],
+   "messages": [],
+   "wall_seconds": 58
+  },
+  {
+   "case": "selftest",
+   "mode": "cf",
+   "vlen_bits": 256,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "cf_selftest.elf",
+   "elf_sha256": "a4c009dfc0550a7e50a1e3f3f479a3557165e385eb2559ec658c76a2e20b07e7",
+   "arguments": [],
+   "export_sha256": "9a33e87e8bee8336d54cabad08563a844587cf8fff5743fd3e15c861472215d9",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf256-e805c1ef99652d47",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 6151723,
+     "heartbeat": 2739795,
+     "spm_reads": 13928,
+     "spm_writes": 10364,
+     "hbm_bytes": 1006144,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 256,
+     "profile_code": "0x208",
+     "log_bytes": 1933,
+     "telemetry": true,
+     "spm_bridge_ops": 691,
+     "spm_lsq_ops": 7218
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "cf_selftest",
+     "checks": 160,
+     "failed": 0,
+     "pass": 1
+    }
+   ],
+   "oracle": [],
+   "messages": [],
+   "wall_seconds": 1089,
+   "same_program_as": {
+    "elf_sha256": "3ce31fd085a355c039440ae7da1530de60befc31cf47d847e164bed4c22c9447",
+    "differs_in": "source commit and build ID of the ABI stamp",
+    "judged_again": false
+   }
+  },
+  {
+   "case": "directed_cf_vec",
+   "mode": "cf",
+   "vlen_bits": 256,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "cf_vec.elf",
+   "elf_sha256": "91cc9303d00139f2239c0477cb80e3838499daf2bfd5987d7ad8d049fbf56d72",
+   "arguments": [
+    "--result-gpa",
+    "0x8f000000",
+    "--result-size",
+    "0x80000",
+    "--max-cycles",
+    "8000000"
+   ],
+   "export_sha256": "9a33e87e8bee8336d54cabad08563a844587cf8fff5743fd3e15c861472215d9",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf256-e805c1ef99652d47",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 1234029,
+     "heartbeat": 502544,
+     "spm_reads": 208,
+     "spm_writes": 122,
+     "hbm_bytes": 287168,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 256,
+     "profile_code": "0x208",
+     "log_bytes": 234,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 293
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "directed",
+     "checks": 4,
+     "failed": 0,
+     "pass": 1
+    }
+   ],
+   "oracle": [],
+   "replay": [
+    {
+     "requested": [
+      "V-005/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 315,
+     "cases": 11,
+     "not_observable": [],
+     "failures": []
+    },
+    {
+     "requested": [
+      "V-006/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 315,
+     "cases": 11,
+     "not_observable": [],
+     "failures": []
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 208,
+   "same_program_as": {
+    "elf_sha256": "ff223555f5f04e8df6d9d3d1d4f71ef334d196c7bf17006c73f38cfd4760d8d7",
+    "differs_in": "source commit and build ID of the ABI stamp",
+    "judged_again": false
+   }
+  },
+  {
+   "case": "directed_cf_bridge",
+   "mode": "cf",
+   "vlen_bits": 256,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "cf_bridge.elf",
+   "elf_sha256": "8b169ada95ac7e76ffed4b0f883718a13061cc34970e174a05cced2291bfa766",
+   "arguments": [
+    "--result-gpa",
+    "0x8f000000",
+    "--result-size",
+    "0x80000",
+    "--max-cycles",
+    "8000000"
+   ],
+   "export_sha256": "9a33e87e8bee8336d54cabad08563a844587cf8fff5743fd3e15c861472215d9",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf256-e805c1ef99652d47",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 870380,
+     "heartbeat": 219607,
+     "spm_reads": 100,
+     "spm_writes": 66,
+     "hbm_bytes": 135424,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 256,
+     "profile_code": "0x208",
+     "log_bytes": 240,
+     "telemetry": true,
+     "spm_bridge_ops": 74,
+     "spm_lsq_ops": 67
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "directed",
+     "checks": 7,
+     "failed": 0,
+     "pass": 1
+    }
+   ],
+   "oracle": [],
+   "replay": [
+    {
+     "requested": [
+      "V-009/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 149,
+     "cases": 28,
+     "not_observable": [
+      "V-021/cp_non_allocating: number of HBM transactions of line 0x81900000",
+      "V-021/wb_write_around: number of HBM transactions of line 0x81910040"
+     ],
+     "failures": []
+    },
+    {
+     "requested": [
+      "V-012/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 149,
+     "cases": 28,
+     "not_observable": [
+      "V-021/cp_non_allocating: number of HBM transactions of line 0x81900000",
+      "V-021/wb_write_around: number of HBM transactions of line 0x81910040"
+     ],
+     "failures": []
+    },
+    {
+     "requested": [
+      "V-011/",
+      "O-11/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 149,
+     "cases": 28,
+     "not_observable": [
+      "V-021/cp_non_allocating: number of HBM transactions of line 0x81900000",
+      "V-021/wb_write_around: number of HBM transactions of line 0x81910040"
+     ],
+     "failures": []
+    },
+    {
+     "requested": [
+      "O-01/",
+      "O-02/",
+      "O-03/",
+      "O-04/",
+      "O-05/",
+      "O-06/",
+      "O-07/",
+      "O-08/",
+      "O-09/",
+      "O-10/",
+      "O-11/",
+      "O-12/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 149,
+     "cases": 28,
+     "not_observable": [
+      "V-021/cp_non_allocating: number of HBM transactions of line 0x81900000",
+      "V-021/wb_write_around: number of HBM transactions of line 0x81910040"
+     ],
+     "failures": []
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 147,
+   "same_program_as": {
+    "elf_sha256": "9c1b46b152d4ebe59d8591a35b3cc9b349c74d26dc533065c9119538b9952413",
+    "differs_in": "source commit and build ID of the ABI stamp",
+    "judged_again": false
+   }
+  },
+  {
+   "case": "accept",
+   "mode": "bl",
+   "vlen_bits": 512,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "b0d6011f8d0ed1dfbd4da7295b79664d4ef96c94667544c149c9405c1c67863d",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x7f"
+   ],
+   "export_sha256": "09fa7c2758f9b71871dce5b8bd264fcfa1c255773f8ce3cf6a87fc9f35d20c85",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl512-0447d7ea0f6361cf",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 7002611,
+     "heartbeat": 5150178,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 371136,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 512,
+     "profile_code": "0x109",
+     "log_bytes": 1748,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 8,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "scalar",
+      "fp16_fma",
+      "vector_registers",
+      "vector_ops",
+      "load_store_stream",
+      "vstart_store",
+      "layer"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0.000271286613001904,
+     "sections": [
+      {
+       "name": "scalar",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "fp16_fma",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vector_registers",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vector_ops",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "load_store_stream",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vstart_store",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "layer_attention",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "layer_dense",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 1937
+  },
+  {
+   "case": "accept_no_flush",
+   "mode": "bl",
+   "vlen_bits": 512,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "b0d6011f8d0ed1dfbd4da7295b79664d4ef96c94667544c149c9405c1c67863d",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x3",
+    "--shell-result-gpa",
+    "8fd00000"
+   ],
+   "export_sha256": "09fa7c2758f9b71871dce5b8bd264fcfa1c255773f8ce3cf6a87fc9f35d20c85",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl512-0447d7ea0f6361cf",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 649991,
+     "heartbeat": 375817,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 52928,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 512,
+     "profile_code": "0x109",
+     "log_bytes": 909,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 2,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "scalar",
+      "fp16_fma"
+     ],
+     "verdict": "NO_IMAGE",
+     "expected_verdict": "NO_IMAGE",
+     "error": "no result image: the guest wrote nothing or into another buffer",
+     "norm_error": null,
+     "sections": []
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 172
+  },
+  {
+   "case": "vstart",
+   "mode": "bl",
+   "vlen_bits": 512,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "b0d6011f8d0ed1dfbd4da7295b79664d4ef96c94667544c149c9405c1c67863d",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x20"
+   ],
+   "export_sha256": "09fa7c2758f9b71871dce5b8bd264fcfa1c255773f8ce3cf6a87fc9f35d20c85",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl512-0447d7ea0f6361cf",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 1044227,
+     "heartbeat": 749417,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 75008,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 512,
+     "profile_code": "0x109",
+     "log_bytes": 782,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 1,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "vstart_store"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0,
+     "sections": [
+      {
+       "name": "vstart_store",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 284
+  },
+  {
+   "case": "fault_illegal",
+   "mode": "bl",
+   "vlen_bits": 512,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "b0d6011f8d0ed1dfbd4da7295b79664d4ef96c94667544c149c9405c1c67863d",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x1",
+    "--param",
+    "CF_ACCEPT_FAULT=1",
+    "--expect",
+    "trap"
+   ],
+   "export_sha256": "09fa7c2758f9b71871dce5b8bd264fcfa1c255773f8ce3cf6a87fc9f35d20c85",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl512-0447d7ea0f6361cf",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 26,
+     "error_code": 4,
+     "mailbox_state": 3,
+     "exit_code": 258,
+     "cycles": 302164,
+     "heartbeat": 201685,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 48064,
+     "fault_pc": "0x8000a978",
+     "mcause": 2,
+     "mepc": "0x8000a978",
+     "vlen_bits": 512,
+     "profile_code": "0x109",
+     "log_bytes": 781,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [],
+   "oracle": [],
+   "messages": [],
+   "wall_seconds": 82
+  },
+  {
+   "case": "selftest",
+   "mode": "bl",
+   "vlen_bits": 512,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "cf_selftest.elf",
+   "elf_sha256": "c271dadface080387820d5937a741448a66bb391ee4432da5de06644001849e4",
+   "arguments": [],
+   "export_sha256": "09fa7c2758f9b71871dce5b8bd264fcfa1c255773f8ce3cf6a87fc9f35d20c85",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "bl512-6768db67a3f19140",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 2949936,
+     "heartbeat": 1349808,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 154304,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 512,
+     "profile_code": "0x109",
+     "log_bytes": 1068,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "cf_selftest",
+     "checks": 44,
+     "failed": 0,
+     "pass": 1
+    }
+   ],
+   "oracle": [],
+   "messages": [],
+   "wall_seconds": 837,
+   "same_program_as": {
+    "elf_sha256": "005cedbc051d69897eff3f8dc71a332e2351f6116fde1298aaa02bc133dd2610",
+    "differs_in": "source commit and build ID of the ABI stamp",
+    "judged_again": false
+   }
+  },
+  {
+   "case": "accept",
+   "mode": "cf",
+   "vlen_bits": 512,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "d5330f68f2347dfbf8d091a4eb144853ee9858bda4bc0cdea8ace4d11ae590f8",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x7f"
+   ],
+   "export_sha256": "8d60514382448c9d0c63112180f4cf989409e8b6c41f79a8b566a45a3e2e90f1",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf512-d331741b4bd8323f",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 7016172,
+     "heartbeat": 5155125,
+     "spm_reads": 3328,
+     "spm_writes": 384,
+     "hbm_bytes": 397696,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 512,
+     "profile_code": "0x209",
+     "log_bytes": 1750,
+     "telemetry": true,
+     "spm_bridge_ops": 256,
+     "spm_lsq_ops": 3200
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 8,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "scalar",
+      "fp16_fma",
+      "vector_registers",
+      "vector_ops",
+      "load_store_stream",
+      "vstart_store",
+      "layer"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0.000271286613001904,
+     "sections": [
+      {
+       "name": "scalar",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "fp16_fma",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vector_registers",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vector_ops",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "load_store_stream",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "vstart_store",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "layer_attention",
+       "verdict": "PASS",
+       "failing_elements": 0
+      },
+      {
+       "name": "layer_dense",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 1827
+  },
+  {
+   "case": "accept_no_flush",
+   "mode": "cf",
+   "vlen_bits": 512,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "d5330f68f2347dfbf8d091a4eb144853ee9858bda4bc0cdea8ace4d11ae590f8",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x3",
+    "--shell-result-gpa",
+    "8fd00000"
+   ],
+   "export_sha256": "8d60514382448c9d0c63112180f4cf989409e8b6c41f79a8b566a45a3e2e90f1",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf512-d331741b4bd8323f",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 653171,
+     "heartbeat": 376503,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 55872,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 512,
+     "profile_code": "0x209",
+     "log_bytes": 911,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 2,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "scalar",
+      "fp16_fma"
+     ],
+     "verdict": "NO_IMAGE",
+     "expected_verdict": "NO_IMAGE",
+     "error": "no result image: the guest wrote nothing or into another buffer",
+     "norm_error": null,
+     "sections": []
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 157
+  },
+  {
+   "case": "vstart",
+   "mode": "cf",
+   "vlen_bits": 512,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "d5330f68f2347dfbf8d091a4eb144853ee9858bda4bc0cdea8ace4d11ae590f8",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x20"
+   ],
+   "export_sha256": "8d60514382448c9d0c63112180f4cf989409e8b6c41f79a8b566a45a3e2e90f1",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf512-d331741b4bd8323f",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 1047834,
+     "heartbeat": 750096,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 79232,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 512,
+     "profile_code": "0x209",
+     "log_bytes": 784,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "u50_accept",
+     "sections": 1,
+     "computed": 1
+    }
+   ],
+   "oracle": [
+    {
+     "run": 0,
+     "required": [
+      "vstart_store"
+     ],
+     "verdict": "PASS",
+     "expected_verdict": "PASS",
+     "error": null,
+     "norm_error": 0,
+     "sections": [
+      {
+       "name": "vstart_store",
+       "verdict": "PASS",
+       "failing_elements": 0
+      }
+     ]
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 277
+  },
+  {
+   "case": "fault_illegal",
+   "mode": "cf",
+   "vlen_bits": 512,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "u50_accept.elf",
+   "elf_sha256": "d5330f68f2347dfbf8d091a4eb144853ee9858bda4bc0cdea8ace4d11ae590f8",
+   "arguments": [
+    "--param",
+    "CF_ACCEPT_N=200",
+    "--param",
+    "CF_ACCEPT_COPY_N=1536",
+    "--result-size",
+    "0x40000",
+    "--max-cycles",
+    "60000000",
+    "--param",
+    "CF_ACCEPT_TESTS=0x1",
+    "--param",
+    "CF_ACCEPT_FAULT=1",
+    "--expect",
+    "trap"
+   ],
+   "export_sha256": "8d60514382448c9d0c63112180f4cf989409e8b6c41f79a8b566a45a3e2e90f1",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf512-d331741b4bd8323f",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 26,
+     "error_code": 4,
+     "mailbox_state": 3,
+     "exit_code": 258,
+     "cycles": 308267,
+     "heartbeat": 202482,
+     "spm_reads": 0,
+     "spm_writes": 0,
+     "hbm_bytes": 51136,
+     "fault_pc": "0x8000dd48",
+     "mcause": 2,
+     "mepc": "0x8000dd48",
+     "vlen_bits": 512,
+     "profile_code": "0x209",
+     "log_bytes": 787,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 0
+    }
+   ],
+   "guest_summaries": [],
+   "oracle": [],
+   "messages": [],
+   "wall_seconds": 81
+  },
+  {
+   "case": "selftest",
+   "mode": "cf",
+   "vlen_bits": 512,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "cf_selftest.elf",
+   "elf_sha256": "c45ea63c00f2a7b6f92392a67d9545a0842d62d2de602e50c68fb1a216e5c85a",
+   "arguments": [],
+   "export_sha256": "8d60514382448c9d0c63112180f4cf989409e8b6c41f79a8b566a45a3e2e90f1",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf512-425b4d0190f240f9",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 5865554,
+     "heartbeat": 2680707,
+     "spm_reads": 11182,
+     "spm_writes": 9760,
+     "hbm_bytes": 1029568,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 512,
+     "profile_code": "0x209",
+     "log_bytes": 1933,
+     "telemetry": true,
+     "spm_bridge_ops": 691,
+     "spm_lsq_ops": 4811
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "cf_selftest",
+     "checks": 160,
+     "failed": 0,
+     "pass": 1
+    }
+   ],
+   "oracle": [],
+   "messages": [],
+   "wall_seconds": 1487,
+   "same_program_as": {
+    "elf_sha256": "5236f29a5c2b48df30bc1ed174c522bb42eba934e8b98bd92cf6dea9f5a81319",
+    "differs_in": "source commit and build ID of the ABI stamp",
+    "judged_again": false
+   }
+  },
+  {
+   "case": "directed_cf_vec",
+   "mode": "cf",
+   "vlen_bits": 512,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "cf_vec.elf",
+   "elf_sha256": "f6ce85130cd1fbe4e4be53db40d82fbb5b7f9ecfa14ecfd97f38e831643ca901",
+   "arguments": [
+    "--result-gpa",
+    "0x8f000000",
+    "--result-size",
+    "0x80000",
+    "--max-cycles",
+    "8000000"
+   ],
+   "export_sha256": "8d60514382448c9d0c63112180f4cf989409e8b6c41f79a8b566a45a3e2e90f1",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf512-425b4d0190f240f9",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 1510911,
+     "heartbeat": 726313,
+     "spm_reads": 190,
+     "spm_writes": 126,
+     "hbm_bytes": 328768,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 512,
+     "profile_code": "0x209",
+     "log_bytes": 234,
+     "telemetry": true,
+     "spm_bridge_ops": 0,
+     "spm_lsq_ops": 291
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "directed",
+     "checks": 4,
+     "failed": 0,
+     "pass": 1
+    }
+   ],
+   "oracle": [],
+   "replay": [
+    {
+     "requested": [
+      "V-005/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 313,
+     "cases": 11,
+     "not_observable": [],
+     "failures": []
+    },
+    {
+     "requested": [
+      "V-006/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 313,
+     "cases": 11,
+     "not_observable": [],
+     "failures": []
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 365,
+   "same_program_as": {
+    "elf_sha256": "a7dc5c5bdcc3456defa4e3bfea38eba92894608d59ff38ebe832d98cd016e169",
+    "differs_in": "source commit and build ID of the ABI stamp",
+    "judged_again": false
+   }
+  },
+  {
+   "case": "directed_cf_bridge",
+   "mode": "cf",
+   "vlen_bits": 512,
+   "pass": true,
+   "simulator_exit": 0,
+   "elf": "cf_bridge.elf",
+   "elf_sha256": "1ff4e39408e84110724bc9569adcf4df4038cbe899d0d4d21cfb704ca2dc3e74",
+   "arguments": [
+    "--result-gpa",
+    "0x8f000000",
+    "--result-size",
+    "0x80000",
+    "--max-cycles",
+    "8000000"
+   ],
+   "export_sha256": "8d60514382448c9d0c63112180f4cf989409e8b6c41f79a8b566a45a3e2e90f1",
+   "fixups": {
+    "tt_id.sv": "70bd8808ea140ed3cbc84e7b8c9118cae1fcb799c705a0bcc6ba5518beb78975",
+    "tt_mask_fsm.sv": "5535dda8dcb39fd9434197cdf0553fa251d092bbac90229c61aef04061de079f"
+   },
+   "simulator": "cf512-425b4d0190f240f9",
+   "adapter": {
+    "cf_u50_soc_cells.sv": "4ce7b8343470bd01f510a5cffb574bff8e62cd86a6c41a376c0f8a32b8599ecb",
+    "cf_u50_tsi_host.sv": "99f958187f3603a066b935ff0c90305dea84cc4d5e5615718457e01ccbcdf1cc",
+    "cf_u50_ocelot_guest.sv": "bcb85734c1e39ef399c2dfd839ba32ed632686c241ebf26607a13130f68c7d0c"
+   },
+   "runs": [
+    {
+     "run": 0,
+     "ok": true,
+     "halted": false,
+     "status": 22,
+     "error_code": 0,
+     "mailbox_state": 2,
+     "exit_code": 0,
+     "cycles": 827201,
+     "heartbeat": 198591,
+     "spm_reads": 68,
+     "spm_writes": 50,
+     "hbm_bytes": 124480,
+     "fault_pc": "0x0",
+     "mcause": null,
+     "mepc": null,
+     "vlen_bits": 512,
+     "profile_code": "0x209",
+     "log_bytes": 240,
+     "telemetry": true,
+     "spm_bridge_ops": 74,
+     "spm_lsq_ops": 35
+    }
+   ],
+   "guest_summaries": [
+    {
+     "kind": "summary",
+     "prog": "directed",
+     "checks": 7,
+     "failed": 0,
+     "pass": 1
+    }
+   ],
+   "oracle": [],
+   "replay": [
+    {
+     "requested": [
+      "V-009/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 117,
+     "cases": 28,
+     "not_observable": [
+      "V-021/cp_non_allocating: number of HBM transactions of line 0x81900000",
+      "V-021/wb_write_around: number of HBM transactions of line 0x81910040"
+     ],
+     "failures": []
+    },
+    {
+     "requested": [
+      "V-012/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 117,
+     "cases": 28,
+     "not_observable": [
+      "V-021/cp_non_allocating: number of HBM transactions of line 0x81900000",
+      "V-021/wb_write_around: number of HBM transactions of line 0x81910040"
+     ],
+     "failures": []
+    },
+    {
+     "requested": [
+      "V-011/",
+      "O-11/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 117,
+     "cases": 28,
+     "not_observable": [
+      "V-021/cp_non_allocating: number of HBM transactions of line 0x81900000",
+      "V-021/wb_write_around: number of HBM transactions of line 0x81910040"
+     ],
+     "failures": []
+    },
+    {
+     "requested": [
+      "O-01/",
+      "O-02/",
+      "O-03/",
+      "O-04/",
+      "O-05/",
+      "O-06/",
+      "O-07/",
+      "O-08/",
+      "O-09/",
+      "O-10/",
+      "O-11/",
+      "O-12/"
+     ],
+     "exit": 0,
+     "verdict": "PASS",
+     "instructions": 117,
+     "cases": 28,
+     "not_observable": [
+      "V-021/cp_non_allocating: number of HBM transactions of line 0x81900000",
+      "V-021/wb_write_around: number of HBM transactions of line 0x81910040"
+     ],
+     "failures": []
+    }
+   ],
+   "messages": [],
+   "wall_seconds": 209,
+   "same_program_as": {
+    "elf_sha256": "03bdf123b14752ac645b796d96f71b6b47c65792b9f61a94d67293534fab5360",
+    "differs_in": "source commit and build ID of the ABI stamp",
+    "judged_again": false
+   }
+  }
+ ]
+}
