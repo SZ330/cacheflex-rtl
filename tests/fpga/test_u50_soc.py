@@ -952,6 +952,22 @@ def test_cosim_results_carry_to_a_restamped_image_only(tmp_path, monkeypatch, ne
         assert rec.read_text() == before
 
 
+def test_cosim_of_restarts_inside_a_beat_exists_up_to_vlen_256_only(tmp_path, monkeypatch, capsys):
+    """U50-V09b needs two registers in a 64-byte beat; a selection that leaves nothing to simulate is an error, not a pass."""
+    import soc_cosim
+    ran = []
+    monkeypatch.setattr(soc_cosim.run_soc_sim, "build", lambda *a: tmp_path / "exe")
+    monkeypatch.setattr(soc_cosim, "run_case", lambda a, prof, name, exe: ran.append((prof, name)) or {
+        "pass": True, "simulator_exit": 0, "oracle": [], "wall_seconds": 0, "messages": []})
+    base = ["--soc-root", str(tmp_path), "--images", str(tmp_path), "--oracle-bin", str(tmp_path / "o"), "--out", str(tmp_path / "out"),
+            "--cases", "vstart_in_beat", "--profiles"]
+    assert soc_cosim.main([*base, "bl_128,cf_128,bl_256,cf_256,bl_512,cf_2048"]) == 0
+    assert ran == [(p, "vstart_in_beat") for p in ("bl_128", "cf_128", "bl_256", "cf_256")]
+    with pytest.raises(SystemExit) as e:
+        soc_cosim.main([*base, "bl_512"])
+    assert e.value.code == 2 and "none of these cases" in capsys.readouterr().err
+
+
 def test_cosim_without_a_result_line_fails(tmp_path, monkeypatch):
     rc, e = _cosim(tmp_path, monkeypatch, "echo 'Assertion failed: Pipeline has hung.' >&2\nexit 134\n", [_NONE])
     assert rc == 1 and e["runs"] == [] and e["messages"] == ["Assertion failed: Pipeline has hung."]

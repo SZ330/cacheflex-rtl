@@ -1,12 +1,12 @@
 /*
  * u50_accept.c - U50 acceptance program (ENV=u50_board images only): the directed scalar and vector checks of
- * U50-C02, U50-V02..V06, U50-V09, U50-W01 and U50-W05 as raw results in the host-configured result buffer.
+ * U50-C02, U50-V02..V06, U50-V09, U50-V09b, U50-W01 and U50-W05 as raw results in the host-configured result buffer.
  *
  * The program decides nothing about the numbers.  It computes, exports the bytes (cf_app_export) and exits 0
  * when everything ran; host/src/u50_oracle.c regenerates the operands from the seed, recomputes every section
  * and gives the verdict (HOST-ORACLE-01).  The section contents are defined in host/include/u50_result_fmt.h.
  *
- * Parameters (cf_app.h): CF_ACCEPT_TESTS (bit mask of the groups below, default all), CF_ACCEPT_N (elements of
+ * Parameters (cf_app.h): CF_ACCEPT_TESTS (bit mask of the groups below, default T_ALL), CF_ACCEPT_N (elements of
  * the scalar / FMA / vector sections), CF_ACCEPT_COPY_N (64-bit elements of the load / store stream),
  * CF_INJECT_ERROR = k (flip one bit of the k-th exported section: the host must then reject the run),
  * CF_ACCEPT_FAULT = FAULT_* (after the selected sections, before the result image is closed, end the run the way a
@@ -24,6 +24,7 @@
 #define T_LSU 0x10u    /* U50-V06 */
 #define T_VSTART 0x20u /* stores with vstart != 0 (FPGA-BLCF-01) */
 #define T_LAYER 0x40u  /* U50-W05: attention, then a dense layer on its output */
+#define T_BEAT 0x80u   /* U50-V09b: stores that restart inside a 64-byte store beat, VLEN 128 and 256; not in T_ALL */
 #define T_ALL 0x7Fu
 
 #ifndef CF_PLATFORM_DRAM_SIZE
@@ -351,8 +352,8 @@ static void test_vec(size_t n, size_t vlenb) {
 }
 
 /* ---- stores that start inside a register group -------------------------------------------------------
- * Restarts at a register that does not start a 64-byte store beat (possible at VLEN 128 and 256 only) are left out:
- * the vector unit waits for ever for the registers it dropped from that beat (fpga/u50/README.md, limits). */
+ * Restarts at a register that does not start a 64-byte store beat (possible at VLEN 128 and 256 only) have their own
+ * section, test_beat: a vector unit without the fix waits for ever there and would take these results with it. */
 #if CF_TARGET_RVV
 #define VSTART_STORE(EEW, MASK)                                                                           \
   __asm__ volatile("vsetvli zero, %[m], e8, m1, ta, ma\n\tvle8.v v0, (%[p])\n\t"                         \
@@ -392,6 +393,73 @@ static void test_vstart(size_t vlenb) {
     }
   }
   out("vstart_store", U50_RB_VSTART, 1u, all, 4u * n, n, 0, 0, 0, 0, 0);
+}
+
+/* ---- stores that start inside a 64-byte beat (U50-V09b) ------------------------------------------------
+ * The cases are defined at VSTART_BEAT in u50_result_fmt.h.  Before Ocelot feb6947c the vector unit dropped the leading
+ * registers of the first beat and then waited for ever for the last one: this section ends in the host's timeout there. */
+#if CF_TARGET_RVV
+#define BEAT_ASM(STORE)                                                                                    \
+  __asm__ volatile("vsetvli zero, %[m], e8, m1, ta, ma\n\tvle8.v v0, (%[p])\n\t"                         \
+                   "vsetvli zero, %[g], e8, m8, ta, ma\n\tvle8.v v8, (%[p])\n\tvle8.v v16, (%[x])\n\t"  \
+                   "vsetvl zero, %[vl], %[vt]\n\tcsrw vstart, %[k]\n\t" STORE                            \
+                   :                                                                                       \
+                   : [m] "r"(vlenb), [g] "r"(g), [p] "r"(s), [x] "r"(idx), [vl] "r"(vl), [k] "r"(start),   \
+                     [vt] "r"((size_t)(0xC0u | e << 3 | lm)), [q] "r"(r), [st] "r"((size_t)1 << e)         \
+                   : "v0", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16", "v17", "v18", "v19", \
+                     "v20", "v21", "v22", "v23", "vl", "vtype", "memory")
+#define BEAT_MASK(STORE)                  \
+  if (masked) BEAT_ASM(STORE ", v0.t");   \
+  else BEAT_ASM(STORE)
+#define BEAT_EEW(INSN, ARGS)                              \
+  switch (e) {                                            \
+  case 0: BEAT_MASK(INSN "8.v v8, (%[q])" ARGS); break;   \
+  case 1: BEAT_MASK(INSN "16.v v8, (%[q])" ARGS); break;  \
+  case 2: BEAT_MASK(INSN "32.v v8, (%[q])" ARGS); break;  \
+  default: BEAT_MASK(INSN "64.v v8, (%[q])" ARGS); break; \
+  }
+#endif
+
+/* one store: elements of 2^e bytes, LMUL 2^lm, from element start to vl - 1, from s to r; the indices are as wide as the
+ * data, because the vector unit has an erratum with narrower ones (HW-SAFE-01) */
+static void beat_store(unsigned op, unsigned e, unsigned lm, size_t start, size_t vl, int masked, const uint8_t *s,
+                       uint8_t *r, const uint8_t *idx, size_t vlenb) {
+#if CF_TARGET_RVV
+  const size_t g = 8u * vlenb;
+  switch (op) {
+  case U50_BEAT_UNIT: BEAT_EEW("vse", ""); break;
+  case U50_BEAT_STRIDED: BEAT_EEW("vsse", ", %[st]"); break;
+  default: BEAT_EEW("vsuxei", ", v16"); break;
+  }
+#else
+  size_t i;
+  (void)op, (void)lm, (void)idx, (void)vlenb;
+  for (i = start; i < vl; i++)
+    if (!masked || (s[i / 8u] >> (i % 8u) & 1u)) __builtin_memcpy(r + (i << e), s + (i << e), (size_t)1 << e);
+#endif
+}
+
+static void test_beat(size_t vlenb) {
+  const size_t g = 8u * vlenb, n = U50_BEAT_CASES * g;
+  uint8_t *s = (uint8_t *)alloc(n), *r = (uint8_t *)alloc(n), *idx = (uint8_t *)alloc(g);
+  size_t i, c = 0;
+  unsigned op, e, lm, q, v;
+  for (i = 0; i < n; i += 8u) *(uint64_t *)(void *)(s + i) = stream(i / 8u);
+  for (i = 0; i < n; i++) r[i] = (uint8_t)~s[i];
+  for (op = 0; op < U50_BEAT_OPS; op++)
+    for (e = 0; e < 4u; e++) {
+      const size_t m = vlenb >> e;
+      for (i = 0; i < g; i++) idx[i] = i & (((size_t)1 << e) - 1u) ? 0u : (uint8_t)i; /* element k: offset k * 2^e < 256 */
+      for (lm = op == U50_BEAT_UNIT ? 1u : 3u; lm <= 3u; lm++)
+        for (q = 1; q < 1u << lm; q++)
+          for (v = 0; v < 4u; v++) {
+            const size_t later = v & 1u;
+            if (op != U50_BEAT_UNIT && v != q % 4u) continue;
+            beat_store(op, e, lm, q * m + later, (m << lm) - later * (m / 4u), (v & 2u) != 0u, s + c * g, r + c * g, idx, vlenb);
+            c++;
+          }
+    }
+  out("vstart_in_beat", U50_RB_VSTART_BEAT, 1u, r, n, c, g, 0, 0, 0, 0);
 }
 
 /* ---- attention followed by a dense layer --------------------------------------------------------------- */
@@ -481,6 +549,7 @@ int main(void) {
   if (tests & T_LSU) test_lsu(copy_n);
   if (tests & T_VSTART) test_vstart(vlenb);
   if (tests & T_LAYER) ok = test_layer();
+  if (tests & T_BEAT) test_beat(vlenb);
   if (fault) end_badly(fault);
   if (ok) cf_app_export_end();
   cf_printf("CFRES {\"kind\":\"summary\",\"prog\":\"u50_accept\",\"sections\":%u,\"computed\":%d}\n", g_sections, ok);

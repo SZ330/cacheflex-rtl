@@ -65,6 +65,7 @@ CASES = OrderedDict([
     ("accept_new_params", accept(3, extra=["--runs", "2", "--param2", "CF_ACCEPT_TESTS=1", "--param2", "CF_ACCEPT_N=333"],
                                  runs=[ALL[:2], ALL[:1]])),
     ("vstart", accept(0x20, ALL[5:6])),
+    ("vstart_in_beat", accept(0x80, ("vstart_in_beat",), max_vlen=256)),
     ("fault_illegal", fault(1, "trap", mcause=2)),
     ("fault_access", fault(2, "trap", mcause=5)),
     ("fault_privilege", fault(3, "trap", mcause=2)),
@@ -279,6 +280,10 @@ def main(argv=None) -> int:
         if not a.record:
             ap.error("--carry-from needs --record")
         return carry(a)
+    jobs = [(p, c) for p in profs for c in names
+            if CASES[c].get("only", p[:2]) == p[:2] and int(p.split("_")[1]) <= CASES[c].get("max_vlen", 1 << 20)]
+    if not jobs:
+        ap.error("none of these cases exists for these profiles")
     exes = {p: run_soc_sim.build(p.split("_")[0], int(p.split("_")[1]), (a.soc_root / p).resolve(), a.threads) for p in profs}
 
     def one(job):
@@ -290,7 +295,7 @@ def main(argv=None) -> int:
         return e["pass"]
 
     with ThreadPoolExecutor(a.parallel) as pool:
-        return 0 if all(list(pool.map(one, [(p, c) for p in profs for c in names if CASES[c].get("only", p[:2]) == p[:2]]))) else 1
+        return 0 if all(list(pool.map(one, jobs))) else 1
 
 
 if __name__ == "__main__":
