@@ -190,9 +190,10 @@ Four things about this platform and Vitis 2025.1 that `link_u50.py` and the kern
 * With `--kernel_frequency 50` `v++` constrains the kernel at 100 MHz.  `tcl/link_kernel_clock.tcl`, a hook before `opt_design`, sets
   the stated clock and stops the link when it is not in force.  XRT programs the clock that the `.xclbin` lists, which is 50 MHz.
 * The first flip-flop of the platform that samples a kernel's `interrupt` has no ASYNC_REG property, so `report_cdc` finds a CDC-2
-  (Warning) there for every kernel, and BUILD-07b accepts none.  The pin is optional for Vitis, no specification or contract has it,
-  and the host polls STATUS and IRQ_STATUS: `cacheflex_top` has no interrupt pin.  The shell keeps its output for Flow B, driven by a
-  register.
+  (Warning) there for every kernel, and BUILD-07b accepts none.  `cacheflex_top` therefore has no interrupt pin, which
+  U50_FPGA_HOST_SPEC section 2 leaves optional in Flow A.  The host polls `STATUS` until DONE or FAULT with BUSY clear, reads
+  `IRQ_STATUS` (RW1C) after that for the receipt, and gives no `START` while BUSY is set.  The shell keeps its registered
+  `interrupt` output for Flow B.
 
 [platform/](platform/) holds the `platforminfo` of the U50 platform: 351,840 + 353,680 LUTs in SLR0 + SLR1, so the base_5 budgets
 used here (351K + 353K) are right.
@@ -228,11 +229,12 @@ fields and descending store strides; `START` answers `0x02` to an image or a res
 run-parameter page; and both variants take the store buffer from the pin.  VLEN 1024 and 2048 were not built again, because the
 earlier kernels were already too large: their receipts are BLOCKED and name the earlier ones.
 
-* **The card tests do not cover every restart of a vector store.**  The pinned Ocelot restarts a store at any element
-  (HW-SAFE-01 item 3; RTL simulation in `results/phase2/vstart_rvv/`).  `u50_accept` restarts stores only at registers that begin a
-  64-byte beat, so a PASS of FPGA-HW-06 does not certify RVV demand paging.  That still needs masked and unmasked regular stores
-  that pass on the BL and the CF bitstream at VLEN 128 and 256 with `vstart` in a register after the first of its beat (`e8`/`m8`,
-  `vstart=32`, `vl>32`); no program of the bundle does that.  Scalar Linux does not need it.
+* **RVV demand paging needs U50-V09b, a card test of its own.**  The pinned Ocelot restarts a store at any element (HW-SAFE-01
+  item 3; RTL simulation in `results/phase2/vstart_rvv/`).  FPGA-HW-06 restarts stores only at registers that begin a 64-byte beat,
+  so its PASS does not certify demand paging.  The section `vstart_in_beat` of `u50_accept` (`CF_ACCEPT_TESTS=0x80`, not part of
+  the default) restarts unit-stride, strided and indexed stores of every element width in the registers after the first, masked
+  and not, on BL and CF at VLEN 128 and 256, among them `e8`/`m8` with `vstart=32` and `vl>32`; the host oracle recomputes every
+  byte.  U50-LNX-04 and U50-LNX-05 are not run before it has passed.  G5 and scalar Linux do not need it.
 * An earlier bundle, or an `.xo` of `/workspace/cacheflex_u50_artifacts/`, still has the old store buffer: a store that restarts
   inside a beat can wait forever there.
 
