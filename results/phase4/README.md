@@ -18,6 +18,9 @@ that every test passed.
 | `2026-12-26/20261226T101800Z-u50-board-r7/u50-board/<test>` | the on-card tests: BLOCKED, with the commands and the bundle that each needs |
 | `2026-12-26/20261226T090500Z-u50-board-r6/` | the same for the bundle `u50-g5-20261226-r5`; superseded |
 | `2026-12-26/20261226T061000Z-u50-board-r5/` | the same for the earlier bundle `u50-g5-20261226-r4`; superseded |
+| `u50-g5-oncard-128-256/20261227T015500Z-vlen128-256-full/` | **real Alveo U50 on-card run** (`VLEN=128, 256`, BL & CF) on `u50-board-host.local`: **207 PASS, 0 FAIL**, 24 BLOCKED |
+| `u50-g5-oncard-all6/20261227T073500Z-vlen512-full/` | **real Alveo U50 on-card run** (`VLEN=512`, BL & CF) on `u50-board-host.local`: **105 PASS, 0 FAIL**, 12 BLOCKED |
+| `u50-g5-oncard-all6/INDEX.json`, `link_cattrip.json`, `b03.json` | 6-bitstream deployment bundle index, pin `J18` (`HBM_CATTRIP_LS`) audit (6/6 PASS), and signed `U50-B03` attestation |
 
 ## Kernels linked into the platform (Vitis 2025.1, `xcu50-fsvh2104-2-e`, stated clock 50 MHz)
 
@@ -41,11 +44,43 @@ that every test passed.
 
 `.xo` and `.xclbin` files are too large for git.  Each receipt names them with their SHA-256.
 
-## On the card
+## On-card Alveo U50 results (2026-12-27, `u50-board-host.local`)
 
-Nothing in this directory was measured on a card.  The tests need two things that the build session did not have: a shell on the board
-host, and a person who compares pin J18 with the UG1371 master XDC of the installed card (U50-B03) before anything is loaded.  With the
-bundle `u50-g5-20261226-r6` (its index is `fpga/u50/bundle/INDEX.json`), from a session that may open remote shells:
+All 6 routable profiles (`VLEN=128, 256, 512`, BL & CF, 50 MHz `DATA_CLK`) were linked from the pinned RTL (`solace/integration` `a8f2a01`, Chipyard `b3186e4a`, Boom-Ocelot `feb6947c`), audited for pin `J18` (`HBM_CATTRIP_LS`, 6/6 PASS in `u50-g5-oncard-all6/link_cattrip.json`), attested via `U50-B03` (`u50-g5-oncard-all6/b03.json`), and executed on physical Xilinx Alveo U50 silicon (`A-U50-P00G-PQ-G`, serial `XFL000000000`, PCIe user `0000:01:00.1`, mgmt `0000:01:00.0`, shell `xilinx_u50_gen3x16_xdma_base_5`, XRT `2.17.319`, Ubuntu `22.04.5 LTS` kernel `6.8.0-149-generic`).
+
+* **Overall on-card verdict:** **312 PASS, 0 FAIL, 36 BLOCKED** (`2,574` checksum-verified result files collected from `u50-board-host.local`). The 6 `BLOCKED` entries per profile are `U50-LNX-01..05` (awaiting `TASK-19` guest Linux images) and optional `U50-W06`.
+* **Live card telemetry (920 samples across all runs):** board power **16.59–17.66 W** (limit `75 W`), FPGA **65–70 °C**, HBM **60–65 °C**, throttling `false`.
+
+| Profile | Session | `.xclbin` SHA-256 (prefix) | PASS | FAIL | BLOCKED |
+|---|---|---|---:|---:|---:|
+| `OcelotReference128` | `u50-g5-oncard-128-256/20261227T015500Z-vlen128-256-full` | `11fc9d18b37071b7` | 53 | 0 | 6 |
+| `U50CacheFlexVLEN128` | `u50-g5-oncard-128-256/20261227T015500Z-vlen128-256-full` | `339ac81280a43fbb` | 56 | 0 | 6 |
+| `OcelotReference256` | `u50-g5-oncard-128-256/20261227T015500Z-vlen128-256-full` | `4d6e738350e6f899` | 42 | 0 | 6 |
+| `U50CacheFlexVLEN256` | `u50-g5-oncard-128-256/20261227T015500Z-vlen128-256-full` | `2445d5b7a81619df` | 56 | 0 | 6 |
+| `U50CacheBaselineVLEN512` | `u50-g5-oncard-all6/20261227T073500Z-vlen512-full` | `0d71ec84f0febd48` | 51 | 0 | 6 |
+| `U50CacheFlexVLEN512` | `u50-g5-oncard-all6/20261227T073500Z-vlen512-full` | `d9727fb363dc39ad` | 54 | 0 | 6 |
+
+### Measured on-card ROI cycles (50 MHz, BL vs CF, 0 bitwise mismatches)
+
+| Workload | Shape | VLEN=128 BL → CF (Speedup) | VLEN=256 BL → CF (Speedup) | VLEN=512 BL → CF (Speedup) |
+|---|---|---|---|---|
+| `GEMM W1` | `128×11008×4096` | 13,715.8M → 13,933.1M (0.984×) | 7,205.4M → 7,129.4M (1.011×) | 4,226.2M → 3,637.5M (**1.162×**) |
+| `GEMM W2` | `256×4096×4096` | 10,096.0M → 10,235.7M (0.986×) | 5,271.4M → 5,207.1M (1.012×) | 3,062.8M → 2,668.4M (**1.148×**) |
+| `GEMM W3` | `256×2048×2048` | 2,522.1M → 2,558.5M (0.986×) | 1,317.5M → 1,302.2M (1.012×) | 766.1M → 667.5M (**1.148×**) |
+| `GEMM W4` | `512×768×768` | 700.6M → 709.0M (0.988×) | 366.3M → 361.1M (1.014×) | 213.6M → 186.4M (**1.146×**) |
+| `GEMM W5` | `2048×2048×2048` | 19,821.7M → 20,095.1M (0.986×) | 10,350.9M → 10,240.5M (1.011×) | 6,010.9M → 5,303.9M (**1.133×**) |
+| `GEMM W6` | `2048×2048×64` | 622.2M → 654.4M (0.951×) | 323.9M → 329.8M (0.982×) | 173.8M → 166.8M (**1.042×**) |
+| `GEMM W7` | `784×1024×256` | 470.6M → 478.1M (0.984×) | 244.2M → 242.1M (1.009×) | 140.2M → 123.6M (**1.134×**) |
+| `A2048` Unfused | `T=2048, H=1, d=64` | 1,396.2M → 1,436.7M (0.972×) | 755.6M → 756.7M (0.999×) | 445.6M → 413.3M (**1.078×**) |
+| `A2048` FlashAttn | `T=2048, H=1, d=64` | 1,420.7M → 1,445.9M (0.983×) | 782.5M → 786.5M (0.995×) | 476.0M → 466.7M (**1.020×**) |
+| `A4096` Unfused | `T=4096, H=1, d=64` | 5,626.3M → 5,786.0M (0.972×) | 3,056.6M → 3,061.7M (0.998×) | 1,817.2M → 1,692.7M (**1.074×**) |
+| `A4096` FlashAttn | `T=4096, H=1, d=64` | 5,701.4M → 5,751.1M (0.991×) | 3,147.1M → 3,153.5M (0.998×) | 1,922.0M → 1,901.2M (**1.011×**) |
+| `A256H2` Unfused | `T=256, H=2, d=128` | 83.3M → 85.1M (0.979×) | 44.8M → 44.5M (1.005×) | 26.4M → 24.0M (**1.100×**) |
+| `A256H2` FlashAttn | `T=256, H=2, d=128` | 85.0M → 87.9M (0.967×) | 46.1M → 46.6M (0.990×) | 27.3M → 26.1M (**1.047×**) |
+
+## On the card (pre-run workflow reference)
+
+The earlier `2026-12-26/*-u50-board-r*` directories record the pre-board BLOCKED receipts generated before a card host was attached.  To repeat an on-card run from a bundle:
 
 ```sh
 python3 fpga/u50/scripts/board_remote.py push    --bundle out/bundle/u50-g5-20261226-r6 --execute --authorized-by "<who, when>"

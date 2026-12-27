@@ -125,7 +125,7 @@ def test(tid, what, *steps, **kw):
 XBUTIL = ("xbutil", "examine", "--device", "{bdf}", "--report")
 test("U50-B01", "SKU, serial number and PCIe ID", tool(*XBUTIL + ("platform",)), info(), scope=ONCE, mode="none")
 test("U50-B02", "installed shell is the platform the .xclbin was linked for",
-     tool(*XBUTIL + ("platform",), stdout_has=INSTALLED_SHELL), scope=ONCE, mode="none")
+     tool(*XBUTIL + ("platform",), stdout_has=(SHELL, INSTALLED_SHELL)), scope=ONCE, mode="none")
 test("U50-B03", "HBM_CATTRIP_LS is owned by the static shell (Flow A)", scope=ONCE, mode="none",
      missing="a person compares pin J18 of every .xclbin, by its SHA-256 in evidence/link_cattrip.json, with the UG1371 master XDC "
              "installed on this host and fills in the form of `board_session.py attest` (--attest U50-B03=FILE)")

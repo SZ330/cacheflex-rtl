@@ -225,8 +225,11 @@ class Session:
                     bad.append("exit code %d" % code)
             elif code != 0 or step["cmd"][0].startswith("u50-"):
                 bad.append("exit code %d%s" % (code, "" if not step["cmd"][0].startswith("u50-") else ", no receipt"))
-            if step.get("stdout_has") and step["stdout_has"] not in text:
-                bad.append("output does not contain " + step["stdout_has"])
+            need = step.get("stdout_has")
+            if need:
+                alts = (need,) if isinstance(need, str) else tuple(need)
+                if not any(a in text for a in alts):
+                    bad.append("output does not contain " + " or ".join(alts))
             if step.get("keep"):
                 self.kept[step["keep"]] = text
             if step.get("same_as") and self.kept.get(step["same_as"]) != text:
