@@ -274,6 +274,24 @@ extern "C" int u50_xrt_impl_open(const char *args, void **ctx, const u50_backend
     x->bos.resize(U50_HBM_GUEST_PCS);
     cfg->host_reg_base = x->reg_base;
     cfg->dram_size = CF_MM_DRAM_SIZE_U50_BOARD;
+    cfg->core_clock_hz = 50000000ull; /* 50 MHz U50 kernel clock; overridden by platform DATA_CLK if reported */
+    try {
+        std::string pl = x->dev.get_info<xrt::info::device::platform>();
+        char perr[128];
+        u50_json_t *jp = u50_json_parse(pl.data(), pl.size(), perr, sizeof(perr));
+        u50_json_t *arr = u50_jget(jp, "platforms");
+        if (arr && arr->type == U50_J_ARR && arr->n > 0) {
+            u50_json_t *clks = u50_jget(arr->items[0], "clocks");
+            for (size_t i = 0; clks && clks->type == U50_J_ARR && i < clks->n; i++) {
+                const char *id = u50_jgetstr(clks->items[i], "id");
+                double mhz = json_num(u50_jget(clks->items[i], "freq_mhz"));
+                if (id && strcmp(id, "DATA_CLK") == 0 && mhz > 0 && mhz < 150.0)
+                    cfg->core_clock_hz = (uint64_t)(mhz * 1e6);
+            }
+        }
+        u50_json_free(jp);
+    } catch (...) {
+    }
     *ops = &g_xrt_ops;
     *ctx = x.release();
     return U50_OK;
