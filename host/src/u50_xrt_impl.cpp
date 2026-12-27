@@ -229,7 +229,6 @@ int x_full_reset(void *ctx) {
         x->bos.clear();
         x->bos.resize(U50_HBM_GUEST_PCS);
         x->window_known = 0;
-        x->ip.reset(new xrt::ip(x->dev, x->uuid, x->kernel));
     } catch (...) {
         return U50_E_AXI;
     }
