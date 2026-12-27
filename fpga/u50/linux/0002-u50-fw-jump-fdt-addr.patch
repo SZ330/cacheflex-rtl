@@ -1,0 +1,12 @@
+--- a/firmware/fw_base.S
++++ b/firmware/fw_base.S
+@@ -241,6 +241,9 @@
+ #ifdef FW_FDT_PATH
+ 	/* Override previous arg1 */
+ 	lla	a1, fw_fdt_bin
++#elif defined(FW_JUMP_FDT_ADDR)
++	/* CacheFlex U50: host loaded DTB at FW_JUMP_FDT_ADDR (0x88000000) */
++	li	a1, FW_JUMP_FDT_ADDR
+ #endif
+ 
+ 	/*

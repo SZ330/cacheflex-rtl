@@ -20,6 +20,7 @@ that every test passed.
 | `2026-12-26/20261226T061000Z-u50-board-r5/` | the same for the earlier bundle `u50-g5-20261226-r4`; superseded |
 | `u50-g5-oncard-128-256/20261227T015500Z-vlen128-256-full/` | **real Alveo U50 on-card run** (`VLEN=128, 256`, BL & CF) on `u50-board-host.local`: **207 PASS, 0 FAIL**, 24 BLOCKED |
 | `u50-g5-oncard-all6/20261227T073500Z-vlen512-full/` | **real Alveo U50 on-card run** (`VLEN=512`, BL & CF) on `u50-board-host.local`: **105 PASS, 0 FAIL**, 12 BLOCKED |
+| `u50-g5-oncard-all6/20261227T101800Z-u50-linux-all6/` | **real Alveo U50 live RV64 Linux 6.2 boot & `/dev/cacheflex` suite** across all 6 bitstreams (9 boot configs: `linux_bl`, `linux_cf_disabled`, `linux_cf_enabled`): **9/9 PASS** |
 | `u50-g5-oncard-all6/INDEX.json`, `link_cattrip.json`, `b03.json` | 6-bitstream deployment bundle index, pin `J18` (`HBM_CATTRIP_LS`) audit (6/6 PASS), and signed `U50-B03` attestation |
 
 ## Kernels linked into the platform (Vitis 2025.1, `xcu50-fsvh2104-2-e`, stated clock 50 MHz)
@@ -77,6 +78,26 @@ All 6 routable profiles (`VLEN=128, 256, 512`, BL & CF, 50 MHz `DATA_CLK`) were 
 | `A4096` FlashAttn | `T=4096, H=1, d=64` | 5,701.4M → 5,751.1M (0.991×) | 3,147.1M → 3,153.5M (0.998×) | 1,922.0M → 1,901.2M (**1.011×**) |
 | `A256H2` Unfused | `T=256, H=2, d=128` | 83.3M → 85.1M (0.979×) | 44.8M → 44.5M (1.005×) | 26.4M → 24.0M (**1.100×**) |
 | `A256H2` FlashAttn | `T=256, H=2, d=128` | 85.0M → 87.9M (0.967×) | 46.1M → 46.6M (0.990×) | 27.3M → 26.1M (**1.047×**) |
+
+### Live RV64 Linux 6.2 boot & `/dev/cacheflex` on physical Alveo U50 (`u50-g5-oncard-all6/20261227T101800Z-u50-linux-all6`)
+
+Using the exact same 6 signed-off `.xclbin` bitstreams (no FPGA rebuild) plus the software-only OpenSBI MEM-MAP-1 mailbox console/reset backend (`fpga/u50/linux/0001-u50-mailbox-console-reset.patch`, `0002-u50-fw-jump-fdt-addr.patch`) and `TASK-19`'s `bundle_90034efb2d39` Linux 6.2.0-cacheflex `Image` + `initramfs.cpio` + `cacheflex.ko`:
+
+* **All 9/9 boot configurations passed** (`kernel_banner_seen=true`, `pid1_seen=true`, `panic_seen=false`, clean `poweroff -f` with `exit_code=0`, `@@CF DONE` / `@@CF POWEROFF`, **~3.15–3.20 s** wall time per full boot + test suite at 50 MHz, **16.7–17.0 W**, FPGA **64 °C**).
+* On all 3 `linux_bl` and 3 `linux_cf_disabled` boots: `cf_hello` (static & dynamic), `cf_lnx_sys` (25/25: timers, signals, VM, fork/exec, preemption), `cf_rvv_probe`, `cf_gemm`, `cf_attention`, `cf_l2bench`, and `cf_uapi_test` (32/32 fail-closed + 30/30 `DIAG_SWMODEL`) all passed with `STATUS.SPM_ENABLED=false` and `spm_ops=0`.
+* On all 3 `linux_cf_enabled` boots (`VLEN=128, 256, 512` CF): OpenSBI delegated `spm_fault` (cause 24) to S-mode (`medeleg[24]=1`), Linux probed real CacheFlex hardware (`hw=present`, `hw_vlenb=16/32/64`), `/dev/cacheflex` loaded `backend=hw` and executed **425 real hardware SPM ops**, **385 bridge transfers**, **17–18 SPM context switches**, and **1 preserve-spill** with `STATUS.SPM_ENABLED=true`, while verifying user-mode SPM instructions (3/3) and CSRs 0x5c0..0x5c4 (10/10) raise `SIGILL`.
+
+| Profile | Boot Mode | Verdict | Cycles (50 MHz) | Wall | `hw_vlenb` | `STATUS.SPM_ENABLED` | HW `spm_ops` | SPM `ctx_save` | Power / Temp |
+|---|---|---|---:|---:|---:|---|---:|---:|---|
+| `OcelotReference128` | `linux_bl` | **PASS** | 159,129,769 | 3.18 s | 16 | `false` | 0 | 0 | 16.7 W / 64 °C |
+| `U50CacheFlexVLEN128` | `linux_cf_disabled` | **PASS** | 159,512,950 | 3.20 s | 16 | `false` | 0 | 0 | 16.7 W / 64 °C |
+| `U50CacheFlexVLEN128` | `linux_cf_enabled` | **PASS** | 157,413,274 | 3.15 s | 16 | `true` | 425 | 17 | 16.7 W / 64 °C |
+| `OcelotReference256` | `linux_bl` | **PASS** | 159,025,913 | 3.18 s | 32 | `false` | 0 | 0 | 16.8 W / 64 °C |
+| `U50CacheFlexVLEN256` | `linux_cf_disabled` | **PASS** | 159,514,179 | 3.20 s | 32 | `false` | 0 | 0 | 16.8 W / 64 °C |
+| `U50CacheFlexVLEN256` | `linux_cf_enabled` | **PASS** | 157,373,879 | 3.15 s | 32 | `true` | 425 | 17 | 16.8 W / 64 °C |
+| `U50CacheBaselineVLEN512` | `linux_bl` | **PASS** | 159,026,119 | 3.18 s | 64 | `false` | 0 | 0 | 17.0 W / 64 °C |
+| `U50CacheFlexVLEN512` | `linux_cf_disabled` | **PASS** | 159,455,427 | 3.19 s | 64 | `false` | 0 | 0 | 17.0 W / 64 °C |
+| `U50CacheFlexVLEN512` | `linux_cf_enabled` | **PASS** | 157,283,748 | 3.15 s | 64 | `true` | 425 | 18 | 17.0 W / 64 °C |
 
 ## On the card (pre-run workflow reference)
 
