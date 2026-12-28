@@ -127,6 +127,12 @@ static u64 vl_of(int i) {
   u64 sew = (VT[i].vtype >> 3) & 7, lmul = VT[i].vtype & 7;      // only integral LMUL uses VLMAX here
   return ((u64)cf_vlenb >> sew) << lmul;
 }
+static u64 live_vstart(void) {
+  unsigned long old = cf_v_enable();
+  u64 v = csr_read(CF_CSR_VSTART);
+  cf_v_restore_status(old);
+  return v;
+}
 static void round_trips(const char *what, int reps) {
   // offsets of the struct: 0 = kzalloc (data at 32 mod 64), 32 = 64 B aligned data, 8, page crossing
   const u64 off[4] = {0, 32, 8, PG - 32 - 24};
@@ -142,7 +148,9 @@ static void round_trips(const char *what, int reps) {
           cf_vrestore(va_vs(0, off[o]));
           if (cold) sfence();
           cf_vsave(va_vs(1, off[o]));
+          u64 live = live_vstart();                     // fork and signal delivery go on with the registers they saved
           same_vs(what, pa_vs(0, off[o]), pa_vs(1, off[o]));
+          P1_CHECK(live == vstart, "%s step %lu: the save left vstart = %lu, it was %lu", what, step, live, vstart);
         }
 }
 static void s_micro(void) { round_trips("micro", 1); }
