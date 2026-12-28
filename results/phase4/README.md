@@ -23,6 +23,8 @@ that every test passed.
 | `u50-g5-oncard-all6/20261227T101800Z-u50-linux-all6/` | **real Alveo U50 live RV64 Linux 6.2 boot & `/dev/cacheflex` suite** across all 6 bitstreams (9 boot configs: `linux_bl`, `linux_cf_disabled`, `linux_cf_enabled`): **9/9 PASS** |
 | `u50-g5-oncard-all6/INDEX.json`, `link_cattrip.json`, `b03.json` | 6-bitstream deployment bundle index, pin `J18` (`HBM_CATTRIP_LS`) audit (6/6 PASS), and signed `U50-B03` attestation |
 | `u50-linux-rvv/rtl_sim/<run>` | the LINUX_RVV guest and its vector save and restore code on the RTL: no on-card result ([README](u50-linux-rvv/README.md)) |
+| `2026-12-28/20261228T163000Z-u50-bundle-r7/INDEX.json` | index of the deployment bundle `u50-linux-20261228-r7`: the six `.xclbin` files of the on-card runs, the LINUX_RVV guest, the bare-metal images, the board programs; SHA-256 per file |
+| `2026-12-28/20261228T163000Z-u50-board-r8/u50-board/<test>` | the on-card tests of that bundle: BLOCKED, nothing of it has run on a card yet |
 
 ## Kernels linked into the platform (Vitis 2025.1, `xcu50-fsvh2104-2-e`, stated clock 50 MHz)
 
@@ -119,3 +121,27 @@ Without `--execute` each line only prints its commands.  `run` loads only `.xclb
 the filled-in form ([fpga/u50/board/README.md](../../fpga/u50/board/README.md)), and stops at 75 W, at a temperature limit and when
 telemetry is lost.  Guest Linux with RVV (U50-LNX-04 and -05) waits for a PASS of U50-V09b on BL and on CF at every width up to its own.  `collect` writes to
 `results/phase4/<bundle id>/<session>/`.
+
+### Guest Linux with RVV: bundle `u50-linux-20261228-r7`
+
+The same steps with `--bundle out/t27/bundle/u50-linux-20261228-r7`.  Its `.xclbin` files and its audit of pin J18 are those that
+`u50-g5-oncard-all6/b03.json` was signed for, so on the board host that signed it the form can be used again; `board_session.py` checks
+it and refuses it if the master XDC it names has gone or changed.  On the board host, in the unpacked bundle:
+
+```sh
+python3 board_session.py check
+python3 board_session.py build
+python3 board_session.py run --device 0000:01:00.1 --mgmt 0000:01:00.0 --out linux-1 --vlens 128,256,512 --attest U50-B03=b03.json \
+    --tests U50-B01,U50-B02,U50-B03,U50-B04,U50-B05,U50-B06,U50-B07,U50-B08,U50-V09b,U50-LNX-01,U50-LNX-02,U50-LNX-03,U50-LNX-04,U50-LNX-05
+```
+
+The bundle files are not in git.  They are made again from the images of `sw` and `experiments/u50_rvv` (`ENV=u50_board`), the guest of
+`linux/rvv/build_rvv_guest.py` and the six `.xclbin` files:
+
+```sh
+python3 fpga/u50/scripts/make_bundle.py make --bundle-id <id> --images <dir> --linux <guest bundle> --xclbin <dir> \
+    --cattrip results/phase4/u50-g5-oncard-all6/link_cattrip.json --index <INDEX.json> --out <dir>
+```
+
+`fpga/u50/bundle/INDEX.json` and the readiness matrix still name the bundle `u50-g5-20261226-r6`: `board_receipts.py matrix` refuses the
+BUILD-07b receipts of `20261225T180000Z-u50-soc-r6`, whose `.xo` and `.xclbin` files are no longer on this host.
