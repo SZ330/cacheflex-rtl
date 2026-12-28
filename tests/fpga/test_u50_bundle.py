@@ -4,9 +4,11 @@ No card is needed: the runner is driven by stand-in tools that write the receipt
 u50-* command line goes through the real host CLI on the mock device, which refuses to run RISC-V code but only after it
 has accepted the command, the image, its manifest and the buffers.
 """
+import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -14,12 +16,14 @@ import pytest
 
 import fpga_harness as h
 import link_standins as si
+import linux_boot_console as boots
 
 sys.path.insert(0, str(h.U50 / "board"))
 sys.path.insert(0, str(h.SCRIPTS))
 import board_plan as plan  # noqa: E402
 import board_session as session  # noqa: E402
 import cattrip_gate as gate  # noqa: E402
+import linux_guest  # noqa: E402
 import make_bundle  # noqa: E402
 
 GOOD_TELEMETRY = {"rc": "OK", "valid": True, "board_power_w": 21, "fpga_temp_c": 44, "hbm_temp_c": 41}
@@ -102,6 +106,16 @@ elif "cf_selftest" in params or "--output" in a:
     if "--output" in a:
         open(opt("--output"), "w").write("log of " + tid)
     open(opt("--console-out"), "w").write('CFRES {"kind":"summary","failed":0,"pass":1}\n')
+elif "/linux/" in opt("--manifest"):          # no host oracle: BLOCKED even when the boot went well
+    sys.path.insert(0, %r)
+    import linux_boot_console as boots
+    prof, mode, tests = os.path.basename(opt("--manifest")).split(".")[:3]
+    text = boots.console(mode, tests, next(v for v in (2048, 1024, 512, 256, 128) if prof.endswith(str(v))), rules.get("fail"))
+    for old, new in rules.get("console", {}).items():
+        text = text.replace(old, new)
+    open(opt("--console-out"), "w").write(text)
+    r["status"], code = "BLOCKED", 2
+    r["measurements"]["counters"]["spm_reads"] = 510 if mode == "linux_cf_enabled" else 0
 elif "CF_ACCEPT_FAULT=5" in params:
     r["status"], code, run["mailbox"]["exit_code"] = "FAIL", 1, 7
 elif "CF_ACCEPT_FAULT=4" in params and tid == "HOST-T09" or tid == "U50-S14":
@@ -132,7 +146,7 @@ for key, change in rules.get("change", {}).items():
             o[last] = v
 json.dump([r] * int(opt("--repeat") or 1), open(opt("--receipt"), "w"))
 sys.exit(code)
-""" % (sys.executable, GOOD_TELEMETRY)
+""" % (sys.executable, GOOD_TELEMETRY, str(h.REPO_ROOT / "tests/fpga"))
 
 
 # replay.py has its own tests (test_u50_directed.py); this one checks what the session hands it
@@ -181,6 +195,12 @@ def card(tmp_path, monkeypatch):
         x = root / "xclbin" / f"{p}.xclbin"
         x.write_text(p)
         files.append({"path": f"xclbin/{p}.xclbin", "sha256": session.sha256(x), "transfer": True})
+    for name in sorted({w[len("{linux}"):] for t in plan.T.values() for s in t["steps"] for w in s["cmd"] if w.startswith("{linux}")}):
+        for _, _, p in plan.order():
+            x = root / f"guest/linux/{p}{name}"
+            x.parent.mkdir(parents=True, exist_ok=True)
+            x.write_text(x.name)
+            files.append({"path": str(x.relative_to(root)), "sha256": session.sha256(x), "transfer": True})
     files.append({"path": "kernels/x", "sha256": "0", "transfer": False})     # stays on the build host
     audit, xdc = root / gate.AUDIT_FILE, tmp_path / "u50_master.xdc"
     audit.parent.mkdir()
@@ -239,7 +259,7 @@ def card(tmp_path, monkeypatch):
 
 
 def test_a_whole_width(card):
-    assert card.run() == 2                                       # tests without a board program stay BLOCKED
+    assert card.run() == 2                                       # tests without a board program stay BLOCKED (U50-W06)
     for prof, mode in (("OcelotReference128", "bl"), ("U50CacheFlexVLEN128", "cf")):
         st = card.status(prof)
         want = {t for t in plan.T if plan.applies(t, 128, mode) and (mode == "bl" or plan.T[t]["scope"] == plan.PER_WIDTH)}
@@ -394,13 +414,11 @@ def test_attest_takes_a_file(card, capsys):
     assert card.calls() == []
 
 
-def test_linux_with_rvv_needs_the_restarts_within_a_beat(card, monkeypatch):
+def test_linux_with_rvv_needs_the_restarts_within_a_beat(card):
     """VERIFICATION_SPEC section 5: U50-V09b comes before U50-LNX-04 and 05; Gate G5 and scalar Linux do not need it"""
     assert {t for t, v in plan.T.items() if v["needs"]} == {"U50-LNX-04", "U50-LNX-05"}
     assert all(plan.T[t]["needs"] == ("U50-V09b",) for t in ("U50-LNX-04", "U50-LNX-05"))
     assert {(v, m) for v, m, _ in plan.order() if plan.applies("U50-V09b", v, m)} == {(v, m) for v in (128, 256) for m in ("bl", "cf")}
-    for t in ("U50-LNX-01", "U50-LNX-04"):               # stand-ins for the commands that the Linux images will bring
-        monkeypatch.setitem(plan.T, t, dict(plan.T[t], missing=None, steps=plan.T["U50-W01"]["steps"]))
     assert card.run(tests="U50-LNX-01,U50-LNX-04") == 2
     assert card.status() == {**card.status(), "U50-LNX-01": "PASS", "U50-LNX-04": "BLOCKED"}
     assert "U50-V09b has not passed on OcelotReference128" in card.data["tests"][-1]["reasons"][0]
@@ -469,6 +487,109 @@ def test_a_result_that_is_not_the_expected_one_fails(card, tid, change):
     card.rules(change={tid: change})
     mode = "cf" if plan.T[tid]["variant"] == "cf" or tid == "U50-S15" else "bl"
     assert card.run("--modes", mode, tests=tid) == 1 and card.status()[tid] == "FAIL"
+
+
+# ---- guest Linux: the plan, linux/rvv and the stand-in consoles have to agree on what a boot runs
+BOOTS = [(t, s) for t in plan.T if t.startswith("U50-LNX-") for s in plan.T[t]["steps"] if s["expect"] == "linux"]
+
+
+def boot(step):
+    """(mode, test list) of a boot, from the name of its manifest"""
+    name = next(w for w in step["cmd"] if w.startswith("{linux}."))
+    return tuple(name.split(".")[1:3])
+
+
+def test_linux_steps_use_the_boots_that_linux_rvv_builds():
+    sys.path.insert(0, str(h.REPO_ROOT / "linux/rvv"))
+    import build_rvv_guest as guest
+    assert {boot(s) for _, s in BOOTS} == {(m, x) for m, lists in guest.U50_BOOTS.items() for x in lists}
+    for tid, s in BOOTS:
+        assert boot(s)[0] == s["boot_mode"] and s["only"] == ("bl" if s["boot_mode"] == "linux_bl" else "cf"), tid
+    for tid in {t for t, _ in BOOTS}:
+        assert {s["only"] for t, s in BOOTS if t == tid} == {"bl", "cf"} and plan.T[tid]["mode"] == "linux_guest"
+
+
+def test_every_program_of_a_linux_boot_is_judged_by_a_test_of_that_boot():
+    for b in {boot(s) for _, s in BOOTS}:
+        judged = {n for _, s in BOOTS if boot(s) == b for n in s["programs"]}
+        assert judged == set(boots.programs(*b)), b
+    for tid, s in BOOTS:                          # the complete claims leave nothing out
+        if tid in ("U50-LNX-04", "U50-LNX-05"):
+            assert set(s["programs"]) == set(boots.programs(*boot(s))), tid
+
+
+def test_each_linux_test_asks_for_its_own_completion_category():
+    asked = {t: {(s["boot_mode"], c) for u, s in BOOTS if u == t for c in s["reached"]} for t, _ in BOOTS}
+    assert all({"kernel_banner", "PID1"} <= set(s["reached"]) for _, s in BOOTS)
+    assert ("linux_bl", "LINUX_SCALAR_ONLY") in asked["U50-LNX-02"] and ("linux_cf_disabled", "LINUX_SCALAR_ONLY") in asked["U50-LNX-02"]
+    assert ("linux_bl", "LINUX_RVV") in asked["U50-LNX-04"] and ("linux_cf_enabled", "LINUX_CF_SINGLE_TASK") in asked["U50-LNX-04"]
+    assert ("linux_cf_enabled", "LINUX_CF_PREEMPTIVE") in asked["U50-LNX-05"]
+    assert not any("LINUX_CF" in c for t in asked for m, c in asked[t] if m != "linux_cf_enabled")
+
+
+LINUX = "U50-V09b,U50-LNX-01,U50-LNX-02,U50-LNX-03,U50-LNX-04,U50-LNX-05"
+
+
+def test_linux_boots_record_every_category_by_itself(card):
+    assert card.run(tests=LINUX) == 0
+    steps = {(t["test_id"], t["mode"]): [s for s in t["steps"] if s["expect"] == "linux"] for t in card.data["tests"]
+             if t["test_id"].startswith("U50-LNX")}
+    assert {k: len(v) for k, v in steps.items()} == {
+        **{(f"U50-LNX-0{i}", m): 1 for i in (1, 4) for m in ("bl", "cf")}, ("U50-LNX-02", "bl"): 3, ("U50-LNX-02", "cf"): 3,
+        ("U50-LNX-03", "bl"): 1, ("U50-LNX-03", "cf"): 2, ("U50-LNX-05", "bl"): 1, ("U50-LNX-05", "cf"): 2}
+    cats = {k: [n for n, on in v[-1]["linux"]["categories"].items() if on] for k, v in steps.items()}
+    base = ["kernel_banner", "PID1"]
+    assert cats["U50-LNX-01", "bl"] == cats["U50-LNX-02", "cf"] == base + ["LINUX_SCALAR_ONLY"]
+    assert cats["U50-LNX-04", "bl"] == base + ["LINUX_RVV"]
+    assert cats["U50-LNX-05", "cf"] == base + ["LINUX_RVV", "LINUX_CF_SINGLE_TASK", "LINUX_CF_PREEMPTIVE"]
+    assert all(s["receipt"]["status"] == ["BLOCKED"] for v in steps.values() for s in v)     # never a PASS receipt without an oracle
+    assert all(v[-1]["linux"]["programs"]["hello"] == "passed" for k, v in steps.items() if k[0] == "U50-LNX-04")
+    resets = [c.split("--mode ")[1].split()[0] for c in card.calls() if c.startswith("u50-reset") and "U50-LNX-02" in c]
+    assert resets == ["soft", "full"] * 2
+
+
+@pytest.mark.parametrize("tid,mode,rules,why", [
+    ("U50-LNX-01", "bl", {"console": {"@@CF PID1": "@@CF PIDX"}}, "process 1"),
+    ("U50-LNX-01", "bl", {"console": {"reboot: Power down": "Kernel panic - not syncing: x"}}, "Kernel panic"),
+    ("U50-LNX-01", "bl", {"change": {"U50-LNX-01": {"host.run.mailbox.exit_code": 2}}}, "expected linux"),
+    ("U50-LNX-01", "bl", {"change": {"U50-LNX-01": {"host.outcome": "TIMEOUT"}}}, "TIMEOUT"),
+    ("U50-LNX-01", "bl", {"change": {"U50-LNX-01": {"measurements.counters.spm_reads": 3}}}, "linux_bl run counted 3"),
+    ("U50-LNX-01", "cf", {"change": {"linux_cf_disabled": {"measurements.counters.spm_writes": 1}}}, "linux_cf_disabled run counted 1"),
+    ("U50-LNX-02", "bl", {"fail": "lnx_sys"}, "lnx_sys"),
+    ("U50-LNX-03", "bl", {"fail": "uapi"}, "uapi"),
+    ("U50-LNX-03", "cf", {"fail": "dev"}, "dev"),
+    ("U50-LNX-03", "cf", {"change": {"linux_cf_enabled": {"measurements.counters.spm_reads": 0}}}, "counted 0"),
+    ("U50-LNX-04", "bl", {"fail": "kern_bl"}, "kern_bl"),
+    ("U50-LNX-04", "cf", {"fail": "kern_cf"}, "kern_cf"),
+    ("U50-LNX-04", "cf", {"fail": "spm_ctx"}, "spm_ctx"),
+    ("U50-LNX-05", "cf", {"fail": "spm_ctx"}, "LINUX_CF_PREEMPTIVE not reached"),
+    ("U50-LNX-05", "bl", {"console": {"hw_vlenb=16": "hw_vlenb=32"}}, "vlenb"),
+])
+def test_a_linux_boot_that_falls_short_fails(card, tid, mode, rules, why):
+    if plan.T[tid]["needs"]:
+        assert card.run(tests=tid + ",U50-V09b") == 0            # the same boot without the fault
+        card.out = card.out.with_name("again")
+    card.rules(**rules)
+    card.run("--modes", "bl,cf" if plan.T[tid]["needs"] else mode, "--continue-after-fail", tests=tid + ",U50-V09b")
+    e = next(t for t in card.data["tests"] if (t["test_id"], t["mode"]) == (tid, mode))
+    assert e["status"] == "FAIL" and any(why in r for r in e["reasons"]), e["reasons"]
+
+
+def test_a_failure_that_another_test_owns_is_recorded(card):
+    card.rules(fail="uapi")
+    assert card.run("--modes", "bl", tests="U50-LNX-02") == 0
+    assert card.data["tests"][-1]["steps"][0]["linux"]["programs"]["uapi"] != "passed"
+
+
+def test_no_linux_images_is_blocked_not_skipped(card):
+    index = json.loads((card.root / "INDEX.json").read_text())
+    index["files"] = [f for f in index["files"] if not f["path"].startswith("guest/linux/")]
+    (card.root / "INDEX.json").write_text(json.dumps(index))
+    shutil.rmtree(card.root / "guest/linux")
+    assert card.run("--modes", "bl", tests="U50-LNX-01,HOST-T04") == 2
+    assert card.status() == {**card.status(), "U50-LNX-01": "BLOCKED", "HOST-T04": "PASS"}
+    e = next(t for t in card.data["tests"] if t["test_id"] == "U50-LNX-01")
+    assert e["reasons"] == ["no guest/linux/OcelotReference128.linux_bl.scalar.manifest.json"]
 
 
 def test_directed_program_needs_its_replay(card):
@@ -540,6 +661,66 @@ def _images(root, sha):
             (d / f"{prog}.manifest.json").write_text(json.dumps({"hardware_profile_id": pid, "vlen_bits": vlen, "source_sha": sha}))
 
 
+ISA = "rv64imafdc_zicsr_zifencei_zihpm"
+
+
+def _linux(root, **changed):
+    """a guest bundle as linux/rvv/build_rvv_guest.py writes it, of small files with the magic numbers that the host tool checks"""
+    files = {"u50/fw_jump.bin": b"opensbi", "Image": b"MZ\0\0RISCV\0" + bytes(64), "initramfs.cpio": b"070701" + bytes(64)}
+    for _, mode, tests in linux_guest.boots():
+        files[f"u50/{mode}.{tests}.dtb"] = b"\xd0\x0d\xfe\xed" + f"{mode} {tests}\0{ISA}\0".encode()
+    for f, b in files.items():
+        (root / f).parent.mkdir(parents=True, exist_ok=True)
+        (root / f).write_bytes(b)
+    src = linux_guest.current_sources()
+    man = dict(manifest_schema=linux_guest.SCHEMA, kernel_release="6.2.0-cacheflex", rvv_sources_sha256={},
+               guest_sources_sha256=src, files={f: dict(bytes=len(b), sha256=hashlib.sha256(b).hexdigest()) for f, b in files.items()},
+               layout=dict(opensbi="0x80000000", kernel="0x80200000", initramfs="0x84000000", dtb="0x88000000"))
+    man.update(changed)
+    (root / "manifest.json").write_text(json.dumps(man))
+    return root
+
+
+def test_linux_images_of_the_bundle(tmp_path):
+    src = _linux(tmp_path / "g")
+    entry = linux_guest.install(src, tmp_path / "b", "a" * 40)
+    d = tmp_path / "b" / "guest" / "linux"
+    assert entry["kernel_sha256"] == session.sha256(src / "Image") and (d / "linux_rvv_bundle.json").read_bytes() == (
+        src / "manifest.json").read_bytes()
+    want = {(pid, m, t) for _, v, pid in plan.order() for w, m, t in linux_guest.boots() if w == v}
+    got = {tuple(f.name.split(".")[:3]): json.loads(f.read_text()) for f in d.glob("*.manifest.json")}
+    assert set(got) == want and len(want) == 5 * 3 + 5 * 4
+    for (pid, mode, tests), m in got.items():
+        prof = {q: (v, w) for v, w, q in plan.order()}[pid]
+        assert (m["hardware_profile_id"], m["boot_mode"], m["vlen_bits"]) == (pid, mode, prof[0]) and m["isa_string"] == ISA
+        assert m["spm_isa_version"] == ("0x0100" if prof[1] == "cf" else "0x0000") and m["source_sha"] == "a" * 40
+        seg = {q["name"]: q for q in m["segments"]}
+        assert seg["dtb"]["file"] == f"{mode}.{tests}.dtb" and seg["dtb"]["sha256"] == m["dtb_sha256"]
+        assert all(session.sha256(d / q["file"]) == q["sha256"] and (d / q["file"]).stat().st_size == int(q["size"], 16)
+                   for q in seg.values())
+
+
+@pytest.mark.parametrize("why,changed", [
+    ("is not a cacheflex-linux-rvv-bundle/1 bundle", dict(manifest_schema="other/1")),
+    ("was built from other sources than this tree has: fpga/u50/linux/", dict(guest_sources_sha256={}))])
+def test_linux_images_of_other_sources_are_refused(tmp_path, why, changed):
+    with pytest.raises(SystemExit, match=why):
+        linux_guest.install(_linux(tmp_path / "g", **changed), tmp_path / "b", "a" * 40)
+
+
+def test_a_changed_linux_image_is_refused(tmp_path):
+    src = _linux(tmp_path / "g")
+    (src / "Image").write_bytes(b"MZ\0\0RISCV\0" + bytes(63) + b"1")
+    with pytest.raises(SystemExit, match="Image is not the file that the manifest of the guest bundle lists"):
+        linux_guest.install(src, tmp_path / "b", "a" * 40)
+
+
+def test_a_device_tree_with_an_fp16_extension_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "ISA", ISA + "_zvfh")
+    with pytest.raises(SystemExit, match="isa_string"):
+        linux_guest.install(_linux(tmp_path / "g"), tmp_path / "b", "a" * 40)
+
+
 def test_bundle_is_complete_and_indexed(tmp_path, monkeypatch):
     monkeypatch.setattr(make_bundle, "stale_images", lambda built: "")   # has its own test
     _images(tmp_path / "img", "1" * 40)
@@ -556,8 +737,12 @@ def test_bundle_is_complete_and_indexed(tmp_path, monkeypatch):
         make_bundle.main(refused)
     assert not idx.exists()
     (wd / "soc_manifest.json").write_text(json.dumps({"ocelot": make_bundle.soc_filelist.ocelot_pin()}))
+    no_linux = [str(tmp_path / "b0") if w == str(out) else w for w in argv]
+    assert make_bundle.main(no_linux) == 0 and json.loads(idx.read_text())["linux_guest"] is None
+    argv += ["--linux", str(_linux(tmp_path / "linux"))]
     assert make_bundle.main(argv) == 0
     j = json.loads(idx.read_text())
+    assert j["linux_guest"]["bundle_sha256"] == session.sha256(out / "guest" / "linux" / "linux_rvv_bundle.json")
     assert idx.read_bytes() == (out / "INDEX.json").read_bytes() and set(j["on_card_tests"]) == set(plan.T)
     assert [bool(p["kernel"]) for p in j["profiles"]] == [True] + [False] * 9
     assert all(p["id"] in j["blocked"][0] for p in j["profiles"]) and "BUILD-07b" in j["blocked"][0]
@@ -588,8 +773,8 @@ def test_bundle_is_complete_and_indexed(tmp_path, monkeypatch):
     assert "OcelotReference128" not in j2["blocked"][0] and all(p["id"] in j2["blocked"][0] for p in j2["profiles"][1:])
     for tid, t in plan.T.items():                 # every image and script a planned command names is in the bundle
         for vlen, mode, pid in plan.order():
-            for s in t["steps"] if plan.applies(tid, vlen, mode) else []:
-                need = [w for w in plan.fill(s["cmd"], guest="guest/" + pid) if w.startswith(("guest/", "src/"))]
+            for s in plan.steps(tid, mode) if plan.applies(tid, vlen, mode) else []:
+                need = [w for w in plan.fill(s["cmd"], guest="guest/" + pid, linux="guest/linux/" + pid) if w.startswith(("guest/", "src/"))]
                 assert set(need) <= have, (tid, pid)
     assert make_bundle.main(["check", str(out), "--all"]) == 0 and session.main(["check"], out) == 0
     with pytest.raises(SystemExit, match="never changed in place"):
@@ -652,6 +837,7 @@ def real(tmp_path_factory):
         for sub, p in _programs(m):
             for ext in ("elf", "manifest.json"):
                 make_bundle.put(d / "sw" / "elf" / f"{m}-{v}" / sub / f"{p}.{ext}", d / "guest" / pid / f"{p}.{ext}")
+    linux_guest.install(_linux(d / "linux"), d, "1" * 40)
     return d, rev
 
 
@@ -661,13 +847,13 @@ def test_every_planned_command_is_accepted_by_the_host_tools(real, tmp_path, vle
     d, rev = real
     other = dict(plan.PROFILES[256])[mode]
     env = {k: v for k, v in os.environ.items() if k != "CF_ROOT"}
-    n = 0
+    n = linux = 0
     for tid in plan.T:
-        for i, s in enumerate(plan.T[tid]["steps"] if plan.applies(tid, vlen, mode) else []):
+        for i, s in enumerate(plan.steps(tid, mode) if plan.applies(tid, vlen, mode) else []):
             if not s["cmd"][0].startswith("u50-"):
                 continue
             words = dict(dev=f"mock:vlen={vlen},mode={mode},dram=0x10000000", guest=d / "guest" / pid, other=d / "guest" / other,
-                         out=tmp_path)
+                         linux=d / "guest" / "linux" / pid, out=tmp_path)
             cmd = plan.fill(s["cmd"], **words)
             if "--program" in cmd:                    # the mock card is already programmed
                 k = cmd.index("--program")
@@ -688,4 +874,5 @@ def test_every_planned_command_is_accepted_by_the_host_tools(real, tmp_path, vle
                 k: rev[k] for k in ("parent", "chipyard", "ocelot")}
             assert r["spec_revisions"]["specs_sha256"] == rev["specs_sha256"]
             n += 1
-    assert n > 60
+            linux += s["expect"] == "linux"
+    assert n > 60 and linux >= 6

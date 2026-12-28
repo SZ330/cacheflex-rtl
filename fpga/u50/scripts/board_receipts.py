@@ -43,6 +43,7 @@ PER_WIDTH = OrderedDict([
                           "XDCs; the check on the card is U50-B03")),
 ])
 # on-card tests after the preflight: what they check, their commands and runtime_mode are the plan of the board session
+V09B_ON_CARD = "results/phase4/u50-g5-oncard-128-256/20261227T015500Z-vlen128-256-full/session.json"
 TESTS = OrderedDict((t, v) for t, v in plan.T.items() if t not in plan.PREFLIGHT)
 
 
@@ -103,23 +104,25 @@ def cmd_blocked(a, reg: dict) -> int:
                 "the BUILD-06 / BUILD-07a / BUILD-07b receipts of these profiles; `blocked` in the bundle index",
                 "link the kernels that fit (link_u50.py), sign off timing inside the shell, make a bundle with their .xclbin files; "
                 "the tests of the other profiles do not wait for them"))
-        if t["missing"] and mode != "linux_guest":
+        if t["missing"]:
             r["blockers"].append(flow.blocker(
                 "no command is packaged for this test: " + t["missing"], "a board program for the test",
                 "on_card_tests of the bundle index", "add the program to the bundle"))
-        if mode == "linux_guest":
+        if mode == "linux_guest" and not index.get("linux_guest"):
             r["blockers"].append(flow.blocker(
-                "the guest Linux images are produced by the Linux boot stack task (TASK-19)", "TASK-19 landed",
-                "coordination plan of this task", "rerun after TASK-19 lands and the bare-metal gates pass on the card"))
+                "the bundle has no guest Linux images (guest/linux)", "a guest bundle of linux/rvv/build_rvv_guest.py",
+                "linux_guest of the bundle index is null", "make the bundle with make_bundle.py --linux"))
         if t["needs"]:
             r["blockers"].append(flow.blocker(
-                f"{', '.join(t['needs'])} has not passed: RVV user code under demand paging is not certified on the card.  After a page fault a store restarts at vstart != 0, "
-                "and at VLEN 128 and 256 tt_store_buffer.sv before Ocelot feb6947c then waited for registers it had dropped from the "
-                "64-byte beat (HW-SAFE-01 item 3, V-022).  The fix passed in RTL simulation (results/phase2/vstart_rvv), not on a card.  "
-                "Scalar Linux (LINUX_SCALAR_ONLY) is not affected", plan.VSTART_FIX,
-                "fpga/u50/README.md, limits of the vector unit; vstart_store of sw/apps/u50_accept.c leaves these restarts out, so a "
-                "PASS of FPGA-HW-06 does not cover them; its section vstart_in_beat (U50-V09b) runs them",
-                "run U50-V09b of the bundle on the card, BL and CF, at VLEN 128 and 256, then this test"))
+                f"{', '.join(t['needs'])} has to pass in the session that runs this test, before it: RVV user code under demand paging.  After "
+                "a page fault a store restarts at vstart != 0, and at VLEN 128 and 256 tt_store_buffer.sv before Ocelot feb6947c then waited "
+                "for registers it had dropped from the 64-byte beat (HW-SAFE-01 item 3, V-022).  The fix passed in RTL simulation "
+                "(results/phase2/vstart_rvv) and, in an earlier session with other guest images, on the card.  Scalar Linux "
+                "(LINUX_SCALAR_ONLY) is not affected", plan.VSTART_FIX,
+                f"{V09B_ON_CARD}: PASS, BL and CF, at VLEN 128 and 256; fpga/u50/README.md, limits of the vector unit; vstart_store of "
+                "sw/apps/u50_accept.c leaves these restarts out, so a PASS of FPGA-HW-06 does not cover them; its section vstart_in_beat "
+                "(U50-V09b) runs them",
+                "run U50-V09b of the bundle on the card, BL and CF, at VLEN 128 and 256, then this test, in one session"))
         if a.supersedes:
             r["config"]["supersedes_run_id"] = a.supersedes
         out = flow.new_dir(a, "u50-board", tid)

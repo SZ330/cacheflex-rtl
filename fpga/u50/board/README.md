@@ -40,6 +40,30 @@ person to say.  The form is copied into the results.
 A Flow B image needs the same comparison, of `fpga/u50/xdc/board/*.xdc` with the master XDC, before it is loaded.  There is no
 Flow B image and no program that loads one here.
 
+## Guest Linux (U50-LNX-01..05)
+
+`guest/linux/` has one set of OpenSBI, kernel and initramfs, a device tree per boot mode and test list, and one manifest per
+profile, boot mode and test list.  The device tree decides which programs `init` starts:
+
+| boot mode | test list | programs | used by |
+|---|---|---|---|
+| `linux_bl` | `scalar` | scalar system tests, `/dev/cacheflex` must be absent | U50-LNX-01, 02 (BL) and 03 (BL) |
+| `linux_cf_disabled` | `scalar` | the same on a CacheFlex card with the driver off | U50-LNX-01, 02 and 03 (CF) |
+| `linux_cf_enabled` | `context` | driver, privileges, RVV and SPM state of preempted, forked and killed tasks | U50-LNX-03, 05 (CF) |
+| `linux_bl`, `linux_cf_disabled` | `context` | the RVV part of it; no driver | U50-LNX-05 (BL, CF) |
+| `linux_bl`, `linux_cf_enabled` | `kernels` | GEMM and attention against the scalar reference in the guest | U50-LNX-04 |
+
+Each boot ends with `poweroff`, which OpenSBI turns into mailbox state DONE and exit code 0.  The receipt of `u50-run` stays `BLOCKED`
+for a guest that is not bare metal; `board_session.py` judges the console of the boot with `linux_console.py` and records the
+completion categories one by one: `kernel_banner`, `PID1`, `LINUX_SCALAR_ONLY`, `LINUX_RVV`, `LINUX_CF_SINGLE_TASK` and
+`LINUX_CF_PREEMPTIVE`.  A test passes only when its own category is reached and all its programs passed; what else failed in the
+same boot is in the record of the step.  The card's SPM counters must be zero in every mode but `linux_cf_enabled`, and not zero there.
+
+* U50-LNX-04 and 05 run RVV user code under demand paging: U50-V09b has to pass first, in the same session.
+* U50-LNX-02 boots, resets the guest and boots again, warm and cold.  A reboot that the guest asks for ends in OpenSBI with exit code 2
+  and is not covered.
+* `python3 linux_console.py --mode linux_cf_enabled console.txt` judges a stored console again.
+
 ## Results
 
 Results are `results/session.json` and one directory per step with the command, its output and the receipt of the tool

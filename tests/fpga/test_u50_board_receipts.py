@@ -30,7 +30,7 @@ def bundle(tmp_path):
     p = tmp_path / "INDEX.json"
     p.write_text(json.dumps({"bundle_id": "b", "source_revisions": {"chipyard": "a" * 40, "ocelot": "b" * 40},
                              "profiles": [{"id": i, "xclbin": None, "xclbin_sha256": None} for _, _, i in plan.order()],
-                             "files": [], "on_card_tests": make_bundle.on_card_tests()}))
+                             "files": [], "linux_guest": None, "on_card_tests": make_bundle.on_card_tests()}))
     return p
 
 
@@ -57,14 +57,24 @@ def test_every_on_card_test_has_a_blocked_receipt(blocked, bundle):
         assert b["bundle"] == {"bundle_id": "b", "index_sha256": h.flow.sha256_file(bundle), "link_cattrip_sha256": None, "xclbin_sha256": {}}
         (art,) = r["artifacts"]
         assert art["sha256"] == b["bundle"]["index_sha256"] and art["kind"] == "deployment_bundle_index"
-        assert len(b["commands"]) == len(plan.T[tid]["steps"]) and tid in b["runner"]
+        assert len(b["commands"]) == len(plan.example(tid)) >= len(plan.steps(tid, "cf")) and tid in b["runner"]
         why = [x["reason"] for x in r["blockers"]]
         assert "no Alveo U50" in why[0] and all(x["next_action"] for x in r["blockers"])
         assert "J18" in why[1] and "--attest U50-B03=b03.json" in r["blockers"][1]["next_action"]      # a person's, whatever is linked
         assert "no profile has an .xclbin" in why[2]
         t = plan.T[tid]
-        assert len(why) == 3 + bool(t["missing"]) + bool(t["needs"]), (tid, why)      # a test without commands says so
+        no_linux = [x for x in why if "no guest Linux images" in x]
+        assert bool(no_linux) == ("LNX" in tid)
+        assert len(why) == 3 + bool(t["missing"]) + bool(t["needs"]) + len(no_linux), (tid, why)      # a test without commands says so
         assert "scripts/xsd/k2f.xsl" in r["blockers"][2]["prerequisite"] and b["note"] == t["note"]
+
+
+def test_a_bundle_with_linux_images_does_not_ask_for_them(tmp_path, monkeypatch, bundle):
+    bundle.write_text(json.dumps(dict(json.loads(bundle.read_text()), linux_guest={"bundle": "guest/linux/linux_rvv_bundle.json"})))
+    assert _run(monkeypatch, "blocked", "--run-id", "t", "--out-root", tmp_path / "out", "--bundle", bundle) == 0
+    got = [h.load(p) for p in (tmp_path / "out").rglob("U50-LNX-*/manifest.json")]
+    assert len(got) == 5 and all(r["status"] == "BLOCKED" for r in got)
+    assert "no guest Linux images" not in json.dumps([r["blockers"] for r in got])
 
 
 def test_blocked_receipts_name_the_profiles_without_a_bitstream(tmp_path, monkeypatch, bundle):
@@ -94,7 +104,9 @@ def test_the_store_buffer_hang_blocks_rvv_demand_paging_only(blocked):
     for t in ("U50-LNX-04", "U50-LNX-05"):
         (b,) = hit[t]
         assert "demand paging" in b["reason"] and "LINUX_SCALAR_ONLY" in b["reason"]
-        assert b["reason"].startswith("U50-V09b has not passed")
+        assert b["reason"].startswith("U50-V09b has to pass in the session that runs this test")
+        run = {(x["profile"], x["status"]) for x in h.load(h.REPO_ROOT / b["evidence"].split(":")[0])["tests"] if x["test_id"] == "U50-V09b"}
+        assert run == {(p, "PASS") for _, _, p in plan.order((128, 256))}
         for x in ("U50-V09b PASS on the card", "feb6947c or newer", "masked and unmasked", "at VLEN 128 and at VLEN 256", "vstart=32"):
             assert x in b["prerequisite"]
     assert got["U50-V09b"]["config"]["board"]["profiles_not_run"] == [p for _, _, p in plan.order((128, 256))]

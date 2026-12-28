@@ -16,6 +16,8 @@ Rules it enforces (U50_FPGA_HOST_SPEC.md, VERIFICATION_SPEC.md section 5):
     master XDC installed on this host; cattrip_gate.py has the rules, and one wrong or empty field voids the whole statement;
   * every .xclbin is hashed right before a command that names it, and refused unless that digest is in the audit and in FILE;
   * a session never writes over an earlier one: DIR must not hold a session.json;
+  * a guest Linux boot is judged on its console (linux_console.py), one completion category at a time: a kernel banner or a process 1
+    is never taken for a kernel with RVV or CacheFlex.  The receipt of the u50 tool stays BLOCKED, the host has no oracle for it;
   * U50-LNX-04 and 05 (RVV under demand paging) run only after U50-V09b passed on BL and on CF at every width up to theirs,
     so they come after the other tests of both variants of their width;
   * ascending VLEN, BL before CF; a width with a failed test stops the session unless --continue-after-fail;
@@ -23,7 +25,7 @@ Rules it enforces (U50_FPGA_HOST_SPEC.md, VERIFICATION_SPEC.md section 5):
     xbmgmt are used read-only and any other sub-command is refused, so the golden QSPI image cannot be touched;
   * every u50-* command polls power (75 W) and temperature during the run; a telemetry or thermal error halts the
     guest and ends the session at once;
-  * a profile without an .xclbin, and a test without a board program, are recorded as BLOCKED, never skipped silently.
+  * a profile without an .xclbin or without its guest Linux images, and a test without a board program, are recorded as BLOCKED, never skipped silently.
 Needs Python 3.6 or later and nothing outside the standard library.  Results: DIR/session.json plus one directory per
 step with the command, its output and the u50 tool's RESULT_SCHEMA receipt.  Exit code: 0 all selected tests passed,
 1 a test failed, 2 something was blocked, 3 stopped by telemetry.
@@ -42,6 +44,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board_plan as plan  # noqa: E402
 import cattrip_gate as gate  # noqa: E402
+import linux_console  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
 READ_ONLY = {"xbutil": ("examine", "validate"), "xbmgmt": ("examine",)}
@@ -131,7 +134,7 @@ class Session:
         r = self.root
         return dict(dev="xrt:" + self.a.device, bdf=self.a.device, mgmt=self.a.mgmt or "", out=out,
                     xclbin=r / "xclbin" / (prof + ".xclbin"), guest=r / "guest" / prof, other=r / "guest" / other,
-                    otherx=r / "xclbin" / (other + ".xclbin"), vlen=vlen, prev=prev)
+                    linux=r / "guest" / "linux" / prof, otherx=r / "xclbin" / (other + ".xclbin"), vlen=vlen, prev=prev)
 
     def confirm(self, out):
         """U50-B03: (status, reasons).  The statement and what it covers stay in the session directory."""
@@ -211,7 +214,7 @@ class Session:
                 return (r["blockers"][0]["reason"] if r.get("blockers") else h.get("error")) or rc or h.get("outcome")
         return None
 
-    def judge(self, step, mode, code, hung, rec, out):
+    def judge(self, step, mode, vlen, code, hung, rec, out):
         """Problems of a finished step; an empty list means it showed what it must show."""
         want, bad = step["expect"], []
         if hung:
@@ -260,16 +263,21 @@ class Session:
                 ok = st != "PASS" and not run.get("launched") and h.get("outcome") not in NOT_A_REJECTION
             elif want == "interrupt":
                 ok = st != "PASS" and code == 130
+            elif want == "linux":
+                log = out / "console.txt"
+                facts = linux_console.read(log) if log.is_file() else linux_console.parse("")
+                bad += linux_console.problems(facts, step["boot_mode"], vlen, step["programs"], step["reached"])
+                ok = st != "FAIL" and h.get("outcome") == "OK" and mb.get("exit_code") == 0
             else:
                 raise RuntimeError("unknown expectation " + want)
             if not ok:
                 bad.append("expected %s, got status %s, outcome %s, exit code %d: %s" % (want, st, h.get("outcome"), code,
                                                                                         h.get("error")))
-            if step.get("spm"):
+            if step.get("spm") or want == "linux":
                 c = (r.get("measurements") or {}).get("counters") or {}
                 n = (c.get("spm_reads") or 0) + (c.get("spm_writes") or 0)
-                if (n > 0) != (mode == "cf"):
-                    bad.append("%s run counted %d SPM accesses" % (mode.upper(), n))
+                if (n > 0) != (step["boot_mode"] == "linux_cf_enabled" if want == "linux" else mode == "cf"):
+                    bad.append("%s run counted %d SPM accesses" % (step.get("boot_mode", mode.upper()), n))
         for r in rec if step.get("telemetry") else []:
             t = r["host"].get("telemetry") or {}
             if not t.get("valid") or t.get("board_power_w") is None or t.get("fpga_temp_c") is None:
@@ -292,10 +300,11 @@ class Session:
             e["status"], e["reasons"] = "BLOCKED", [t["missing"]]
         else:
             out = ""
-            for i, step in enumerate(t["steps"], 1):
+            for i, step in enumerate(plan.steps(tid, mode), 1):
                 prev, out = out, self.out / prof / tid / ("%02d" % i)
                 words = self.words(vlen, mode, prof, out, prev)
                 need = [str(words[k]) for k in ("xclbin", "otherx") if "{%s}" % k in " ".join(step["cmd"])]
+                need += plan.fill([w for w in step["cmd"] if w.startswith("{linux}")], **words)
                 gone = [n for n in need if not Path(n).is_file()]
                 if gone:
                     e["status"] = "BLOCKED"
@@ -307,13 +316,15 @@ class Session:
                     e["status"] = "BLOCKED"
                     e["reasons"].append(str(x))
                     break
-                bad = self.judge(step, mode, code, hung, rec, out)
+                bad = self.judge(step, mode, vlen, code, hung, rec, out)
                 s = OrderedDict([("command", cmd), ("expect", step["expect"]), ("exit_code", code), ("seconds", secs),
                                  ("problems", bad)])
                 if rec:
                     s["receipt"] = OrderedDict([("path", str((out / "receipt.json").relative_to(self.out))),
                                                 ("sha256", sha256(out / "receipt.json")),
                                                 ("status", [r.get("status") for r in rec])])
+                if step["expect"] == "linux" and (out / "console.txt").is_file():
+                    s["linux"] = linux_console.summary(linux_console.read(out / "console.txt"))
                 e["steps"].append(s)
                 hot = self.telemetry(rec)
                 if hot or hung:
@@ -387,7 +398,7 @@ def main(argv=None, root=ROOT):
                 print("#   not runnable: " + plan.T[t]["missing"])
             s = Session.__new__(Session)
             s.a, s.root = a, root
-            for i, step in enumerate(plan.T[t]["steps"], 1):
+            for i, step in enumerate(plan.steps(t, m), 1):
                 cmd = plan.fill(step["cmd"], **s.words(v, m, p, "%s/%s/%s/%02d" % (a.out, p, t, i)))
                 print(" ".join(c if c.startswith("$") or "/$" in c or ":$" in c else shlex.quote(c) for c in cmd) + "   # expect "
                       + step["expect"])

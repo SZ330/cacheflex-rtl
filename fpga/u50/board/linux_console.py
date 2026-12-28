@@ -172,6 +172,13 @@ def problems(f, mode, vlen, programs, reached):
     return out
 
 
+def summary(f):
+    """What a receipt records of a console: the categories one by one, never a single verdict for all of them."""
+    return OrderedDict([("boot_mode", f["boot_mode"]), ("categories", categories(f)),
+                        ("programs", OrderedDict((n, program_problem(f, n) or "passed") for n in f["programs"])),
+                        ("counters", f["counters"])])
+
+
 def read(path):
     with open(str(path), "rb") as f:
         return parse(f.read().decode("utf-8", "replace"))
@@ -187,9 +194,7 @@ def main(argv=None):
     f = read(a.console)
     vlen = a.vlen or 8 * (number(f["features"].get("hw_vlenb")) or 0)
     bad = problems(f, a.mode or f["boot_mode"], vlen, a.program or list(f["programs"]), ())
-    print(json.dumps(OrderedDict([("boot_mode", f["boot_mode"]), ("vlen", vlen), ("categories", categories(f)),
-                                  ("programs", OrderedDict((n, program_problem(f, n) or "passed") for n in f["programs"])),
-                                  ("counters", f["counters"]), ("problems", bad)]), indent=1))
+    print(json.dumps(OrderedDict([("vlen", vlen)] + list(summary(f).items()) + [("problems", bad)]), indent=1))
     return 1 if bad else 0
 
 

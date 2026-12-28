@@ -11,6 +11,7 @@ Every command is a list of words; `{...}` words are filled in per profile:
   {guest}    guest/<profile id>                        {other}   guest/<id of another width of the same variant>
   {otherx}   the .xclbin of that other width           {out}     output directory of the step
   {vlen}     VLEN of the profile                       {prev}    output directory of the step before
+  {linux}    guest/linux/<profile id>: the start of the names of its guest Linux boot manifests
 
 What a step must show is `expect`:
   pass       receipt status PASS: the host oracle recomputed the raw result buffer
@@ -22,6 +23,11 @@ What a step must show is `expect`:
   interrupt  SIGINT after `after_s` seconds: exit code 130 and never PASS
   tool       the command exits 0, or 2 with a receipt that has no error (information tools report NOT_RUN)
   replay     every logged instruction of the run before agrees with the ISA model (replay.py exits 0 and says PASS)
+  linux      a guest Linux boot (`boot_mode`) powered itself off, reached the completion categories `reached` and passed `programs`
+             (linux_console.py), with SPM accesses exactly in linux_cf_enabled.  The host has no oracle for what a Linux guest
+             computes, so the receipt itself stays BLOCKED, as with `control`
+
+A step with `only` = "bl" or "cf" is for that variant alone: steps(test, mode) gives the steps of one variant.
 """
 from collections import OrderedDict
 
@@ -83,6 +89,14 @@ def tool(*cmd, **kw):
 
 def info(**kw):
     return tool("u50-info", "--device", "{dev}", "--program", "{xclbin}", "--require-telemetry", **kw)
+
+
+def linux(mode, tests, programs, reached, timeout_s):
+    """One boot of the LINUX_RVV guest (linux/rvv) in `mode` with the test list `tests` of its /init."""
+    cmd = ["u50-run", "--device", "{dev}", "--program", "{xclbin}", "--manifest", "{linux}.%s.%s.manifest.json" % (mode, tests),
+           "--require-telemetry", "--timeout-ms", str(timeout_s * 1000), "--console-out", "{out}/console.txt"]
+    return dict(cmd=cmd, expect="linux", only="bl" if mode == "linux_bl" else "cf", timeout_s=timeout_s + 120, boot_mode=mode,
+                programs=programs, reached=reached)
 
 
 def reset(mode):
@@ -211,12 +225,44 @@ test("U50-S14", "reset in the middle of a bridge transfer", dict(CF_GEMM, expect
 test("U50-S15", "SPM counters: BL zero, CF non-zero", dict(CF_GEMM, spm="by variant"))
 
 # ---- Linux ----------------------------------------------------------------------------------------------------------
-# 01 and 02 are scalar (LINUX_SCALAR_ONLY) and 03 tests the driver interface; 04 and 05 run RVV user code under demand paging
-LINUX = "the guest Linux images come from the Linux boot stack task (TASK-19)"
-for _i, _w in enumerate(("normal-L2 Linux to PID 1", "VM, timers, scheduler, fork / exec, reboot",
-                         "CacheFlex driver, UAPI, privilege", "guest Linux BL / CF GEMM and attention",
-                         "forced preemption and exit in the middle of a bridge transfer"), 1):
-    test("U50-LNX-%02d" % _i, _w, mode="linux_guest", missing=LINUX, needs=("U50-V09b",) if _i in (4, 5) else ())
+# Three test lists of the LINUX_RVV guest: `scalar` (kernel without RVV for user code, LINUX_SCALAR_ONLY), `context` (vector and SPM
+# state under forced preemption) and `kernels` (GEMM and attention against their oracle at on-card sizes, then `context`).  01..03
+# judge the programs they are about; 04 and 05, the claims that need everything, judge every program of their boots.
+CF_ON = ("module_load", "dev", "kern_cf", "spm_ctx", "module_unload")
+SYSTEM_BOOT = ("kernel_banner", "PID1")
+SCALAR = [("linux_bl", "scalar"), ("linux_cf_disabled", "scalar")]
+
+
+def scalar(programs, reached):
+    return [linux(mode, tests, programs, SYSTEM_BOOT + reached, 300) for mode, tests in SCALAR]
+
+
+def context(mode, reached):
+    return linux(mode, "context", ("rvv_ctx", "kern_bl") + (CF_ON if mode == "linux_cf_enabled" else ("uapi",)),
+                 SYSTEM_BOOT + ("LINUX_RVV",) + reached, 600)
+
+
+def kernels(mode, reached):
+    return linux(mode, "kernels", ("hello", "lnx_sys", "rvv_ctx", "kern_bl", "kern_bl_negative") +
+                 (CF_ON if mode == "linux_cf_enabled" else ("uapi",)), SYSTEM_BOOT + ("LINUX_RVV",) + reached, 3600)
+
+
+test("U50-LNX-01", "normal-L2 Linux to PID 1", *scalar(("hello",), ()), mode="linux_guest")
+test("U50-LNX-02", "VM, timers, scheduler, fork / exec, reboot", *(
+    scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) + [reset("soft")] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) + [reset("full")] +
+    scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",))), mode="linux_guest",
+     note="the guest powers off and the host boots it again, after a soft and after a full reset: a `reboot` by the guest itself ends "
+          "in the same place, the mailbox firmware, which cannot load the images again")
+test("U50-LNX-03", "CacheFlex driver, UAPI, privilege", *(
+    scalar(("uapi",), ()) + [linux("linux_cf_enabled", "context", ("module_load", "dev", "module_unload"), SYSTEM_BOOT, 600)]),
+     mode="linux_guest")
+# RVV user code on demand-paged memory
+test("U50-LNX-04", "guest Linux BL / CF GEMM and attention", kernels("linux_bl", ()), kernels("linux_cf_enabled", ("LINUX_CF_SINGLE_TASK",)),
+     mode="linux_guest", needs=("U50-V09b",),
+     note="the numeric oracle runs in the guest; W1..W5 are bare-metal only (U50-W02)")
+test("U50-LNX-05", "forced preemption and exit in the middle of a bridge transfer", context("linux_bl", ()),
+     context("linux_cf_disabled", ()), context("linux_cf_enabled", ("LINUX_CF_SINGLE_TASK", "LINUX_CF_PREEMPTIVE")),
+     mode="linux_guest", needs=("U50-V09b",))
 
 # ---- workloads and physical sign-off --------------------------------------------------------------------------------
 test("U50-W01", "scalar and FP16", accept("scalar", "fp16_fma"))
@@ -260,6 +306,10 @@ def applies(tid, vlen, mode):
     return vlen in t["vlens"] and t["variant"] in (None, mode)
 
 
+def steps(tid, mode):
+    return [s for s in T[tid]["steps"] if s["only"] in (None, mode)]
+
+
 def needed(tid, vlen):
     """[(test, profile id)] that must have passed before `tid` runs on either variant of this width: both variants of every width up
     to it.  CF comes after BL, so `tid` waits for the other tests of both (board_session.jobs)."""
@@ -276,10 +326,16 @@ def fill(cmd, **kw):
 
 
 def example(tid):
-    """The commands of a test for its first profile, with the placeholders the board host fills in."""
-    v, m, p = next(x for x in order() if applies(tid, x[0], x[1]))
-    other = 256 if v == 128 else 128
-    oid = dict(PROFILES[other])[m]
-    kw = dict(dev="xrt:$U50_BDF", bdf="$U50_BDF", mgmt="$U50_MGMT_BDF", xclbin="xclbin/%s.xclbin" % p, guest="guest/" + p,
-              other="guest/" + oid, otherx="xclbin/%s.xclbin" % oid, out="$OUT", prev="$OUT", vlen=v)
-    return [" ".join(fill(s["cmd"], **kw)) for s in T[tid]["steps"]]
+    """The commands of a test for its first profile, with the placeholders the board host fills in.  A test whose variants differ is
+    shown for the first profile of each."""
+    first = [x for x in order() if applies(tid, x[0], x[1])]
+    shown = [next(x for x in first if x[1] == mode) for mode in ("bl", "cf") if any(x[1] == mode for x in first)]
+    if all(s["only"] is None for s in T[tid]["steps"]):
+        shown = first[:1]
+    out = []
+    for v, m, p in shown:
+        oid = dict(PROFILES[256 if v == 128 else 128])[m]
+        kw = dict(dev="xrt:$U50_BDF", bdf="$U50_BDF", mgmt="$U50_MGMT_BDF", xclbin="xclbin/%s.xclbin" % p, guest="guest/" + p,
+                  linux="guest/linux/" + p, other="guest/" + oid, otherx="xclbin/%s.xclbin" % oid, out="$OUT", prev="$OUT", vlen=v)
+        out += [" ".join(fill(s["cmd"], **kw)) for s in steps(tid, m)]
+    return out
