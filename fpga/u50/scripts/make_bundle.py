@@ -71,7 +71,8 @@ def stale_images(built: set[str]) -> str:
     sha = next(iter(built))
     if subprocess.run(["git", "-C", str(flow.ROOT), "merge-base", "--is-ancestor", sha, "HEAD"], capture_output=True).returncode:
         return f"guest images were built from {sha}, which is not in the history of HEAD"
-    changed = git("diff", "--name-only", sha, "--", *GUEST_INPUTS).split()   # committed since then, or not committed yet
+    # committed since then, or not committed yet; the programs of the Linux guest are not in these images (linux_guest.py checks them)
+    changed = git("diff", "--name-only", sha, "--", *GUEST_INPUTS, ":(exclude)sw/linux").split()
     return f"guest images were built from {sha}, and these sources changed since: {' '.join(changed[:5])}" if changed else ""
 
 

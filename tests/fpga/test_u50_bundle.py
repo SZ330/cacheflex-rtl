@@ -796,6 +796,7 @@ def test_images_of_an_earlier_commit_need_unchanged_sources(tmp_path, monkeypatc
         first = commit(d + "/a", "1")
     assert make_bundle.stale_images({first}) == ""
     commit("fpga/u50/README.md", "2")       # evidence and documents do not change an image
+    commit("sw/linux/tests/a.c", "2")       # nor do the programs of the Linux guest
     assert make_bundle.stale_images({first}) == ""
     assert "several commits" in make_bundle.stale_images({first, "0" * 40})
     (tmp_path / "sw" / "a").write_text("edited")
