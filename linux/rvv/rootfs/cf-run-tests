@@ -1,0 +1,46 @@
+# LINUX_RVV qualification run, sourced by /init instead of linux/rootfs/cf-run-tests (BusyBox ash).  Same console
+# protocol.  The kernel is booted with cacheflex.rvv=on.  Every boot runs the RVV context test and the baseline kernels;
+# the boot mode in the device tree decides which CacheFlex programs follow.
+run() {
+	name=$1
+	shift
+	stage "$name"
+	"$@"
+	echo "@@CF EXIT $name rc=$?"
+}
+D=/usr/libexec/cacheflex
+read -r mode < /proc/device-tree/chosen/sz330,boot-mode
+
+# U50-LNX-05 (RVV): complete vector state across preemption, fork, exec, signals and page faults
+run rvv_ctx $D/cf_vctx_test
+
+# U50-LNX-04 (BL): FP16 GEMM and attention without SPM.  The negative run corrupts one element: rc must be 1
+run kern_bl $D/cf_kern_bl_test
+run kern_bl_negative $D/cf_kern_bl_test --inject-error
+
+case $mode in
+linux_cf_enabled)
+	run module_load $D/cf_module_test load
+	# U50-LNX-03: UAPI, privilege and precise faults with the hardware present
+	run dev $D/cf_dev_test
+	# U50-LNX-04 (CF): the same kernels on SPM windows, against the baseline in the same process
+	run kern_cf $D/cf_kern_cf_test
+	# U50-LNX-05 (SPM): forced preemption of two window owners, exit in the middle of bridge traffic
+	run spm_ctx $D/cf_spmctx_test
+	run module_unload $D/cf_module_test unload
+	;;
+*)
+	# U50-LNX-03: no hardware, or switched off by the boot mode: everything must fail closed
+	run uapi $D/cf_uapi_rvv_test
+	;;
+esac
+
+stage counters
+for c in spm_ops ctx_save ctx_restore spill fill spm_trap exec_flush fork_copy task_release vstate_first_use \
+	 vstate_save vstate_restore vstate_sig_save vstate_sig_restore; do
+	read -r v < /sys/kernel/cacheflex/$c
+	echo "@@CF KCOUNTER $c=$v"
+done
+show interrupts /proc/interrupts
+stage done
+echo "@@CF DONE"
