@@ -1,0 +1,185 @@
+{
+ "architecture": "riscv64",
+ "artifacts": [
+  {
+   "description": "output of the program and of the simulator",
+   "kind": "sim_log",
+   "path": "vctx.log",
+   "sha256": "7a3bb65d21864f261435d0154e3a103d40c8a78e7cef42ac571c4e0c32da5543"
+  },
+  {
+   "description": "command line, hashes and verdict",
+   "kind": "run_record",
+   "path": "run.json",
+   "sha256": "fccac0958f9d188a000b7db563757fdcc26008718169556c777fda0a9d6c443c"
+  },
+  {
+   "description": "RTL assertions of the run",
+   "kind": "assertion_log",
+   "path": "assertions.log",
+   "sha256": "f8ac56a326f69dff155dff5a211c710303c34c871ed40ef0dec91f26d182049f"
+  },
+  {
+   "description": "functional coverage of the run; no RTL code coverage",
+   "kind": "coverage_log",
+   "path": "coverage.log",
+   "sha256": "046f8f2b19ee56ff98990c6351204ee59e387107684d4b6fcb3efc89652384df"
+  }
+ ],
+ "backend_id": "riscv_rvv_baseline",
+ "blockers": [],
+ "build_profile": "U50CacheFlexVLEN128",
+ "cell_id": "U50CacheFlexVLEN128/CF-OFF/shipped",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "config": {
+  "chipyard_config": "U50CacheFlexVLEN128Config",
+  "clock_hz": null,
+  "l2_ways": 8,
+  "memory_map": "MEM-MAP-1",
+  "spm_ways": 0,
+  "tiling": null
+ },
+ "correctness": {
+  "atol": 0.0,
+  "checksums": {
+   "log_sha256": "7a3bb65d21864f261435d0154e3a103d40c8a78e7cef42ac571c4e0c32da5543"
+  },
+  "failing_elements": 0,
+  "failures": [],
+  "nan_inf_count": 0,
+  "norm_error": 0.0,
+  "oracle": "the program's own copy of all 32 registers and 7 CSRs",
+  "rtol": 0.0,
+  "scope": "registers and CSRs, compared bit by bit",
+  "tolerances": "exact_bitwise",
+  "verdict": "PASS"
+ },
+ "environment": "rtl_sim",
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/p2/vlen_128/simulator-U50CacheFlexVLEN128Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/vctx/v128/vctx.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=00000000800001c0",
+   "+fromhost=0000000080000240",
+   "+progress=0000000080000200",
+   "+stall=1000000",
+   "+max-cycles=60000000"
+  ],
+  "cwd": "out/t27/vctx/v128/run1",
+  "end_utc": "2026-12-28T12:18:02Z",
+  "exit_code": 0,
+  "harness_verdict": "PASS",
+  "rtl_errors": 0,
+  "start_utc": "2026-12-28T11:53:58Z",
+  "timeout_s": null
+ },
+ "measurements": {
+  "bandwidth_gbps": null,
+  "clock_hz": null,
+  "counters": {
+   "bridge_tlb_flushes": 653,
+   "bridge_tlb_misses": 0,
+   "l2_bank_stalls": 0,
+   "l2_bus_faults": 0,
+   "l2_bypass_gets": 0,
+   "l2_bypass_puts": 0,
+   "l2_conv_dirty_wb": 0,
+   "l2_conversions": 0,
+   "l2_hit_invals": 0,
+   "l2_hit_reads": 0,
+   "l2_sideband_ops": 0,
+   "l2_spill_lines": 0,
+   "l2_spm_line_reads": 0,
+   "l2_spm_line_writes": 0,
+   "rtl_counter_registers": 26,
+   "spm_alloc": 0,
+   "spm_bridge_ops": 0,
+   "spm_config": 0,
+   "spm_dealloc": 0,
+   "spm_faults": 0,
+   "spm_lsq_ops": 0,
+   "spm_reads": 0,
+   "spm_writes": 0
+  },
+  "counters_note": "read from the RTL's own counters at the end",
+  "cycles": 4369360,
+  "duration_s": 1443.73,
+  "gflops": null,
+  "repetition_index": 0,
+  "roi": "whole program",
+  "sim_khz": 3.026
+ },
+ "note": "same save and restore code as in the shipped kernel; this build of the program did not yet compare vstart after a save (vctx_vstart does)",
+ "run_id": "p4-vctx-shipped-128-20261228T121802Z",
+ "runtime_mode": "bare_metal",
+ "schema_version": "1.0.0",
+ "source_revisions": {
+  "chipyard": "b3186e4a70f01d57d0adfa413661369541add63b",
+  "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
+  "parent": "e2b4d6913a2bbd1605923ca3dfb9289d148601e7",
+  "patch_hash": "f303c5c71841f92f620a34a74a7e233ac05a204d3efae12475120692386187ee",
+  "patch_note": "patch_hash is the RTL overlay hw/cacheflex/overlay; 3rdparty is unmodified",
+  "rtl_built_at_parent": "5e1ec34f292f56620df9a6921ed1ac9efbd7874f"
+ },
+ "spec_revisions": {
+  "interface_registry_sha256": "4d5fef7d86485e25e904103452fd773c357911100544530b2b1c0e4d871f57b8",
+  "interface_registry_version": "1.0.0",
+  "specs_sha256": "6517a40027cb818a03a570c089fad1382bd2fed995cf54a906896abe511099f5"
+ },
+ "status": "PASS",
+ "test_id": "P4-LNX-VCTX",
+ "timestamp_utc": "2026-12-28T12:18:02Z",
+ "tools": {
+  "compiler": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "simulator": "Verilator 5.026 2024-06-15",
+  "simulator_sha256": "77904d0c5120f6fa166d2e3f01d2300b10e99bae307a41f10b6145542dfc3e97",
+  "vivado_xrt": null
+ },
+ "variant": "CF-OFF",
+ "vector": {
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "VLEN_bits": 128,
+  "bus_width_bits": null,
+  "fp16": {
+   "scalar_zfhmin": false,
+   "zvfh_advertised": false
+  },
+  "isa_flags": null,
+  "physical_lanes": null,
+  "vl": null,
+  "vlenb": 16
+ },
+ "workload": {
+  "binary_sha256": "b1a2f652720223eefdebe13f2fe2b81da121edcc4ae1eece5a7b1bf8f5c2051c",
+  "description": "cf_vsave, cf_vrestore and the lazy enabling of the kernel's cacheflex_vector.c in S-mode under Sv39, preempted by timer interrupts at 20000, 6000 and 2500 cycles",
+  "input_sha256": "b1a2f652720223eefdebe13f2fe2b81da121edcc4ae1eece5a7b1bf8f5c2051c",
+  "kernel_code_sha256": "b591ae541d1528eacd09e78c2bf1bc09bfea6ee9808fbe5384bb92f49ae0e9ca",
+  "kernel_patches_sha256": {
+   "linux/patches/linux/0001-riscv-cacheflex-core.patch": "94c3fad2417addade6bbf21d1979870cbd8a29442f23df26e97b9cb1aa6273dd"
+  },
+  "layout": null,
+  "output_sha256": "7a3bb65d21864f261435d0154e3a103d40c8a78e7cef42ac571c4e0c32da5543",
+  "precision": "raw register and CSR bits",
+  "seed": null,
+  "shape": {
+   "dims": {
+    "checks": 244
+   },
+   "op": "data_movement"
+  }
+ }
+}

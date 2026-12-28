@@ -22,6 +22,7 @@ that every test passed.
 | `u50-g5-oncard-all6/20261227T073500Z-vlen512-full/` | **real Alveo U50 on-card run** (`VLEN=512`, BL & CF) on `u50-board-host.local`: **105 PASS, 0 FAIL**, 12 BLOCKED |
 | `u50-g5-oncard-all6/20261227T101800Z-u50-linux-all6/` | **real Alveo U50 live RV64 Linux 6.2 boot & `/dev/cacheflex` suite** across all 6 bitstreams (9 boot configs: `linux_bl`, `linux_cf_disabled`, `linux_cf_enabled`): **9/9 PASS** |
 | `u50-g5-oncard-all6/INDEX.json`, `link_cattrip.json`, `b03.json` | 6-bitstream deployment bundle index, pin `J18` (`HBM_CATTRIP_LS`) audit (6/6 PASS), and signed `U50-B03` attestation |
+| `u50-linux-rvv/rtl_sim/<run>` | the LINUX_RVV guest and its vector save and restore code on the RTL: no on-card result ([README](u50-linux-rvv/README.md)) |
 
 ## Kernels linked into the platform (Vitis 2025.1, `xcu50-fsvh2104-2-e`, stated clock 50 MHz)
 
