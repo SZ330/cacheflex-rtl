@@ -1,0 +1,380 @@
+{
+ "architecture": "riscv64",
+ "artifacts": [
+  {
+   "description": "HTIF console: OpenSBI, kernel, /init and user ELF output",
+   "kind": "boot_log",
+   "path": "../run/console.log",
+   "sha256": "96289afcd4cefef3f395857f854135c0fb93c4667334ad22f757c15960707cf0"
+  },
+  {
+   "description": "RTL assertion summary of the boot run",
+   "kind": "assertion_log",
+   "path": "../run/assertions.log",
+   "sha256": "8982e46ed71d781f1e8932dad6ac8b98a2bab1b58f74683f8596cc88a19b72f0"
+  },
+  {
+   "description": "checks evaluated for this cell",
+   "kind": "coverage_log",
+   "path": "../coverage/LNX-T04__gemm_W7_s64.txt",
+   "sha256": "b567daf3909e56420be59245437043eb771d4db31b6a4a6a09dfee7810a85949"
+  },
+  {
+   "description": "simulator argv, SHA-256 of simulator / image, timing, exit",
+   "kind": "run_record",
+   "path": "../run/run.json",
+   "sha256": "8aabb26174b4f77c21f705a2f711f5711549c552e1dd8157b54ba9fe8a1b8d92"
+  },
+  {
+   "description": "Phase-1 TSI/HTIF harness log (RESULT line)",
+   "kind": "harness_log",
+   "path": "../run/harness.log",
+   "sha256": "e9cfce8ce315f9cd2123421d1207369f86165d54966592f58003b4822ca8d247"
+  },
+  {
+   "description": "parsed console (parse_boot_log.py)",
+   "kind": "evidence",
+   "path": "../run/boot_evidence.json",
+   "sha256": "98b80f89fcb78dd27ed44df419dc883c533757be3e14f4f33c767ae3f3f5d8dc"
+  },
+  {
+   "description": "boot bundle: every artifact SHA-256, pins, patches",
+   "kind": "bundle_manifest",
+   "path": "../run/bundle_manifest.json",
+   "sha256": "90034efb2d3918b8d23ee22764f3f2ef6641362c275bda1c33ba267329c4b1f5"
+  },
+  {
+   "description": "complete printk ring buffer (memory dump at exit)",
+   "kind": "kernel_log",
+   "path": "../run/kernel_log.txt",
+   "sha256": "e91e474748cdde85c88f05da1f5dc18903b779aca58d2e3c3283ab5189deeec4"
+  },
+  {
+   "description": "host cforacle verdicts of every guest GEMM/attention",
+   "kind": "oracle_verdict",
+   "path": "../run/oracle.json",
+   "sha256": "033804fd1f69c7a68e8360f19f99e088c1c48c822fc39e8b1bba8eea62e04819"
+  },
+  {
+   "description": "SYS-22 ascending-order check before this run",
+   "kind": "sequence_record",
+   "path": "../run/sequence.json",
+   "sha256": "fa378772868881356e61fa0d82b81b53f0cc065199f6e23e03610384efec319e"
+  }
+ ],
+ "backend_id": "riscv_rvv_baseline",
+ "blockers": [],
+ "build_profile": "U50CacheBaselineVLEN1024",
+ "cell_id": "U50CacheBaselineVLEN1024/BL/linux_bl/LNX-T04/gemm_W7_s64",
+ "checks": [
+  {
+   "check": "bit-exact vs fp16(gemm_ref_fp32)",
+   "ok": true
+  },
+  {
+   "check": "FP64 gemm_ref within policy",
+   "ok": true
+  },
+  {
+   "check": "cf_gemm --w all exits 0",
+   "ok": true
+  },
+  {
+   "check": "Phase-1 harness RESULT verdict=PASS exit_code=0 (got PASS/0)",
+   "ok": true
+  },
+  {
+   "check": "no RTL assertion fired (rtl_errors=0, 0 Verilator messages)",
+   "ok": true
+  }
+ ],
+ "classification": "PROJECT_EXTENSION",
+ "config": {
+  "chipyard_config": "SmallBobcatV1024Config",
+  "clock_hz": null,
+  "l2_ways": 8,
+  "linux": {
+   "boot_mode": "linux_bl",
+   "bundle_manifest_sha256": "90034efb2d3918b8d23ee22764f3f2ef6641362c275bda1c33ba267329c4b1f5",
+   "busybox_sha256": "176605a604df449a85c8285a3bde8cda37abc9b341bd02113d541df6b36fe72f",
+   "cmdline": "earlycon=sbi console=hvc0 rdinit=/init",
+   "dram_image_sha256": "b907a12a2703696d969f38371efa3d9d5d3b0a40a89db8b1b3afc80ca10e7a4d",
+   "driver_sha256": "2116e86950499e589e621be1017330901c4b2923f71fd94315496c8c19060e83",
+   "dtb_sha256": "2a703ffafcc2c9f51993974d15ce3aae651b5b013b29abd0493a6da39bb30a8b",
+   "elf_sha256": "1b52bf9c08c164cc608105522b0565fef38b97afb6e7b376a554d3e395666be0",
+   "image_sha256": "d2fe17caca732c767ade4e9a9bb05c1ccf3b2a96a772f2bebd49a8ed243902eb",
+   "initramfs_sha256": "57a87af66257df22a75f610e84cb16a52a24524e10cd9f1c766ee6dcbd0d7a5e",
+   "kernel_config_sha256": "f3e5b7f71f9199d665d9c1a12b33e1bc0dba5dea01efcdbb6a502f6eab3a5f67",
+   "kernel_errata": [
+    "ocelot_sc_fail_count",
+    "ocelot_sfence_addr"
+   ],
+   "kernel_release": "6.2.0-cacheflex",
+   "opensbi_sha256": "9145c9308544dead7208b554f95751d02ce35704efb6e495cc7316597a88cee0",
+   "simulator_build_receipt": "results/phase1/vlen_1024/build_receipt.json"
+  },
+  "memory_map": "MEM-MAP-1",
+  "spm_ways": 0,
+  "supplied_reference_config": "SmallBobcatV1024Config",
+  "tiling": null
+ },
+ "correctness": {
+  "atol": 0.0,
+  "checksums": {
+   "guest_sha256": "7c5a27934c8b3e0da40c4d39a81519341e2818271b949a9e7a757a1a35b62a5e",
+   "output_sha256": "7c5a27934c8b3e0da40c4d39a81519341e2818271b949a9e7a757a1a35b62a5e",
+   "reference_sha256": "d50edc72419abc56b67fc1c9b402f1588157f07a7f0fab74410dac824114d2f5"
+  },
+  "failing_elements": 0,
+  "fp64_reference": {
+   "atol": 0.001,
+   "checksums": {
+    "output_sha256": "7c5a27934c8b3e0da40c4d39a81519341e2818271b949a9e7a757a1a35b62a5e",
+    "reference_sha256": "fb0be893291ffceb0581251bfaa9516590179a80638e0f9a0a68df919de7d8a0"
+   },
+   "failing_elements": 0,
+   "frobenius_rel_max": 0.002,
+   "k": 4,
+   "max_abs_err": 4.052557051181793e-05,
+   "max_rel_err": 0.00044946053643314687,
+   "nan_inf_count": 0,
+   "norm_error": 0.000200252202759749,
+   "oracle": "cforacle.numerics gemm_ref (FP64)",
+   "rtol": 0.002,
+   "tolerances": "fp32_widening_or_small_k",
+   "verdict": "PASS"
+  },
+  "frobenius_rel_max": 0.0,
+  "k": 4,
+  "max_abs_err": 0.0,
+  "max_rel_err": 0.0,
+  "nan_inf_count": 0,
+  "norm_error": 0.0,
+  "oracle": "cforacle.numerics gemm_ref_fp32 (sequential FP32 FMA over k, RNE to FP16)",
+  "rtol": 0.0,
+  "tolerances": "exact_bitwise",
+  "verdict": "PASS"
+ },
+ "environment": "rtl_sim",
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase1_bl_qual/vlen_1024/simulator-SmallBobcatV1024Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase3_linux/runs/bundle_90034efb2d39/dram.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=80020b90",
+   "+fromhost=80020b88",
+   "+max-cycles=4000000000",
+   "+progress=80c8e5d0",
+   "+stall=100000000",
+   "+dump=80c9ef90:131072:log_buf.bin",
+   "+dump=80c0f7a8:360448:printk_infos.bin"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/cache/prj_deb18e118fbe/phase3_linux/runs/g5l_vlen1024_e",
+  "end_utc": "2026-12-28T04:56:04Z",
+  "exit_code": 0,
+  "harness_verdict": "PASS",
+  "start_utc": "2026-12-27T00:32:39Z",
+  "timeout_s": 604800,
+  "timeout_scope": "run",
+  "wall_timeout_hit": false
+ },
+ "gates": [
+  "G5L-RTL",
+  "LNX-012..014"
+ ],
+ "linux_label": "LINUX_SCALAR_ONLY",
+ "measurements": {
+  "bandwidth_gbps": null,
+  "clock_hz": null,
+  "counters": {
+   "spm_bridge_ops": 0,
+   "spm_lsq_ops": 0,
+   "spm_reads": 0,
+   "spm_writes": 0
+  },
+  "counters_note": "the normal-L2 BL RTL has no CacheFlex SPM/LSQ hardware or counters: recorded as integer 0 as RESULT_SCHEMA requires for BL; the guest kernel's own CacheFlex counters are in kernel_counters",
+  "cycles": 142425661,
+  "duration_s": 102205.1,
+  "gflops": null,
+  "guest_stage_uptime_s": {
+   "attn_t04": 0.66,
+   "attn_t04_fused": 0.71,
+   "counters": 1.14,
+   "done": 1.16,
+   "gemm_t04": 0.57,
+   "gemm_w_scaled": 0.59,
+   "hello_dynamic": 0.41,
+   "hello_static": 0.4,
+   "l2bench": 0.74,
+   "lnx_sys": 0.44,
+   "pid1": 0.27,
+   "poweroff": 1.17,
+   "rvv_probe": 0.54,
+   "uapi": 0.89,
+   "uapi_dynamic_caps": 1.11
+  },
+  "kernel_counters": {
+   "ctx_restore": 0,
+   "ctx_save": 0,
+   "exec_flush": 19,
+   "fill": 0,
+   "fork_copy": 43,
+   "spill": 0,
+   "spm_ops": 0,
+   "spm_trap": 0,
+   "task_release": 28,
+   "vstate_first_use": 0
+  },
+  "kernel_log_records": 87,
+  "repetition_index": 0,
+  "roi": "whole boot run (one simulator launch)",
+  "sim_khz": 1.394
+ },
+ "run_id": "p3-lnx-bl-1024-g5l-20261227T003239Z",
+ "runtime_mode": "linux_guest",
+ "schema_version": "1.0.0",
+ "source_revisions": {
+  "busybox": "70f77e4617e06077231b8b63c3fb3406d7f8865d",
+  "chipyard": "0e7b02473accdf99ce06bf4e4b1036bcf86e6f78",
+  "firemarshal": "fb93e3116fed07191e669291b941e9eabb565ee3",
+  "linux": "71bece669db27e8c5bf1b6e25780bab194d23103",
+  "ocelot": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "opensbi": "5ccebf0a7ec79d0bbef36d6dcdc2717f25d40767",
+  "parent": "0e43aa6cfc80047b2dd095a82bab804dc3e57f44",
+  "patch_hash": "581ecc7f5b1f4d7436f506f4e17245310bfa94dd95899df43f411f14eedb3264",
+  "patch_note": "Linux / OpenSBI patched out of tree (linux/patches/linux, linux/opensbi/patches); no file in 3rdparty/ modified; the Phase-1 simulator is reused unmodified",
+  "patch_sets": {
+   "busybox": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "linux": "66698d6ab4126ce446ea3fae7639e1129b204135625bdc555fa48e16b244b246",
+   "opensbi": "93456f796799ebb7fe76eec7505e3791272b90ddc93afe72e5b2d6da2221941c"
+  }
+ },
+ "spec_revisions": {
+  "interface_registry_sha256": "4d5fef7d86485e25e904103452fd773c357911100544530b2b1c0e4d871f57b8",
+  "interface_registry_version": "1.0.0",
+  "specs_sha256": "d3a2ca6773586ad3563911e54e86c54c38d2dbb396f81d90c1d2799a8a357a48"
+ },
+ "status": "PASS",
+ "test_id": "LNX-T04",
+ "timestamp_utc": "2026-12-28T04:56:05Z",
+ "tools": {
+  "compiler": "riscv64-unknown-linux-gnu-gcc (g2ee5e430018) 12.2.0",
+  "compiler_toolchain_sha256": "cfe99233976bc6a1256fa120fa5b461a452b5abf612607b4aeb0b30cc236c390",
+  "guest_toolchain_packages": {
+   "compiler": {
+    "package": "riscv-tools",
+    "path": "/workspace/.conda/pkgs/riscv-tools-1.0.3-0_h1234567_ga1b1b14/riscv-tools/bin/riscv64-unknown-linux-gnu-gcc",
+    "sha256": "21bd10dbea240af3d5f12d5270dc4b4d3fdc3389467846ce276ef980db007053",
+    "version": "12.2.0"
+   },
+   "packages": [
+    {
+     "archive": "riscv-tools-1.0.3-0_h1234567_ga1b1b14.conda",
+     "archive_sha256": "8716699011df2900f8f20abcec16a0c08e821cfbe7fc2dad4fc369e483d8ed49",
+     "archive_verified": true,
+     "build": "0_h1234567_ga1b1b14",
+     "channel": "ucb-bar/linux-64",
+     "name": "riscv-tools",
+     "version": "1.0.3"
+    },
+    {
+     "archive": "mpfr-4.2.2-ha2cb11d_1.conda",
+     "archive_sha256": "0be79ef2ee536e0c5d3ddb4a52bbae9f26d08560623299f33db2f4c4a17c525a",
+     "archive_verified": true,
+     "build": "ha2cb11d_1",
+     "channel": "conda-forge/linux-64",
+     "library": {
+      "needed_by": "cc1",
+      "path": "/workspace/.conda/pkgs/mpfr-4.2.2-ha2cb11d_1/lib/libmpfr.so.6",
+      "sha256": "3c17d6de615c27377c6a2fb2dd273f7ce2271a8a08e8c0cf0688f428c36d258f"
+     },
+     "name": "mpfr",
+     "version": "4.2.2"
+    },
+    {
+     "archive": "gmp-6.3.0-hfd2156b_3.conda",
+     "archive_sha256": "f36c336efc874f346a53a9011f67e997f9faac505562cc18c13b6d399cfe61c7",
+     "archive_verified": true,
+     "build": "hfd2156b_3",
+     "channel": "conda-forge/linux-64",
+     "library": {
+      "needed_by": "cc1",
+      "path": "/workspace/.conda/pkgs/gmp-6.3.0-hfd2156b_3/lib/libgmp.so.10",
+      "sha256": "71a072c91addce36c8abd431c35a0662f942bd373b04305f06d4878066323f87"
+     },
+     "name": "gmp",
+     "version": "6.3.0"
+    },
+    {
+     "archive": "mpc-1.4.1-ha2cb11d_0.conda",
+     "archive_sha256": "ab81712f560a055277a23435b17c113e4aa8b2b15d31042dbc959e236cc5c528",
+     "archive_verified": true,
+     "build": "ha2cb11d_0",
+     "channel": "conda-forge/linux-64",
+     "library": {
+      "needed_by": "cc1",
+      "path": "/workspace/.conda/pkgs/mpc-1.4.1-ha2cb11d_0/lib/libmpc.so.3",
+      "sha256": "68424e14d2393007e2eed9db58c19a022ddd91c7f22b10ab3e87d9c48ddaecc3"
+     },
+     "name": "mpc",
+     "version": "1.4.1"
+    },
+    {
+     "archive": "flex-2.6.4-h58526e2_1004.tar.bz2",
+     "archive_sha256": "5a6dba5af1127e859eefd68e77b7af062b42f85401efbb43a970da977ba3e344",
+     "archive_verified": true,
+     "build": "h58526e2_1004",
+     "channel": "conda-forge/linux-64",
+     "library": {
+      "needed_by": "ar, ranlib",
+      "path": "/workspace/.conda/pkgs/flex-2.6.4-h58526e2_1004/lib/libfl.so.2",
+      "sha256": "e6d9e88faa0bcbc650ea0a3a50efaca42e8af2733000f6fb4fe0d84897cad8e7"
+     },
+     "name": "flex",
+     "version": "2.6.4"
+    }
+   ]
+  },
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "simulator_sha256": "aa0ba06d6a4c64466dc4ff02dd819082905dcac9d8123845b0129a4569ce749d",
+  "vivado_xrt": null
+ },
+ "variant": "BL",
+ "vector": {
+  "LMUL": [],
+  "SEW": [],
+  "VLEN_bits": 1024,
+  "bus_width_bits": null,
+  "dts_isa_advertised": "rv64imafdc_zicsr_zifencei_zihpm",
+  "dts_isa_hardware": "rv64imafdcvZicsr_Zifencei_Zihpm",
+  "fp16": {
+   "scalar_zfhmin": false,
+   "vector_fp16": "not used: LINUX_SCALAR_ONLY guest (V not advertised); FP16 data is converted and computed in scalar FP32",
+   "zvfh_advertised": false
+  },
+  "isa_flags": "-march=rv64imafdc -mabi=lp64d",
+  "kernel_hw_vlenb": 128,
+  "physical_lanes": null,
+  "vl": null,
+  "vlenb": 128
+ },
+ "workload": {
+  "binary_sha256": "1b52bf9c08c164cc608105522b0565fef38b97afb6e7b376a554d3e395666be0",
+  "description": "libcacheflex scalar cf_gemm_fp16 in the guest (gemm_W7_s64)",
+  "guest_ns": 254000,
+  "input_sha256": "eb01fa5cb2308b22e5e895311961ee0860e8cd8c34275d750341641dc09e7d78",
+  "layout": "row-major FP16 A[M,K], B[K,N] -> C[M,N]",
+  "output_sha256": "7c5a27934c8b3e0da40c4d39a81519341e2818271b949a9e7a757a1a35b62a5e",
+  "precision": "fp16 in, fp32 sequential FMA accumulate, fp16 out",
+  "seed": "0xcf1c",
+  "shape": {
+   "dims": {
+    "K": 4,
+    "M": 13,
+    "N": 16
+   },
+   "op": "gemm"
+  }
+ }
+}

@@ -203,7 +203,7 @@ node covers exactly their union and never reaches into a neighbour. Both regions
 | 1 | fd ownership: the caller is the process / address space that opened the fd. Runs before any user pointer is read and is separate from operation privilege | `-EPERM` for every ioctl on a `fork`-inherited fd, `QUERY_CAPS` included |
 | 2 | the caller's UAPI version word | `-EFAULT` if unreadable; `-EPROTO` on another major or an unsupported newer minor; the same major with an equal or older supported minor is accepted |
 | 3 | CacheFlex hardware absent or unsupported | `QUERY_CAPS` succeeds with `CF_CAP_SPM` cleared, but only if the full 32-byte response reaches userspace (`-EFAULT` otherwise); every other ioctl returns `-EOPNOTSUPP` (`ENOTSUP`), also for an unprivileged fd owner |
-| 4 | operation privilege / capability | `-EPERM` |
+| 4 | operation privilege / capability. The seven current commands need none beyond opening and owning the fd, so this step is for future privileged commands. Privilege rejection of the current ABI is tested through step 1 and through user-mode traps on the management instructions and CSRs | `-EPERM` |
 | 5 | remaining payload: copies, arguments, user pointers, alignment, handles, quota | `-EFAULT`, `-EINVAL`, `-ENOSPC`, `-EBUSY` |
 
 **5. Guest Linux cross-toolchain** (`BUILD_REPRO_SPEC.md` §4, `LNX-023`). Probed on host `build-host`, 2026-12-25. Phase-3 build
@@ -238,8 +238,11 @@ default. The `lib` directories of these four packages of the same cache must be 
 * With the four directories set, `cc1` and `ar` load these libraries, the compiler builds a test file and `ar` reads an archive.
   `cc1` still takes `libz.so.1` and the C library from the host's `/lib64`. Without the four directories, `cc1` fails on
   `libmpfr.so.6` and `ar` on `libfl.so.2`.
-* `check-host` does not probe this toolchain yet. `BUILD_REPRO_SPEC.md` §4 assigns that extension of `scripts/lib/host_probe.py` to
-  `Phase3-Linux-Boot-Stack`.
+* `linux/toolchain.lock.json` holds these pins for the tools. `linux/scripts/bundle.py` refuses any other toolchain and records this one
+  in the bundle manifest and the receipts. `check-host` (`scripts/lib/host_probe.py`) compares the host with the pins and reports a
+  missing or different toolchain as a BLOCKED capability.
+* Every bundle manifest since then also has the SHA-256 of the project files the guest is built from. `tests/linux/test_published_guest.py`
+  compares them with the checked-out tree, so published `G5L-RTL` results of another guest fail `linux-os`.
 * `/opt/tools/riscv-tools` also has a `riscv64-unknown-linux-gnu-gcc`. It is GCC 9.2.0, not this package, and must
   not be used for Phase-3 artifacts.
 

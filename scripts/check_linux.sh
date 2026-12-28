@@ -16,3 +16,4 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/domain_check.sh"
 cf_domain_check_pinned linux tests/preflight/test_linux_preflight.py tests/linux "SRC-LNX-01, LNX-T01..T16, OSK-001..011" linux
 # fresh-check: Phase1-Ocelot-BL-Qual-3 (orphan-details sweep)
+# fresh-check: Phase3-Linux-Boot-Stack (TASK-19, merged with TASK-25)
