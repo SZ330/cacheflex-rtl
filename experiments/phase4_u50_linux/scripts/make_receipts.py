@@ -252,10 +252,10 @@ def boot(a):
     arc.add("driver.log", "".join(x + "\n" for x in lines if re.search(r"^\[ *\d+\.\d+\].*cacheflex", x)).encode(), "driver_log",
             "kernel messages of the vector context code and the driver")
     s = linux_console.summary(f)
-    for name, kind, programs in (("uapi.json", "uapi_receipt", UAPI), ("preemption.json", "preemption_receipt", PREEMPTION)):
-        part = dict(programs={n: s["programs"].get(n, "did not run") for n in programs}, vlen_bits=a.vlen, boot_mode=mode,
+    for name, kind, members in (("uapi.json", "uapi_receipt", UAPI), ("preemption.json", "preemption_receipt", PREEMPTION)):
+        part = dict(programs={n: s["programs"].get(n, "did not run") for n in members}, vlen_bits=a.vlen, boot_mode=mode,
                     lines=[x for x in lines if re.search(r"RESULT .*(U50-LNX-0[35]|T16|DIAG)|spm_sw|switch", x)][:80])
-        arc.add(name, (json.dumps(part, indent=1) + "\n").encode(), kind, "verdicts of " + ", ".join(programs))
+        arc.add(name, (json.dumps(part, indent=1) + "\n").encode(), kind, "verdicts of " + ", ".join(members))
     files, cat = man["files"], s["categories"]
     rec = common(a, prov, res, counters, run["simulator_sha256"])
     rec["config"]["linux"] = dict(
