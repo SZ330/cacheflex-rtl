@@ -3,7 +3,9 @@
 
     source linux/env.sh
     python3 experiments/phase4_u50_linux/scripts/spike_rvv.py --vlen 128 --bundle DIR --firmware fw_jump.elf --out DIR
-        [--cacheflex libcacheflex_spike.so]
+        [--boot-mode MODE] [--bootargs ARGS] [--cacheflex libcacheflex_spike.so]
+
+ARGS is what follows the common kernel arguments, "cacheflex.rvv=on" unless given; "" boots the scalar-only kernel.
 
 Spike takes the hart ISA from the device tree, so V has to be in its riscv,isa here; the bundle's own DTB does not
 advertise V.  Spike has no CacheFlex hardware.  --cacheflex loads the functional extension of spike_cacheflex/
@@ -52,12 +54,20 @@ def edit(text, pattern, new):
 
 def main():
     vlen, extension, mode = int(take("--vlen")), take("--cacheflex"), take("--boot-mode") or "linux_bl"
+    bootargs = take("--bootargs")
     out = pathlib.Path(sys.argv[sys.argv.index("--out") + 1])
     out.mkdir(parents=True, exist_ok=True)
     dts = (ROOT / "results/phase3/diagnostics/spike_precheck/spike_v_in_dt.dts").read_text()
-    # the compute kernels use the vector FP16 conversions, which the Ocelot vector unit has
-    dts = edit(dts, r"_zvl128b", "_zfhmin_zvfhmin_zvfh_zvl%db" % vlen)
-    dts = edit(dts, r'(bootargs = "[^"]*)"', r'\1 cacheflex.rvv=on"')
+    bootargs = "cacheflex.rvv=on" if bootargs is None else bootargs
+    if "cacheflex.rvv=on" in bootargs.split():
+        # the compute kernels use the vector FP16 conversions, which the Ocelot vector unit has
+        dts = edit(dts, r"_zvl128b", "_zfhmin_zvfhmin_zvfh_zvl%db" % vlen)
+    else:
+        # V in the ISA string would switch user vector support on without the parameter; the trees of the SoC never have it
+        dts = edit(dts, r"imafdcv_zvl128b", "imafdc")
+    dts = edit(dts, r'(bootargs = "[^"]*)"', r'\1 %s"' % bootargs)
+    # the timebase of the Chipyard configurations: 100 clock cycles per tick, as Spike counts 100 instructions per tick
+    dts = edit(dts, r"timebase-frequency = <10000000>", "timebase-frequency = <1000000>")
     dts = edit(dts, r'boot-mode = "linux_bl"', 'boot-mode = "%s"' % mode)
     if extension:
         dts = edit(dts, r"  htif \{", CACHEFLEX_NODES)

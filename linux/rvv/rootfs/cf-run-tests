@@ -1,6 +1,12 @@
-# LINUX_RVV qualification run, sourced by /init instead of linux/rootfs/cf-run-tests (BusyBox ash).  Same console
-# protocol.  The kernel is booted with cacheflex.rvv=on.  Every boot runs the RVV context test and the baseline kernels;
-# the boot mode in the device tree decides which CacheFlex programs follow.
+# Qualification run of the LINUX_RVV guest, sourced by /init instead of linux/rootfs/cf-run-tests (BusyBox ash).  Same
+# console protocol.  What runs follows from the kernel and the device tree:
+#   without cacheflex.rvv=on (LINUX_SCALAR_ONLY)  the scalar system tests, and the closed UAPI
+#   with it (LINUX_RVV)                           the RVV context test and the baseline kernels in every boot mode, then
+#                                                 the CacheFlex programs or the closed UAPI, as the boot mode says
+# The U50 device trees set two more words on the kernel command line, which init receives as environment.  Without them
+# the lists are short enough for RTL simulation, about 3000 cycles a second.
+#   CF_SIZES=board  the full kernel sizes, plus the system tests and the negative run
+#   CF_ROUNDS=<n>   rounds of forced preemption, and of owners killed in the middle of bridge traffic
 run() {
 	name=$1
 	shift
@@ -10,24 +16,39 @@ run() {
 }
 D=/usr/libexec/cacheflex
 read -r mode < /proc/device-tree/chosen/sz330,boot-mode
+rvv=
+while read -r l; do
+	case $l in *linux_label=LINUX_RVV*) rvv=1 ;; esac
+done < /sys/kernel/cacheflex/features
 
-# U50-LNX-05 (RVV): complete vector state across preemption, fork, exec, signals and page faults
-run rvv_ctx $D/cf_vctx_test
+if [ -z "$rvv" ] || [ "$CF_SIZES" = board ]; then
+	# U50-LNX-02: timers, traps, VM, syscalls, fork/exec, signals, scheduler
+	run hello /usr/bin/cf_hello
+	run lnx_sys /usr/bin/cf_lnx_sys
+fi
 
-# U50-LNX-04 (BL): FP16 GEMM and attention without SPM.  The negative run corrupts one element: rc must be 1
-run kern_bl $D/cf_kern_bl_test
-run kern_bl_negative $D/cf_kern_bl_test --inject-error
+if [ -n "$rvv" ]; then
+	# U50-LNX-05 (RVV): complete vector state across preemption, fork, exec, signals and page faults
+	run rvv_ctx $D/cf_vctx_test ${CF_ROUNDS:+--rounds $CF_ROUNDS --signals $CF_ROUNDS}
+
+	# U50-LNX-04 (BL): FP16 GEMM and attention without SPM.  The negative run (short sizes) corrupts one element: rc
+	# must be 1
+	run kern_bl $D/cf_kern_bl_test
+	[ "$CF_SIZES" = board ] && CF_SIZES=rtl run kern_bl_negative $D/cf_kern_bl_test --inject-error
+fi
 
 case $mode in
 linux_cf_enabled)
-	run module_load $D/cf_module_test load
-	# U50-LNX-03: UAPI, privilege and precise faults with the hardware present
-	run dev $D/cf_dev_test
-	# U50-LNX-04 (CF): the same kernels on SPM windows, against the baseline in the same process
-	run kern_cf $D/cf_kern_cf_test
-	# U50-LNX-05 (SPM): forced preemption of two window owners, exit in the middle of bridge traffic
-	run spm_ctx $D/cf_spmctx_test
-	run module_unload $D/cf_module_test unload
+	if [ -n "$rvv" ]; then
+		run module_load $D/cf_module_test load
+		# U50-LNX-03: UAPI, privilege and precise faults with the hardware present
+		run dev $D/cf_dev_test
+		# U50-LNX-04 (CF): the same kernels on SPM windows, against the baseline in the same process
+		run kern_cf $D/cf_kern_cf_test
+		# U50-LNX-05 (SPM): forced preemption of two window owners, exit in the middle of bridge traffic
+		run spm_ctx $D/cf_spmctx_test ${CF_ROUNDS:+--rounds $CF_ROUNDS --kills $CF_ROUNDS}
+		run module_unload $D/cf_module_test unload
+	fi
 	;;
 *)
 	# U50-LNX-03: no hardware, or switched off by the boot mode: everything must fail closed

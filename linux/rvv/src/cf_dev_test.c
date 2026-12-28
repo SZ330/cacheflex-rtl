@@ -138,7 +138,8 @@ static void test_bridges(uint8_t *buf)
 	}
 	for (i = 0; i < 8 * vlenb / 8; i++)
 		bad += out[256 + i] != rvv_mix(i / (vlenb / 8) * 100 + i % (vlenb / 8));
-	cfl_check(T, "user_ops_and_driver_agree", !r1 && !bad, "spm_ld/spm_st/spm_cp/spm_wb against COPY_IN/COPY_OUT: bad=%zu", bad);
+	cfl_check(T, "user_ops_and_driver_agree", !r1 && !bad,
+		  "spm_ld/spm_st/spm_cp/spm_wb against COPY_IN/COPY_OUT: bad=%zu", bad);
 }
 
 static void test_status(void)
@@ -156,7 +157,8 @@ static void test_status(void)
 	cfl_check(T, "fence_status", !r && !r2 && s.active_ways == 3u << (win.base / SPM_WAY) && s.pending_bridges == 0 &&
 		  s.alloc_count == 1 && s.bridge_count >= 256 && (s.spm_status & 0xffff) == vlenb,
 		  "rc=%d/%d active_ways=0x%llx pending=%llu bridge_count=%llu spm_status=0x%llx", r2, r,
-		  (unsigned long long)s.active_ways, (unsigned long long)s.pending_bridges, (unsigned long long)s.bridge_count, (unsigned long long)s.spm_status);
+		  (unsigned long long)s.active_ways, (unsigned long long)s.pending_bridges,
+		  (unsigned long long)s.bridge_count, (unsigned long long)s.spm_status);
 }
 
 static void test_errors(uint8_t *buf)
@@ -166,7 +168,8 @@ static void test_errors(uint8_t *buf)
 	struct cf_ioc_alloc a;
 	uint8_t *hole = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	int r[10], n = 0, i, ok = 1;
-	static const int want[10] = { -EINVAL, -EINVAL, -EINVAL, -EINVAL, -EFAULT, -EFAULT, -EBADF, -EPROTO, -EINVAL, -EINVAL };
+	static const int want[10] = { -EINVAL, -EINVAL, -EINVAL, -EINVAL, -EFAULT,
+				      -EFAULT, -EBADF, -EPROTO, -EINVAL, -EINVAL };
 
 	munmap(hole + 4096, 4096);
 	r[n++] = copy(1, win.h, 32, buf, 64);				/* SPM offset not slot aligned */

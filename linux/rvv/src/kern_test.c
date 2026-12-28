@@ -243,13 +243,27 @@ static void run_pass(const struct work *w, int cf, int warm, const uint16_t *in,
 #endif
 	left = (unsigned)spm_ways_used(NULL);
 
-	cfl_mark("KV %s run work=%s algo=%s pass=%s rc=%d alloc_ns=%lu run_ns=%lu release_ns=%lu core_cycles=%lu pack_cycles=%lu "
-		 "stage_cycles=%lu spm_ways=%u stage_rows=%lu bridge_slots=%lu pinned_blocks=%lu fences=%lu sw_issued_spm_ld=%lu sw_issued_spm_st=%lu "
-		 "sw_issued_spm_cp=%lu sw_issued_spm_wb=%lu nivcsw=%ld nvcsw=%ld "
-		 "minflt=%ld", TEST, w->id, algo, warm ? "warm" : "cold", rc, t[1] - t[0], t[2] - t[1], rel_ns, r.cyc, r.pack, r.stage,
-		 r.ways, r.stage_rows, r.slots, r.pinned, r.fences, r.spm.spm_ld,
-		 r.spm.spm_st, r.spm.spm_cp, r.spm.spm_wb, r1.ru_nivcsw - r0.ru_nivcsw, r1.ru_nvcsw - r0.ru_nvcsw,
-		 r1.ru_minflt - r0.ru_minflt);
+	{
+		const struct { const char *name; unsigned long v; } f[] = {
+			{ "alloc_ns", t[1] - t[0] }, { "run_ns", t[2] - t[1] }, { "release_ns", rel_ns },
+			{ "core_cycles", r.cyc }, { "pack_cycles", r.pack }, { "stage_cycles", r.stage },
+			{ "spm_ways", r.ways }, { "stage_rows", r.stage_rows }, { "bridge_slots", r.slots },
+			{ "pinned_blocks", r.pinned }, { "fences", r.fences },
+			{ "sw_issued_spm_ld", r.spm.spm_ld }, { "sw_issued_spm_st", r.spm.spm_st },
+			{ "sw_issued_spm_cp", r.spm.spm_cp }, { "sw_issued_spm_wb", r.spm.spm_wb },
+			{ "nivcsw", r1.ru_nivcsw - r0.ru_nivcsw }, { "nvcsw", r1.ru_nvcsw - r0.ru_nvcsw },
+			{ "minflt", r1.ru_minflt - r0.ru_minflt },
+		};
+		char line[512];
+		size_t k, len = 0;
+
+		/* counters that are 0 are left out: a console character costs thousands of cycles */
+		line[0] = 0;
+		for (k = 0; k < sizeof(f) / sizeof(f[0]); k++)
+			if (f[k].v)
+				len += snprintf(line + len, sizeof(line) - len, " %s=%lu", f[k].name, f[k].v);
+		cfl_mark("KV %s run work=%s algo=%s pass=%s rc=%d%s", TEST, w->id, algo, warm ? "warm" : "cold", rc, line);
+	}
 	/* a CacheFlex run must have used its SPM ways, a baseline run must not have touched SPM at all */
 	ok = rc == CF_OK && rel == CF_OK && r.cyc > 0 && kcf_counter("spm_trap") == t0;
 	if (cf)
@@ -257,11 +271,12 @@ static void run_pass(const struct work *w, int cf, int warm, const uint16_t *in,
 		      r.spm.spm_ld > 0 && r.spm.spm_st + r.spm.spm_cp > 0 && spm_counter("alloc") == a0 + 1;
 	else
 		ok &= r.ways == 0 && r.stage_rows + r.slots == 0 &&
-		      r.spm.spm_ld + r.spm.spm_st + r.spm.spm_cp + r.spm.spm_wb == 0 && spm_counter("alloc") == a0 && spm_counter("bridges") == b0 &&
+		      r.spm.spm_ld + r.spm.spm_st + r.spm.spm_cp + r.spm.spm_wb == 0 && spm_counter("alloc") == a0 &&
+		      spm_counter("bridges") == b0 &&
 		      (held == 0 || held == ~0u);	/* ~0: no driver loaded */
 	snprintf(name, sizeof(name), "%s/%s/%s", w->id, algo, warm ? "warm" : "cold");
-	cfl_check(TEST, name, ok, "rc=%d release=%d ways=%u held=0x%x left=0x%x written_slots=%u alloc=+%lld spm_trap=+%lld", rc, rel,
-		  r.ways, held, left, written, spm_counter("alloc") - a0, kcf_counter("spm_trap") - t0);
+	cfl_check(TEST, name, ok,
+		  "rc=%d release=%d ways=%u held=0x%x left=0x%x written_slots=%u alloc=+%lld spm_trap=+%lld", rc, rel, r.ways, held, left, written, spm_counter("alloc") - a0, kcf_counter("spm_trap") - t0);
 }
 
 static void run_work(const struct work *w)

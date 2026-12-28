@@ -80,8 +80,11 @@ int cf_spm_window(cf_spm_handle_t h, uint64_t *abs_off, uint64_t *bytes)
 }
 #endif /* CF_VARIANT_CF */
 
-/* bump heap: one anonymous mapping, populated by demand faults (vector stores take some of them) */
-#define HEAP_BYTES (32ul << 20)
+/*
+ * bump heap: one anonymous mapping, populated by demand faults (vector stores take some of them).  The largest user is
+ * the W6 pair, four 8 MiB outputs and the operands.
+ */
+#define HEAP_BYTES (64ul << 20)
 static char *heap;
 static size_t heap_used;
 

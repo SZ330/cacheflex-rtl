@@ -106,7 +106,8 @@ static void window_fill(const struct spm_win *w, uint64_t seed, int vec)
  */
 static void owner(int id, unsigned ways, int rounds)
 {
-	struct vctx_img *want = aligned_alloc(64, (VCTX_IMG_MAX + 63) & ~63ul), *got = aligned_alloc(64, (VCTX_IMG_MAX + 63) & ~63ul);
+	struct vctx_img *want = aligned_alloc(64, (VCTX_IMG_MAX + 63) & ~63ul);
+	struct vctx_img *got = aligned_alloc(64, (VCTX_IMG_MAX + 63) & ~63ul);
 	struct spm_win *w = &sh->w[id], *other = &sh->w[!id];
 	struct spm_sig s;
 	uint64_t seed = 0, buf[VCTX_MAX_VLENB / 8] __attribute__((aligned(64)));
@@ -198,7 +199,8 @@ static void test_preemption(int rounds)
 	cfl_check(T, "forced_preemption", !st[0] && !st[1] && BOTH(rounds, (unsigned)rounds) && BOTH(timeout, 0) &&
 		  BOTH(bad, 0) && sh->nivcsw[0] >= (unsigned)rounds && sh->nivcsw[1] >= (unsigned)rounds,
 		  "rounds=%d per owner, each across an involuntary switch; bad_slots=%u/%u", rounds, sh->bad[0], sh->bad[1]);
-	cfl_check(T, "vector_state_with_spm", BOTH(vbad, 0) && BOTH(rounds, (unsigned)rounds), "bad=%u/%u", sh->vbad[0], sh->vbad[1]);
+	cfl_check(T, "vector_state_with_spm", BOTH(vbad, 0) && BOTH(rounds, (unsigned)rounds), "bad=%u/%u",
+		  sh->vbad[0], sh->vbad[1]);
 	cfl_check(T, "windows_isolated", BOTH(iso, (unsigned)rounds), "precise BOUNDS faults on the other window: %u/%u of %d",
 		  sh->iso[0], sh->iso[1], rounds);
 	cfl_check(T, "kernel_switched_spm_context", kcf_counter("ctx_save") - s0 >= 2 * rounds &&
@@ -343,7 +345,9 @@ static void test_exit_mid_bridge(int f, int times, const char *self)
 	}
 	if (f == FAULT_XLATE)
 		ok &= kcf_counter("spm_trap") - t0 == times;
-	cfl_check(T, flavor[f], ok && leaked == 0, "times=%d last_status=0x%x bursts=%u used_ways=0x%x handles=%u realloc=%d leaked_slots=%u task_release=+%lld",
+	cfl_check(T, flavor[f], ok && leaked == 0,
+		  "times=%d last_status=0x%x bursts=%u used_ways=0x%x handles=%u realloc=%d leaked_slots=%u "
+		  "task_release=+%lld",
 		  times, st, bursts, used, live, r, leaked, kcf_counter("task_release") - rel0);
 }
 
