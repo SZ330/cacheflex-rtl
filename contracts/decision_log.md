@@ -22,6 +22,7 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 | R12 | Manager / owner answers to the TASK-22 (Gate G5) spec questions 4 and 5, 2026-12-24 | Run-parameter block `CFPB` frozen: page `RUN_PARAMS` `[0x8FEFF000, 0x8FF00000)`, magic `0x42504643`, `memory_map.run_param_layout`; `HOST_SHARED` ends at `0x8FEFF000`; `START` rejects an image or result over the page (`0x02`, after the state check). Completion rules (`host_registers.completion_rules`): quiescence is `BUSY == 0`; cache-flush deadline `0x05`; AXI drain deadline `0x03` or early `FAULT` with `BUSY == 1`; bounded `SOFT_RESET` response. `registry_version` stays `1.0.0` by an authorized compatibility exception. Details, evidence and the state of the RTL in R12 below |
 | R13 | Manager, Phase-3 Linux cross-spec clarifications; spec edits landed 2026-12-25 (SPEC §§4, 6, MICROARCH_HW §4 `MEM-LNX-02`, ISA_ABI §5 `ABI-LNX-04`, BUILD_REPRO §4; commits `a346c7b`..`a6d23e7`, refined by `c2ec0e2` and `aef9f78`) | (1) `G5L-RTL` receipts stay bound to the Phase-1 BL simulator SHA-256; a BL change that alters behaviour only while an RVV vector memory operation is in flight needs no `G5L-RTL` rerun. (2) `Phase3-Linux-CF-RTL` owns `scripts/flows/rtl_linux.sh` and the `G5C-RTL` runs. (3) One `no-map` DTB node may reserve `HOST_SHARED` + `RUN_PARAMS`, exactly `[0x8F000000, 0x8FF00000)`. (4) `/dev/cacheflex` error precedence: fd ownership, version word, absent hardware, privilege, payload. (5) Guest Linux toolchain pinned: `ucb-bar` conda package `riscv-tools` 1.0.3 with its `mpfr`, `gmp`, `mpc` and `flex` runtime packages. The registry is unchanged. Details in R13 below |
 | R14 | Owner answers to the six TASK-27 (Phase-4 U50 Linux) spec questions, 2026-12-28 | (1) a landed `PASS` whose artifacts are lost is withdrawn by a `BLOCKED` receipt that keeps the landed manifest byte for byte; (2) artifacts too large for git live in a durable directory outside every task worktree; (3) a `PASS` with a missing artifact file is rejected, and the registry says so (`registry_version` stays `1.0.0`); (4) `U50-V09b` gates `U50-LNX-04`/`05`, not `U50-LNX-03`; (5) the tests behind `LINUX_CF_SINGLE_TASK` and `LINUX_CF_PREEMPTIVE`, `reboot` in `U50-LNX-02`, and where `LNX-T14` belongs; (6) kernel and firmware keep `VS` = Off, and reserved OP-V encodings are an RTL erratum |
+| R15 | Owner answers to three further TASK-27 (Phase-4 U50 Linux) questions, 2026-12-29 | (1) `LNX-T07b` is mandatory for `LINUX_CF_PREEMPTIVE`; (2) the guest side of `LNX-T13` is a separate, test-only kernel module for `HOST_SHARED`; (3) the reserved OP-V erratum is recorded for every current bitstream, and the RTL change belongs to the work item Phase2-Ocelot-OPV-Fix |
 
 ## R11 - DEC-SYS22-G5L-PARALLEL-2026-12-22: parallel G5L-RTL research widths
 
@@ -284,7 +285,7 @@ not one of them. It stays a prerequisite of `U50-LNX-04` and `U50-LNX-05`, which
 | Category | Needs | On `u50_board` |
 |---|---|---|
 | `LINUX_CF_SINGLE_TASK` | `LNX-T01..T07`, `LNX-T10`, `LNX-T11` (paired BL/CF GEMM, W1-W7), `LNX-T12` (attention), `LNX-T15`, `LNX-T16`, with the oracle matching and nonzero SPM counters; `LNX-T13` on `u50_board` | `U50-LNX-01..04` |
-| `LINUX_CF_PREEMPTIVE` | all of the above, `LNX-T08`, `LNX-T09`; `LNX-T14` on `u50_board` (so `LNX-T01..T16` complete) | `U50-LNX-01..05` |
+| `LINUX_CF_PREEMPTIVE` | all of the above, `LNX-T07b` (R15), `LNX-T08`, `LNX-T09`; `LNX-T14` on `u50_board` (so `LNX-T01..T16` complete) | `U50-LNX-01..05` |
 
 * `reboot` in `U50-LNX-02` is a clean restart of the **guest**: a reboot through SBI SRST, or the host's `SOFT_RESET`, and then a
   second clean boot to PID 1 on the volatile bitstream. It is never a reboot of the host server and never a QSPI flash cycle.
@@ -299,6 +300,28 @@ vector instructions. The Ocelot RTL in the current U50 bitstreams does neither (
 user-mode failure that it causes on those bitstreams is reported as `FAIL` or `BLOCKED` with this cause, never masked.
 Measured later on the RTL: a reserved word on a wrong path of a *user* program also stops the kernel's next vector restore, so `VS`
 Off in S and M mode does not protect Linux from user code (`results/phase4/u50-linux-rvv/rtl_sim/vctx_user_reserved_word_vlen*`).
+
+## R15 - Phase-4 U50 Linux, second round of clarifications (TASK-27)
+
+Three answers from the owner to questions that R14 left open. No spec file changes. If this entry and a spec ever differ, the spec
+wins.
+
+**1. `LNX-T07b`** (`OS_LINUX_SPEC.md` §3 `LNX-026`, `SPEC.md` §2 `SYS-08`). It is a mandatory cell of G5C, so `LINUX_CF_PREEMPTIVE`
+needs all of `LINUX_CF_SINGLE_TASK` and `LNX-T07b`, `LNX-T08`, `LNX-T09` and, on `u50_board`, `LNX-T14`. The table of R14 item 5 has
+it. The board session judges the category that way (`PREEMPTIVE_NEEDS` in `fpga/u50/board/linux_console.py`).
+
+**2. The guest side of `LNX-T13`** (`ISA_ABI_SPEC.md` §5 `ABI-LNX-01..03`, `IC-004`; `MICROARCH_HW_SPEC.md` §4 `MEM-001..009`,
+`MEM-LNX-01`; `OS_LINUX_SPEC.md` §3). It is a test-only out-of-tree kernel module, separate from `/dev/cacheflex`, and `/dev/mem` stays
+off. Of the guest's memory it maps only the reserved `HOST_SHARED` region. It cleans and invalidates the caches explicitly for the
+DMA, enforces the isolation, and reports hashes to user space. A branch whose guest kernel can load modules may build it; without it
+`LNX-T13`, `LINUX_CF_SINGLE_TASK` and `LINUX_CF_PREEMPTIVE` stay `BLOCKED` and name the missing module.
+
+**3. The reserved OP-V erratum** (`MICROARCH_HW_SPEC.md` §3 `HW-011`, `HW-018`, `HW-SAFE-01`; `ISA_ABI_SPEC.md` §1 `ISA-DEC-01`, §3;
+`SPEC.md` §2 `SYS-08`). Reserved OP-V encodings must trap as `illegal_instruction` before issue, and killed vector instructions must
+release their load-queue entries. Every current U50 bitstream breaks this rule. The on-card receipts, the readiness matrix and the
+bundle index name the erratum (`ERRATUM` in `fpga/u50/board/board_plan.py`), and it is a blocker of `U50-LNX-03`, `U50-LNX-04` and
+`U50-LNX-05`. No completion claim is weakened for it. The RTL change belongs to the work item Phase2-Ocelot-OPV-Fix
+(`3rdparty/chipyard/generators/boom`, VLEN 128 to 2048); it needs new bitstreams to reach the card.
 
 ## Worker-level choices (needing confirmation where noted)
 

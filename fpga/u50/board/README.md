@@ -71,7 +71,7 @@ them at the end of a session from all its Linux boots of a VLEN and prints what 
 **A guest that stops while user programs may use RVV** (U50-LNX-03 to 05) is a `FAIL`, and the reasons name erratum
 `OCELOT-RESERVED-OPV` of these bitstreams as a possible cause (`ERRATUM` in `board_plan.py`).  It is likely to happen: both boots of
 this guest on the RTL at VLEN 128 stopped, one in U50-LNX-03 and one in U50-LNX-04.  Do not repeat the test to get a PASS:
-report the FAIL with its output directory.
+report the FAIL with its output directory.  Only new bitstreams repair it (RTL change: work item Phase2-Ocelot-OPV-Fix).
 
 **LNX-T13 has no program yet**: nothing in the guest exchanges data with the host under Linux.  It is `BLOCKED`, and so neither CacheFlex
 category can be reached with this bundle.

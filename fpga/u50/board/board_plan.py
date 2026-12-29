@@ -152,8 +152,10 @@ ERRATUM = OrderedDict([
                 "restore stops when a user program did.  Ordinary compiled code has such words across two instructions (0x069300d7 "
                 "in the C library).  Both boots of the fixed guest that ended on the RTL, at VLEN 128, stopped: expect it on the card"),
     ("rule", "a guest that stops is FAIL; this erratum is named as a possible cause, the run is not repeated and not excused"),
+    ("bitstreams", "every current U50 bitstream: the six .xclbin of this bundle, both BL and CF at VLEN 128, 256 and 512"),
     ("fix", "RTL: decode reserved OP-V words as illegal instructions before issue, release the load queue entries of killed ones "
-            "(ISA_ABI_SPEC.md ISA-DEC-01), then new bitstreams.  Not in this bundle"),
+            "(ISA_ABI_SPEC.md ISA-DEC-01, MICROARCH_HW_SPEC.md HW-SAFE-01), then new bitstreams.  The work item Phase2-Ocelot-OPV-Fix "
+            "has the RTL change; it is not in this bundle"),
     ("evidence", ["results/phase4/u50-linux-rvv/rtl_sim/vctx_%s_vlen%d/receipt.json" % (name, n)
                   for name in ("wrongpath_shipped", "user_reserved_word") for n in (128, 256, 512)]),
 ])
@@ -172,6 +174,18 @@ def test(tid, what, *steps, **kw):
     if any("vstart_store" in w.split(",") for s in steps for w in s["cmd"]):
         T[tid]["note"] = "; ".join(x for x in (T[tid]["note"], VSTART_NOTE) if x)
     assert not kw, kw
+
+
+def exposure(tid):
+    """How ERRATUM can show in a test: the receipts say it for every test, because every current bitstream has it."""
+    steps = T[tid]["steps"]
+    if any(s.get("user_rvv") for s in steps):
+        return "exposed, a stop is likely: programs use RVV in user mode under Linux"
+    if any(s["expect"].startswith("linux") for s in steps):
+        return "not exposed: user mode has no RVV in these boots, kernel and firmware keep VS Off"
+    if any(s["cmd"][0] in ("u50-run", "python3") and s["expect"] != "reject" for s in steps):
+        return "exposed: bare-metal programs run with VS on from the start"
+    return "no guest code: nothing of this test runs on the core, or no command is packaged"
 
 
 # ---- preflight: a hard gate, nothing below runs before all of it has passed -----------------------------------------

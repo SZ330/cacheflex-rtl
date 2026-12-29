@@ -65,7 +65,8 @@ def test_every_on_card_test_has_a_blocked_receipt(blocked, bundle):
         t = plan.T[tid]
         no_linux = [x for x in why if "no guest Linux images" in x]
         assert bool(no_linux) == ("LNX" in tid)
-        assert len(why) == 3 + bool(t["missing"]) + bool(t["needs"]) + len(no_linux), (tid, why)      # a test without commands says so
+        erratum = any(s.get("user_rvv") for s in t["steps"])
+        assert len(why) == 3 + bool(t["missing"]) + bool(t["needs"]) + len(no_linux) + erratum, (tid, why)      # a test without commands says so
         assert "scripts/xsd/k2f.xsl" in r["blockers"][2]["prerequisite"] and b["note"] == t["note"]
 
 
@@ -129,10 +130,25 @@ def test_the_documented_linux_session_has_every_test_it_needs():
 
 
 def test_the_reserved_vector_word_erratum_is_in_the_receipts_and_the_matrix(tmp_path, monkeypatch, blocked):
-    """contracts/decision_log.md R14 item 6: the bitstreams have it, and guest Linux tests with vector code in user mode are exposed"""
+    """contracts/decision_log.md R14 item 6 and R15 item 3: every receipt says that its bitstreams have it and how the test is exposed;
+    it is a blocker of the guest Linux tests with vector code in user mode"""
     exposed = {"U50-LNX-03", "U50-LNX-04", "U50-LNX-05"}
+    said = {}
     for r in map(h.load, blocked):
-        assert r["config"]["board"]["errata"] == ([plan.ERRATUM] if r["test_id"] in exposed else []), r["test_id"]
+        tid, board = r["test_id"], r["config"]["board"]
+        assert board["errata"] == [dict(plan.ERRATUM, this_test=plan.exposure(tid))], tid
+        said.setdefault(plan.exposure(tid), set()).add(tid)
+        hit = [b for b in r["blockers"] if plan.ERRATUM["id"] in b["reason"]]
+        assert len(hit) == (tid in exposed), tid
+        for b in hit:
+            assert "every current U50 bitstream" in b["reason"] and "Phase2-Ocelot-OPV-Fix" in b["prerequisite"]
+            assert "new bitstreams" in b["prerequisite"] and set(b["evidence"].split(", ")) == set(plan.ERRATUM["evidence"])
+    assert "Phase2-Ocelot-OPV-Fix" in plan.ERRATUM["fix"] and "every current U50 bitstream" in plan.ERRATUM["bitstreams"]
+    by = {t: k.split(":")[0] for k, v in said.items() for t in v}
+    assert {t for t in by if by[t] == "exposed, a stop is likely"} == exposed
+    assert {t for t in by if by[t] == "not exposed"} == {"U50-LNX-01", "U50-LNX-02", "LNX-T14"}
+    assert {by[t] for t in ("U50-V04", "U50-W02", "U50-S01", "FPGA-HW-06", "U50-P05", "HOST-T08")} == {"exposed"}
+    assert {by[t] for t in ("U50-P07", "HOST-T01")} == {"no guest code"}
     for path in plan.ERRATUM["evidence"]:                            # FAIL runs of the same Ocelot revision as the bitstreams
         r = h.load(h.REPO_ROOT / path)
         assert r["status"] == "FAIL" and r["environment"] == "rtl_sim" and plan.ERRATUM["ocelot"] == r["source_revisions"]["ocelot"]

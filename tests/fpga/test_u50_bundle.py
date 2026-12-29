@@ -861,6 +861,7 @@ def test_bundle_is_complete_and_indexed(tmp_path, monkeypatch):
     j = json.loads(idx.read_text())
     assert j["linux_guest"]["bundle_sha256"] == session.sha256(out / "guest" / "linux" / "linux_rvv_bundle.json")
     assert idx.read_bytes() == (out / "INDEX.json").read_bytes() and set(j["on_card_tests"]) == set(plan.T)
+    assert j["errata"] == [plan.ERRATUM]
     assert [bool(p["kernel"]) for p in j["profiles"]] == [True] + [False] * 9
     assert all(p["id"] in j["blocked"][0] for p in j["profiles"]) and "BUILD-07b" in j["blocked"][0]
     assert {f["path"] for f in j["files"] if not f["transfer"]} == {f"kernels/OcelotReference128/{n}" for n in

@@ -181,6 +181,7 @@ def make(a) -> int:
         ("blocked", [] if all(p["xclbin"] for p in profiles) else [
             "no .xclbin for " + ", ".join(p["id"] for p in profiles if not p["xclbin"]) + ": the BUILD-07b receipt of each says why "
             "(not linked with v++ --link, link_u50.py, a failed sign-off, or a kernel that does not fit the card or its shell)"]),
+        ("errata", [plan.ERRATUM]),
         ("on_card_tests", on_card_tests()),
         ("files", files)])
     text = json.dumps(index, indent=1) + "\n"

@@ -74,7 +74,7 @@ def cmd_blocked(a, reg: dict) -> int:
             ("bundle", OrderedDict([("bundle_id", index["bundle_id"]), ("index_sha256", flow.sha256_file(a.bundle)),
                                     ("link_cattrip_sha256", audit), ("xclbin_sha256", linked)])),
             ("commands", commands), ("note", t["note"]),
-            ("errata", [plan.ERRATUM] if any(s.get("user_rvv") for s in t["steps"]) else []),
+            ("errata", [OrderedDict(plan.ERRATUM, this_test=plan.exposure(tid))]),
             ("runner", f"python3 board_session.py run --device $U50_BDF --mgmt $U50_MGMT_BDF --out $OUT --tests {tid}")])
         r["artifacts"] = [OrderedDict([("path", str(where)),
                                        ("sha256", flow.sha256_file(a.bundle)), ("kind", "deployment_bundle_index"),
@@ -132,6 +132,15 @@ def cmd_blocked(a, reg: dict) -> int:
                 "sw/apps/u50_accept.c leaves these restarts out, so a PASS of FPGA-HW-06 does not cover them; its section vstart_in_beat "
                 "(U50-V09b) runs them",
                 "run U50-V09b of the bundle on the card, BL and CF, at VLEN 128 and 256, then this test, in one session"))
+        if any(s.get("user_rvv") for s in t["steps"]):
+            r["blockers"].append(flow.blocker(
+                f"erratum {plan.ERRATUM['id']} of every current U50 bitstream: a reserved OP-V word on a wrong path of a user program "
+                "with RVV stops the core at the kernel's next vector restore.  Kernel and firmware cannot prevent it.  The test may still be "
+                "run on these bitstreams; a guest that stops is FAIL, is not repeated and is not excused",
+                "RTL that decodes reserved OP-V words as illegal instructions before issue and releases the load queue entries of killed "
+                "ones, from the work item Phase2-Ocelot-OPV-Fix, and new bitstreams of it",
+                ", ".join(plan.ERRATUM["evidence"]),
+                "land the RTL change, build and sign off new bitstreams, make a bundle with them, run this test from it"))
         if a.supersedes:
             r["config"]["supersedes_run_id"] = a.supersedes
         out = flow.new_dir(a, "u50-board", tid)
