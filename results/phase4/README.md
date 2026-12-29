@@ -72,6 +72,14 @@ The on-card receipts of `u50-g5-oncard-128-256/` and `u50-g5-oncard-all6/` name 
 [u50-g5-oncard-artifacts.json](u50-g5-oncard-artifacts.json) gives, for every SHA-256 in them, the file in this tree or below that
 directory which has it (`fpga/u50/scripts/locate_oncard_artifacts.py` writes it, and fails if one is missing).
 
+Those `receipt.json` files are the raw output of `u50-run`, one for each run.  They are not gate receipts:
+
+* `validate_receipt` rejects every one that says PASS, because of the board host's paths and because `config.spm_ways` is missing.
+* "PASS" in the tables below is the verdict of `board_session.py` on a test, or, for the nine Linux boots, a reading of the console.
+  The receipts of those nine boots say BLOCKED: `u50-run` had no host oracle for them.
+* 81 raw receipts say FAIL.  All are of tests that provoke it (HOST-T02, T05, T08, T09, T10, U50-C04, U50-P06, U50-S14), which passed.
+* The readiness matrix counts none of these runs.  Its board rows stay BLOCKED until a session with a present bundle is published.
+
 ## On-card Alveo U50 results (2026-12-27, `u50-board-host.local`)
 
 All 6 routable profiles (`VLEN=128, 256, 512`, BL & CF, 50 MHz `DATA_CLK`) were linked from the pinned RTL (`solace/integration` `a8f2a01`, Chipyard `b3186e4a`, Boom-Ocelot `feb6947c`), audited for pin `J18` (`HBM_CATTRIP_LS`, 6/6 PASS in `u50-g5-oncard-all6/link_cattrip.json`), attested via `U50-B03` (`u50-g5-oncard-all6/b03.json`), and executed on physical Xilinx Alveo U50 silicon (`A-U50-P00G-PQ-G`, serial `XFL000000000`, PCIe user `0000:01:00.1`, mgmt `0000:01:00.0`, shell `xilinx_u50_gen3x16_xdma_base_5`, XRT `2.17.319`, Ubuntu `22.04.5 LTS` kernel `6.8.0-149-generic`).
