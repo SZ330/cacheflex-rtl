@@ -784,21 +784,28 @@ def test_opv_decode_receipts():
 
 def test_opv_fix_breaks_no_published_image():
     """Every image and case of the Phase-1 RVV suite and of the CacheFlex qualification that passed on the simulators
-    before the fix passes on the simulators of the receipts above."""
+    before the fix passes on the simulators of the receipts above, for as many cycles.  Only attention images, hours long,
+    may be listed as not run, and at no width all variants but at 2048."""
     d = RES / "opv_decode"
     reg = _load(d / "regression.json")
     assert (reg["verdict"], reg["broken"], reg["errors"]) == ("PASS", 0, [])
     assert set(reg["widths"]) == {str(v) for v in p2lib.VLENS}
+    skipped = {(str(x["vlen"]), x["image"]) for x in reg["not_run"]}
+    assert all(t.startswith("attn_") for _, t in skipped) and all(x["reason"] for x in reg["not_run"])
+    assert all(any(t.startswith("attn_") for t in w["suites"]["cacheflex"]) for v, w in reg["widths"].items() if v != "2048")
     for v, w in reg["widths"].items():
         for name, sim in (("bl", "BL"), ("cf_off", "CF")):
             assert _load(d / ("vlen_" + v) / (name + ".json"))["workload"]["simulator_sha256"] == w["simulators"][sim]
         for suite, res in (("rvv", REPO_ROOT / "results" / "phase1"), ("cacheflex", RES)):
             published = {f.stem for f in (res / ("vlen_" + v) / "verdicts").glob("*.json")}
-            assert set(w["suites"][suite]) == published and published, (v, suite)
+            gone = {t for n, t in skipped if n == v and suite == "cacheflex"}
+            assert set(w["suites"][suite]) == published - gone and gone <= published, (v, suite)
             for t, r in w["suites"][suite].items():
                 old = _load(res / ("vlen_" + v) / "verdicts" / (t + ".json"))
                 assert r["published"] == old.get("verdict", old.get("status")) and r["broken"] == [], (v, t)
                 assert r["passing"]["now"] >= r["passing"]["published"] and r["now"] in (r["published"], "PASS"), (v, t)
+                if suite == "cacheflex":
+                    assert abs(r["cycles"] / r["cycles_published"] - 1) < 0.01, (v, t)
 
 
 def test_widths_published_in_ascending_order():

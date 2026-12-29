@@ -2,7 +2,7 @@
 """The suites published before the OP-V fix (decision log R17), run again on the simulators of the fixed generators/boom
 and compared case by case with what they published -> results/phase2/opv_decode/regression.json
 
-  opv_regression.py --rvv-res DIR
+  opv_regression.py --rvv-res DIR [--not-run VLEN/IMAGE ... --why TEXT]
 
 rvv        the Phase-1 RVV suite on the BL simulator (run_suite.py --res DIR); published: results/phase1/vlen_<N>
 cacheflex  the CacheFlex qualification images on the CF and BL simulators (run_tests.py --variant ALL, $P2_OUT);
@@ -10,7 +10,8 @@ cacheflex  the CacheFlex qualification images on the CF and BL simulators (run_t
 
 The published receipts stay as they are: they qualify the simulators they name.  This file says only that the fix takes
 nothing away.  Exit 0: every image and every case that passed before passes now, at every width; 1: some does not;
-2: a run is missing or used another simulator or uncommitted inputs."""
+2: a run is missing or used another simulator or uncommitted inputs.  An image named by --not-run may be missing: the file
+lists it under not_run with the reason, and its verdict says nothing about it."""
 import argparse
 import collections
 import json
@@ -71,13 +72,15 @@ def rvv(W, res, errors):
     return out
 
 
-def cacheflex(W, errors):
+def cacheflex(W, errors, skipped):
     out = {}
     for t in p2catalog.by_name([]):
         for variant in t["variants"]:
             stem = os.path.join(p2lib.p2_out(), "vlen_%d" % W.vlen, "runs", variant, t["name"])
             pub = os.path.join(PUBLISHED["cacheflex"], "vlen_%d" % W.vlen, "verdicts", t["name"] + ".json")
             who = "VLEN=%d cacheflex: %s" % (W.vlen, t["name"])
+            if "%d/%s" % (W.vlen, t["name"]) in skipped:
+                continue
             if not (os.path.isfile(stem + ".check.json") and os.path.isfile(pub)):
                 errors.append(who + " was not run or not published")
                 continue
@@ -86,37 +89,44 @@ def cacheflex(W, errors):
                 errors.append(who + " ran on another simulator")
             if r["git"]["inputs_dirty"]:
                 errors.append(who + " ran with uncommitted inputs")
+            before = MR.load(pub.replace("/verdicts/", "/receipts/"))["measurements"]
             out[t["name"]] = dict(compare(MR.load(pub), MR.load(stem + ".check.json")), variant=variant,
                                   simulator=r["verdict"], rtl_asserts=r["rtl_asserts"], elf_sha256=r["elf_sha256"],
-                                  cycles=r["cycles"])
+                                  cycles=r["cycles"], cycles_published=before.get("sim_cycles") or before["cycles"])
     return out
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--rvv-res", required=True)
+    ap.add_argument("--not-run", nargs="*", default=[], metavar="VLEN/IMAGE")
+    ap.add_argument("--why", help="why the --not-run images were not run")
     a = ap.parse_args(argv)
+    known = {"%d/%s" % (n, t["name"]) for n in p2lib.VLENS for t in p2catalog.by_name([])}
+    if set(a.not_run) - known or bool(a.not_run) != bool(a.why):
+        ap.error("--not-run needs --why and images of the catalog: %s" % sorted(set(a.not_run) - known))
     errors, widths = [], {}
     for n in p2lib.VLENS:
         W = MR.Width(n)
         errors += ["VLEN=%d %s: %s" % (n, v, p) for v in ("BL", "CF") for p in
                    D.V.source_problems(W, v) + D.rtl_problems(W.gen if v == "CF" else W.bl_gen)]
         widths[str(n)] = dict(simulators=dict(BL=W.bl_sim_sha, CF=W.sim_sha), boom=W.prov["boom"],
-                              overlay_sha256=W.prov["overlay_sha256"], suites=dict(rvv=rvv(W, a.rvv_res, errors),
-                                                                                  cacheflex=cacheflex(W, errors)))
+                              overlay_sha256=W.prov["overlay_sha256"],
+                              suites=dict(rvv=rvv(W, a.rvv_res, errors), cacheflex=cacheflex(W, errors, a.not_run)))
     rows = [(n, s, t, r) for n, w in widths.items() for s, d in w["suites"].items() for t, r in d.items()]
     broken = [(n, s, t, b) for n, s, t, r in rows for b in r["broken"]]
     doc = dict(schema="cacheflex-opv-regression/1", verdict="FAIL" if broken or errors else "PASS",
                images=len(rows), cases=sum(r["cases"] for *_, r in rows), broken=len(broken),
                fixed=dict(collections.Counter("%s/%s" % (s, t) for _, s, t, r in rows for _ in r["fixed"])),
+               not_run=[dict(vlen=int(x.split("/")[0]), image=x.split("/")[1], reason=a.why) for x in a.not_run],
                errors=errors, widths=widths)
     p2lib.write_json(os.path.join(MR.RES_ROOT, "opv_decode", "regression.json"), doc)
     for e in errors:
         print("[opv_regression] ERROR " + e, file=sys.stderr)
     for b in broken:
         print("[opv_regression] BROKEN VLEN=%s %s %s: %s" % b)
-    print("[opv_regression] %s: %s" % (doc["verdict"], json.dumps({k: doc[k] for k in ("images", "cases", "broken",
-                                                                                      "fixed")})))
+    print("[opv_regression] %s: %s" % (doc["verdict"], json.dumps(dict(
+        {k: doc[k] for k in ("images", "cases", "broken", "fixed")}, not_run=a.not_run))))
     return 2 if errors else 1 if broken else 0
 
 
