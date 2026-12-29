@@ -785,8 +785,8 @@ def test_opv_decode_receipts():
 def test_opv_fix_breaks_no_published_image():
     """Every image and case of the Phase-1 RVV suite and of the CacheFlex qualification that passed on the simulators
     before the fix passes on the simulators of the receipts above, for as many cycles.  Images that take hours may be listed as
-    not run: attention, but at no width all variants except at 2048; and at 2048 others whose two halves (split_image.py) pass
-    every case that the image passed."""
+    not run: attention, but at no width all variants except at 2048; and at 2048 others whose halves (split_image.py) pass
+    every case that the image passed between them."""
     d = RES / "opv_decode"
     reg = _load(d / "regression.json")
     assert (reg["verdict"], reg["broken"], reg["errors"]) == ("PASS", 0, [])
@@ -795,10 +795,11 @@ def test_opv_fix_breaks_no_published_image():
     assert all(x["reason"] for x in reg["not_run"])
     for x in reg["not_run"]:
         if not x["image"].startswith("attn_"):
-            assert x["vlen"] == 2048 and set(x["halves"]) == {x["image"] + "_a", x["image"] + "_b"}, x["image"]
-            old = _load(RES / "vlen_2048" / "verdicts" / (x["image"] + ".json"))
-            for h in x["halves"].values():
-                assert (h["published"], h["now"], h["simulator"]) == (old["verdict"], "PASS", "PASS") and h["broken"] == []
+            h, old = x["halves"], _load(RES / "vlen_2048" / "verdicts" / (x["image"] + ".json"))
+            assert x["vlen"] == 2048 and set(h["programs"]) == {x["image"] + "_a", x["image"] + "_b"}, x["image"]
+            assert (h["published"], h["now"], h["broken"]) == (old["verdict"], "PASS", []), x["image"]
+            assert all((p["now"], p["simulator"]) == ("PASS", "PASS") for p in h["programs"].values()), x["image"]
+            assert {c for p in h["programs"].values() for c in p["cases"]} >= set(old["cases"]) - {"(prologue)"}, x["image"]
     assert all(any(t.startswith("attn_") for t in w["suites"]["cacheflex"]) for v, w in reg["widths"].items() if v != "2048")
     for v, w in reg["widths"].items():
         for name, sim in (("bl", "BL"), ("cf_off", "CF")):
@@ -826,6 +827,18 @@ def test_the_halves_of_a_long_image_share_its_work():
         changed = [(w.strip(), x.strip(), y.strip()) for w, x, y in zip(whole, a, b, strict=True) if not w == x == y]
         assert changed == [tuple("for (int {0} = {1}; {0} < {2}; {0}++) {{".format(var, *r) for r in bounds)], image
     assert "#define CF_FUZZ_NSEEDS 2" in whole
+
+
+def test_the_halves_are_compared_as_one_program():
+    import opv_regression as O
+
+    def v(image="PASS", **cases):
+        return dict(verdict=image, cases={k: dict(verdict=x) for k, x in cases.items()})
+    old = v(x="PASS", y="PASS", z="PASS")
+    assert O.compare(old, [v(x="PASS", y="PASS"), v(x="PASS", z="PASS")])["broken"] == []
+    assert O.compare(old, [v(x="PASS"), v(x="PASS", z="PASS")])["broken"] == ["y"]
+    for a, b in ((v(x="PASS", y="PASS"), v("FAIL", x="FAIL", z="PASS")), (v("FAIL", x="FAIL", y="PASS"), v(x="PASS", z="PASS"))):
+        assert O.compare(old, [a, b])["broken"] == ["x", "the image"]
 
 
 def test_widths_published_in_ascending_order():

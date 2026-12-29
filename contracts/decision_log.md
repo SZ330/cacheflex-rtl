@@ -419,8 +419,8 @@ divides out; killed ones are in it.
 `tests/rtl` checks the two legality predicates against each other for every OP-V word class and against the assembler's own table, and
 judges the published result buffers again.
 
-**The same tests before the fix** (`opv_decode/before_fix.json`; BL simulators of the earlier pins, an earlier and slightly smaller
-case table):
+**The same tests before the fix** (`opv_decode/before_fix.json`; the Phase-1 BL simulators, boom `419cb949`, which also predate the
+vector restart fix; an earlier and slightly smaller case table):
 
 | VLEN | Cases | Result |
 |---|---|---|

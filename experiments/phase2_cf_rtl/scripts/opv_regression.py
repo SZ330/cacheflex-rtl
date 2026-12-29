@@ -12,7 +12,7 @@ The published receipts stay as they are: they qualify the simulators they name. 
 nothing away.  Exit 0: every image and every case that passed before passes now, at every width; 1: some does not;
 2: a run is missing or used another simulator or uncommitted inputs.  An image named by --not-run may be missing: the file
 lists it under not_run with the reason.  If split_image.py ran it in two halves (--halves, its --out), they stand there
-too and have to pass every case that the image passed; for the others the verdict says nothing."""
+too, and together they have to pass every case that the image passed; for the others the verdict says nothing."""
 import argparse
 import collections
 import json
@@ -45,14 +45,20 @@ def cases_of(verdict):
 
 
 def compare(old, new):
-    """What changed between two verdicts of the same image"""
-    a, b = cases_of(old), cases_of(new)
+    """What changed between two verdicts of the same image; new: one verdict, or those of the programs that share its work,
+    where a case passes if it passes in every program that has it"""
+    new = new if isinstance(new, list) else [new]
+    a, b = cases_of(old), {}
+    for v in new:
+        for k, x in cases_of(v).items():
+            b[k] = x if b.get(k) is None or b[k] in GOOD else b[k]
     name = lambda v: v.get("verdict") or v["status"]                              # noqa: E731
-    row = dict(published=name(old), now=name(new), cases=len(b),
+    now = next((name(v) for v in new if name(v) not in GOOD), name(new[0]))
+    row = dict(published=name(old), now=now, cases=len(b),
                passing=dict(published=sum(x in GOOD for x in a.values()), now=sum(x in GOOD for x in b.values())),
                fixed=sorted(k for k in b if b[k] in GOOD and a.get(k) not in GOOD),
                broken=sorted(k for k in a if a[k] in GOOD and b.get(k) not in GOOD))
-    if name(old) in GOOD and name(new) not in GOOD:
+    if name(old) in GOOD and now not in GOOD:
         row["broken"].append("the image")
     return row
 
@@ -101,19 +107,22 @@ def cacheflex(W, errors, skipped):
 
 
 def halves(W, d, image, errors):
-    """The two programs of split_image.py in place of a CacheFlex image that was not run whole"""
+    """The two programs of split_image.py in place of a CacheFlex image that was not run whole, compared with it as one"""
     pub = MR.load(os.path.join(PUBLISHED["cacheflex"], "vlen_%d" % W.vlen, "verdicts", image + ".json"))
-    out = {}
+    programs, checks = {}, []
     for h in ("a", "b"):
         stem = os.path.join(d, "vlen_%d" % W.vlen, "runs", "CF", "%s_%s" % (image, h))
         if not os.path.isfile(stem + ".check.json"):
-            return {}
+            return None
         r = MR.load(stem + ".run.json")
+        checks.append(MR.load(stem + ".check.json"))
         if r["simulator_sha256"] != W.sim_sha or r["git"]["inputs_dirty"]:
             errors.append("VLEN=%d %s: another simulator or uncommitted inputs" % (W.vlen, os.path.basename(stem)))
-        out[r["test"]] = dict(compare(pub, MR.load(stem + ".check.json")), variant="CF", simulator=r["verdict"],
-                              rtl_asserts=r["rtl_asserts"], elf_sha256=r["elf_sha256"], cycles=r["cycles"])
-    return out
+        programs[r["test"]] = dict(now=checks[-1]["verdict"], simulator=r["verdict"], rtl_asserts=r["rtl_asserts"],
+                                   cases=sorted(cases_of(checks[-1])), elf_sha256=r["elf_sha256"], cycles=r["cycles"])
+    row = dict(compare(pub, checks), variant="CF", programs=programs)
+    row["broken"] += ["%s: simulator %s" % (t, p["simulator"]) for t, p in programs.items() if p["simulator"] not in GOOD]
+    return row
 
 
 def main(argv=None):
@@ -138,11 +147,11 @@ def main(argv=None):
                       if a.halves and x.startswith("%d/" % n)})
     rows = [(n, s, t, r) for n, w in widths.items() for s, d in w["suites"].items() for t, r in d.items()]
     broken = [(n, s, t, b) for n, s, t, r in rows +
-              [(x.split("/")[0], "halves", t, r) for x, d in split.items() for t, r in d.items()] for b in r["broken"]]
+              [(x.split("/")[0], "halves", x.split("/")[1], r) for x, r in split.items() if r] for b in r["broken"]]
     doc = dict(schema="cacheflex-opv-regression/1", verdict="FAIL" if broken or errors else "PASS",
                images=len(rows), cases=sum(r["cases"] for *_, r in rows), broken=len(broken),
                fixed=dict(collections.Counter("%s/%s" % (s, t) for _, s, t, r in rows for _ in r["fixed"])),
-               not_run=[dict(vlen=int(x.split("/")[0]), image=x.split("/")[1], reason=a.why, halves=split.get(x, {}))
+               not_run=[dict(vlen=int(x.split("/")[0]), image=x.split("/")[1], reason=a.why, halves=split.get(x))
                         for x in a.not_run],
                errors=errors, widths=widths)
     p2lib.write_json(os.path.join(MR.RES_ROOT, "opv_decode", "regression.json"), doc)
