@@ -36,7 +36,7 @@ def cases_of(verdict):
                 for p in verdict["probes"]}
     cs = verdict.get("cases") or {}
     if isinstance(cs, list):
-        return {"%d %s" % (c["id"], c["desc"]): c["status"] for c in cs}
+        return {"%s %s" % (c["id"], c["desc"]): c["status"] for c in cs}
     return {k: c["verdict"] for k, c in cs.items() if "verdict" in c}             # "(prologue)" has none
 
 
