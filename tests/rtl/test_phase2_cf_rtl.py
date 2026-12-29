@@ -818,15 +818,14 @@ def test_opv_fix_breaks_no_published_image():
 def test_the_halves_of_a_long_image_share_its_work():
     """split_image.py: the edits apply to the sources as they are, and together the halves do what the image does."""
     import split_image as S
-    a, b = (S.source("cf_vm", h).splitlines() for h in "ab")
-    whole = (P2 / "tests" / "cf_vm.c").read_text().splitlines()
-    loops = [(w.strip(), x.strip(), y.strip()) for w, x, y in zip(whole, a, b, strict=True) if not w == x == y]
-    assert loops == [tuple("for (int i = %d; i < %d; i++) {" % r for r in ((0, 256), (0, 128), (128, 256)))]
-    for image in ("cf_fuzz", "cf_fuzz_bp"):
-        a, b = (S.source(image, h) for h in "ab")
-        assert "seed = CF_FUZZ_SEED0 + (uint64_t)s * 0x1000 + VLEN_BITS" in a
-        assert "seed = CF_FUZZ_SEED0 + 0x1000 + (uint64_t)s * 0x1000 + VLEN_BITS" in b
-        assert all("#define CF_FUZZ_NSEEDS 1\n" in x for x in (a, b))
+    for image, src, var, bounds in (("cf_vm", "cf_vm.c", "i", (("0", "256"), ("0", "128"), ("128", "256"))),
+                                    ("cf_fuzz", "cf_fuzz.c", "s", (("0", "CF_FUZZ_NSEEDS"), ("0", "1"), ("1", "CF_FUZZ_NSEEDS"))),
+                                    ("cf_fuzz_bp", "cf_fuzz.c", "s", (("0", "CF_FUZZ_NSEEDS"), ("0", "1"), ("1", "CF_FUZZ_NSEEDS")))):
+        whole = (P2 / "tests" / src).read_text().splitlines()
+        a, b = (S.source(image, h).splitlines() for h in "ab")
+        changed = [(w.strip(), x.strip(), y.strip()) for w, x, y in zip(whole, a, b, strict=True) if not w == x == y]
+        assert changed == [tuple("for (int {0} = {1}; {0} < {2}; {0}++) {{".format(var, *r) for r in bounds)], image
+    assert "#define CF_FUZZ_NSEEDS 2" in whole
 
 
 def test_widths_published_in_ascending_order():

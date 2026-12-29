@@ -6,7 +6,7 @@
 At VLEN = 2048 these images need more than two hours each.  The halves (<image>_a, <image>_b) differ from the image only in
 
   cf_vm       the passes of the loop of V-024/ptw_vector_lsu: 0..127 and 128..255; every other case is in both
-  cf_fuzz*    the seed: the first and the second
+  cf_fuzz*    the seed: the first (M-mode) and the second (S-mode under Sv39)
 
 and are built, run and judged like it (build_tests.sh, run_tests.py), in DIR instead of $P2_OUT.  They are no substitute in a
 qualification: opv_regression.py --halves lists them beside the image, which stays "not run"."""
@@ -21,9 +21,8 @@ import p2catalog  # noqa: E402
 import p2lib  # noqa: E402
 
 LOOP = "for (int i = 0; i < 256; i++) {"
-SEEDS, SEED = "#define CF_FUZZ_NSEEDS 2", "CF_FUZZ_SEED0 + (uint64_t)s * 0x1000"
-ONE = (SEEDS, "#define CF_FUZZ_NSEEDS 1")
-FUZZ = {"a": [ONE], "b": [ONE, (SEED, "CF_FUZZ_SEED0 + 0x1000 + (uint64_t)s * 0x1000")]}
+SEEDS = "for (int s = 0; s < CF_FUZZ_NSEEDS; s++) {"
+FUZZ = {"a": [(SEEDS, SEEDS.replace("CF_FUZZ_NSEEDS", "1"))], "b": [(SEEDS, SEEDS.replace("s = 0", "s = 1"))]}
 EDITS = {"cf_vm": {"a": [(LOOP, LOOP.replace("256", "128"))], "b": [(LOOP, LOOP.replace("i = 0", "i = 128"))]},
          "cf_fuzz": FUZZ, "cf_fuzz_bp": FUZZ}
 
