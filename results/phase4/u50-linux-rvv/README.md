@@ -67,26 +67,31 @@ All three are **FAIL** with the assertion named above, booted with `cacheflex.rv
 | `linux_vstart_kernel_vlen256` | with patch 0005, without 0006 | 74944000 | `forced_preemption` |
 | `linux_vstart_kernel_mailbox_vlen128` | same, boot flow of the card (mailbox firmware) | 74397000 | `forced_preemption` |
 
-## `linux_fixed_kernel_vlen128`: the guest with all patches in Linux, stopped once more
+## `linux_fixed_kernel_vlen128`, `linux_fixed_kernel_mailbox_vlen128`: the guest with all patches in Linux, stopped twice more
 
-**FAIL.**  The same assertion as above, at about cycle 115580000.  What the console says until then:
+Both are **FAIL**, with the same assertion as above, at about cycle 115580000 and 144100000.  The second one uses the boot flow of the
+card.  What the consoles say until then:
 
-| Program | Result |
-|---|---|
-| `cf_vctx_test` (`U50-LNX-05/rvv`) | all 11 checks PASS.  `yield_switch`, where the published kernel stopped: 36 rounds, 105 involuntary switches, 0 bad.  `forced_preemption`, where the mailbox boot with patch 0005 alone stopped: 9 rounds, 55 involuntary switches, 0 bad |
-| `kern_bl` (GEMM and attention, RVV baseline) | rc=0 |
-| `cf_dev_test` (`U50-LNX-03/cf`) | PASS up to `other_process_refused`; the core stopped before `umode_privilege` was printed |
+| Program | `linux_fixed_kernel_vlen128` | `linux_fixed_kernel_mailbox_vlen128` |
+|---|---|---|
+| `cf_vctx_test` (`U50-LNX-05/rvv`) | all 11 checks PASS.  `yield_switch`, where the published kernel stopped: 36 rounds, 105 involuntary switches, 0 bad.  `forced_preemption`: 9 rounds, 55 involuntary switches, 0 bad | rc=0; `forced_preemption`, where this boot flow stopped with patch 0005 alone, PASS |
+| `kern_bl` (GEMM and attention, RVV baseline) | rc=0 | rc=0 |
+| `cf_dev_test` (`U50-LNX-03/cf`) | PASS up to `other_process_refused`; the core stopped before `umode_privilege` was printed | rc=0 |
+| `kern_cf` (GEMM and attention, CacheFlex) | not reached | GEMM equal to the baseline bit by bit; attention stopped after the `RVV_BL` passes, before any output of `RVV_CF` |
 
-So the two places where the older kernels stopped pass now, and the guest is **not** free of the stall.  The cause of this one is not
-known yet.  A copy of the guest that was resumed on the same RTL just before `cf_dev_test` passed the whole program (13 checks), and
-four replays of the step with other memory timing passed as well, so it depends on timing.
+So the two places where the older kernels stopped pass now, and the guest is **not** free of the stall.  The cause of these two is not
+known yet.
 
-Three more boots of this guest (manifest `93b2e8d5135cef4b...`; VLEN 256, 512, and VLEN 128 with the boot flow of the card) were still
-running on 2026-12-29 at 04:30 PST.  Their logs come here with a receipt, whatever the verdict, when they end.  Until then:
+An earlier version of this page said that a resumed copy of the guest and four replays had passed the step where the first one stopped.
+**That is withdrawn.**  Those copies of the simulator shared one simulated DRAM, so their results are not valid.  The boots archived here
+were never copied, except `linux_vstart_kernel_vlen256`, whose copies had a DRAM of their own.
+
+Two more boots of this guest (manifest `93b2e8d5135cef4b...`; VLEN 256 and 512) were still running on 2026-12-29 at 06:30 PST.  Their
+logs come here with a receipt, whatever the verdict, when they end.  Until then:
 
 | VLEN | Console |
 |---|---|
-| 256 | `cf_vctx_test` 11 of 11 and `kern_bl` rc=0; `cf_dev_test` was running |
+| 256 | `cf_vctx_test` 11 of 11, `kern_bl` rc=0, `cf_dev_test` 13 of 13; the GEMM checks of `kern_cf` PASS, its attention was running |
 | 512 | `cf_vctx_test` 11 of 11; `kern_bl` was running |
 
 The guest of the deployment bundle (`linux-rvv-guest-20261229`, manifest `2c52c56f616b2d3b...`) has the same Image, firmware and driver as
