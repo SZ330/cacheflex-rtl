@@ -784,14 +784,21 @@ def test_opv_decode_receipts():
 
 def test_opv_fix_breaks_no_published_image():
     """Every image and case of the Phase-1 RVV suite and of the CacheFlex qualification that passed on the simulators
-    before the fix passes on the simulators of the receipts above, for as many cycles.  Only attention images, hours long,
-    may be listed as not run, and at no width all variants but at 2048."""
+    before the fix passes on the simulators of the receipts above, for as many cycles.  Images that take hours may be listed as
+    not run: attention, but at no width all variants except at 2048; and at 2048 others whose two halves (split_image.py) pass
+    every case that the image passed."""
     d = RES / "opv_decode"
     reg = _load(d / "regression.json")
     assert (reg["verdict"], reg["broken"], reg["errors"]) == ("PASS", 0, [])
     assert set(reg["widths"]) == {str(v) for v in p2lib.VLENS}
     skipped = {(str(x["vlen"]), x["image"]) for x in reg["not_run"]}
-    assert all(t.startswith("attn_") for _, t in skipped) and all(x["reason"] for x in reg["not_run"])
+    assert all(x["reason"] for x in reg["not_run"])
+    for x in reg["not_run"]:
+        if not x["image"].startswith("attn_"):
+            assert x["vlen"] == 2048 and set(x["halves"]) == {x["image"] + "_a", x["image"] + "_b"}, x["image"]
+            old = _load(RES / "vlen_2048" / "verdicts" / (x["image"] + ".json"))
+            for h in x["halves"].values():
+                assert (h["published"], h["now"], h["simulator"]) == (old["verdict"], "PASS", "PASS") and h["broken"] == []
     assert all(any(t.startswith("attn_") for t in w["suites"]["cacheflex"]) for v, w in reg["widths"].items() if v != "2048")
     for v, w in reg["widths"].items():
         for name, sim in (("bl", "BL"), ("cf_off", "CF")):
@@ -806,6 +813,20 @@ def test_opv_fix_breaks_no_published_image():
                 assert r["passing"]["now"] >= r["passing"]["published"] and r["now"] in (r["published"], "PASS"), (v, t)
                 if suite == "cacheflex":
                     assert abs(r["cycles"] / r["cycles_published"] - 1) < 0.01, (v, t)
+
+
+def test_the_halves_of_a_long_image_share_its_work():
+    """split_image.py: the edits apply to the sources as they are, and together the halves do what the image does."""
+    import split_image as S
+    a, b = (S.source("cf_vm", h).splitlines() for h in "ab")
+    whole = (P2 / "tests" / "cf_vm.c").read_text().splitlines()
+    loops = [(w.strip(), x.strip(), y.strip()) for w, x, y in zip(whole, a, b, strict=True) if not w == x == y]
+    assert loops == [tuple("for (int i = %d; i < %d; i++) {" % r for r in ((0, 256), (0, 128), (128, 256)))]
+    for image in ("cf_fuzz", "cf_fuzz_bp"):
+        a, b = (S.source(image, h) for h in "ab")
+        assert "seed = CF_FUZZ_SEED0 + (uint64_t)s * 0x1000 + VLEN_BITS" in a
+        assert "seed = CF_FUZZ_SEED0 + 0x1000 + (uint64_t)s * 0x1000 + VLEN_BITS" in b
+        assert all("#define CF_FUZZ_NSEEDS 1\n" in x for x in (a, b))
 
 
 def test_widths_published_in_ascending_order():
