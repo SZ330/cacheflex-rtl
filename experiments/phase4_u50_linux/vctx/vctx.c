@@ -10,6 +10,8 @@
 //   tasks   a two-privilege kernel model: U tasks take the lazy first use (illegal instruction with VS = Off ->
 //           cf_vrestore of a vill context -> sret re-executes), are preempted by the timer and switched with
 //           cacheflex_vstate_switch's rules after a satp write + sfence.vma (set_mm_noasid), and check every register
+//   user_wrong  a program of its own (-DUSER_WRONG_PATH=1): a reserved vector word on a wrong path of the U tasks, which
+//           have VS on by right (see u_wrong); it stalls the core as long as the RTL does not decode the word as illegal
 #include "p1_rt.h"
 
 typedef uint64_t u64;
@@ -291,6 +293,35 @@ static __attribute__((noinline)) void u_task(struct uctx *c) {     // runs in U 
   for (;;) ;
 }
 
+// The wrong path in user mode: the program has live vector state, so VS has to be on while it runs any code, and the kernel
+// can do nothing about the words its branches fetch.  0x069300d7 is no instruction of a program: it is the upper half of a
+// `bgeu a4, a3` and the lower half of the `addi a3, a4, 1` behind it, as they stand in the C library.  A recorded boot of
+// Linux started a wrong path between them in user mode; the kernel's next vector restore then waited for ever.  With this
+// bitstream's RTL the phase must stall, whatever the kernel does; with RTL that decodes reserved OP-V words as illegal it passes.
+#ifndef USER_WRONG_PATH
+#define USER_WRONG_PATH 0                             // 1: this phase alone
+#endif
+#if USER_WRONG_PATH
+#ifndef UWP_WORD
+#define UWP_WORD 0x069300d7                           // control: a legal word (0x02840457, vadd.vv v8, v8, v8) passes
+#endif
+#define UWP(n)                                                                                                        \
+  asm volatile("div t0, %0, %1\ndiv t0, t0, %1\nbnez t0, 1f\n.rept " #n "\nnop\n.endr\n.rept 4\n.word %2\n.endr\n1:"    \
+               "div t0, %0, %1\ndiv t0, t0, %1\nbeqz t0, 2f\nj 3f\n"                                                  \
+               "2:.rept " #n "\nnop\n.endr\n.rept 4\n.word %2\n.endr\n3:"                                            \
+               ::"r"(~0ull >> 1), "r"(3ull), "i"(UWP_WORD) : "t0");                                                    \
+  U_ECALL(3, n);                                      /* a system call that switches the task: save and restore */
+static __attribute__((noinline)) void u_wrong(struct uctx *c) {     // runs in U through the alias
+  asm volatile("vsetvli t0, zero, e8, m1, ta, ma\nvmv.v.i v8, 5" ::: "t0");      // first use: VS is on from here
+  UWP(0) UWP(1) UWP(2) UWP(3) UWP(5) UWP(8) UWP(13) UWP(21)
+  u64 bad;
+  asm volatile("vmsne.vi v0, v8, 5\nvcpop.m %0, v0" : "=r"(bad));
+  if (bad) U_ECALL(4, bad);
+  U_ECALL(2, 0);
+  for (;;) ;
+}
+#endif
+
 static void set_vs(struct task *t, u64 vs) { t->status = (t->status & ~CF_SR_VS) | vs; }
 static struct task *pick(struct task *prev) {        // round robin; the switch follows context_switch()
   struct task *next = prev;
@@ -375,7 +406,11 @@ static void s_tasks(void) {
     for (u64 b = 0; b < 4 * PG; b += 8) *(u64 *)(udata[i] + PG + b) = rnd();
     task[i].x[2] = UALIAS(ustack[i]) + PG;
     task[i].x[10] = UVA(i * UPG);
+#if USER_WRONG_PATH
+    task[i].epc = UALIAS(u_wrong);
+#else
     task[i].epc = UALIAS(u_task);
+#endif
     task[i].status = 2ull << 32 | 1ull << 13 | 1ull << 5;           // UXL = 64, FS = Initial, VS = Off, SPIE
   }
   rearm();
@@ -414,6 +449,22 @@ int main(void) {
   ticks_per_64k = MTIME - t0;
   p1_printf("[vctx] mtime: %lu ticks per 65536 cycles\n", ticks_per_64k);
 
+#if USER_WRONG_PATH
+  p1_printf("[vctx] user_wrong from step %lu (trap entry clears %lx), word %lx\n", step + 1, (u64)KERNEL_ENTRY_CLEAR,
+            (u64)UWP_WORD);
+  tick_cyc = 1000000;                                 // no timer interrupt: the system calls switch the tasks
+  p1_csrs(mie, 1 << 7 | 1 << 5);
+  run_s(s_tasks);
+  MTIMECMP = ~0ull;
+  for (int i = 0; i < NTASK; i++) {
+    p1_printf("[vctx]   task %d: system calls %lu saves %lu restores %lu errors %lu\n", i, task[i].iters, task[i].saves,
+              task[i].restores, task[i].errs);
+    P1_CHECK(task[i].iters == 8 && task[i].saves && task[i].restores && !task[i].errs, "task %d", i);
+  }
+  p1_csrw(mie, 0);
+  p1_csrw(satp, 0);
+  return p1_finish("vctx");
+#endif
   p1_printf("[vctx] wrong from step %lu (trap entry clears %lx)\n", step + 1, (u64)KERNEL_ENTRY_CLEAR);
   run_s(s_wrong);
   if (WRONG_PATH_ONLY) return p1_finish("vctx");

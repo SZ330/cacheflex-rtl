@@ -219,7 +219,11 @@ def vctx(a):
         entry = re.search(r"\(trap entry clears (\w+)\)", text)
         entry = int(entry.group(1), 16) if entry else None
         image = a.run.parent / "img"
-        return dict(kernel_patches_sha256=kernel_code(image if image.is_dir() else a.run.parent, run["kernel_code_sha256"], entry),
+        word = re.search(r"\[vctx\] user_wrong from [^\n]*, word (\w+)", text)
+        more = {} if word is None else dict(user_wrong_path_word="0x%08x" % int(word.group(1), 16), description=(
+            "three user tasks with live vector state, each with 16 mispredicted branches whose wrong side holds the word, and "
+            "a system call that switches the task (cf_vsave, cf_vrestore of the kernel) after every second one"))
+        return dict(more, kernel_patches_sha256=kernel_code(image if image.is_dir() else a.run.parent, run["kernel_code_sha256"], entry),
                     kernel_code_sha256=run["kernel_code_sha256"], trap_entry_clears=None if entry is None else hex(entry),
                     phases=re.findall(r"^\[vctx\] (\w+)(?: \(tick [^)]*\))? from step", text, re.M))
     bare_metal(a, "vctx", lambda n: "VLEN=%d vlenb=%d\n" % (n, n // 8), "the program's own copy of all 32 registers and 7 CSRs",

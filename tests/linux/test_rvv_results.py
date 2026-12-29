@@ -49,8 +49,24 @@ def test_context_switch_run_is_of_this_kernel(path):
     patches = rec["workload"]["kernel_patches_sha256"]
     assert patches == {p: sha(ROOT / p) for p in patches}
     follow = [str(p.relative_to(ROOT)) for p in sorted((ROOT / "linux/rvv/patches").glob("*.patch"))]
-    fixed = path.parent.name.startswith(("vctx_patched", "vctx_program_vs_on"))
+    fixed = path.parent.name.startswith(("vctx_patched", "vctx_program_vs_on", "vctx_user_"))
     assert set(patches) == ({CORE, *follow} if fixed else {CORE})
+
+
+@pytest.mark.parametrize("vlen", [128, 256, 512])
+def test_a_user_program_can_still_stall_the_core(vlen):
+    """The erratum that is left with the fixed kernel: the same program with a legal vector word at the same place passes.
+    When the RTL decodes reserved OP-V words as illegal, the red run has to become a pass and this test has to change"""
+    def run(name):
+        path = RESULTS / ("vctx_%s_vlen%d" % (name, vlen)) / "receipt.json"
+        return load(path), (path.parent / "vctx.log").read_text(errors="replace")
+    (red, red_log), (control, control_log) = run("user_reserved_word"), run("user_legal_word")
+    same = ("kernel_code_sha256", "trap_entry_clears", "phases")
+    assert {k: red["workload"][k] for k in same} == {k: control["workload"][k] for k in same}
+    assert red["workload"]["trap_entry_clears"] == "0x46600" and red["workload"]["phases"] == ["user_wrong"]
+    assert (red["workload"]["user_wrong_path_word"], control["workload"]["user_wrong_path_word"]) == ("0x069300d7", "0x02840457")
+    assert red["status"] == "FAIL" and WATCHDOG in red_log
+    assert control["status"] == "PASS" and "Assertion failed" not in control_log
 
 
 @pytest.mark.parametrize("vlen", [128, 256, 512])
