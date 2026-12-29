@@ -48,19 +48,29 @@ It still writes a BLOCKED receipt: the Phase-2 CacheFlex RTL has landed, but its
 
 ## Status and cost
 
-**Rerun in progress, nothing published.** `ISA_ABI_SPEC.md` §5 fixed the order of the `/dev/cacheflex` error checks (`ABI-LNX-04`) after the first complete set of runs. The driver and the guest test changed, so the five widths run again with the new bundle, and the old results were removed before the start (`VERIFICATION_SPEC.md` §6). They are in git history (commit `6c1f74d`): bundle `15ca3f7341c1`, 80 cells PASS.
+**All 16 G5L-RTL cells PASS at all five widths** (80 PASS, and 50 explicit BLOCKED receipts for the other cells). Every run booted the same guest bundle, `90034efb2d39` (first digits of the SHA-256 of `bundle_manifest.json`), with `rtl_errors=0` and nothing wrong in the kernel log:
 
-A first attempt at 512, 1024 and 2048 (`g5l_vlen<N>_a`, 2026-12-23 04:33Z) was killed from outside at about 05:43Z when the coordination system restarted. It has no RTL message and no verdict.
+| VLEN | result | cycles | wall time | simulator speed | PID 1 after |
+|---:|---|---:|---:|---:|---:|
+| 128 | 16/16 PASS | 142,554,932 | 13.0 h | 3.056 kHz | 4.5 h |
+| 256 | 16/16 PASS | 142,555,635 | 15.1 h | 2.628 kHz | 5.3 h |
+| 512 | 16/16 PASS | 142,538,369 | 19.5 h | 2.034 kHz | 6.8 h |
+| 1024 | 16/16 PASS | 142,425,661 | 28.4 h | 1.394 kHz | 9.9 h |
+| 2048 | 16/16 PASS | 142,596,556 | 54.4 h | 0.728 kHz | 18.8 h |
 
-All five Phase-1 configurations generate a byte-identical hardware DTS, so one bundle serves every width. `bundle_manifest.json` has the SHA-256 of every binary and of each project file they are built from. `tests/linux/test_published_guest.py` compares those with the checked-out tree and fails when the published results are of another guest. The manifest also records the Chipyard commit, so a bundle rebuilt after an RTL-only Chipyard change gets another manifest hash; compare the artifact hashes instead. Builds are reproducible: a clean build in another directory gave the same `Image`, `vmlinux`, BusyBox and `dram_image`, and only `opensbi_fw_payload` differs, by the build path in its debug information.
+128 and 256 ran one after the other, then 512, 1024 and 2048 in parallel (decision R11). The GEMM, attention and memcpy outputs are the same at every width.
+
+This is the second complete set of runs. `ISA_ABI_SPEC.md` §5 fixed the order of the `/dev/cacheflex` error checks (`ABI-LNX-04`) after the first, so the driver and the guest test changed and all five widths ran again. The first set was removed before the rerun started (`VERIFICATION_SPEC.md` §6) and is in git history (commit `6c1f74d`): bundle `15ca3f7341c1`, also 80 cells PASS, with the same workload outputs.
+
+All five Phase-1 configurations generate a byte-identical hardware DTS, so one bundle serves every width. `bundle_manifest.json` has the SHA-256 of every binary and of each project file they are built from. `tests/linux/test_published_guest.py` compares those with the checked-out tree and fails when the published results are of another guest. The manifest also records the Chipyard commit, so a bundle rebuilt after an RTL-only Chipyard change gets another manifest hash; compare the artifact hashes instead. Builds are reproducible: a clean build of the first bundle in another directory gave the same `Image`, `vmlinux`, BusyBox and `dram_image`, and only `opensbi_fw_payload` differed, by the build path in its debug information. The kernel `Image`, `vmlinux` and BusyBox of `90034efb2d39` are the same files as in the first bundle.
 
 The guest toolchain is pinned in `linux/toolchain.lock.json`. `bundle.py` refuses any other. The manifest and the receipts list its conda packages (`tools.guest_toolchain_packages`).
 
 These results are for the Phase-1 BL RTL, Ocelot `419cb949`. The vector `vstart` fix that landed on 2026-12-25 (Ocelot `feb6947c`) is not in these simulators, and no G5L-RTL boot has run on it. `SPEC.md` §4 lets the receipts stand: they are bound to the simulator that ran, and a BL change that acts only while a vector memory operation is in flight needs no rerun. This guest executes none (`rv64imafdc` user code, user vector use traps with SIGILL, `rvv=off` in the kernel). That the fix is inert here is from reading the diff (decision R13), not from a run. Each receipt takes its Chipyard and Ocelot revisions from the `results/phase1/vlen_N/build_receipt.json` that names the simulator's sha256 (from git history if that file has since been replaced), not from the checked-out tree. `make_receipts.py` refuses a simulator that no such receipt names.
 
-Do not quote the `l2bench` times as L2 latency. The cell checks correctness (checksums), and each working set is timed once over 512 accesses. One interruption of about 120 us (12,500 cycles), most likely a kernel timer tick, lands in some samples: in the 1 MiB loop at VLEN 256 and 512 (58 cycles per access instead of 34 to 35), and at 256 KiB between the clock and cycle-counter reads at 128 and 2048 (287 and 290 us instead of 167 to 168, with cycles per access unchanged). Samples without it agree across the widths: 13 to 14 cycles per access at 16 KiB, 30 at 256 KiB and 34 to 35 at 1 MiB.
+Do not quote the `l2bench` times as L2 latency. The cell checks correctness (checksums), and each working set is timed once over 512 accesses. One interruption of about 120 us (12,500 cycles), most likely a kernel timer tick, lands in the 1 MiB loop at VLEN 256, 1024 and 2048 (58 cycles per access instead of 34 to 35). Where it lands changes with the guest: in the first set of runs it was the 1 MiB loop at 256 and 512. Samples without it agree across the widths: 14 to 15 cycles per access at 16 KiB, 30 at 256 KiB and 34 to 35 at 1 MiB.
 
-The wall time grows with VLEN because the simulator gets slower, not because the guest does more: 12.8 h at 128, 14.9 h at 256, 19.3 h at 512, 29.2 h at 1024 and 61.0 h at 2048. A killed run cannot resume and starts again from the beginning. Widths normally run one after another. To continue the sequence and publish each width:
+The wall time grows with VLEN because the simulator gets slower, not because the guest does more (see the cycle counts above). A killed run cannot resume and starts again from the beginning. Widths normally run one after another. To continue the sequence and publish each width:
 ```
 for v in 256 512 1024 2048; do python3 experiments/phase3_linux/scripts/qualify.py --vlen $v || break; done
 ```

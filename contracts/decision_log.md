@@ -90,6 +90,11 @@ its SHA-256 `c723681ce05a09b7f2c25bd089be436a14b00cca89d7d8b871e88282c4b5a0fa` e
 `ac6008da85624dcc3d2c158327cabc55eb8ee28f`) and arrive under `results/phase3/` when it lands. For this entry they were read
 from that commit and checked against the figures above.
 
+*Superseded 2026-12-29.* `ABI-LNX-04` (R13) changed the guest driver and its test, so all five widths ran again in the R11 order,
+and the receipts above were replaced. They are in git history (commit `6c1f74d`). The `VLEN=128` run that is now in
+`results/phase3/` also has 16/16 cells PASS: 142,554,932 cycles, `rtl_errors=0`, 46,654.03 s of wall time, on the same simulator.
+Its `qualification.json` has SHA-256 `6c45cc897913010abe5fb023f1d6cbd6788f50dbdcaac4502a302f421f801ffe`.
+
 **Not yet shown.** When R11 was written, no `VLEN=256` receipt had been committed, so step 2 was not met and the exception
 could not yet be used. 512, 1024 and 2048 were `NOT_RUN`. R11 claims no `G5L-RTL` result for any width but 128.
 
