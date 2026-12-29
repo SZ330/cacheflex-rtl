@@ -22,7 +22,8 @@ CC := $(CROSS)gcc
 VCC := $(VCROSS)gcc
 
 CFLAGS := -march=rv64imafdc -mabi=lp64d -O2 -g0 -std=gnu11 -Wall -Wextra -Werror -D_GNU_SOURCE \
-          -ffile-prefix-map=$(ROOT)=. -I$(SRC) -I$(ROOT)/sw/linux/include -I$(ROOT)/contracts/generated
+          -ffile-prefix-map=$(ROOT)=. -I$(SRC) -I$(ROOT)/sw/linux/include -I$(ROOT)/contracts/generated \
+          -I$(ROOT)/linux/rvv/hostshm -I$(ROOT)/host/include
 KINC := -I$(GEN) -I$(KSRC) -I$(ROOT)/sw/runtime -I$(ROOT)/sw/compiler -I$(ROOT)/sw/firmware \
         -I$(ROOT)/contracts/generated
 VFLAGS := -march=rv64imafdv -mabi=lp64d -mcmodel=medany -O2 -g0 -std=gnu11 -Wall -Wextra -Werror -ffreestanding \
@@ -32,7 +33,7 @@ COMMON := $(ROOT)/sw/linux/common/cf_lnx.c $(SRC)/lnx_state.c $(O)/vctx_user.o
 SPM := $(SRC)/spm_util.c $(O)/spm_user.o
 KOBJS := gemm_fp16 attention_fp16 cf_verify cf_vec
 HDRS := $(THIS) $(ROOT)/sw/linux/tests/cf_uapi_test.c $(wildcard $(SRC)/*.h $(ROOT)/sw/linux/include/*.h $(ROOT)/contracts/generated/*.h $(KSRC)/*.h \
-        $(ROOT)/sw/compiler/*.h $(ROOT)/sw/runtime/*.h)
+        $(ROOT)/sw/compiler/*.h $(ROOT)/sw/runtime/*.h $(ROOT)/linux/rvv/hostshm/*.h) $(ROOT)/host/include/u50_handoff.h
 
 TESTS := $(addprefix $(BIN)/,$(sort $(notdir $(basename $(wildcard $(SRC)/cf_*_test.c)))))
 KERNS := $(BIN)/cf_kern_bl_test $(BIN)/cf_kern_cf_test
@@ -47,7 +48,7 @@ $(GEN)/cf_registry_gen.h: $(ROOT)/sw/compiler/cacheflex_asm.py $(ROOT)/contracts
 $(O)/%_user.o: $(SRC)/%_user.S | $(O)
 	$(VCC) -march=rv64imafdv -mabi=lp64d -c $< -o $@
 
-NOSPM := %/cf_vctx_test %/cf_rvvops_test %/cf_uapi_rvv_test
+NOSPM := %/cf_handoff_test %/cf_vctx_test %/cf_rvvops_test %/cf_uapi_rvv_test
 $(filter-out $(NOSPM),$(TESTS)): $(SPM)
 $(BIN)/cf_rvvops_test: $(O)/rvvops_user.o
 $(TESTS): $(BIN)/%: $(SRC)/%.c $(COMMON) $(LIB) $(HDRS) | $(BIN)

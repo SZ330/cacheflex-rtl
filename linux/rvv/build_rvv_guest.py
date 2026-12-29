@@ -9,7 +9,9 @@ Steps (in dependency order; `all` runs them all):
              linux/patches/linux and linux/rvv/patches, and the OpenSBI patches of linux/opensbi/patches and
              linux/rvv/opensbi
   programs   linux/rvv/src: the RVV / CacheFlex test programs (make -C linux/rvv)
-  initramfs  the scalar guest's initramfs + those programs, with linux/rvv/rootfs/cf-run-tests as the test list
+  hostshm    linux/rvv/hostshm: the TEST-ONLY module cf_hostshm.ko of LNX-T13, against the base kernel
+  initramfs  the scalar guest's initramfs + those programs and that module, with linux/rvv/rootfs/cf-run-tests as the
+             test list
   dtb        dtb/: one device tree per boot mode, bootargs + cacheflex.rvv=on; the CF SoC modes add the discovery node.
              u50/: the same with the card's timebase, one per boot mode and test list (U50_BOOTS)
   rtl        per boot mode, OpenSBI fw_payload with the HTIF console and the +loadmem image for the Verilator harness
@@ -24,7 +26,7 @@ linux/patches/linux and linux/opensbi/patches because the scalar guest that resu
 identified by those patch sets.  RVV is selected by the command line only (LNX-012): the device tree never advertises V,
 and the kernel enables it after its own probe.
 
-Products in DIR/bundle: Image, initramfs.cpio, cacheflex.ko, dtb/<boot mode>.dtb, rtl/<boot mode>/,
+Products in DIR/bundle: Image, initramfs.cpio, cacheflex.ko, cf_hostshm.ko, dtb/<boot mode>.dtb, rtl/<boot mode>/,
 mailbox/<boot mode>/, u50/fw_jump.bin, u50/<boot mode>.<list>.dtb.  DIR has to be inside the repository (mkdtb.py).
 """
 import argparse
@@ -47,13 +49,17 @@ BL_DTSI = ROOT / "linux/dts/cacheflex-linux-bl.dtsi"
 CF_NODE = RVV_DIR / "dts/cacheflex-node.dtsi"
 U50_DTSI = RVV_DIR / "dts/u50.dtsi"
 # the test lists of the card (rootfs/cf-run-tests) and the boot modes that need them: scalar for U50-LNX-01/02, context
-# (short kernels, many rounds) for U50-LNX-03/05, kernels (full sizes) for U50-LNX-04.  LNX-T14 boots two trees in which
-# another program takes the place of /init: one that ends at once, so that the kernel panics, and one that never ends
+# (short kernels, many rounds) for U50-LNX-03/05, kernels (full sizes) for U50-LNX-04, handoff for LNX-T13, which needs
+# no vector unit.  LNX-T14 boots two trees in which another program takes the place of /init: one that ends at once, so
+# that the kernel panics, and one that never ends
 U50_LISTS = {"scalar": mkdtb.BOOTARGS, "context": BOOTARGS + " CF_ROUNDS=32", "kernels": BOOTARGS + " CF_SIZES=board",
+             "handoff": mkdtb.BOOTARGS + " CF_RUN=handoff",
              "panic": mkdtb.BOOTARGS + " rdinit=/bin/false", "hang": mkdtb.BOOTARGS + " rdinit=/bin/sleep -- 1000000"}
-U50_BOOTS = {"linux_bl": ("scalar", "context", "kernels", "panic", "hang"),
-             "linux_cf_disabled": ("scalar", "context", "panic", "hang"), "linux_cf_enabled": ("context", "kernels")}
+U50_BOOTS = {"linux_bl": ("scalar", "context", "kernels", "handoff", "panic", "hang"),
+             "linux_cf_disabled": ("scalar", "context", "handoff", "panic", "hang"),
+             "linux_cf_enabled": ("context", "kernels", "handoff")}
 U50_PATCHES = ROOT / "fpga/u50/linux"
+HOSTSHM_HEADERS = (ROOT / "contracts/generated/cacheflex_memmap.h", ROOT / "host/include/u50_handoff.h")
 # boot mode -> is the SoC a CacheFlex one (the device tree has the discovery node)
 BOOT_MODES = {"linux_bl": False, "linux_cf_disabled": True, "linux_cf_enabled": True}
 # the .insn opcodes of CacheFlex: custom-0 data operations, custom-1 management
@@ -132,6 +138,20 @@ def step_programs(r: Rvv):
     print("programs: CacheFlex instructions per program: %s" % scan)
 
 
+def step_hostshm(r: Rvv):
+    d = r.work / "hostshm"
+    if d.exists():
+        shutil.rmtree(d)
+    shutil.copytree(RVV_DIR / "hostshm", d)
+    for h in HOSTSHM_HEADERS:
+        shutil.copy(h, d / h.name)
+    r.c.run("rvv-hostshm", ["make", "-C", r.c.src_dir("linux"), "O=%s" % (r.base / "build/linux"), "ARCH=riscv",
+                            "CROSS_COMPILE=" + r.c.cross, "M=%s" % d, "-j" + r.c.jobs, "modules"])
+    ko = r.bundle / "cf_hostshm.ko"
+    r.c.run("rvv-hostshm", [r.c.cross + "strip", "--strip-debug", "-o", ko, d / "cf_hostshm.ko"], append=True)
+    print("hostshm: %s sha256 %s" % (ko, b.sha256_file(ko)))
+
+
 def step_initramfs(r: Rvv):
     c = r.ctx("initramfs")
     root = c.build / "userspace/rootfs"
@@ -144,7 +164,9 @@ def step_initramfs(r: Rvv):
     def rvv_list(ctx):
         txt = scalar_list(ctx)
         shutil.copy(RVV_DIR / "rootfs/cf-run-tests", ctx.build / "initramfs_stage/usr/bin/cf-run-tests")
-        return txt
+        ko = ctx.build / "initramfs_stage/lib/modules/cf_hostshm.ko"
+        shutil.copy(r.bundle / "cf_hostshm.ko", ko)
+        return txt + "file /lib/modules/cf_hostshm.ko %s 0644 0 0\n" % ko
 
     b.initramfs_list = rvv_list
     try:
@@ -265,7 +287,7 @@ def rvv_sources() -> dict:
     """{path: sha256} of what this bundle is built from besides bundle.py's inputs and the pinned upstream trees"""
     files = [p for p in sorted(RVV_DIR.rglob("*")) if p.is_file() and "__pycache__" not in p.parts]
     files += sorted(U50_PATCHES.glob("*.patch")) + sorted((ROOT / "sw/kernels").glob("*.[ch]"))
-    files += [ROOT / "linux/env.sh", ROOT / "linux/scripts/bundle.py", ROOT / "linux/scripts/mkdtb.py"]
+    files += [*HOSTSHM_HEADERS, ROOT / "linux/env.sh", ROOT / "linux/scripts/bundle.py", ROOT / "linux/scripts/mkdtb.py"]
     return {str(p.relative_to(ROOT)): b.sha256_file(p) for p in files}
 
 
@@ -297,7 +319,7 @@ def step_manifest(r: Rvv):
     print("manifest: %s sha256 %s" % (r.bundle / "manifest.json", b.sha256_file(r.bundle / "manifest.json")))
 
 
-STEPS = {"base": step_base, "programs": step_programs, "initramfs": step_initramfs, "dtb": step_dtb, "rtl": step_rtl,
+STEPS = {"base": step_base, "programs": step_programs, "hostshm": step_hostshm, "initramfs": step_initramfs, "dtb": step_dtb, "rtl": step_rtl,
          "u50": step_u50, "mailbox": step_mailbox, "manifest": step_manifest}
 
 
