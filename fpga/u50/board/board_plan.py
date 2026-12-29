@@ -108,7 +108,8 @@ def linux(mode, tests, programs, reached, timeout_s):
     cmd = ["u50-run", "--device", "{dev}", "--program", "{xclbin}", "--manifest", "{linux}.%s.%s.manifest.json" % (mode, tests),
            "--require-telemetry", "--timeout-ms", str(timeout_s * 1000), "--console-out", "{out}/console.txt"]
     return dict(cmd=cmd, expect="linux", only="bl" if mode == "linux_bl" else "cf", timeout_s=patience(timeout_s), boot_mode=mode,
-                programs=programs, reached=reached, user_rvv=tests in USER_RVV)
+                programs=programs, reached=reached, user_rvv=tests in USER_RVV,
+                uses_spm=mode == "linux_cf_enabled" and tests in USER_RVV)        # the CacheFlex programs use vectors too
 
 
 def stopped(mode, how, timeout_s):
@@ -278,8 +279,9 @@ test("U50-S14", "reset in the middle of a bridge transfer", dict(CF_GEMM, expect
 test("U50-S15", "SPM counters: BL zero, CF non-zero", dict(CF_GEMM, spm="by variant"))
 
 # ---- Linux ----------------------------------------------------------------------------------------------------------
-# Three test lists of the LINUX_RVV guest: `scalar` (kernel without RVV for user code, LINUX_SCALAR_ONLY), `context` (vector and SPM
-# state under forced preemption) and `kernels` (vector operations, GEMM W1..W7 and attention against their oracle, then `context`).
+# Test lists of the LINUX_RVV guest: `scalar` (kernel without RVV for user code, LINUX_SCALAR_ONLY), `context` (vector and SPM
+# state under forced preemption), `kernels` (vector operations, GEMM W1..W7 and attention against their oracle, then `context`)
+# and `handoff` (LNX-T13; LINUX_SCALAR_ONLY).
 # 01..03 judge the programs they are about; 04 and 05, the claims that need everything, judge every program of their boots.  A boot is
 # asked for the categories it can show by itself.  LINUX_CF_SINGLE_TASK and LINUX_CF_PREEMPTIVE stand for lists of tests
 # (contracts/decision_log.md R14): board_session.py judges them at the end of a session, per width, with linux_console.qualify().
@@ -300,6 +302,13 @@ def context(mode):
 def kernels(mode):
     return linux(mode, "kernels", ("hello", "lnx_sys", "rvv_ctx", "rvv_ops", "kern_bl", "kern_bl_negative") +
                  (CF_ON if mode == "linux_cf_enabled" else ("uapi",)), SYSTEM_BOOT + ("LINUX_RVV",), 14400)
+
+
+def handoff(mode, rounds):
+    """LNX-T13: u50-run and the guest's test-only module cf_hostshm exchange data in HOST_SHARED while Linux runs.  The system tests
+    come after the module is gone."""
+    step = linux(mode, "handoff", ("handoff", "lnx_sys"), SYSTEM_BOOT + ("LINUX_SCALAR_ONLY",), 300)
+    return dict(step, cmd=step["cmd"] + ["--handoff", str(rounds)], handoff=rounds)
 
 
 # LNX-T04: the scalar workloads of the bare Linux gate
@@ -324,9 +333,10 @@ test("U50-LNX-04", "guest Linux BL / CF GEMM and attention", kernels("linux_bl")
 test("U50-LNX-05", "forced preemption and exit in the middle of a bridge transfer", context("linux_bl"),
      context("linux_cf_disabled"), context("linux_cf_enabled"), mode="linux_guest", needs=("U50-V09b",))
 # the two board gates of OS_LINUX_SPEC.md section 3 that U50-LNX-01..05 do not contain
-test("LNX-T13", "guest Linux and host DMA: fence, flush, invalidate, isolation, hashes", mode="linux_guest",
-     missing="no guest program exchanges data with the host under Linux: user code cannot map HOST_SHARED (CONFIG_DEVMEM is off, and "
-             "the CacheFlex driver maps SPM only), so this needs another kernel module and its program.  Bare metal: U50-C03, HOST-T06")
+test("LNX-T13", "guest Linux and host DMA: fence, flush, invalidate, isolation, hashes", *[
+    handoff(m, 8) for m in ("linux_bl", "linux_cf_disabled", "linux_cf_enabled")], mode="linux_guest",
+     note="both sides hash what they wrote and what they read, each round with new data; the guest has old copies of the data in its "
+          "caches from the second round on.  The module is linux/rvv/hostshm (decision_log.md R15), not /dev/cacheflex")
 test("LNX-T14", "guest Linux cold boot, warm boot, panic and watchdog recovery", *(
     [tool("u50-info", "--device", "{dev}", "--program", "{otherx}", "--require-telemetry")] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) +
     [reset("soft")] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) +

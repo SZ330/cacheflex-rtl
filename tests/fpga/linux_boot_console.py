@@ -14,6 +14,8 @@ SPM_CTX = ("all_ways_two_owners forced_preemption vector_state_with_spm windows_
            "ways_free_after_exit fork_has_no_window sigkill_in_spm_cp sigkill_in_copy_in exit_without_fence fault_in_spm_cp "
            "exec_in_spm_cp").split()
 RVV_OPS = "vlenb numeric mask tail".split()
+HANDOFF = "module no_dev_mem root_only no_mmap bounds one_writer host_ready".split() + 8 * ["host_to_guest", "guest_to_host"] + [
+    "guard_pages", "rounds", "module_removed"]                                 # LNX-T13 with 8 rounds
 CORRUPTED = ("gemm_16x80x64", "attn_80x1x16", "attn_80x1x16_fused")            # the short sizes of kern_test.c
 BOARD = tuple("gemm_W%d" % i for i in range(1, 8)) + ("attn_A256H2", "attn_A256H2_fused", "attn_A2048_fused")
 # what the scalar workloads printed on the card and in RTL simulation, the same at every width
@@ -46,6 +48,7 @@ def results(name, tests):
             "module_load": [("U50-LNX-03/module", ["insmod", "bound_to_hardware", "no_way_owned"])], "dev": [("U50-LNX-03/cf", DEV)],
             "kern_cf": [("U50-LNX-04/cf", kernels(1, works))], "spm_ctx": [("U50-LNX-05/cf", SPM_CTX)],
             "module_unload": [("U50-LNX-03/module", ["rmmod_busy", "rmmod"])],
+            "handoff": [("LNX-T13/handoff", HANDOFF)],
             "uapi": [("T16", ["c%d" % i for i in range(32)]), ("DIAG_SWMODEL", ["c%d" % i for i in range(30)])]}.get(name, [])
 
 
@@ -56,9 +59,12 @@ FEATURES = {"linux_bl": 'hw_present=0 dt_node=0 reason="no sz330,cacheflex devic
 
 
 def programs(mode, tests):
-    """What linux/rvv/rootfs/cf-run-tests runs for a boot mode and a test list (scalar, context, kernels; panic and hang: nothing)."""
+    """What linux/rvv/rootfs/cf-run-tests runs for a boot mode and a test list (scalar, context, kernels, handoff; panic and hang:
+    nothing)."""
     if tests in STOPPED:
         return []
+    if tests == "handoff":
+        return ["handoff", "lnx_sys"]
     rvv = tests != "scalar"
     out = ["hello", "lnx_sys"] if tests in ("scalar", "kernels") else []
     out += ["rvv_ctx"] if rvv else list(SCALAR)
@@ -98,7 +104,7 @@ def console(mode, tests, vlen, fail=None, without=()):
            "@@CF ISA rv64imafdc_zicsr_zifencei_zihpm", "@@CF BEGIN cacheflex_features",
            "boot_mode=%s %s l2_ways=8 l2_sets=1024 hw_vlenb=%d rvv=%s" % (
                mode, FEATURES[mode], vlen // 8,
-               "off linux_label=LINUX_SCALAR_ONLY" if tests == "scalar" else "enabled linux_label=LINUX_RVV"),
+               "off linux_label=LINUX_SCALAR_ONLY" if tests in ("scalar", "handoff") else "enabled linux_label=LINUX_RVV"),
            "@@CF END cacheflex_features"]
     for name in [p for p in programs(mode, tests) if p not in without]:
         out.append("@@CF STAGE %s uptime=1.00" % name)
@@ -111,7 +117,9 @@ def console(mode, tests, vlen, fail=None, without=()):
             out += ["@@CF CHECK %s %s FAIL failing=1" % (test, c) for c in bad]
             out.append("@@CF RESULT %s %s checks=%d failed=%d" % (test, "FAIL" if bad else "PASS", len(checks), len(bad)))
         out.append("@@CF EXIT %s rc=%d" % (name, negative or name == fail))
-    out += ["@@CF STAGE counters uptime=2.00", "@@CF KCOUNTER spm_ops=%d" % (1200591 if "kern_cf" in programs(mode, tests) else 0),
-            "@@CF KCOUNTER vstate_first_use=%d" % (0 if tests == "scalar" else 7), "@@CF STAGE done uptime=2.01", "@@CF DONE",
-            "@@CF STAGE poweroff uptime=2.01", "@@CF POWEROFF", "[    2.020000] reboot: Power down", ""]
+    if tests != "handoff":
+        out += ["@@CF STAGE counters uptime=2.00", "@@CF KCOUNTER spm_ops=%d" % (1200591 if "kern_cf" in programs(mode, tests) else 0),
+                "@@CF KCOUNTER vstate_first_use=%d" % (0 if tests == "scalar" else 7)]
+    out += ["@@CF STAGE done uptime=2.01", "@@CF DONE", "@@CF STAGE poweroff uptime=2.01", "@@CF POWEROFF",
+            "[    2.020000] reboot: Power down", ""]
     return "\n".join(out)

@@ -59,8 +59,8 @@ Each boot ends with `poweroff`, which OpenSBI turns into mailbox state DONE and 
 for a guest that is not bare metal; `board_session.py` judges the console of the boot with `linux_console.py` and records the
 completion categories one by one: `kernel_banner`, `PID1`, `LINUX_SCALAR_ONLY`, `LINUX_RVV`, `LINUX_CF_SINGLE_TASK` and
 `LINUX_CF_PREEMPTIVE`.  A test passes only when the categories it asks for are reached and all its programs passed; what else failed
-in the same boot is in the record of the step.  The card's SPM counters must be zero in every mode but `linux_cf_enabled`, and not
-zero there.
+in the same boot is in the record of the step.  The card's SPM counters must be zero in every boot but those that run the CacheFlex
+programs (`linux_cf_enabled` with the `context` or `kernels` list), and not zero there.
 
 No single boot shows a CacheFlex category.  They stand for lists of tests (contracts/decision_log.md R14), so `board_session.py` judges
 them at the end of a session from all its Linux boots of a VLEN and prints what is missing; `session.json` has it under `linux`:
@@ -73,8 +73,13 @@ them at the end of a session from all its Linux boots of a VLEN and prints what 
 this guest on the RTL at VLEN 128 stopped, one in U50-LNX-03 and one in U50-LNX-04.  Do not repeat the test to get a PASS:
 report the FAIL with its output directory.  Only new bitstreams repair it (RTL change: work item Phase2-Ocelot-OPV-Fix).
 
-**LNX-T13 has no program yet**: nothing in the guest exchanges data with the host under Linux.  It is `BLOCKED`, and so neither CacheFlex
-category can be reached with this bundle.
+**LNX-T13** exchanges data between the host and the running guest, in all three boot modes: `u50-run --handoff 8` on this side, and in
+the guest the test-only kernel module `cf_hostshm` with its program (`linux/rvv/hostshm`, contracts/decision_log.md R15; it is not
+`/dev/cacheflex`, and there is no `/dev/mem`).  In every round the host writes new data by DMA, the guest discards its cached
+copies, reads and hashes; then the other way round with a clean.  The test passes when the hashes of both sides agree in every round, the
+pages around the data are untouched, the guest was refused everything outside its own window, and the system tests pass after the
+module is gone.  `host.handoff` in the receipt has the host's side with the hash of every round.  User programs may not use RVV in these
+boots, so the erratum above does not reach them.
 
 * U50-LNX-04 and 05 run RVV user code under demand paging: U50-V09b has to pass first, in the same session.
 * U50-LNX-03 needs U50-LNX-01, U50-LNX-02 and U50-S01 in the same session, and not U50-V09b.

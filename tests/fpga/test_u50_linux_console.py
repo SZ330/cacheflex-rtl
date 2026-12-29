@@ -150,7 +150,7 @@ def test_a_wrong_scalar_output_is_found(change, problem):
 
 
 # ---- the categories of one VLEN, from all its boots (contracts/decision_log.md R14) -------------------------------------
-BOOTS = [(m, t) for m in lc.MODES for t in ("scalar", "context", "kernels")
+BOOTS = [(m, t) for m in lc.MODES for t in ("scalar", "context", "kernels", "handoff")
          if (m, t) not in (("linux_cf_enabled", "scalar"), ("linux_cf_disabled", "kernels"))]
 LNX = ["U50-LNX-0%d" % i for i in range(1, 6)] + ["LNX-T13", "LNX-T14"]
 

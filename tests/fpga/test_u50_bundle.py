@@ -117,7 +117,9 @@ elif "/linux/" in opt("--manifest"):          # no host oracle: BLOCKED even whe
         text = text.replace(old, new)
     open(opt("--console-out"), "w").write(text)
     r["status"], code = "BLOCKED", 2
-    r["measurements"]["counters"]["spm_reads"] = 510 if mode == "linux_cf_enabled" else 0
+    r["measurements"]["counters"]["spm_reads"] = 510 if mode == "linux_cf_enabled" and tests != "handoff" else 0
+    if "--handoff" in a:
+        r["host"]["handoff"] = {"verdict": "PASS", "detail": "", "rounds_done": int(opt("--handoff"))}
     if tests in ("panic", "hang"):            # u50-run stops such a guest, keeps the evidence and resets it (CARD-LNX-01)
         r["status"], code, run["recovery"], run["console"] = "FAIL", 1, "soft_reset_ok", {"panic_seen": tests == "panic"}
         r["host"]["outcome"], run["timed_out"] = ("PANIC", "no") if tests == "panic" else ("TIMEOUT", "device_watchdog")
@@ -593,12 +595,13 @@ def test_the_cacheflex_categories_need_all_linux_tests_of_a_width(card, monkeypa
         q = card.data["linux"]["128"]
         assert list(card.data["linux"]) == ["128"] and list(q["categories"]) == list(console.CATEGORIES)
         return [c for c, on in q["categories"].items() if on], q["missing"]
-    # the plan as it is: the host and the Linux guest exchange no data yet, so nothing is claimed for CacheFlex
-    reached, missing = got(2, everything)
+    # a test that cannot run is never counted as passed
+    with monkeypatch.context() as m:
+        m.setitem(plan.T, "LNX-T13", dict(plan.T["LNX-T13"], steps=(), missing="no program"))
+        reached, missing = got(2, everything)
     assert reached == first and missing[single] == ["LNX-T13 has not passed in this session"]
     assert missing[both] == ["%s is not reached" % single]
-    # with such a test both are within reach, and every part counts
-    monkeypatch.setitem(plan.T, "LNX-T13", dict(plan.T["LNX-T13"], steps=plan.T["HOST-T04"]["steps"], missing=None))
+    # with all tests both are within reach, and every part counts
     assert got(0, everything) == (first + [single, both], {})
     for left_out, lost in (("U50-LNX-02", single), ("LNX-T13", single), ("U50-LNX-05", both), ("LNX-T14", both)):
         reached, missing = got(2 if left_out == "U50-LNX-02" else 0, everything.replace("," + left_out, ""))
@@ -670,6 +673,14 @@ def test_lnx_t14_boots_cold_warm_and_after_a_panic_and_a_hang(card):
     ("LNX-T14", "cf", {"change": {"linux_cf_disabled.hang": {"host.run.timed_out": "no"}}}, "expected linux_hang"),
     ("LNX-T14", "cf", {"change": {"linux_cf_disabled.scalar": {"host.run.mailbox.exit_code": 2}}}, "expected linux"),
     ("U50-LNX-05", "bl", {"console": {"hw_vlenb=16": "hw_vlenb=32"}}, "vlenb"),
+    # LNX-T13: both sides must have seen every round, and nothing else may have gone wrong in the guest
+    ("LNX-T13", "bl", {"fail": "handoff"}, "handoff failed"),
+    ("LNX-T13", "bl", {"fail": "lnx_sys"}, "lnx_sys failed"),
+    ("LNX-T13", "bl", {"console": {"RESULT LNX-T13/handoff": "RESULX"}}, "handoff reported no result"),
+    ("LNX-T13", "bl", {"change": {"--handoff": {"host.handoff": None}}}, "host's side of the exchange: None"),
+    ("LNX-T13", "bl", {"change": {"--handoff": {"host.handoff.verdict": "FAIL"}}}, "host's side of the exchange: FAIL"),
+    ("LNX-T13", "cf", {"change": {"linux_cf_disabled.handoff": {"host.handoff.rounds_done": 7}}}, "PASS, 7 of 8 rounds"),
+    ("LNX-T13", "cf", {"change": {"linux_cf_enabled.handoff": {"measurements.counters.spm_reads": 1}}}, "linux_cf_enabled run counted 1"),
 ])
 def test_a_linux_boot_that_falls_short_fails(card, tid, mode, rules, why):
     tests = ",".join((tid,) + plan.T[tid]["needs"])
@@ -696,6 +707,18 @@ def test_a_failure_that_another_test_owns_is_recorded(card):
     card.rules(fail="uapi")
     assert card.run("--modes", "bl", tests="U50-LNX-02") == 0
     assert card.data["tests"][-1]["steps"][0]["linux"]["programs"]["uapi"] != "passed"
+
+
+def test_lnx_t13_exchanges_data_in_every_boot_mode_without_user_rvv(card):
+    """contracts/decision_log.md R15: the guest side is a module of its own; the boots are LINUX_SCALAR_ONLY"""
+    assert card.run(tests="LNX-T13") == 0
+    steps = {s["linux"]["boot_mode"]: s for t in card.data["tests"] if t["test_id"] == "LNX-T13" for s in t["steps"]}
+    assert set(steps) == set(console.MODES)
+    for mode, s in steps.items():
+        assert s["command"][s["command"].index("--handoff") + 1] == "8" and s["linux"]["programs"]["handoff"] == "passed", mode
+        assert [c for c, on in s["linux"]["categories"].items() if on] == ["kernel_banner", "PID1", "LINUX_SCALAR_ONLY"], mode
+    assert all(not s["user_rvv"] and not s["uses_spm"] for s in plan.T["LNX-T13"]["steps"])
+    assert {c for c, on in card.data["linux"]["128"]["categories"].items() if on} == {"kernel_banner", "PID1", "LINUX_SCALAR_ONLY"}
 
 
 def test_no_linux_images_is_blocked_not_skipped(card):
@@ -806,7 +829,7 @@ def test_linux_images_of_the_bundle(tmp_path):
         src / "manifest.json").read_bytes()
     want = {(pid, m, t) for _, v, pid in plan.order() for w, m, t in linux_guest.boots() if w == v}
     got = {tuple(f.name.split(".")[:3]): json.loads(f.read_text()) for f in d.glob("*.manifest.json")}
-    assert set(got) == want and len(want) == 5 * 5 + 5 * 6
+    assert set(got) == want and len(want) == 5 * 6 + 5 * 8
     for (pid, mode, tests), m in got.items():
         prof = {q: (v, w) for v, w, q in plan.order()}[pid]
         assert (m["hardware_profile_id"], m["boot_mode"], m["vlen_bits"]) == (pid, mode, prof[0]) and m["isa_string"] == ISA
@@ -819,7 +842,7 @@ def test_linux_images_of_the_bundle(tmp_path):
 
 @pytest.mark.parametrize("why,changed", [
     ("is not a cacheflex-linux-rvv-bundle/1 bundle", dict(manifest_schema="other/1")),
-    ("was built from other sources than this tree has: fpga/u50/linux/", dict(guest_sources_sha256={}))])
+    ("was built from other sources than this tree has: .*fpga/u50/linux/", dict(guest_sources_sha256={}))])
 def test_linux_images_of_other_sources_are_refused(tmp_path, why, changed):
     with pytest.raises(SystemExit, match=why):
         linux_guest.install(_linux(tmp_path / "g", **changed), tmp_path / "b", "a" * 40)

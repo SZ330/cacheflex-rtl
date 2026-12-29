@@ -49,7 +49,8 @@ def test_init_runs_the_programs_that_the_board_session_judges(tmp_path, mode, te
         f.write_text('#!/bin/bash\necho "RAN ${0##*/} $* sizes=$CF_SIZES"\n[ "$1" != --inject-error ]\n')
         f.chmod(0o755)
     head = 'stage() { echo "@@CF STAGE $1 uptime=0"; }\nshow() { :; }\n'
-    out = subprocess.run(["bash", "-c", head + text], env={"PATH": "/usr/bin:/bin", **env}, capture_output=True, text=True, timeout=20)
+    (root / "runner").write_text(text)                    # /init sources it
+    out = subprocess.run(["bash", "-c", head + ". %s/runner" % root], env={"PATH": "/usr/bin:/bin", **env}, capture_output=True, text=True, timeout=20)
     assert not out.stderr and out.stdout.endswith("@@CF DONE\n")
     ran = re.findall(r"@@CF EXIT (\w+) rc=(\d+)", out.stdout)
     assert [n for n, _ in ran] == list(boots.programs(mode, tests))
@@ -66,6 +67,21 @@ def test_only_the_boot_argument_turns_user_rvv_on():
     assert set(guest.U50_BOOTS) == set(guest.BOOT_MODES) == set(linux_console.MODES)
     for f in (RVV / "dts").glob("*.dtsi"):
         assert "riscv,isa" not in f.read_text(), f          # no tree tells the kernel or a program about V
+
+
+def test_the_handoff_module_is_for_the_test_alone():
+    """contracts/decision_log.md R15: LNX-T13 has a module of its own, only root opens it, it maps nothing for user space, and the
+    boots on the card leave no step of the exchange out"""
+    assert {m for m, lists in guest.U50_BOOTS.items() if "handoff" in lists} == set(linux_console.MODES)
+    assert guest.U50_LISTS["handoff"].split() == guest.U50_LISTS["scalar"].split() + ["CF_RUN=handoff"]
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", (RVV / "hostshm/cf_hostshm.c").read_text(), flags=re.S)
+    assert re.search(r"\.mode\s*=\s*0600\b", code) and ".mmap" not in code and "remap_pfn" not in code
+    config = (ROOT / "linux/kernel/config").read_text()
+    assert "# CONFIG_DEVMEM is not set" in config and "CONFIG_MODULES=y" in config
+    driver = "".join(f.read_text() for f in (ROOT / "linux/driver").rglob("*.[ch]"))
+    assert driver and "HOST_SHARED" not in driver and "hostshm" not in driver
+    init = "".join(f.read_text() for f in (RVV / "rootfs").rglob("*") if f.is_file())
+    assert "hostshm" not in init                          # the test program loads the module, no boot script does
 
 
 def test_the_recovery_boots_replace_init_and_nothing_else():

@@ -11,6 +11,7 @@ runs are in [results/phase4/u50-linux-rvv](../../results/phase4/u50-linux-rvv/RE
 | `scripts/run_rvv_boot.py` | boots the whole guest on the RTL |
 | `scripts/spike_rvv.py`, `spike_cacheflex/` | boots it on Spike, with a functional model of the CacheFlex instructions.  Development aid only |
 | `scripts/spike_mailbox.py` | the same with the card's firmware and device tree |
+| `spike_hostshm/`, `scripts/spike_mailbox.py --handoff N` | LNX-T13 with `u50-run`'s own host code: a model of a write-back cache in front of `HOST_SHARED` which the host's accesses go past, and of the L2 controller's `Flush64` register.  `--skip 1` or `--skip 2` ignores the guest's cache operations before it reads or after it writes, and the exchange has to fail.  Development aid only |
 | `scripts/mailbox_console.py` | console and exit status out of a dump of the mailbox |
 | `scripts/make_receipts.py` | archives a finished RTL run with a receipt |
 

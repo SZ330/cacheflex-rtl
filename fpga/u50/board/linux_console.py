@@ -41,7 +41,7 @@ from collections import OrderedDict
 CATEGORIES = ("kernel_banner", "PID1", "LINUX_SCALAR_ONLY", "LINUX_RVV", "LINUX_CF_SINGLE_TASK", "LINUX_CF_PREEMPTIVE")
 MODES = BL, OFF, ON = ("linux_bl", "linux_cf_disabled", "linux_cf_enabled")
 # programs that print a RESULT line; the others (hello, the scalar guest's benchmarks) report by exit code only
-REPORTING = ("lnx_sys", "rvv_ctx", "kern_bl", "module_load", "dev", "kern_cf", "spm_ctx", "module_unload", "uapi")
+REPORTING = ("lnx_sys", "rvv_ctx", "kern_bl", "module_load", "dev", "kern_cf", "spm_ctx", "module_unload", "uapi", "handoff")
 NEGATIVE = "kern_bl_negative"            # corrupts one element of each result on purpose: only the numeric oracle may object
 SYSTEM = ("lnx_sys",)
 RVV = ("rvv_ctx", "kern_bl")

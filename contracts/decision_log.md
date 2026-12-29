@@ -316,6 +316,13 @@ off. Of the guest's memory it maps only the reserved `HOST_SHARED` region. It cl
 DMA, enforces the isolation, and reports hashes to user space. A branch whose guest kernel can load modules may build it; without it
 `LNX-T13`, `LINUX_CF_SINGLE_TASK` and `LINUX_CF_PREEMPTIVE` stay `BLOCKED` and name the missing module.
 
+The kernel of the `LINUX_RVV` guest has `CONFIG_MODULES=y`, so TASK-27 built the module: `linux/rvv/hostshm` (`cf_hostshm.ko`, not
+part of the CacheFlex driver), with the program `linux/rvv/src/cf_handoff_test.c` and `u50-run --handoff` on the host. Besides
+`HOST_SHARED` it maps one page that is not memory, the L2 cache controller's registers (`CF_MM_L2_CTRL_BASE`): this SoC has no
+`Zicbom`, and `Flush64` is its only way to clean or invalidate a line. User space can reach neither mapping. The exchange works against
+the host mock and on Spike with a model of a non-coherent cache; neither is evidence for the matrix. `LNX-T13` stays `BLOCKED` on
+`rtl_sim`, as the matrix says, and on `u50_board` until it has run on the card.
+
 **3. The reserved OP-V erratum** (`MICROARCH_HW_SPEC.md` §3 `HW-011`, `HW-018`, `HW-SAFE-01`; `ISA_ABI_SPEC.md` §1 `ISA-DEC-01`, §3;
 `SPEC.md` §2 `SYS-08`). Reserved OP-V encodings must trap as `illegal_instruction` before issue, and killed vector instructions must
 release their load-queue entries. Every current U50 bitstream breaks this rule. The on-card receipts, the readiness matrix and the

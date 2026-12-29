@@ -146,7 +146,7 @@ def test_the_reserved_vector_word_erratum_is_in_the_receipts_and_the_matrix(tmp_
     assert "Phase2-Ocelot-OPV-Fix" in plan.ERRATUM["fix"] and "every current U50 bitstream" in plan.ERRATUM["bitstreams"]
     by = {t: k.split(":")[0] for k, v in said.items() for t in v}
     assert {t for t in by if by[t] == "exposed, a stop is likely"} == exposed
-    assert {t for t in by if by[t] == "not exposed"} == {"U50-LNX-01", "U50-LNX-02", "LNX-T14"}
+    assert {t for t in by if by[t] == "not exposed"} == {"U50-LNX-01", "U50-LNX-02", "LNX-T13", "LNX-T14"}
     assert {by[t] for t in ("U50-V04", "U50-W02", "U50-S01", "FPGA-HW-06", "U50-P05", "HOST-T08")} == {"exposed"}
     assert {by[t] for t in ("U50-P07", "HOST-T01")} == {"no guest code"}
     for path in plan.ERRATUM["evidence"]:                            # FAIL runs of the same Ocelot revision as the bitstreams

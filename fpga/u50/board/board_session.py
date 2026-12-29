@@ -287,6 +287,11 @@ class Session:
                 if step["user_rvv"] and run.get("timed_out") in ("device_watchdog", "host_wall_clock"):
                     bad.append("the guest stopped while user programs may use RVV: erratum %s of this bitstream may be the cause "
                                "(board_plan.py)" % plan.ERRATUM["id"])
+                if step.get("handoff"):                     # LNX-T13: what the host saw of the exchange
+                    ho = h.get("handoff") or {}
+                    if ho.get("verdict") != "PASS" or ho.get("rounds_done") != step["handoff"]:
+                        bad.append("the host's side of the exchange: %s, %s of %d rounds: %s" % (
+                            ho.get("verdict"), ho.get("rounds_done"), step["handoff"], ho.get("detail")))
             elif want in ("linux_panic", "linux_hang"):
                 bad += linux_console.stopped_problems(self.console(out), want[6:])
                 panic, late = (run.get("console") or {}).get("panic_seen"), run.get("timed_out") in ("device_watchdog", "host_wall_clock")
@@ -300,7 +305,7 @@ class Session:
             if step.get("spm") or want.startswith("linux"):
                 c = (r.get("measurements") or {}).get("counters") or {}
                 n = (c.get("spm_reads") or 0) + (c.get("spm_writes") or 0)
-                if (n > 0) != (step["boot_mode"] == "linux_cf_enabled" if want.startswith("linux") else mode == "cf"):
+                if (n > 0) != (step["uses_spm"] if want.startswith("linux") else mode == "cf"):
                     bad.append("%s run counted %d SPM accesses" % (step.get("boot_mode", mode.upper()), n))
         for r in rec if step.get("telemetry") else []:
             t = r["host"].get("telemetry") or {}

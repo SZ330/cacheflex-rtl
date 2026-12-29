@@ -6,7 +6,7 @@
 # The U50 device trees set more words on the kernel command line, which init receives as environment.  Without them
 # the lists are short enough for RTL simulation, about 3000 cycles a second.
 #   CF_SIZES=board  the full kernel sizes, plus the system tests, the vector operations and the negative run
-#   CF_RUN=handoff  only LNX-T13: exchange data with the host through HOST_SHARED (u50-run --handoff N)
+#   CF_RUN=handoff  LNX-T13: exchange data with the host through HOST_SHARED (u50-run --handoff N), then the system tests
 #   CF_HANDOFF_SKIP=<1|2>  its negative control: the module leaves out the discard or the clean (no card tree sets it)
 #   CF_ROUNDS=<n>   rounds of forced preemption, and of owners killed in the middle of bridge traffic
 run() {
@@ -19,6 +19,7 @@ run() {
 D=/usr/libexec/cacheflex
 if [ "$CF_RUN" = handoff ]; then
 	run handoff $D/cf_handoff_test ${CF_HANDOFF_SKIP:+--skip $CF_HANDOFF_SKIP}
+	run lnx_sys /usr/bin/cf_lnx_sys
 	stage done
 	echo "@@CF DONE"
 	return
