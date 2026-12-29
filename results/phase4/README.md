@@ -51,7 +51,19 @@ that every test passed.
 
 ## Not in git
 
-`.xo` and `.xclbin` files are too large for git.  Each receipt names them with their SHA-256.
+`.xo` and `.xclbin` files are too large for git.  Each receipt names them with their SHA-256.  They are in `/workspace/cacheflex_u50_artifacts/` on
+the build host, outside every work tree:
+
+* `u50-linux-20261228-r8/`: the deployment bundle whose index is `fpga/u50/bundle/INDEX.json`; `make_bundle.py check --all <dir>`
+  compares every file with the index.
+* `linux-rvv-guest-20261228/`: the LINUX_RVV guest of that bundle as `linux/rvv/build_rvv_guest.py` made it, with its `manifest.json`.
+* `kernels/<profile>/` and `u50_link_r6/`: the `.xo` and `.xclbin` files of the on-card runs of 2026-12-27.
+
+The `.xo` and `.xclbin` files of `20261225T180000Z-u50-soc-r6` are the exception: they are lost (see the table above).
+
+The on-card receipts of `u50-g5-oncard-128-256/` and `u50-g5-oncard-all6/` name their files by the paths of the board host.
+[u50-g5-oncard-artifacts.json](u50-g5-oncard-artifacts.json) gives, for every SHA-256 in them, the file in this tree or below that
+directory which has it (`fpga/u50/scripts/locate_oncard_artifacts.py` writes it, and fails if one is missing).
 
 ## On-card Alveo U50 results (2026-12-27, `u50-board-host.local`)
 
@@ -112,14 +124,14 @@ Using the exact same 6 signed-off `.xclbin` bitstreams (no FPGA rebuild) plus th
 The earlier `2026-12-26/*-u50-board-r*` directories record the pre-board BLOCKED receipts generated before a card host was attached.  To repeat an on-card run from a bundle:
 
 ```sh
-python3 fpga/u50/scripts/board_remote.py push    --bundle out/bundle/u50-g5-20261226-r6 --execute --authorized-by "<who, when>"
-python3 fpga/u50/scripts/board_remote.py build   --bundle out/bundle/u50-g5-20261226-r6 --execute --authorized-by "<who, when>"
-# on the board host, in cacheflex_u50_runs/u50-g5-20261226-r6: write the form of U50-B03, which a person then fills in
+python3 fpga/u50/scripts/board_remote.py push    --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261228-r8 --execute --authorized-by "<who, when>"
+python3 fpga/u50/scripts/board_remote.py build   --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261228-r8 --execute --authorized-by "<who, when>"
+# on the board host, in cacheflex_u50_runs/u50-linux-20261228-r8: write the form of U50-B03, which a person then fills in
 python3 board_session.py attest --out b03.json
 # again on the build host
-python3 fpga/u50/scripts/board_remote.py run     --bundle out/bundle/u50-g5-20261226-r6 --session g5-1 --execute --authorized-by "<who, when>" \
+python3 fpga/u50/scripts/board_remote.py run     --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261228-r8 --session g5-1 --execute --authorized-by "<who, when>" \
     --device 0000:01:00.1 --mgmt 0000:01:00.0 -- --attest U50-B03=b03.json
-python3 fpga/u50/scripts/board_remote.py collect --bundle out/bundle/u50-g5-20261226-r6 --session g5-1 --execute --authorized-by "<who, when>"
+python3 fpga/u50/scripts/board_remote.py collect --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261228-r8 --session g5-1 --execute --authorized-by "<who, when>"
 ```
 
 Without `--execute` each line only prints its commands.  `run` loads only `.xclbin` files whose SHA-256 is in the audit record and in
@@ -147,6 +159,3 @@ The bundle files are not in git.  They are made again from the images of `sw` an
 python3 fpga/u50/scripts/make_bundle.py make --bundle-id <id> --images <dir> --linux <guest bundle> --xclbin <dir> \
     --cattrip results/phase4/u50-g5-oncard-all6/link_cattrip.json --index <INDEX.json> --out <dir>
 ```
-
-`fpga/u50/bundle/INDEX.json` and the readiness matrix still name the bundle `u50-g5-20261226-r6`: `board_receipts.py matrix` refuses the
-BUILD-07b receipts of `20261225T180000Z-u50-soc-r6`, whose `.xo` and `.xclbin` files are no longer on this host.

@@ -274,10 +274,11 @@ SHA-256.  If one is lost for good, the receipt becomes BLOCKED, and the PASS as 
 `manifest_as_landed.json`.  So keep the files of a link outside every work tree before its receipts are written:
 `test_artifacts_outlive_the_task_that_made_them` refuses a receipt that names a file inside one.
 
-The bundle whose index is committed (`bundle/INDEX.json`, id `u50-g5-20261226-r6`) has the signed-off `.xclbin` files of VLEN 128, 256
-and 512, BL and CF, the guest images and the host sources.  The index names every file with its SHA-256.  The files themselves are not
-in git: `make_bundle.py` left them in `out/bundle/u50-g5-20261226-r6/` of the work tree that linked the kernels.  That work tree was
-removed, and no copy of its `.xclbin` files is known.
+The bundle whose index is committed (`bundle/INDEX.json`, id `u50-linux-20261228-r8`) has the `.xclbin` files of VLEN 128, 256 and 512,
+BL and CF, that ran on the card on 2026-12-27, the bare-metal guest images, the LINUX_RVV guest and the host sources.  The index names
+every file with its SHA-256.  The files themselves are not in git; [results/phase4/README.md](../../results/phase4/README.md) says where
+they are.  The `.xclbin` files are the ones of `/workspace/cacheflex_u50_artifacts/u50_link_r6/`.  The bundle before it,
+`u50-g5-20261226-r6`, had the lost ones of the BUILD-07b table below; its on-card receipts of 2026-12-26 are kept.
 
 U50-S02, S03, S06, S08, S09 and S10 run directed Phase 2 programs and replay their instruction logs on the ISA model:
 [experiments/u50_rvv/README.md](../../experiments/u50_rvv/README.md).  A PASS of U50-S10 is about the results of the O-01..O-12
