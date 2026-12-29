@@ -60,6 +60,9 @@ the build host, outside every work tree:
 
 * `u50-linux-20261229-r12/`: the deployment bundle whose index is `fpga/u50/bundle/INDEX.json`; `make_bundle.py check --all <dir>`
   compares every file with the index.
+  The bundle was made at commit `cccea3e`.  Of the sources it is made from, only `contracts/decision_log.md` changed since then (the
+  addendum to R11 that came with the VLEN 2048 results of Phase 3).  That file is text: it is not in the bundle and nothing is compiled
+  from it, so the bundle was not made again.  `make_bundle.py make` counts it as a source all the same and would ask for new images.
 * `linux-rvv-guest-20261229-r12/`: the LINUX_RVV guest of that bundle as `linux/rvv/build_rvv_guest.py` made it, with its
   `manifest.json`.
 * `u50-linux-20261229-r9/`, `-r10/`, `-r11/`, `linux-rvv-guest-20261229/`, `linux-rvv-guest-20261229-r11/`: the three bundles before
