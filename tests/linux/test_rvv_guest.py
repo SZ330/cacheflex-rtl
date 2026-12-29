@@ -115,6 +115,15 @@ def test_the_vector_restore_is_the_shipped_one(tmp_path):
     assert a == b and a.index("vl8re8.v v24") < a.index("csr_write(CF_CSR_VSTART, vs->vstart);")
 
 
+@pytest.mark.parametrize("name", ["cf_vsave", "cf_vrestore"])
+def test_no_branch_while_the_kernel_has_the_vector_unit_on(tmp_path, name):
+    """a mispredicted branch there could still fetch a reserved vector word, see the next test"""
+    on, code = body(extract(tmp_path, PATCHES)[0], name).split("cf_v_enable()")
+    code = code[:code.index("cf_v_restore_status(old);")]
+    assert not re.search(r"\b(if|for|while|do|switch|goto|return)\b|\?|&&|\|\|", code)
+    assert set(re.findall(r"\b(\w+)\(", re.sub(r"\bunsigned long\)", "", code))) <= {"volatile", "csr_read", "csr_write"}
+
+
 def test_kernel_and_firmware_run_with_the_vector_unit_off(tmp_path):
     """a reserved vector word that a mispredicted branch of kernel code fetches must not reach the vector unit"""
     sr_vs = 0x600

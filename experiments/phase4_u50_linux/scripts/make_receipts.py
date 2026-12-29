@@ -38,6 +38,7 @@ REG = json.loads((ROOT / "contracts/interface_registry.json").read_text())
 PROFILE = {p["vlen_bits"]: p for p in REG["hardware_profiles"]["profiles"] if p["id"].startswith("U50CacheFlex")}
 VCTX = ROOT / "experiments/phase4_u50_linux/vctx"
 CORE = "linux/patches/linux/0001-riscv-cacheflex-core.patch"
+ENTRY = ROOT / "3rdparty/chipyard/software/firemarshal/boards/default/linux/arch/riscv/kernel/entry.S"
 EXACT = "registers and CSRs, compared bit by bit"
 PREEMPTION = ("rvv_ctx", "spm_ctx")
 UAPI = ("module_load", "dev", "module_unload", "uapi")
@@ -158,8 +159,9 @@ def finish(a, arc, rec, problems):
     print("%s %s %s" % (rec["status"], p.relative_to(ROOT), "; ".join(problems[:3])))
 
 
-def kernel_code(image, want):
-    """The kernel patches whose save and restore code an image was built from (the first line is the extractor's comment)"""
+def kernel_code(image, want, clears):
+    """The kernel patches whose save and restore code an image was built from (the first line is the extractor's comment) and
+    whose trap entry clears the sstatus bits that the program printed (None: a program that did not print them)"""
     used = (image / "vctx_kernel.h").read_bytes()
     if hashlib.sha256(used).hexdigest() != want:
         sys.exit("%s is not the kernel code of the run" % (image / "vctx_kernel.h"))
@@ -167,8 +169,9 @@ def kernel_code(image, want):
     for patches in ([CORE] + follow, [CORE]):
         with tempfile.TemporaryDirectory(dir=str(image)) as d:
             out = pathlib.Path(d) / "code.h"
-            subprocess.run([sys.executable, str(VCTX / "extract_kernel_code.py"), str(out)] + patches, cwd=str(ROOT), check=True)
-            if out.read_bytes().split(b"\n", 1)[1] == used.split(b"\n", 1)[1]:
+            subprocess.run([sys.executable, str(VCTX / "extract_kernel_code.py"), str(out), str(ENTRY)] + patches, cwd=str(ROOT), check=True)
+            mask = int(re.search(r"KERNEL_ENTRY_CLEAR (0x\w+)", (out.parent / "vctx_entry.h").read_text()).group(1), 16)
+            if out.read_bytes().split(b"\n", 1)[1] == used.split(b"\n", 1)[1] and clears in (None, mask):
                 return {p: sha(ROOT / p) for p in patches}
     sys.exit("the image was not built from the kernel patches of this tree")
 
@@ -181,7 +184,10 @@ def vctx(a):
     text = log.decode("utf-8", "replace")
     res, counters = harness(text)
     prov = simulator(a.sims, a.vlen, run["simulator_sha256"])
-    patches = kernel_code(a.run.parent, run["kernel_code_sha256"])
+    entry = re.search(r"\(trap entry clears (\w+)\)", text)
+    entry = int(entry.group(1), 16) if entry else None
+    image = a.run.parent / "img"
+    patches = kernel_code(image if image.is_dir() else a.run.parent, run["kernel_code_sha256"], entry)
     arc = Archive("vctx_%s_vlen%d" % (a.name, a.vlen))
     arc.add("vctx.log", log, "sim_log", "output of the program and of the simulator")
     arc.add("run.json", (a.run / "run.json").read_bytes(), "run_record", "command line, hashes and verdict")
@@ -201,7 +207,8 @@ def vctx(a):
         workload=dict(shape=dict(op="data_movement", dims=dict(checks=int(checks.group(1)) if checks else 0)), layout=None,
                       precision="raw register and CSR bits", seed=None, input_sha256=run["elf_sha256"],
                       output_sha256=run["log_sha256"], binary_sha256=run["elf_sha256"], kernel_patches_sha256=patches,
-                      kernel_code_sha256=run["kernel_code_sha256"],
+                      kernel_code_sha256=run["kernel_code_sha256"], trap_entry_clears=None if entry is None else hex(entry),
+                      phases=re.findall(r"^\[vctx\] (\w+)(?: \(tick [^)]*\))? from step", text, re.M),
                       description="cf_vsave, cf_vrestore and the lazy enabling of the kernel's cacheflex_vector.c in S-mode under "
                                   "Sv39, preempted by timer interrupts at 20000, 6000 and 2500 cycles"),
         execution=dict(argv=run["argv"], cwd=str(a.run), timeout_s=None, exit_code=run["rc"], start_utc=utc(end - run["wall_s"]),

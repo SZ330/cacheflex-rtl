@@ -5,25 +5,25 @@
    "description": "output of the program and of the simulator",
    "kind": "sim_log",
    "path": "vctx.log",
-   "sha256": "ece904d8be7ef5c286a364df8dcdf3598257917c86f4b5673ad31ade84db7a81"
+   "sha256": "704964198d36b9a6ee1039580eff98c6f99e1ebbbfe413ce48d116e8cbc0d44b"
   },
   {
    "description": "command line, hashes and verdict",
    "kind": "run_record",
    "path": "run.json",
-   "sha256": "2601279e87c7a2b491814cb56c83bec0b701a1204f8cc1d30126ba9aa661d37f"
+   "sha256": "a202acff38ed234b4cb75ddc4c829b64c346a437c162101554d89c0ba6f6cef1"
   },
   {
    "description": "RTL assertions of the run",
    "kind": "assertion_log",
    "path": "assertions.log",
-   "sha256": "7c5e386b03005323d05fe065ec0c3bbd18eda1c60b89fb6f8160b700428d695e"
+   "sha256": "3eadea207d79337ae60675300d9f3b8dea9334ac0706dc026f39a23f90cff054"
   },
   {
    "description": "functional coverage of the run; no RTL code coverage",
    "kind": "coverage_log",
    "path": "coverage.log",
-   "sha256": "7caf363aeb313cc5303762695c979781d0a2e3611bf0bf25b8ef78e15dd3fcd7"
+   "sha256": "b54046076be38f3c847f9556db2149054ad3df03cfc5eaea8cc13a3f0c078f83"
   }
  ],
  "backend_id": "riscv_rvv_baseline",
@@ -42,7 +42,7 @@
  "correctness": {
   "atol": 0.0,
   "checksums": {
-   "log_sha256": "ece904d8be7ef5c286a364df8dcdf3598257917c86f4b5673ad31ade84db7a81"
+   "log_sha256": "704964198d36b9a6ee1039580eff98c6f99e1ebbbfe413ce48d116e8cbc0d44b"
   },
   "failing_elements": 0,
   "failures": [],
@@ -58,7 +58,7 @@
  "execution": {
   "argv": [
    "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/p2/vlen_128/simulator-U50CacheFlexVLEN128Config",
-   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/vctx/fixed128/vctx.hex",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/vctx_wp/full3_128/img/vctx.hex",
    "+loadmem_addr=80000000",
    "+tohost=00000000800001c0",
    "+fromhost=0000000080000240",
@@ -66,19 +66,19 @@
    "+stall=1000000",
    "+max-cycles=60000000"
   ],
-  "cwd": "out/t27/vctx/fixed128/run",
-  "end_utc": "2026-12-28T15:59:16Z",
+  "cwd": "out/t27/vctx_wp/full3_128/run",
+  "end_utc": "2026-12-29T01:30:16Z",
   "exit_code": 0,
   "harness_verdict": "PASS",
   "rtl_errors": 0,
-  "start_utc": "2026-12-28T15:35:16Z",
+  "start_utc": "2026-12-29T01:03:36Z",
   "timeout_s": null
  },
  "measurements": {
   "bandwidth_gbps": null,
   "clock_hz": null,
   "counters": {
-   "bridge_tlb_flushes": 641,
+   "bridge_tlb_flushes": 729,
    "bridge_tlb_misses": 0,
    "l2_bank_stalls": 0,
    "l2_bus_faults": 0,
@@ -103,20 +103,21 @@
    "spm_writes": 0
   },
   "counters_note": "read from the RTL's own counters at the end",
-  "cycles": 4413619,
-  "duration_s": 1440.02,
+  "cycles": 4904925,
+  "duration_s": 1600.19,
   "gflops": null,
   "repetition_index": 0,
   "roi": "whole program",
   "sim_khz": 3.065
  },
- "run_id": "p4-vctx-patched-128-20261228T155916Z",
+ "note": "Green case of the vector stall: all phases, the wrong-path words first, with the save, restore and trap entry code of all kernel patches of linux/rvv.",
+ "run_id": "p4-vctx-patched-128-20261229T013016Z",
  "runtime_mode": "bare_metal",
  "schema_version": "1.0.0",
  "source_revisions": {
   "chipyard": "b3186e4a70f01d57d0adfa413661369541add63b",
   "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
-  "parent": "e2b4d6913a2bbd1605923ca3dfb9289d148601e7",
+  "parent": "58478f7908cbe85cf57a8e869d9acb48157a7014",
   "patch_hash": "f303c5c71841f92f620a34a74a7e233ac05a204d3efae12475120692386187ee",
   "patch_note": "patch_hash is the RTL overlay hw/cacheflex/overlay; 3rdparty is unmodified",
   "rtl_built_at_parent": "5e1ec34f292f56620df9a6921ed1ac9efbd7874f"
@@ -128,7 +129,7 @@
  },
  "status": "PASS",
  "test_id": "P4-LNX-VCTX",
- "timestamp_utc": "2026-12-28T15:59:16Z",
+ "timestamp_utc": "2026-12-29T01:30:16Z",
  "tools": {
   "compiler": null,
   "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
@@ -163,23 +164,34 @@
   "vlenb": 16
  },
  "workload": {
-  "binary_sha256": "9d11f70939a78052c5305aba0d21bf04255df69d0f58b5bfbe6abd28906b9d5b",
+  "binary_sha256": "a900233d6e8513bd48c6d3abb9a5fe4931592430b7de056e1f84c9d50009d95c",
   "description": "cf_vsave, cf_vrestore and the lazy enabling of the kernel's cacheflex_vector.c in S-mode under Sv39, preempted by timer interrupts at 20000, 6000 and 2500 cycles",
-  "input_sha256": "9d11f70939a78052c5305aba0d21bf04255df69d0f58b5bfbe6abd28906b9d5b",
-  "kernel_code_sha256": "c0b86c8cddf97724cb4d53a25feecb8f97d75a2ff1ceb246538566f58008d6ec",
+  "input_sha256": "a900233d6e8513bd48c6d3abb9a5fe4931592430b7de056e1f84c9d50009d95c",
+  "kernel_code_sha256": "fac626a8771745a0ab6c0690977925342bccdd6c4c2e0513ed81da750575ad1c",
   "kernel_patches_sha256": {
    "linux/patches/linux/0001-riscv-cacheflex-core.patch": "94c3fad2417addade6bbf21d1979870cbd8a29442f23df26e97b9cb1aa6273dd",
-   "linux/rvv/patches/0005-riscv-cacheflex-vector-vstart.patch": "3d443b892213f77d1c6c209ba39d16543a6e246be38f1f1d596e4de7d9a311d9"
+   "linux/rvv/patches/0005-riscv-cacheflex-vector-vstart.patch": "3d443b892213f77d1c6c209ba39d16543a6e246be38f1f1d596e4de7d9a311d9",
+   "linux/rvv/patches/0006-riscv-vector-unit-off-in-kernel.patch": "c4f4e1e32f7ec7cfefc191bc51b04f9c0f2b4fea74480afb13b8b120340023cf"
   },
   "layout": null,
-  "output_sha256": "ece904d8be7ef5c286a364df8dcdf3598257917c86f4b5673ad31ade84db7a81",
+  "output_sha256": "704964198d36b9a6ee1039580eff98c6f99e1ebbbfe413ce48d116e8cbc0d44b",
+  "phases": [
+   "wrong",
+   "micro",
+   "flight",
+   "irq",
+   "tasks",
+   "tasks",
+   "tasks"
+  ],
   "precision": "raw register and CSR bits",
   "seed": null,
   "shape": {
    "dims": {
-    "checks": 388
+    "checks": 396
    },
    "op": "data_movement"
-  }
+  },
+  "trap_entry_clears": "0x46600"
  }
 }

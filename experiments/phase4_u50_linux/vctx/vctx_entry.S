@@ -47,9 +47,14 @@ m_entry:
   csrrw sp, mscratch, sp
   addi  sp, sp, -288
   GPRS  sd, sp
+  li    t0, KERNEL_ENTRY_CLEAR & 0x600      # VS: with the fix, OpenSBI's handler runs with the vector unit off too
+  csrrc t0, mstatus, t0
+  sd    t0, 264(sp)
   mv    a0, sp
   call  m_trap_c
   bnez  a0, m_leave
+  ld    t0, 264(sp)
+  csrw  mstatus, t0
   GPRS  ld, sp
   addi  sp, sp, 288
   csrrw sp, mscratch, sp

@@ -157,6 +157,15 @@ static void round_trips(const char *what, int reps) {
 }
 static void s_micro(void) { round_trips("micro", 1); }
 
+// Vector instructions of the interrupted user task: VS is on for them alone, then the trap entry clears its bits.  No
+// branch may stand between the two CSR writes (see s_wrong).
+#define USER_V(...)                                                                                                    \
+  do {                                                                                                                \
+    csr_set(CSR_STATUS, CF_SR_VS);                                                                                    \
+    asm volatile(__VA_ARGS__);                                                                                        \
+    csr_clear(CSR_STATUS, KERNEL_ENTRY_CLEAR);                                                                        \
+  } while (0)
+
 static void s_flight(void) {
   for (int kind = 0; kind < 6; kind++)
     for (int n = 0; n < 8; n++) {
@@ -167,23 +176,23 @@ static void s_flight(void) {
       u64 p = KVA(4 * BUFPG) + (n >> 1) * 40, stride = 64 + 8 * (u64)n, x = 0;
       switch (kind) {
         case 0:   // unit-stride store groups
-          asm volatile("vse8.v v0, (%0)\nvse8.v v8, (%1)\nvse8.v v16, (%0)\nvse8.v v24, (%1)" ::"r"(p), "r"(p + 2048) : "memory");
+          USER_V("vse8.v v0, (%0)\nvse8.v v8, (%1)\nvse8.v v16, (%0)\nvse8.v v24, (%1)" ::"r"(p), "r"(p + 2048) : "memory");
           break;
         case 1:   // strided stores (one access per element)
-          asm volatile("vsetvli zero, %2, e8, m1, ta, ma\nvsse8.v v8, (%0), %1" ::"r"(p), "r"(stride), "r"(16) : "memory");
+          USER_V("vsetvli zero, %2, e8, m1, ta, ma\nvsse8.v v8, (%0), %1" ::"r"(p), "r"(stride), "r"(16) : "memory");
           break;
         case 2:   // loads into the groups that are saved
-          asm volatile("vle8.v v8, (%0)\nvle8.v v24, (%0)" ::"r"(p) : "memory");
+          USER_V("vle8.v v8, (%0)\nvle8.v v24, (%0)" ::"r"(p) : "memory");
           break;
         case 3:   // long-latency arithmetic
-          asm volatile("vsetvli zero, %0, e64, m8, ta, ma\nvdivu.vv v8, v16, v24\nvdivu.vv v0, v24, v16" ::"r"(8) : "memory");
+          USER_V("vsetvli zero, %0, e64, m8, ta, ma\nvdivu.vv v8, v16, v24\nvdivu.vv v0, v24, v16" ::"r"(8) : "memory");
           break;
         case 4:   // scalar stores and a scalar load that walks the page table
           for (int i = 0; i < 16; i++) ((volatile u64 *)(uintptr_t)p)[i] = x + i;
           x += *(volatile u64 *)(uintptr_t)(KVA(5 * BUFPG) + 8 * n);
           break;
         default:  // strided load
-          asm volatile("vsetvli zero, %2, e8, m1, ta, ma\nvlse8.v v8, (%0), %1" ::"r"(p), "r"(stride), "r"(16) : "memory");
+          USER_V("vsetvli zero, %2, e8, m1, ta, ma\nvlse8.v v8, (%0), %1" ::"r"(p), "r"(stride), "r"(16) : "memory");
       }
       cf_vsave(va_vs(1, 0));                          // the registers are quiescent now: a second save must agree
       cf_vsave(va_vs(2, 0));
@@ -201,6 +210,9 @@ static void s_irq(void) { round_trips("irq", 2); }
 // unit writes a result for it: the next vsetvl waits for an empty load queue for ever ("Pipeline has hung").  With VS
 // off the decoder marks the word as excepting and it is never issued.  So the kernel must run with VS off outside its
 // save and restore code.  0xc70330d7 is the word found in the recorded stall of a Linux boot.
+//
+// This phase is the first one, so the branch predictors know the words when the others run: a return or a branch of
+// their C code can fetch them too.  The program keeps the rule of the kernel in all S and M mode code (main, USER_V).
 #define WP_WORD 0xc70330d7
 #ifndef WRONG_PATH_ONLY
 #define WRONG_PATH_ONLY 0                             // 1: stop after this phase
@@ -226,7 +238,6 @@ static void s_wrong(void) {
     cf_vsave(va_vs(1, 0));
     same_vs("wrong", pa_vs(0, 0), pa_vs(1, 0));
   }
-  csr_set(CSR_STATUS, CF_SR_VS);                      // the next phases use vector instructions directly
 }
 
 // ---- kernel model ----------------------------------------------------------------------------------------------
@@ -375,6 +386,7 @@ int main(void) {
   p1_out_init(P1_TEST_ID);
   cf_vlenb = (u32)p1_csrr(vlenb);
   nb = 32 * cf_vlenb;
+  p1_csrc(mstatus, KERNEL_ENTRY_CLEAR & CF_SR_VS);    // the start-up code turned VS on; the fixed firmware leaves it off
   p1_printf("[vctx] VLEN=%d vlenb=%u\n", VLEN_BITS, cf_vlenb);
   for (int i = 0; i < 512; i++) root[i] = l1[i] = l0k[i] = l0u[i] = 0;
   root[1] = 0x80000000ull >> 12 << 10 | P_LEAF | P_X | P_U;

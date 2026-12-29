@@ -17,6 +17,8 @@ RECEIPTS = sorted(RESULTS.glob("*/receipt.json"))
 REG = json.loads((ROOT / "contracts/interface_registry.json").read_text())
 SCHEMA = json.loads((ROOT / "contracts/generated/result_receipt.schema.json").read_text())
 CORE = "linux/patches/linux/0001-riscv-cacheflex-core.patch"
+# assert(!idle_cycles(13), "Pipeline has hung.") of BOOM's core.scala: 8192 cycles without a commit; the log has only the place
+WATCHDOG = "%Error: BoomCore.sv:1642: Assertion failed"
 
 
 def load(p):
@@ -47,7 +49,8 @@ def test_context_switch_run_is_of_this_kernel(path):
     patches = rec["workload"]["kernel_patches_sha256"]
     assert patches == {p: sha(ROOT / p) for p in patches}
     follow = [str(p.relative_to(ROOT)) for p in sorted((ROOT / "linux/rvv/patches").glob("*.patch"))]
-    assert set(patches) == ({CORE, *follow} if path.parent.name.startswith("vctx_patched") else {CORE})
+    fixed = path.parent.name.startswith(("vctx_patched", "vctx_program_vs_on"))
+    assert set(patches) == ({CORE, *follow} if fixed else {CORE})
 
 
 def test_the_patched_code_passes_wherever_it_ran():
@@ -55,3 +58,18 @@ def test_the_patched_code_passes_wherever_it_ran():
         if path.parent.name.startswith("vctx_patched"):
             rec = load(path)
             assert rec["status"] == "PASS" and rec["execution"]["rtl_errors"] == 0, path
+
+
+@pytest.mark.parametrize("vlen", [128, 256, 512])
+def test_the_stall_is_there_without_the_fix_and_gone_with_it(vlen):
+    """Words that decode as vector instructions of no unit, fetched on the wrong path in the kernel: the vector unit of the
+    shipped kernel is on there and stops for good, the one of the patched kernel is off"""
+    def run(name):
+        path = RESULTS / ("vctx_%s_vlen%d" % (name, vlen)) / "receipt.json"
+        return load(path), (path.parent / "vctx.log").read_text(errors="replace")
+    (red, red_log), (green, green_log) = run("wrongpath_shipped"), run("patched")
+    assert red["workload"]["binary_sha256"] != green["workload"]["binary_sha256"]
+    assert (red["workload"]["trap_entry_clears"], green["workload"]["trap_entry_clears"]) == ("0x46000", "0x46600")
+    assert red["status"] == "FAIL" and WATCHDOG in red_log
+    assert green["status"] == "PASS" and "Assertion failed" not in green_log
+    assert "[vctx] wrong from step" in green_log and "[vctx] tasks" in green_log

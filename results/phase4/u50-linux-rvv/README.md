@@ -7,25 +7,53 @@ These are `rtl_sim` results.  None of them is a result of U50-LNX-01..05, which 
 `rtl_sim/<run>/receipt.json` follows RESULT_SCHEMA; `tests/linux/test_rvv_results.py` checks every one against its files and against the
 kernel patches of the tree.
 
+## The stall and its cause
+
+On the card the guest stopped in `cf_vrestore` / `cf_vsave`.  On the RTL it stops too, with the shipped kernel and with patch 0005 alone
+(`linux_*` below).  The recorded signals of the run at VLEN 256, which stopped in `cf_vrestore`, show how:
+
+1. The trap entry of the kernel does not clear `sstatus.VS`, and OpenSBI turns `mstatus.VS` on at reset.  Kernel and firmware code runs
+   with the vector unit on.
+2. A mispredicted return of the kernel fetches bytes that are not code.  `0xc70330d7` among them is a reserved OP-V encoding.  With VS on
+   the core issues it to the vector unit, one cycle before it kills it.
+3. The vector unit has given it an entry of its load queue by then.  A killed entry is released when its result arrives; for this encoding
+   no unit produces one.  The entry stays.
+4. The next `vsetvl` or vector CSR write waits for an empty load queue: for ever.  The core stops committing.
+
+The model reports this as `BoomCore.sv:1642: Assertion failed`: the watchdog of BOOM for 8192 cycles without a commit
+(`Pipeline has hung` in `core.scala`).
+
+With VS off the decoder marks such a word as an exception and never issues it.  The fix turns the unit off in the kernel
+(`linux/rvv/patches/0006-riscv-vector-unit-off-in-kernel.patch`) and in the firmware
+(`linux/rvv/opensbi/0005-vector-unit-off-in-m-mode.patch`).  Only the save and restore code turns it on, and that code has no branch.
+
+What is left is an erratum of the RTL in the signed-off bitstreams: a **user** program runs with VS on, so its own mispredicted branches
+can still fetch such a word if one is within reach, and a program that executes one stops the core instead of getting SIGILL.  Only a
+change of the vector unit repairs that.  That the stall seen on the card is this one is an inference; the card gives no trace.
+
 ## `vctx_*`: `cf_vsave` / `cf_vrestore` in S-mode
 
 `experiments/phase4_u50_linux/vctx` compiles the functions `cf_vsave`, `cf_vrestore` and the lazy enabling out of the patched
-`arch/riscv/kernel/cacheflex_vector.c` and runs them in S-mode under Sv39, two vector tasks and one scalar task, preempted by timer
-interrupts at 20000, 6000 and 2500 cycles.  Every task compares all 32 registers and the vector CSRs with its own copy.
+`arch/riscv/kernel/cacheflex_vector.c`, takes the bits that the trap entry clears out of the patched `entry.S`, and runs them in S-mode
+under Sv39: two vector tasks and one scalar task, preempted by timer interrupts at 20000, 6000 and 2500 cycles.  Every task compares all
+32 registers and the vector CSRs with its own copy.  The phase `wrong` puts the reserved word on both sides of mispredicted branches.
 
 | Run | Code | What it shows |
 |---|---|---|
-| `vctx_shipped_*` | the patch set of the published guest | no stall and no lost state at any width; this build of the program did not compare `vstart` after a save |
+| `vctx_wrongpath_shipped_*` | the patch set of the published guest, phase `wrong` alone | **FAIL**: the core stops at the first restore, at each width |
+| `vctx_patched_*` | with all patches of `linux/rvv/patches` | PASS, all phases, `wrong` first |
+| `vctx_program_vs_on_vlen256` | with all patches | **FAIL**, a defect of an earlier test program: its own S-mode code ran with VS on, and a mispredicted return met the planted word.  Kept because it shows the exposure of code with branches |
+| `vctx_shipped_*` | the patch set of the published guest | without the phase `wrong` there is no stall and no lost state at any width; this build of the program did not compare `vstart` after a save |
 | `vctx_shipped_jitter_vlen128` | same | same, with random DRAM latency |
-| `vctx_vstart_vlen128` | same, `vstart` compared | FAIL, as expected: `cf_vsave` leaves the live `vstart` at 0 |
-| `vctx_patched_*` | with `linux/rvv/patches/0005-riscv-cacheflex-vector-vstart.patch` | PASS |
+| `vctx_vstart_vlen128` | same, `vstart` compared | FAIL, as expected: `cf_vsave` leaves the live `vstart` at 0; patch 0005 repairs it |
 
-This program does not reproduce the stall of the card.  It does not have OpenSBI, superpage mappings, SPM traffic at the same time, or the
-latency of the HBM.
+## `linux_shipped_kernel_vlen128`, `linux_vstart_kernel_*`: the stall in Linux
 
-## `linux_shipped_kernel_vlen128`: a stall on the RTL
+All three are **FAIL** with the assertion named above, booted with `cacheflex.rvv=on`.  The program is
+`cf_vctx_test`.
 
-The published scalar kernel, booted with `cacheflex.rvv=on` on the same model: **FAIL**.  The test program `cf_vctx_test` runs its first
-three phases (`fork_copies_state` fails because of the lost `vstart`, the defect that patch 0005 repairs) and the core stops committing
-instructions at about cycle 68507000, in the phase in which three vector processes call `sched_yield` in turn.  The model reports this as
-`Pipeline has hung` (`BoomCore`, 8192 cycles without a commit).
+| Run | Kernel | The core stops at about cycle | Phase of the program |
+|---|---|---|---|
+| `linux_shipped_kernel_vlen128` | published | 68507000 | `yield_switch`; `fork_copies_state` failed before (the lost `vstart`) |
+| `linux_vstart_kernel_vlen256` | with patch 0005, without 0006 | 74944000 | `forced_preemption` |
+| `linux_vstart_kernel_mailbox_vlen128` | same, boot flow of the card (mailbox firmware) | 74397000 | `forced_preemption` |
