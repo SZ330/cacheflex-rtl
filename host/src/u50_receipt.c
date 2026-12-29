@@ -520,6 +520,37 @@ void u50_receipt_set_run(u50_json_t *r, u50_device_t *d, const u50_run_info_t *r
     u50_jsetpath(r, "measurements.host_transfer_s", u50_jnum(ri->host_transfer_s));
 }
 
+void u50_receipt_set_handoff(u50_json_t *r, const u50_handoff_t *h) {
+    char hx[32];
+    u50_json_t *o = u50_jobj(), *list = u50_jarr();
+    u50_jset(o, "verdict", u50_jstr(u50_handoff_ok(h) ? "PASS" : "FAIL"));
+    if (h->detail[0]) u50_jset(o, "detail", u50_jstr(h->detail));
+    snprintf(hx, sizeof(hx), "0x%016llx", (unsigned long long)h->seed);
+    u50_jset(o, "seed", u50_jstr(hx));
+    snprintf(hx, sizeof(hx), "0x%llx", (unsigned long long)(CF_MM_HOST_SHARED_BASE + U50_HO_HOST_CTL));
+    u50_jset(o, "gpa", u50_jstr(hx));
+    u50_jset(o, "rounds_requested", u50_jint(h->rounds));
+    u50_jset(o, "rounds_done", u50_jint(h->done));
+    u50_jset(o, "guest_said_bye", u50_jbool(h->bye));
+    u50_jset(o, "guards_intact", u50_jbool(h->guards_intact));
+    for (uint32_t i = 0; i < h->nlog; i++) {
+        const u50_ho_round_t *x = &h->log[i];
+        u50_json_t *e = u50_jobj();
+        u50_jset(e, "round", u50_jint(x->round));
+        u50_jset(e, "bytes", u50_jint(x->bytes));
+        u50_jset(e, "warm", u50_jbool(x->warm));
+        u50_jset(e, "stale_lines", u50_jint(x->stale));
+        u50_jset(e, "h2g_sha256", u50_jstr(x->h2g_sha));
+        u50_jset(e, "guest_h2g_sha256", u50_jstr(x->guest_h2g_sha));
+        u50_jset(e, "g2h_sha256", u50_jstr(x->g2h_sha));
+        u50_jset(e, "guest_g2h_sha256", u50_jstr(x->guest_g2h_sha));
+        u50_jset(e, "reply_matches", u50_jbool(x->reply_matches));
+        u50_jpush(list, e);
+    }
+    u50_jset(o, "rounds", list);
+    u50_jsetpath(r, "host.handoff", o);
+}
+
 void u50_receipt_set_telemetry(u50_json_t *r, const u50_telemetry_t *t, int rc) {
     u50_json_t *o = u50_jobj();
     u50_jset(o, "rc", u50_jstr(u50_errname(rc)));

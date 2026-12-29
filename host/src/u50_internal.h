@@ -189,6 +189,8 @@ int u50_manifest_load(const char *path, u50_manifest_t *m, char *err, size_t err
 /* ELF64 RISC-V image against its manifest (segments, entry, image SHA-256, IC-001 ABI stamp). */
 int u50_elf_check(const uint8_t *elf, size_t len, const u50_manifest_t *m, char *err, size_t errlen);
 
+#include "u50_handoff_host.h"
+
 /* ---------------- utilities ---------------- */
 typedef struct u50_sha256 {
     uint32_t h[8];

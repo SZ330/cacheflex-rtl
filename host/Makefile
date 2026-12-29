@@ -37,7 +37,7 @@ CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++17 $(WARN)
 LDLIBS += -lm
 
-LIB_SRCS := u50_util.c u50_json.c u50_mock.c u50_xrt.c u50_host.c u50_load.c u50_oracle.c u50_receipt.c
+LIB_SRCS := u50_util.c u50_json.c u50_mock.c u50_xrt.c u50_host.c u50_load.c u50_oracle.c u50_receipt.c u50_handoff.c
 LIB_OBJS := $(addprefix $(OBJ_DIR)/,$(LIB_SRCS:.c=.o))
 ifeq ($(U50_WITH_XRT),1)
 ifeq ($(XILINX_XRT),)

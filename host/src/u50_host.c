@@ -931,6 +931,21 @@ static int console_poll(u50_device_t *d, u50_run_info_t *ri) {
     return dma_xfer(d, CF_MM_MAILBOX_BASE + CF_MB_LOG_TAIL_OFFSET, hb, 8, 1, "console_tail", 0);
 }
 
+/* LNX-T13: the only host access to guest DRAM outside the mailbox while the guest runs.  Nothing outside
+ * HOST_SHARED passes; who may write which part of it, and when, is the protocol of u50_handoff.h. */
+static int ho_xfer(void *ctx, uint64_t gpa, void *buf, size_t n, int to_dev, const char *reason) {
+    if (gpa < CF_MM_HOST_SHARED_BASE || n > CF_MM_HOST_SHARED_SIZE ||
+        gpa - CF_MM_HOST_SHARED_BASE > CF_MM_HOST_SHARED_SIZE - n)
+        return U50_E_RANGE;
+    return dma_xfer((u50_device_t *)ctx, gpa, buf, n, to_dev, reason ? reason : "handoff_poll", reason != NULL);
+}
+static int ho_read(void *ctx, uint64_t gpa, void *buf, size_t n, const char *reason) {
+    return ho_xfer(ctx, gpa, buf, n, 0, reason);
+}
+static int ho_write(void *ctx, uint64_t gpa, const void *buf, size_t n, const char *reason) {
+    return ho_xfer(ctx, gpa, (void *)buf, n, 1, reason);
+}
+
 /* ---------------- run (HREG-01..07, HOST-005..008, HOST-LNX-01..02) ---------------- */
 void u50_run_opts_init(u50_run_opts_t *o) {
     memset(o, 0, sizeof(*o));
@@ -1194,6 +1209,11 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
         u50_set_err(d, "interrupted before START");
         return finish(d, &ri, U50_E_INTERRUPTED);
     }
+    const u50_ho_io_t ho_io = {d, ho_read, ho_write};
+    if (o.handoff && (rc = u50_handoff_prepare(o.handoff, &ho_io))) {
+        u50_set_err(d, "cannot initialise the exchange area in HOST_SHARED: %s", u50_errname(rc));
+        return finish(d, &ri, rc);
+    }
     cf_counter_snapshot_t cnt_before;
     int have_cnt_before = 0;
     memset(&cnt_before, 0, sizeof(cnt_before));
@@ -1230,6 +1250,10 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
         /* Bare-metal guest log lines live in L2 until cf_u50_tsi_host flushes the ring before DONE;
          * only poll mid-run for mock or streaming Linux runs so stale HBM bytes are never spliced in. */
         if ((d->backend == U50_BACKEND_MOCK || is_linux(d)) && console_poll(d, &ri) == U50_E_DEVICE_LOST) {
+            rc = U50_E_DEVICE_LOST;
+            break;
+        }
+        if (o.handoff && u50_handoff_poll(o.handoff, &ho_io) == U50_E_DEVICE_LOST) {
             rc = U50_E_DEVICE_LOST;
             break;
         }
@@ -1282,6 +1306,7 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
         d->ops->wait_us(d->ctx, o.poll_us);
     }
     if (!d->lost) console_poll(d, &ri);
+    if (o.handoff) u50_handoff_finish(o.handoff, &ho_io);
     ri.duration_s = (double)(u50_now_ns() - t0) / 1e9;
     if (d->lost) {
         u50_set_err(d, "device lost during the run");

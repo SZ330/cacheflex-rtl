@@ -193,7 +193,7 @@ def blockers_text(r):
 
 # ---------------------------------------------------------------------------- guest fixtures
 MG = {"NOP": 0, "XOR_COPY": 1, "TRAP": 2, "HANG": 3, "CONSOLE": 4, "AXI_ERROR": 5, "SPM_FAULT": 6,
-      "SELFCHECK_FAIL": 7}
+      "SELFCHECK_FAIL": 7, "HANDOFF": 8}
 MG_USE_SPM, MG_THEN_HANG, MG_ENABLE_SPM, MG_NO_TELEMETRY = 1, 2, 4, 8
 
 
