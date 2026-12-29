@@ -782,6 +782,25 @@ def test_opv_decode_receipts():
     assert seen == {(v, s) for v in p2lib.VLENS for s in ("BL", "CF-OFF")}
 
 
+def test_opv_fix_breaks_no_published_image():
+    """Every image and case of the Phase-1 RVV suite and of the CacheFlex qualification that passed on the simulators
+    before the fix passes on the simulators of the receipts above."""
+    d = RES / "opv_decode"
+    reg = _load(d / "regression.json")
+    assert (reg["verdict"], reg["broken"], reg["errors"]) == ("PASS", 0, [])
+    assert set(reg["widths"]) == {str(v) for v in p2lib.VLENS}
+    for v, w in reg["widths"].items():
+        for name, sim in (("bl", "BL"), ("cf_off", "CF")):
+            assert _load(d / ("vlen_" + v) / (name + ".json"))["workload"]["simulator_sha256"] == w["simulators"][sim]
+        for suite, res in (("rvv", REPO_ROOT / "results" / "phase1"), ("cacheflex", RES)):
+            published = {f.stem for f in (res / ("vlen_" + v) / "verdicts").glob("*.json")}
+            assert set(w["suites"][suite]) == published and published, (v, suite)
+            for t, r in w["suites"][suite].items():
+                old = _load(res / ("vlen_" + v) / "verdicts" / (t + ".json"))
+                assert r["published"] == old.get("verdict", old.get("status")) and r["broken"] == [], (v, t)
+                assert r["passing"]["now"] >= r["passing"]["published"] and r["now"] in (r["published"], "PASS"), (v, t)
+
+
 def test_widths_published_in_ascending_order():
     ws = _widths()
     assert ws == list(p2lib.VLENS[:len(ws)]), ws
