@@ -1,6 +1,6 @@
 # Spike functional pre-check of the G5L-RTL boot bundle (diagnostic, not a qualification)
 
-Boots the exact kernel `Image` and `initramfs.cpio` of bundle `bundle_15ca3f7341c1` (the bundle of the VLEN=128 G5L-RTL run `g5l_vlen128_d`) on the Spike ISA simulator. This takes about a minute instead of the days the RTL run takes. The real guest console is then fed through `make_receipts.py`. These are not receipts. Spike is not the RTL.
+Boots the exact kernel `Image` and `initramfs.cpio` of bundle `bundle_15ca3f7341c1` (the bundle of the VLEN=128 G5L-RTL run `g5l_vlen128_d`) on the Spike ISA simulator. This takes about a minute instead of the days the RTL run takes. The bundle now published, `90034efb2d39`, has the same `Image` and a new driver and initramfs; its Spike boot is in `../abi_lnx_04`. The real guest console is then fed through `make_receipts.py`. These are not receipts. Spike is not the RTL.
 
 Defects the pre-check found before the RTL run reached them:
 - **Receipt and driver bugs (bundle `2cf26976d02a`):** the `DIAG_SWMODEL` block parse, the swmodel kernel `spill` counter, and the l2bench resolution.
