@@ -1,0 +1,14 @@
+[    0.437799] cacheflex: /dev/cacheflex UAPI 1.0 backend=hw ways=8 x 65536 B spm_way_mask=0xfe quota_ways=4
+@@CF CHECK U50-LNX-03/module insmod PASS finit_module=0
+@@CF CHECK U50-LNX-03/module bound_to_hardware PASS query=0 flags=0x13
+@@CF CHECK U50-LNX-03/module no_way_owned PASS used_ways=0x0 live_handles=0
+@@CF RESULT U50-LNX-03/module PASS checks=3 failed=0
+@@CF EXIT module_load rc=0
+@@CF STAGE dev uptime=0.44
+@@CF CHECK U50-LNX-03/cf query_caps PASS rc=0 flags=0x13 vlen=128 profile=0x207 spm_isa=0x100 ways=0/8 slot=64
+@@CF CHECK U50-LNX-03/cf alloc_window PASS rc=0 window=[0x10000,0x30000) used_ways=0x6 handles=1
+@@CF CHECK U50-LNX-03/cf alloc_reads_zero PASS slots=32 nonzero=0
+@@CF CHECK U50-LNX-03/cf copy_in_out PASS bytes=8192 rc=0/0 equal=1 bridges=+256 spm_ops=+258
+@@CF CHECK U50-LNX-03/cf user_ops_and_driver_agree PASS spm_ld/spm_st/spm_cp/spm_wb against COPY_IN/COPY_OUT: bad=0
+@@CF CHECK U50-LNX-03/cf fence_status PASS rc=0/0 active_ways=0x6 pending=0 bridge_count=320 spm_status=0xa01000006080010
+@@CF CHECK U50-LNX-03/cf error_codes PASS align=-22,-22,-22 range=-22 fault=-14,-14 gen=-9 version=-71 flags=-22 empty=-22 bridges=+0

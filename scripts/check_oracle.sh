@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # fresh-check: Phase4-U50-Xclbin-OnCard (TASK-24): comment only, no behavior change.
 # fresh-check: Spec-Phase3-Linux-Align (TASK-25): comment only, no behavior change.
+# fresh-check: Phase4-U50-Linux-RVV-OnCard (TASK-27): comment only, no behavior change.
 # V1 verification-oracle gate: fail-closed RESULT_SCHEMA receipts, SW-009 tolerance policy,
 # ISA reference decode model and contract drift, the independent oracle domain tests (tests/oracle:
 # SIM-003 architectural model, FP32/FP64 numerics, SIM-006 scoreboard, V-001..V-025, cf_fuzz,

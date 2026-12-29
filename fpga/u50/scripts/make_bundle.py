@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Self-contained, SHA-256-indexed deployment bundle for the on-card part of Gate G5.
 
-  make_bundle.py make  --images DIR --out DIR --bundle-id ID [--soc-work DIR]
+  make_bundle.py make  --images DIR --out DIR --bundle-id ID [--linux DIR] [--soc-work DIR]
                        [--xclbin DIR --cattrip FILE] [--index FILE]
   make_bundle.py check BUNDLE [--all]
 
   --images    build directory of `make -C sw ENV=u50_board` (elf/<mode>-<vlen>/O3) and then of
               `make -C experiments/u50_rvv` (elf/cf-<vlen>/directed)
+  --linux     bundle directory of linux/rvv/build_rvv_guest.py: the guest Linux of U50-LNX-01..05 (linux_guest.py)
   --soc-work  work directory of run_u50_soc.py (<mode><vlen>/routed.dcp and xo/): kernels for link_u50.py, which
               links them on the build host
   --xclbin    --out directory of link_u50.py; an .xclbin whose link is not signed off is refused
@@ -15,8 +16,10 @@
   --index     copy of INDEX.json to commit; the bundle itself never goes into git
 
 Layout (`transfer`: goes to the board host; the rest stays on the build host):
-  INDEX.json README.md board_plan.py board_session.py cattrip_gate.py           transfer
+  INDEX.json README.md board_plan.py board_session.py cattrip_gate.py linux_console.py     transfer
   guest/<profile id>/<program>.{elf,manifest.json}          transfer
+  guest/linux/{opensbi.bin,Image,initramfs.cpio,<boot mode>.<test list>.dtb}   transfer, with --linux
+  guest/linux/<profile id>.<boot mode>.<test list>.manifest.json               transfer, with --linux
   src/{host,contracts} src/SOURCE_REVISIONS.json            transfer: sources of the host tools, built there against XRT
   xclbin/<profile id>.xclbin evidence/link_cattrip.json     transfer, when linked
   kernels/<profile id>/{cacheflex_top.xo,link.cfg,routed.dcp,*_routed.rpt}     build host only
@@ -38,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "board"))
 import board_plan as plan  # noqa: E402
 import cattrip_gate  # noqa: E402
 import link_signoff  # noqa: E402
+import linux_guest  # noqa: E402
 import run_u50_flow as flow  # noqa: E402
 import soc_filelist  # noqa: E402
 
@@ -67,7 +71,8 @@ def stale_images(built: set[str]) -> str:
     sha = next(iter(built))
     if subprocess.run(["git", "-C", str(flow.ROOT), "merge-base", "--is-ancestor", sha, "HEAD"], capture_output=True).returncode:
         return f"guest images were built from {sha}, which is not in the history of HEAD"
-    changed = git("diff", "--name-only", sha, "--", *GUEST_INPUTS).split()   # committed since then, or not committed yet
+    # committed since then, or not committed yet; the programs of the Linux guest are not in these images (linux_guest.py checks them)
+    changed = git("diff", "--name-only", sha, "--", *GUEST_INPUTS, ":(exclude)sw/linux").split()
     return f"guest images were built from {sha}, and these sources changed since: {' '.join(changed[:5])}" if changed else ""
 
 
@@ -88,7 +93,7 @@ def revisions() -> OrderedDict:
         raise SystemExit("make_bundle: the Chipyard / Ocelot revisions are unknown")
     return OrderedDict([("parent", git("rev-parse", "HEAD")), ("chipyard", src["chipyard"]), ("ocelot", src["ocelot"]),
                         ("specs_sha256", specs_sha256(flow.ROOT)),
-                        ("worktree_clean", not git("status", "--porcelain", "--", "host", "fpga/u50", *GUEST_INPUTS))])
+                        ("worktree_clean", not git("status", "--porcelain", "--", "host", "fpga/u50", "linux", *GUEST_INPUTS))])
 
 
 def on_card_tests() -> OrderedDict:
@@ -117,7 +122,7 @@ def make(a) -> int:
         raise SystemExit(f"make_bundle: {a.images} holds {built['environment']} images, not u50_board")
     record = json.loads(a.cattrip.read_text()) if a.cattrip else {}
     covered = cattrip_gate.covered(record)
-    for f in ("board_plan.py", "board_session.py", "cattrip_gate.py", "README.md"):
+    for f in ("board_plan.py", "board_session.py", "cattrip_gate.py", "linux_console.py", "README.md"):
         put(BOARD / f, out / f)
     for base, globs in (("host", HOST), ("contracts", CONTRACTS)):
         for g in globs:
@@ -159,6 +164,7 @@ def make(a) -> int:
                 put(p, k / p.name)
             e["kernel"] = f"kernels/{pid}/cacheflex_top.xo"
         profiles.append(e)
+    linux = linux_guest.install(a.linux, out, rev["parent"]) if a.linux else None
     if any(e["xclbin"] for e in profiles):
         put(a.cattrip, out / cattrip_gate.AUDIT_FILE)
     if why := stale_images(sources):
@@ -171,10 +177,11 @@ def make(a) -> int:
         ("source_revisions", rev), ("guest_environment", built["environment"]),
         ("guest_source_sha", next(iter(sources))),
         ("memory", "256 MiB of guest DRAM at 0x80000000 (HBM PC0), result buffer 0x8F000000"),
-        ("platform", plan.SHELL), ("profiles", profiles),
+        ("platform", plan.SHELL), ("profiles", profiles), ("linux_guest", linux),
         ("blocked", [] if all(p["xclbin"] for p in profiles) else [
             "no .xclbin for " + ", ".join(p["id"] for p in profiles if not p["xclbin"]) + ": the BUILD-07b receipt of each says why "
             "(not linked with v++ --link, link_u50.py, a failed sign-off, or a kernel that does not fit the card or its shell)"]),
+        ("errata", [plan.ERRATUM]),
         ("on_card_tests", on_card_tests()),
         ("files", files)])
     text = json.dumps(index, indent=1) + "\n"
@@ -205,7 +212,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("make")
-    for name, need in (("--images", True), ("--out", True), ("--soc-work", False), ("--xclbin", False), ("--cattrip", False),
+    for name, need in (("--images", True), ("--out", True), ("--linux", False), ("--soc-work", False), ("--xclbin", False), ("--cattrip", False),
                        ("--index", False)):
         m.add_argument(name, type=Path, required=need)
     m.add_argument("--bundle-id", required=True)

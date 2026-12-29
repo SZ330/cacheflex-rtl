@@ -37,7 +37,7 @@ CXXFLAGS ?= -O2 -g
 CXXFLAGS += -std=c++17 $(WARN)
 LDLIBS += -lm
 
-LIB_SRCS := u50_util.c u50_json.c u50_mock.c u50_xrt.c u50_host.c u50_load.c u50_oracle.c u50_receipt.c
+LIB_SRCS := u50_util.c u50_json.c u50_mock.c u50_xrt.c u50_host.c u50_load.c u50_oracle.c u50_receipt.c u50_handoff.c
 LIB_OBJS := $(addprefix $(OBJ_DIR)/,$(LIB_SRCS:.c=.o))
 ifeq ($(U50_WITH_XRT),1)
 ifeq ($(XILINX_XRT),)
@@ -45,7 +45,7 @@ $(error U50_WITH_XRT=1 needs XILINX_XRT (source /opt/xilinx/xrt/setup.sh))
 endif
 CPPFLAGS += -DU50_WITH_XRT -I$(XILINX_XRT)/include
 LIB_OBJS += $(OBJ_DIR)/u50_xrt_impl.o
-LDLIBS += -L$(XILINX_XRT)/lib -lxrt_coreutil -lstdc++
+LDLIBS += -L$(XILINX_XRT)/lib -lxrt_coreutil -lstdc++ -luuid
 endif
 LIB := $(BUILD_DIR)/libu50host.a
 TOOLS := u50-info u50-load u50-run u50-dump u50-reset u50-bench u50-oracle

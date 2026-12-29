@@ -27,7 +27,7 @@ typedef struct cli {
     uint64_t dump_gpa, dump_size, bench_size;
     int has_image_gpa, has_input_gpa, has_result, quiet, require_telemetry, halt_after_pid1, debug_no_watchdog, no_spm;
     int repeat, reps, dump_mailbox, dump_registers, dump_console, linux_hint;
-    uint32_t oracle_vlen;
+    uint32_t oracle_vlen, handoff;
     u50_pb_param_t param[U50_PB_MAX_PARAMS];
     unsigned nparam;
     int argc;
@@ -52,6 +52,7 @@ static void usage(const char *tool) {
             "           --console-out FILE --halt-after-pid1 --repeat N --debug-no-watchdog\n"
             "           --oracle SECTION[,...]       recompute the raw CFRB result image and require these sections\n"
             "           --param NAME=VALUE           run parameter of the guest program (repeatable)\n"
+            "           --handoff N                  LNX-T13: N rounds of data exchange with the running guest in HOST_SHARED\n"
             "           --no-spm                     the program uses no SPM: receipt variant CF-OFF on a CacheFlex card\n"
             "           --oracle-json FILE\n"
             "  u50-dump: --gpa HEX --size N [--out FILE] | --mailbox | --registers | --console\n"
@@ -382,10 +383,18 @@ static int run_once(cli_t *c, u50_device_t *d, int rep, u50_json_t *collect, con
             o.require_telemetry = c->require_telemetry;
             o.halt_after_pid1 = c->halt_after_pid1;
             o.console_path = console[0] ? console : NULL;
+            u50_handoff_t ho;
+            if (c->handoff && (rc = u50_handoff_init(&ho, c->handoff, 0))) return EXIT_USAGE;
+            o.handoff = c->handoff ? &ho : NULL;
             rc = u50_run_ex(d, &o);
             const u50_run_info_t *ri = u50_last_run(d);
             launched = ri->launched;
             u50_receipt_set_run(r, d, ri);
+            if (o.handoff) { /* a failed exchange fails the run; a good one says nothing about the rest of the guest */
+                u50_receipt_set_handoff(r, &ho);
+                if (!u50_handoff_ok(&ho)) verdict = "FAIL";
+                u50_handoff_free(&ho);
+            }
             if (o.require_telemetry) {
                 u50_telemetry_t t;
                 int trc = u50_check_telemetry(d, &t);
@@ -825,7 +834,7 @@ int main(int argc, char **argv) {
         O_DEVICE = 256, O_RECEIPT, O_OUTROOT, O_TESTID, O_LOG, O_QUIET, O_PROGRAM, O_TEL, O_ELF, O_MANIFEST, O_LMANIFEST,
         O_IMAGE, O_IMAGE_GPA, O_ENTRY, O_INPUT, O_INPUT_GPA, O_RESULT_GPA, O_RESULT_SIZE, O_EXPECT_SHA, O_EXPECT_FILE,
         O_OUTPUT, O_OUTPUT_SIZE, O_TIMEOUT, O_STALL, O_CONSOLE, O_HALT_PID1, O_REPEAT, O_NOWD, O_ORACLE_JSON, O_ORACLE,
-        O_PARAM, O_VLEN, O_NO_SPM,
+        O_PARAM, O_VLEN, O_NO_SPM, O_HANDOFF,
         O_GPA, O_SIZE, O_OUT, O_MAILBOX, O_REGS, O_CONSOLE_DUMP, O_MODE, O_WIDTHS, O_VARIANTS, O_REPS, O_HELP
     };
     static const struct option opts[] = {
@@ -843,7 +852,7 @@ int main(int argc, char **argv) {
         {"console", 0, 0, O_CONSOLE_DUMP}, {"mode", 1, 0, O_MODE}, {"widths", 1, 0, O_WIDTHS},
         {"variants", 1, 0, O_VARIANTS}, {"reps", 1, 0, O_REPS},
         {"oracle", 1, 0, O_ORACLE}, {"param", 1, 0, O_PARAM}, {"vlen", 1, 0, O_VLEN},
-        {"no-spm", 0, 0, O_NO_SPM}, {"help", 0, 0, O_HELP}, {0, 0, 0, 0}};
+        {"no-spm", 0, 0, O_NO_SPM}, {"handoff", 1, 0, O_HANDOFF}, {"help", 0, 0, O_HELP}, {0, 0, 0, 0}};
     int ch;
     uint64_t v;
     optind = first;
@@ -880,6 +889,10 @@ int main(int argc, char **argv) {
         case O_ORACLE_JSON: c.oracle_json = optarg; break;
         case O_ORACLE: c.oracle = optarg; break;
         case O_NO_SPM: c.no_spm = 1; break;
+        case O_HANDOFF:
+            if (parse_num(optarg, &v, "--handoff") || v < 1 || v > U50_HO_ROUNDS_MAX) return EXIT_USAGE;
+            c.handoff = (uint32_t)v;
+            break;
         case O_PARAM: if (add_param(&c, optarg)) return EXIT_USAGE; break;
         case O_VLEN: if (parse_num(optarg, &v, "--vlen") || !u50_profile_for((uint32_t)v, 0)) return EXIT_USAGE; c.oracle_vlen = (uint32_t)v; break;
         case O_GPA: if (parse_num(optarg, &c.dump_gpa, "--gpa")) return EXIT_USAGE; break;
@@ -906,6 +919,10 @@ int main(int argc, char **argv) {
     }
     if (c.oracle && (!*c.oracle || c.oracle_json || c.expect_sha || c.expect_file || c.output_size)) {
         fprintf(stderr, "--oracle needs section names and replaces --oracle-json, --expect-* and --output-size\n");
+        return EXIT_USAGE;
+    }
+    if (c.handoff && (c.oracle || c.oracle_json || c.expect_sha || c.expect_file || c.output || c.input || c.has_result)) {
+        fprintf(stderr, "--handoff uses HOST_SHARED for itself: no --input, --result-*, --output, --expect-* or --oracle\n");
         return EXIT_USAGE;
     }
     if (c.oracle && c.has_result && c.result_size < U50_RB_PAGE_BYTES) {

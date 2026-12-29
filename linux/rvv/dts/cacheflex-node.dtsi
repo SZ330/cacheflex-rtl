@@ -1,0 +1,11 @@
+/*
+ * Appended to linux/dts/cacheflex-linux-bl.dtsi for the boot modes of a CacheFlex SoC (linux_cf_disabled,
+ * linux_cf_enabled): the discovery node that arch/riscv/kernel/cacheflex.c looks for.  The kernel still probes the
+ * spm_status CSR before it uses the hardware, takes the way geometry from the L2 controller node, and keeps CacheFlex
+ * off when /chosen sz330,boot-mode is linux_cf_disabled.  Never used for a normal-L2 (BL) SoC.
+ */
+/ {
+	cacheflex {
+		compatible = "sz330,cacheflex";
+	};
+};

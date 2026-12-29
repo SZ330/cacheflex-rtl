@@ -1,0 +1,202 @@
+{
+ "architecture": "riscv64",
+ "artifacts": [
+  {
+   "description": "output of the program and of the simulator",
+   "kind": "sim_log",
+   "path": "vctx.log",
+   "sha256": "82269adbf416f3be3fea7d808aea05543d90d428a0285b206971b6d0545c9b8f"
+  },
+  {
+   "description": "command line, hashes and verdict",
+   "kind": "run_record",
+   "path": "run.json",
+   "sha256": "60cd2cbccf54a8aaf654ae927f56aea4635e25c76f125b912c97e7c326f5bfbc"
+  },
+  {
+   "description": "RTL assertions of the run",
+   "kind": "assertion_log",
+   "path": "assertions.log",
+   "sha256": "5b168d8e2fb9f30aa5a4c4e003ddd0aaa1e801185bed7baaca8100b2e18a7233"
+  },
+  {
+   "description": "functional coverage of the run; no RTL code coverage",
+   "kind": "coverage_log",
+   "path": "coverage.log",
+   "sha256": "cd9ffd4d5b25e6996727490234ddfd97ee7d16ee81936955e571894fc0e5bce8"
+  }
+ ],
+ "backend_id": "riscv_rvv_baseline",
+ "blockers": [
+  {
+   "evidence": "vctx.log",
+   "next_action": "see the log",
+   "prerequisite": "a run without it",
+   "reason": "verdict RTL_ASSERT_STORM"
+  },
+  {
+   "evidence": "vctx.log",
+   "next_action": "see the log",
+   "prerequisite": "a run without it",
+   "reason": "200 RTL assertions"
+  }
+ ],
+ "build_profile": "U50CacheFlexVLEN256",
+ "cell_id": "U50CacheFlexVLEN256/CF-OFF/wrongpath_shipped",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "config": {
+  "chipyard_config": "U50CacheFlexVLEN256Config",
+  "clock_hz": null,
+  "l2_ways": 8,
+  "memory_map": "MEM-MAP-1",
+  "spm_ways": 0,
+  "tiling": null
+ },
+ "correctness": {
+  "atol": 0.0,
+  "checksums": {
+   "log_sha256": "82269adbf416f3be3fea7d808aea05543d90d428a0285b206971b6d0545c9b8f"
+  },
+  "failing_elements": 0,
+  "failures": [],
+  "nan_inf_count": 0,
+  "norm_error": 0.0,
+  "oracle": "the program's own copy of all 32 registers and 7 CSRs",
+  "rtol": 0.0,
+  "scope": "registers and CSRs, compared bit by bit",
+  "tolerances": "exact_bitwise",
+  "verdict": "FAIL"
+ },
+ "environment": "rtl_sim",
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/p2/vlen_256/simulator-U50CacheFlexVLEN256Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/vctx_wp/red4_256/img/vctx.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=00000000800001c0",
+   "+fromhost=0000000080000240",
+   "+progress=0000000080000200",
+   "+stall=1000000",
+   "+max-cycles=60000000"
+  ],
+  "cwd": "out/t27/vctx_wp/red4_256/run",
+  "end_utc": "2026-12-29T01:05:58Z",
+  "exit_code": 125,
+  "harness_verdict": "RTL_ASSERT_STORM",
+  "rtl_errors": 200,
+  "start_utc": "2026-12-29T01:04:45Z",
+  "timeout_s": null
+ },
+ "measurements": {
+  "bandwidth_gbps": null,
+  "clock_hz": null,
+  "counters": {
+   "bridge_tlb_flushes": 2,
+   "bridge_tlb_misses": 0,
+   "l2_bank_stalls": 0,
+   "l2_bus_faults": 0,
+   "l2_bypass_gets": 0,
+   "l2_bypass_puts": 0,
+   "l2_conv_dirty_wb": 0,
+   "l2_conversions": 0,
+   "l2_hit_invals": 0,
+   "l2_hit_reads": 0,
+   "l2_sideband_ops": 0,
+   "l2_spill_lines": 0,
+   "l2_spm_line_reads": 0,
+   "l2_spm_line_writes": 0,
+   "rtl_counter_registers": 26,
+   "spm_alloc": 0,
+   "spm_bridge_ops": 0,
+   "spm_config": 0,
+   "spm_dealloc": 0,
+   "spm_faults": 0,
+   "spm_lsq_ops": 0,
+   "spm_reads": 0,
+   "spm_writes": 0
+  },
+  "counters_note": "read from the RTL's own counters at the end",
+  "cycles": 186076,
+  "duration_s": 72.44,
+  "gflops": null,
+  "repetition_index": 0,
+  "roi": "whole program",
+  "sim_khz": 2.569
+ },
+ "note": "Red case of the vector stall: only the wrong-path phase of the program, built with the save, restore and trap entry code of the kernel as it was shipped (patch 0001 alone). The core stops at the first restore after the wrong-path words.",
+ "run_id": "p4-vctx-wrongpath_shipped-256-20261229T010558Z",
+ "runtime_mode": "bare_metal",
+ "schema_version": "1.0.0",
+ "source_revisions": {
+  "chipyard": "b3186e4a70f01d57d0adfa413661369541add63b",
+  "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
+  "parent": "58478f7908cbe85cf57a8e869d9acb48157a7014",
+  "patch_hash": "f303c5c71841f92f620a34a74a7e233ac05a204d3efae12475120692386187ee",
+  "patch_note": "patch_hash is the RTL overlay hw/cacheflex/overlay; 3rdparty is unmodified",
+  "rtl_built_at_parent": "0785830f5aa5f573ee96467a787407887f3c1533"
+ },
+ "spec_revisions": {
+  "interface_registry_sha256": "4d5fef7d86485e25e904103452fd773c357911100544530b2b1c0e4d871f57b8",
+  "interface_registry_version": "1.0.0",
+  "specs_sha256": "6517a40027cb818a03a570c089fad1382bd2fed995cf54a906896abe511099f5"
+ },
+ "status": "FAIL",
+ "test_id": "P4-LNX-VCTX",
+ "timestamp_utc": "2026-12-29T01:05:58Z",
+ "tools": {
+  "compiler": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "simulator": "Verilator 5.026 2024-06-15",
+  "simulator_sha256": "00583579cc4f57e015013b7315fa06b6f3c51f0f590e05eeaf8ab21b633371f7",
+  "vivado_xrt": null
+ },
+ "variant": "CF-OFF",
+ "vector": {
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "VLEN_bits": 256,
+  "bus_width_bits": null,
+  "fp16": {
+   "scalar_zfhmin": false,
+   "zvfh_advertised": false
+  },
+  "isa_flags": null,
+  "physical_lanes": null,
+  "vl": null,
+  "vlenb": 32
+ },
+ "workload": {
+  "binary_sha256": "1bc7c44c836da295b3b78abf4302f95f2f15f20bcd1110df7a1fe653333929dd",
+  "description": "cf_vsave, cf_vrestore and the lazy enabling of the kernel's cacheflex_vector.c in S-mode under Sv39, preempted by timer interrupts at 20000, 6000 and 2500 cycles",
+  "input_sha256": "1bc7c44c836da295b3b78abf4302f95f2f15f20bcd1110df7a1fe653333929dd",
+  "kernel_code_sha256": "0d6fe662d95c2265d6b3a74ed06842d70e725ae3a94ee5fd9905d25a18ca5578",
+  "kernel_patches_sha256": {
+   "linux/patches/linux/0001-riscv-cacheflex-core.patch": "94c3fad2417addade6bbf21d1979870cbd8a29442f23df26e97b9cb1aa6273dd"
+  },
+  "layout": null,
+  "output_sha256": "82269adbf416f3be3fea7d808aea05543d90d428a0285b206971b6d0545c9b8f",
+  "phases": [
+   "wrong"
+  ],
+  "precision": "raw register and CSR bits",
+  "seed": null,
+  "shape": {
+   "dims": {
+    "checks": 0
+   },
+   "op": "data_movement"
+  },
+  "trap_entry_clears": "0x46000"
+ }
+}

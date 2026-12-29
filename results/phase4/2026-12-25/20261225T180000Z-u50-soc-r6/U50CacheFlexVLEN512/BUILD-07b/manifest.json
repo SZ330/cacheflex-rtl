@@ -6,7 +6,7 @@
   "timestamp_utc": "2026-12-26T06:02:29Z",
   "environment": "fpga_placed_routed",
   "runtime_mode": "none",
-  "status": "PASS",
+  "status": "BLOCKED",
   "classification": "PROJECT_EXTENSION",
   "architecture": "riscv64",
   "backend_id": "riscv_rvv_cacheflex",
@@ -109,7 +109,7 @@
       "xdc_sha256": "b2f5a8861b2b00f9e1863c62e9f4f61545e7aa670cf032c59532cc1c08318753",
       "xdc_files": [
         {
-          "path": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/t24/kernels/U50CacheFlexVLEN512/link.cfg",
+          "path": "reports/link.cfg",
           "sha256": "b2f5a8861b2b00f9e1863c62e9f4f61545e7aa670cf032c59532cc1c08318753"
         }
       ],
@@ -197,6 +197,27 @@
         "link_cfg_sha256": "b2f5a8861b2b00f9e1863c62e9f4f61545e7aa670cf032c59532cc1c08318753"
       },
       "xdc_note": "the .xo carries no XDC: link.cfg states the clock, every other constraint is the platform's (hw.xsa)"
+    },
+    "withdrawn": {
+      "withdrawn_utc": "2026-12-29T07:34:27Z",
+      "rule": "VERIFICATION_SPEC.md section 6: reject any PASS with missing artifacts",
+      "landed_receipt": {
+        "path": "manifest_as_landed.json",
+        "sha256": "554aff29035501e555e3b0228a702730762fd230cb01ca112130ee09db5f0232",
+        "status": "PASS"
+      },
+      "lost": [
+        {
+          "kind": "kernel_object",
+          "path": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/t24/kernels/U50CacheFlexVLEN512/cacheflex_top.xo",
+          "sha256": "cb4a5c70835f7aa500173ef5dbf8ecd2b9e9d6bd478f3de0580aa4784090c58e"
+        },
+        {
+          "kind": "bitstream",
+          "path": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/link/U50CacheFlexVLEN512.xclbin",
+          "sha256": "f0b6fb5fbafb1f283775d821890462260ab9870933412ba9c0596e41039c0871"
+        }
+      ]
     }
   },
   "workload": {
@@ -271,7 +292,7 @@
     "roi": null,
     "fpga": {
       "stage": "platform_link",
-      "fpga_category": "FPGA_TIMING_PASS",
+      "fpga_category": null,
       "scope": "routed inside the shell by v++ --link: timing of the whole design, CDC and size of the kernel instance",
       "per_slr_source": "report_utilization -slr of the kernel instance in the linked design",
       "stated_clock_mhz": 50.0,
@@ -366,10 +387,7 @@
         "target_mhz": 50.0,
         "met": true
       },
-      "bitstream": {
-        "path": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/link/U50CacheFlexVLEN512.xclbin",
-        "sha256": "f0b6fb5fbafb1f283775d821890462260ab9870933412ba9c0596e41039c0871"
-      },
+      "bitstream": null,
       "status_reasons": []
     }
   },
@@ -477,13 +495,7 @@
       "description": "Vivado log of the sign-off"
     },
     {
-      "path": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/t24/kernels/U50CacheFlexVLEN512/cacheflex_top.xo",
-      "sha256": "cb4a5c70835f7aa500173ef5dbf8ecd2b9e9d6bd478f3de0580aa4784090c58e",
-      "kind": "kernel_object",
-      "description": "RTL kernel"
-    },
-    {
-      "path": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/t24/kernels/U50CacheFlexVLEN512/link.cfg",
+      "path": "reports/link.cfg",
       "sha256": "b2f5a8861b2b00f9e1863c62e9f4f61545e7aa670cf032c59532cc1c08318753",
       "kind": "link_config",
       "description": "v++ --config"
@@ -501,11 +513,18 @@
       "description": "hardware of the platform"
     },
     {
-      "path": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/link/U50CacheFlexVLEN512.xclbin",
-      "sha256": "f0b6fb5fbafb1f283775d821890462260ab9870933412ba9c0596e41039c0871",
-      "kind": "bitstream",
-      "description": "result of v++ --link"
+      "path": "manifest_as_landed.json",
+      "sha256": "554aff29035501e555e3b0228a702730762fd230cb01ca112130ee09db5f0232",
+      "kind": "landed_receipt",
+      "description": "this receipt as it landed (PASS), byte for byte"
     }
   ],
-  "blockers": []
+  "blockers": [
+    {
+      "reason": "this run has no finished v++ --link that can still be checked: cacheflex_top.xo and U50CacheFlexVLEN512.xclbin of U50CacheFlexVLEN512 were kept only in the work tree of TASK-24, which was removed after these receipts landed",
+      "prerequisite": "the files with the recorded SHA-256; a new v++ --link makes files with other digests, which are a run of their own",
+      "evidence": "recorded by the receipt that landed and not verifiable any more: kernel_object /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/t24/kernels/U50CacheFlexVLEN512/cacheflex_top.xo SHA-256 cb4a5c70835f7aa500173ef5dbf8ecd2b9e9d6bd478f3de0580aa4784090c58e; bitstream /workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-24/out/link/U50CacheFlexVLEN512.xclbin SHA-256 f0b6fb5fbafb1f283775d821890462260ab9870933412ba9c0596e41039c0871.  No file below /workspace/cacheflex_u50_artifacts has one of these digests (2026-12-29T07:34:27Z; every .xclbin / .xo file there was hashed).  The reports of the sign-off are in reports/ and unchanged",
+      "next_action": "if a copy with the recorded digest turns up, restore manifest_as_landed.json with the path of that copy; otherwise judge a link whose files are kept outside every task worktree (link_signoff.py) and give it a receipt of its own"
+    }
+  ]
 }

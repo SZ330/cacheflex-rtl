@@ -1,0 +1,463 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "20261227T030502Z-5f21ce6c",
+  "test_id": "HOST-T03",
+  "cell_id": "OcelotReference128/BL",
+  "timestamp_utc": "2026-12-27T03:05:02Z",
+  "environment": "u50_board",
+  "runtime_mode": "bare_metal",
+  "status": "PASS",
+  "classification": "DIAGNOSTIC_BRINGUP",
+  "architecture": "riscv64",
+  "backend_id": "riscv_rvv_baseline",
+  "build_profile": "OcelotReference128",
+  "variant": "BL",
+  "source_revisions": {
+    "parent": "018dff5f4021e1df24085a451f151aa6ca5fee3b",
+    "chipyard": "b3186e4a70f01d57d0adfa413661369541add63b",
+    "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
+    "patch_hash": null
+  },
+  "spec_revisions": {
+    "interface_registry_version": "1.0.0",
+    "interface_registry_sha256": "4d5fef7d86485e25e904103452fd773c357911100544530b2b1c0e4d871f57b8",
+    "specs_sha256": "6517a40027cb818a03a570c089fad1382bd2fed995cf54a906896abe511099f5"
+  },
+  "tools": {
+    "compiler": null,
+    "simulator": null,
+    "vivado_xrt": "2.17.319",
+    "host_os": "Linux 6.8.0-149-generic",
+    "host_compiler": "gcc 11.4.0"
+  },
+  "vector": {
+    "VLEN_bits": 128,
+    "vlenb": 16,
+    "SEW": null,
+    "LMUL": null,
+    "vl": null,
+    "fp16": null,
+    "isa_flags": "rv64imafdv",
+    "physical_lanes": null,
+    "bus_width_bits": null
+  },
+  "config": {
+    "l2_ways": 8,
+    "spm_ways": null,
+    "clock_hz": null,
+    "memory_map": "MEM-MAP-1",
+    "tiling": null,
+    "board": {
+      "sku": "A-U50-P00G-PQ-G",
+      "serial": "XFL000000000",
+      "pcie_bdf": "0000:01:00.1",
+      "shell_version": "xilinx_u50_gen3x16_xdma_base_5",
+      "xrt_version": "2.17.319",
+      "bitstream_sha256": "11fc9d18b37071b73f4e35737be202249834a4dc4f1dc11992bd1e2b06ac875b",
+      "guest_image_sha256": "c21f91747ad804230685c2cd05d63cf41d259bdafbcab995a55fa8684746144f"
+    }
+  },
+  "workload": {
+    "shape": {
+      "op": "data_movement",
+      "dims": {
+        "elements": 1048576
+      }
+    },
+    "layout": "row-major, dense sections of the CFRB result image",
+    "precision": "raw bits",
+    "seed": 1592639710,
+    "input_sha256": "0b344f76cdef7d0ee140c3ae3e1c5cb2d44994539695dcf6c6b4497379ef85d0",
+    "output_sha256": "f2f68e40d3d4c813337c5b90e1b5a64b8866857c02ff9f8969fb8d3be37a9f12",
+    "binary_sha256": "c21f91747ad804230685c2cd05d63cf41d259bdafbcab995a55fa8684746144f"
+  },
+  "execution": {
+    "argv": [
+      "/home/user/cacheflex_u50_runs/u50-g5-oncard-128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-g5-oncard-128-256/xclbin/OcelotReference128.xclbin",
+      "--elf",
+      "/home/user/cacheflex_u50_runs/u50-g5-oncard-128-256/guest/OcelotReference128/u50_accept.elf",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-g5-oncard-128-256/guest/OcelotReference128/u50_accept.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-g5-oncard-128-256/results/20261227T015500Z-vlen128-256-full/OcelotReference128/HOST-T03/02/console.txt",
+      "--oracle",
+      "load_store_stream",
+      "--param",
+      "CF_ACCEPT_TESTS=0x10",
+      "--param",
+      "CF_ACCEPT_COPY_N=1048576",
+      "--result-gpa",
+      "0x8f000000",
+      "--result-size",
+      "0x900000",
+      "--no-spm",
+      "--test-id",
+      "HOST-T03",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-g5-oncard-128-256/results/20261227T015500Z-vlen128-256-full/OcelotReference128/HOST-T03/02/receipt.json",
+      "--quiet"
+    ],
+    "cwd": "/home/user/cacheflex_u50_runs/u50-g5-oncard-128-256",
+    "timeout_s": 600,
+    "exit_code": 0,
+    "start_utc": "2026-12-27T03:05:02Z",
+    "end_utc": "2026-12-27T03:05:18Z"
+  },
+  "correctness": {
+    "oracle": "independent host oracle (host/src/u50_oracle.c): operands regenerated from the seed, FP64 GEMM / attention references, exact integer FP16 and 64-bit references",
+    "tolerances": "exact_bitwise",
+    "atol": 0,
+    "rtol": 0,
+    "norm_error": 0,
+    "checksums": {
+      "output_sha256": "f2f68e40d3d4c813337c5b90e1b5a64b8866857c02ff9f8969fb8d3be37a9f12",
+      "output_bytes": 8392704
+    },
+    "verdict": "PASS",
+    "failing_elements": 0,
+    "nan_inf_count": 0
+  },
+  "measurements": {
+    "cycles": 791610646,
+    "duration_s": 15.838850949999999,
+    "clock_hz": null,
+    "gflops": null,
+    "bandwidth_gbps": null,
+    "counters": {
+      "cycle": 791610646,
+      "spm_reads": 0,
+      "spm_writes": 0,
+      "hbm_bytes": 95125184,
+      "heartbeat": 742574784,
+      "spm_bridge_ops": 0,
+      "spm_lsq_ops": 0,
+      "snapshot_consistent": true
+    },
+    "repetition_index": null,
+    "roi": null,
+    "host_transfer_s": 0.0040520520000000004,
+    "hbm_telemetry": {
+      "hbm_bytes": 95125184,
+      "hbm_ready": true
+    },
+    "clock_hz_measured": 49979045.102384783,
+    "power_w": 17.046448999999999,
+    "thermal_status": "OK"
+  },
+  "artifacts": [
+    {
+      "path": "/home/user/cacheflex_u50_runs/u50-g5-oncard-128-256/guest/OcelotReference128/u50_accept.manifest.json",
+      "sha256": "23f641ffe69be1ec8acf5c546d86c4d0275f00dedc0f4f9cd65c2a85dacf8579",
+      "kind": "image_manifest",
+      "description": "FW-MANIFEST-1 image / boot manifest"
+    },
+    {
+      "path": "/home/user/cacheflex_u50_runs/u50-g5-oncard-128-256/guest/OcelotReference128/u50_accept.elf",
+      "sha256": "c21f91747ad804230685c2cd05d63cf41d259bdafbcab995a55fa8684746144f",
+      "kind": "guest_elf",
+      "description": "guest ELF (bare metal) or staged user ELF (Linux)"
+    },
+    {
+      "path": "/home/user/cacheflex_u50_runs/u50-g5-oncard-128-256/results/20261227T015500Z-vlen128-256-full/OcelotReference128/HOST-T03/02/console.txt",
+      "sha256": "92579f0332cf30c315a19afebf6454f84221f44a47b0758ad17d2efd4153810f",
+      "kind": "boot_log",
+      "description": "guest console captured from the HBM log ring"
+    }
+  ],
+  "blockers": [],
+  "host": {
+    "tool": "u50-run",
+    "library_version": "1.0.0",
+    "selector": "xrt:0000:01:00.1",
+    "backend": "xrt",
+    "hreg_map": "HREG-MAP-1",
+    "device": {
+      "programmed": true,
+      "device_id": "0x43465535",
+      "abi_version": "0x10000",
+      "capabilities": "0x3d",
+      "vlen_bits": 128,
+      "vlenb": 16,
+      "hardware_profile_id": "OcelotReference128",
+      "host_reg_base": "0x0",
+      "dram_base": "0x80000000",
+      "dram_size": "0x80000000",
+      "sku": "A-U50-P00G-PQ-G",
+      "serial": "XFL000000000",
+      "pcie_bdf": "0000:01:00.1",
+      "shell": "xilinx_u50_gen3x16_xdma_base_5",
+      "image_sha256": "11fc9d18b37071b73f4e35737be202249834a4dc4f1dc11992bd1e2b06ac875b",
+      "status": "0x16",
+      "hbm_ready": true
+    },
+    "guest": {
+      "boot_mode": "bare_metal",
+      "manifest_validated": true,
+      "hardware_profile_id": "OcelotReference128",
+      "entry": "0x80000000",
+      "image_gpa": "0x80000000",
+      "image_size": "0x55000",
+      "image_sha256": "c21f91747ad804230685c2cd05d63cf41d259bdafbcab995a55fa8684746144f",
+      "source_sha": "a8f2a0121b155be3274fae3149ff2862c2db0e5e",
+      "build_id": "cfsw-a8f2a0121b15-u50_board"
+    },
+    "dma_events_total": 12,
+    "dma_log": [
+      {
+        "dir": "to_device",
+        "gpa": "0x80000000",
+        "size": 49152,
+        "hbm_pc": 0,
+        "bo": 0,
+        "bo_offset": "0x0",
+        "axi": "OKAY",
+        "reason": "sync_to_device"
+      },
+      {
+        "dir": "from_device",
+        "gpa": "0x80000000",
+        "size": 49152,
+        "hbm_pc": 0,
+        "bo": 0,
+        "bo_offset": "0x0",
+        "axi": "OKAY",
+        "reason": "readback_verify"
+      },
+      {
+        "dir": "to_device",
+        "gpa": "0x8000c000",
+        "size": 299008,
+        "hbm_pc": 0,
+        "bo": 0,
+        "bo_offset": "0xc000",
+        "axi": "OKAY",
+        "reason": "sync_to_device"
+      },
+      {
+        "dir": "from_device",
+        "gpa": "0x8000c000",
+        "size": 65536,
+        "hbm_pc": 0,
+        "bo": 0,
+        "bo_offset": "0xc000",
+        "axi": "OKAY",
+        "reason": "readback_verify"
+      },
+      {
+        "dir": "to_device",
+        "gpa": "0x8feff000",
+        "size": 4096,
+        "hbm_pc": 0,
+        "bo": 127,
+        "bo_offset": "0xff000",
+        "axi": "OKAY",
+        "reason": "sync_to_device"
+      },
+      {
+        "dir": "to_device",
+        "gpa": "0x8f000000",
+        "size": 4096,
+        "hbm_pc": 0,
+        "bo": 120,
+        "bo_offset": "0x0",
+        "axi": "OKAY",
+        "reason": "sync_to_device"
+      },
+      {
+        "dir": "to_device",
+        "gpa": "0x8ff00000",
+        "size": 128,
+        "hbm_pc": 0,
+        "bo": 127,
+        "bo_offset": "0x100000",
+        "axi": "OKAY",
+        "reason": "mailbox_init"
+      },
+      {
+        "dir": "to_device",
+        "gpa": "0x8ff00f80",
+        "size": 128,
+        "hbm_pc": 0,
+        "bo": 127,
+        "bo_offset": "0x100f80",
+        "axi": "OKAY",
+        "reason": "mailbox_ext"
+      },
+      {
+        "dir": "from_device",
+        "gpa": "0x8ff00f80",
+        "size": 128,
+        "hbm_pc": 0,
+        "bo": 127,
+        "bo_offset": "0x100f80",
+        "axi": "OKAY",
+        "reason": "mailbox_ext"
+      },
+      {
+        "dir": "from_device",
+        "gpa": "0x8ff00000",
+        "size": 4096,
+        "hbm_pc": 0,
+        "bo": 127,
+        "bo_offset": "0x100000",
+        "axi": "OKAY",
+        "reason": "mailbox_read"
+      },
+      {
+        "dir": "from_device",
+        "gpa": "0x8f000000",
+        "size": 4096,
+        "hbm_pc": 0,
+        "bo": 120,
+        "bo_offset": "0x0",
+        "axi": "OKAY",
+        "reason": "download"
+      },
+      {
+        "dir": "from_device",
+        "gpa": "0x8f000000",
+        "size": 8392704,
+        "hbm_pc": 0,
+        "bo": 120,
+        "bo_offset": "0x0",
+        "axi": "OKAY",
+        "reason": "download"
+      }
+    ],
+    "dma_seconds": 0.0040520520000000004,
+    "run": {
+      "rc": "OK",
+      "launched": true,
+      "interrupted": false,
+      "timed_out": "no",
+      "status_reg": "0x16",
+      "device_error_code": 0,
+      "device_error_name": "OK",
+      "irq_status": "0x1",
+      "fault_pc": "0x0",
+      "entry": "0x80000000",
+      "image_gpa": "0x80000000",
+      "image_size": "0x55000",
+      "result_gpa": "0x8f000000",
+      "result_size": "0x900000",
+      "timeout_cycles": 0,
+      "run_token": 21125727,
+      "run_token_echo": 21125727,
+      "result_crc32_device": "0x0",
+      "recovery": null,
+      "detail": null,
+      "mailbox": {
+        "state": 2,
+        "exit_code": 0,
+        "vlen_bits": 128,
+        "vlenb": 16,
+        "hardware_profile_code": "0x107",
+        "boot_mode": 0,
+        "mcause": "0x0",
+        "mepc": "0x0",
+        "mtval": "0x0"
+      },
+      "console": {
+        "bytes": 792,
+        "dropped": 0,
+        "kernel_banner_seen": false,
+        "pid1_seen": false,
+        "panic_seen": false,
+        "spm_enabled_seen": false
+      },
+      "guest_telemetry": true,
+      "linux_handoff_published": false,
+      "counters": {
+        "cycle": 791610646,
+        "spm_reads": 0,
+        "spm_writes": 0,
+        "hbm_bytes": 95125184,
+        "heartbeat": 742574784,
+        "spm_bridge_ops": 0,
+        "spm_lsq_ops": 0,
+        "finer_counter_source": "guest_mailbox_telemetry",
+        "consistent": true,
+        "duration_s": 15.838850949999999
+      },
+      "start_utc": "2026-12-27T03:05:02Z"
+    },
+    "telemetry": {
+      "rc": "OK",
+      "valid": true,
+      "fpga_temp_c": 68,
+      "hbm_temp_c": 63,
+      "board_power_w": 17.046448999999999,
+      "throttling": false,
+      "airflow_ok": true,
+      "source": "xrt::info::device thermal/electrical",
+      "power_limit_w": 75,
+      "temp_limit_c": 85
+    },
+    "oracle": {
+      "correctness": {
+        "oracle": "independent host oracle (host/src/u50_oracle.c): operands regenerated from the seed, FP64 GEMM / attention references, exact integer FP16 and 64-bit references",
+        "tolerances": "exact_bitwise",
+        "atol": 0,
+        "rtol": 0,
+        "norm_error": 0,
+        "failing_elements": 0,
+        "nan_inf_count": 0,
+        "checksums": {
+          "output_sha256": "f2f68e40d3d4c813337c5b90e1b5a64b8866857c02ff9f8969fb8d3be37a9f12",
+          "output_bytes": 8392704
+        },
+        "verdict": "PASS"
+      },
+      "workload": {
+        "output_sha256": "f2f68e40d3d4c813337c5b90e1b5a64b8866857c02ff9f8969fb8d3be37a9f12",
+        "shape": {
+          "op": "data_movement",
+          "dims": {
+            "elements": 1048576
+          }
+        },
+        "layout": "row-major, dense sections of the CFRB result image",
+        "precision": "raw bits",
+        "seed": 1592639710,
+        "input_sha256": "0b344f76cdef7d0ee140c3ae3e1c5cb2d44994539695dcf6c6b4497379ef85d0"
+      },
+      "vlen_bits": 128,
+      "variant": "BL",
+      "required": "load_store_stream",
+      "sections": [
+        {
+          "name": "load_store_stream",
+          "shape": {
+            "op": "data_movement",
+            "dims": {
+              "elements": 1048576
+            }
+          },
+          "bytes": 8388608,
+          "output_sha256": "cdf3a6738072cb3face026856e01887102c535e1f18710c548c70513b5cdd410",
+          "input_sha256": null,
+          "policy": "exact_bitwise",
+          "checked": 1048576,
+          "failing_elements": 0,
+          "first_failing_element": null,
+          "nan_inf_count": 0,
+          "abs_err": 0,
+          "rel_err": 0,
+          "norm_error": 0,
+          "verdict": "PASS",
+          "rejected": null
+        }
+      ],
+      "error": null
+    },
+    "outcome": "OK",
+    "error": null
+  }
+}

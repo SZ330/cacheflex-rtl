@@ -21,6 +21,8 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 | R11 | Human owner, `DEC-SYS22-G5L-PARALLEL-2026-12-22`, signed off 2026-12-22 (SPEC.md §4 under §2; cross-referenced in SPEC §§5-6, OS_LINUX §3, VERIFICATION §§1, 4, with the matching `128/256` classification text in BENCHMARK_PERF §§1, 4) | `SYS-22` exception for `G5L-RTL` (`linux_bl`) only: once all 16 `G5L-RTL` cells PASS at `VLEN=128` and then at `VLEN=256`, the widths 512, 1024 and 2048 may run concurrently. `G3`, `G5C-RTL` and U50 flows keep the strict ascending order. Scope, rationale, evidence and the registry-version exception: section "R11" below |
 | R12 | Manager / owner answers to the TASK-22 (Gate G5) spec questions 4 and 5, 2026-12-24 | Run-parameter block `CFPB` frozen: page `RUN_PARAMS` `[0x8FEFF000, 0x8FF00000)`, magic `0x42504643`, `memory_map.run_param_layout`; `HOST_SHARED` ends at `0x8FEFF000`; `START` rejects an image or result over the page (`0x02`, after the state check). Completion rules (`host_registers.completion_rules`): quiescence is `BUSY == 0`; cache-flush deadline `0x05`; AXI drain deadline `0x03` or early `FAULT` with `BUSY == 1`; bounded `SOFT_RESET` response. `registry_version` stays `1.0.0` by an authorized compatibility exception. Details, evidence and the state of the RTL in R12 below |
 | R13 | Manager, Phase-3 Linux cross-spec clarifications; spec edits landed 2026-12-25 (SPEC §§4, 6, MICROARCH_HW §4 `MEM-LNX-02`, ISA_ABI §5 `ABI-LNX-04`, BUILD_REPRO §4; commits `a346c7b`..`a6d23e7`, refined by `c2ec0e2` and `aef9f78`) | (1) `G5L-RTL` receipts stay bound to the Phase-1 BL simulator SHA-256; a BL change that alters behaviour only while an RVV vector memory operation is in flight needs no `G5L-RTL` rerun. (2) `Phase3-Linux-CF-RTL` owns `scripts/flows/rtl_linux.sh` and the `G5C-RTL` runs. (3) One `no-map` DTB node may reserve `HOST_SHARED` + `RUN_PARAMS`, exactly `[0x8F000000, 0x8FF00000)`. (4) `/dev/cacheflex` error precedence: fd ownership, version word, absent hardware, privilege, payload. (5) Guest Linux toolchain pinned: `ucb-bar` conda package `riscv-tools` 1.0.3 with its `mpfr`, `gmp`, `mpc` and `flex` runtime packages. The registry is unchanged. Details in R13 below |
+| R14 | Owner answers to the six TASK-27 (Phase-4 U50 Linux) spec questions, 2026-12-28 | (1) a landed `PASS` whose artifacts are lost is withdrawn by a `BLOCKED` receipt that keeps the landed manifest byte for byte; (2) artifacts too large for git live in a durable directory outside every task worktree; (3) a `PASS` with a missing artifact file is rejected, and the registry says so (`registry_version` stays `1.0.0`); (4) `U50-V09b` gates `U50-LNX-04`/`05`, not `U50-LNX-03`; (5) the tests behind `LINUX_CF_SINGLE_TASK` and `LINUX_CF_PREEMPTIVE`, `reboot` in `U50-LNX-02`, and where `LNX-T14` belongs; (6) kernel and firmware keep `VS` = Off, and reserved OP-V encodings are an RTL erratum |
+| R15 | Owner answers to three further TASK-27 (Phase-4 U50 Linux) questions, 2026-12-29 | (1) `LNX-T07b` is mandatory for `LINUX_CF_PREEMPTIVE`; (2) the guest side of `LNX-T13` is a separate, test-only kernel module for `HOST_SHARED`; (3) the reserved OP-V erratum is recorded for every current bitstream, and the RTL change belongs to the work item Phase2-Ocelot-OPV-Fix |
 
 ## R11 - DEC-SYS22-G5L-PARALLEL-2026-12-22: parallel G5L-RTL research widths
 
@@ -266,6 +268,101 @@ default. The `lib` directories of these four packages of the same cache must be 
 `linux_uapi.policies` state the same results without ordering them, and the `HOST_SHARED` and `RUN_PARAMS` ranges are the ones
 above. `scripts/check_linux.sh` now names its gates `LNX-T01..T16`, the full `OS_LINUX_SPEC.md` §3 matrix. That is a label: it
 claims no result.
+
+## R14 - Phase-4 U50 Linux clarifications (TASK-27)
+
+Six answers from the owner, grounded in the existing specs. No spec file changes. If this entry and a spec ever differ, the spec
+wins.
+
+**1. Withdrawing a landed receipt** (`VERIFICATION_SPEC.md` §6, `SPEC.md` §6 `SYS-08`/`SYS-09`). When the artifacts of a landed
+`PASS` receipt are lost, a `BLOCKED` receipt replaces it. Its `blockers[]` names every lost path with its SHA-256. The landed
+manifest stays next to it, byte for byte, as `manifest_as_landed.json` and is listed in `artifacts[]`. This was applied to the six
+`BUILD-07b` receipts of TASK-24 (`results/phase4/2026-12-25/20261225T180000Z-u50-soc-r6/`), whose `.xo` and `.xclbin` files were in
+a removed task worktree. New verified builds get a new `run_id`; they never overwrite that run.
+`fpga/u50/scripts/withdraw_link_receipts.py` does it, and `tests/fpga/test_u50_withdraw.py` checks it.
+
+**2. Artifacts too large for git** (`VERIFICATION_SPEC.md` §6, `BUILD_REPRO_SPEC.md` §4). Committed artifacts use repo-relative
+paths. Bitstreams, kernel objects, checkpoints and large images go to a named durable directory outside every task worktree and
+scratch directory **before** a receipt that names them lands. For the U50 that directory is
+`/workspace/cacheflex_u50_artifacts/`. Configurations, logs, reports and superseded manifests are committed next to the receipt.
+
+**3. A `PASS` with a missing artifact** (`VERIFICATION_SPEC.md` §6, `ISA_ABI_SPEC.md` §7 `IC-T10`). The strict rule holds: a missing
+file or a different SHA-256 rejects the `PASS`. `result_schema.pass_rules` in `contracts/interface_registry.json` said that an
+absent file is not checked; it now says what `contracts/validate_receipt.py` does. The validator is unchanged. This answer is the
+recorded owner exception to `change_policy`: the edit changes prose only, so `registry_version` stays `1.0.0`. The generated
+artifacts were regenerated because they carry the registry's SHA-256.
+
+**4. Prerequisites of `U50-LNX-03`** (`VERIFICATION_SPEC.md` §5, `OS_LINUX_SPEC.md` §3). They are `U50-B01..B08`, `U50-LNX-01`,
+`U50-LNX-02`, and a verified CacheFlex bitstream with the CSR/privilege path (`BUILD-07b`/`BUILD-08` and `U50-S01`). `U50-V09b` is
+not one of them. It stays a prerequisite of `U50-LNX-04` and `U50-LNX-05`, which run RVV and CacheFlex FP16 programs.
+
+**5. Linux completion categories and board tests** (`OS_LINUX_SPEC.md` §§2-3, `U50_FPGA_HOST_SPEC.md` §2, `VERIFICATION_SPEC.md` §5).
+
+| Category | Needs | On `u50_board` |
+|---|---|---|
+| `LINUX_CF_SINGLE_TASK` | `LNX-T01..T07`, `LNX-T10`, `LNX-T11` (paired BL/CF GEMM, W1-W7), `LNX-T12` (attention), `LNX-T15`, `LNX-T16`, with the oracle matching and nonzero SPM counters; `LNX-T13` on `u50_board` | `U50-LNX-01..04` |
+| `LINUX_CF_PREEMPTIVE` | all of the above, `LNX-T07b` (R15), `LNX-T08`, `LNX-T09`; `LNX-T14` on `u50_board` (so `LNX-T01..T16` complete) | `U50-LNX-01..05` |
+
+* `reboot` in `U50-LNX-02` is a clean restart of the **guest**: a reboot through SBI SRST, or the host's `SOFT_RESET`, and then a
+  second clean boot to PID 1 on the volatile bitstream. It is never a reboot of the host server and never a QSPI flash cycle.
+* `LNX-T14` belongs to the on-card bring-up and recovery suite, with `U50-LNX-02`, `U50-B08`, `HOST-T07` and `HOST-T08`: cold boot
+  after a volatile reload, warm reboot of the guest, capture of a deliberate guest panic, and recovery by the host watchdog, each
+  with the card SKU, shell and bitstream SHA-256. The golden QSPI image is never touched.
+
+**6. `VS` in S and M mode, and reserved OP-V encodings** (`ISA_ABI_SPEC.md` §1 `ISA-DEC-01`, §§3-5). OpenSBI and the kernel keep
+`mstatus.VS`/`sstatus.VS` = Off except inside the explicit vector state save and restore routines. RTL must decode reserved OP-V
+encodings as `illegal_instruction` before they are issued to the vector unit, and must release the load-queue entries of killed
+vector instructions. The Ocelot RTL in the current U50 bitstreams does neither (`results/phase4/u50-linux-rvv/README.md`). A
+user-mode failure that it causes on those bitstreams is reported as `FAIL` or `BLOCKED` with this cause, never masked.
+Measured later on the RTL: a reserved word on a wrong path of a *user* program also stops the kernel's next vector restore, so `VS`
+Off in S and M mode does not protect Linux from user code (`results/phase4/u50-linux-rvv/rtl_sim/vctx_user_reserved_word_vlen*`).
+
+## R15 - Phase-4 U50 Linux, second round of clarifications (TASK-27)
+
+Three answers from the owner to questions that R14 left open. No spec file changes. If this entry and a spec ever differ, the spec
+wins.
+
+**1. `LNX-T07b`** (`OS_LINUX_SPEC.md` §3 `LNX-026`, `SPEC.md` §2 `SYS-08`). It is a mandatory cell of G5C, so `LINUX_CF_PREEMPTIVE`
+needs all of `LINUX_CF_SINGLE_TASK` and `LNX-T07b`, `LNX-T08`, `LNX-T09` and, on `u50_board`, `LNX-T14`. The table of R14 item 5 has
+it. The board session judges the category that way (`PREEMPTIVE_NEEDS` in `fpga/u50/board/linux_console.py`).
+
+**2. The guest side of `LNX-T13`** (`ISA_ABI_SPEC.md` §5 `ABI-LNX-01..03`, `IC-004`; `MICROARCH_HW_SPEC.md` §4 `MEM-001..009`,
+`MEM-LNX-01`; `OS_LINUX_SPEC.md` §3). It is a test-only out-of-tree kernel module, separate from `/dev/cacheflex`, and `/dev/mem` stays
+off. Of the guest's memory it maps only the reserved `HOST_SHARED` region. It cleans and invalidates the caches explicitly for the
+DMA, enforces the isolation, and reports hashes to user space. A branch whose guest kernel can load modules may build it; without it
+`LNX-T13`, `LINUX_CF_SINGLE_TASK` and `LINUX_CF_PREEMPTIVE` stay `BLOCKED` and name the missing module.
+
+The kernel of the `LINUX_RVV` guest has `CONFIG_MODULES=y`, so TASK-27 built the module: `linux/rvv/hostshm` (`cf_hostshm.ko`, not
+part of the CacheFlex driver), with the program `linux/rvv/src/cf_handoff_test.c` and `u50-run --handoff` on the host. Besides
+`HOST_SHARED` it maps one page that is not memory, the L2 cache controller's registers (`CF_MM_L2_CTRL_BASE`): this SoC has no
+`Zicbom`, and `Flush64` is its only way to clean or invalidate a line. User space can reach neither mapping. The exchange works against
+the host mock and on Spike with a model of a non-coherent cache; neither is evidence for the matrix. `LNX-T13` stays `BLOCKED` on
+`rtl_sim`, as the matrix says, and on `u50_board` until it has run on the card.
+
+**3. The reserved OP-V erratum** (`MICROARCH_HW_SPEC.md` §3 `HW-011`, `HW-018`, `HW-SAFE-01`; `ISA_ABI_SPEC.md` §1 `ISA-DEC-01`, §3;
+`SPEC.md` §2 `SYS-08`). Reserved OP-V encodings must trap as `illegal_instruction` before issue, and killed vector instructions must
+release their load-queue entries. Every current U50 bitstream breaks this rule. The on-card receipts, the readiness matrix and the
+bundle index name the erratum (`ERRATUM` in `fpga/u50/board/board_plan.py`), and it is a blocker of `U50-LNX-03`, `U50-LNX-04` and
+`U50-LNX-05`. No completion claim is weakened for it. The RTL change belongs to the work item Phase2-Ocelot-OPV-Fix
+(`3rdparty/chipyard/generators/boom`, VLEN 128 to 2048); it needs new bitstreams to reach the card.
+
+## R16 - Phase-4 U50 Linux, third round of clarifications (TASK-27)
+
+Two answers from the owner. No spec file changes. If this entry and a spec ever differ, the spec wins.
+
+**1. What the module of `LNX-T13` may map** (`OS_LINUX_SPEC.md` §2 `OSK-017`, §3; `MICROARCH_HW_SPEC.md` §4; it makes R15 item 2
+precise). Two ranges and nothing else: the `HOST_SHARED` region that the device tree reserves and, on a core without `Zicbom`, the
+4 KiB register page of the SiFive L2 cache controller (`0x02010000`, `Flush64` at `0x02010200`, as the device tree's cache-controller
+node says). The page serves only to clean and invalidate 64-byte-aligned physical addresses that were checked to lie in
+`HOST_SHARED`. User space gets neither mapping: no `mmap`, no flush of an address of its choice.
+`linux/rvv/hostshm/cf_hostshm.c` keeps to that and refuses to load on a core whose device tree says `Zicbom`. The test
+`test_the_handoff_module_is_for_the_test_alone` holds the source to it, the guest's program tries `mmap` and ranges outside the region
+on every boot, and `spike_mailbox.py --zicbom` shows the refusal.
+
+**2. Raw receipts of `u50-run`** (`VERIFICATION_SPEC.md` §6). The receipts that `u50-run` wrote on the card on 2026-12-27
+(`results/phase4/u50-g5-oncard-*`) stay an archive: unchanged, with a map from SHA-256 to the files that exist
+(`results/phase4/u50-g5-oncard-artifacts.json`), and counted by no gate. A gate counts only receipts that the `RESULT_SCHEMA`
+validator accepts. A check that has only a raw receipt is not counted until a receipt of that kind is published for it.
 
 ## Worker-level choices (needing confirmation where noted)
 

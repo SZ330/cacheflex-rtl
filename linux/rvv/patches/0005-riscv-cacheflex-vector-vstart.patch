@@ -1,0 +1,67 @@
+riscv: cacheflex: keep vstart across a vector save, clear it for signal handlers
+
+Two defects of the RVV context code, both found with linux/rvv/src/cf_vctx_test.c:
+
+- cf_vsave() zeroed the live vstart for its whole-register stores and did not
+  put it back.  A context switch reloads everything, but fork saves the parent's
+  context and lets the parent run on, so the parent lost its vstart.
+- cacheflex_v_save_sigframe() left vstart alone when the context was Clean, so a
+  handler that interrupted code at vstart != 0 started with that value.  The
+  psABI requires vstart = 0 on procedure entry.
+
+This code runs only with cacheflex.rvv=on.  The patch is in the LINUX_RVV guest's
+set only, so the scalar guest's Image and the results published for it stand.
+
+--- a/arch/riscv/kernel/cacheflex_vector.c
++++ b/arch/riscv/kernel/cacheflex_vector.c
+@@ -116,6 +116,10 @@
+ 	csr_set(CSR_STATUS, old & CF_SR_VS);
+ }
+ 
++/*
++ * Copy the live vector context to *vs and leave the live one as it was.  The whole-register stores need vstart = 0,
++ * so it is put back afterwards: a context that is saved but not switched away from (fork, signal delivery) runs on.
++ */
+ static void cf_vsave(struct cf_vstate *vs)
+ {
+ 	unsigned long old = cf_v_enable(), stride = 8 * (unsigned long)cf_vlenb;
+@@ -137,6 +141,7 @@
+ 		     "vs8r.v v24, (%0)\n"
+ 		     ".option pop\n"
+ 		     : "+r" (p) : "r" (stride) : "memory");
++	csr_write(CF_CSR_VSTART, vs->vstart);
+ 	cf_v_restore_status(old);
+ }
+ 
+@@ -279,6 +284,7 @@
+ {
+ 	struct cf_vstate *vs = current->thread.cf.vstate;
+ 	struct cf_v_sigctx __user *c = ctx;
++	unsigned long old;
+ 	long err = 0;
+ 
+ 	preempt_disable();
+@@ -295,9 +301,20 @@
+ 	err |= __put_user(vs->vtype, &c->vtype);
+ 	err |= __put_user(vs->vcsr, &c->vcsr);
+ 	err |= __copy_to_user(c->data, vs->data, cf_vdata_bytes());
+-	if (!err)
+-		atomic64_inc(&cacheflex_cnt.vstate_sig_save);
+-	return err;
++	if (err)
++		return err;
++	/*
++	 * The psABI has vstart = 0 on procedure entry, and the handler is one.  The interrupted value is in the frame;
++	 * clear the live CSR and the saved copy together, as the context stays Clean.
++	 */
++	preempt_disable();
++	vs->vstart = 0;
++	old = cf_v_enable();
++	csr_write(CF_CSR_VSTART, 0);
++	cf_v_restore_status(old);
++	preempt_enable();
++	atomic64_inc(&cacheflex_cnt.vstate_sig_save);
++	return 0;
+ }
+ 
+ long cacheflex_v_restore_sigframe(struct pt_regs *regs, void __user *ctx, size_t size)
