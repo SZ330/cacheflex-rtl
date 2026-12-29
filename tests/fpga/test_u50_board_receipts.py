@@ -117,6 +117,17 @@ def test_the_store_buffer_hang_blocks_rvv_demand_paging_only(blocked):
     assert noted == {"FPGA-HW-06", "U50-C00", "U50-V05", "U50-V09", "HOST-T12"}
 
 
+def test_the_documented_linux_session_has_every_test_it_needs():
+    """results/phase4/README.md: a session runs a test only after what it needs has passed in that session"""
+    text = (h.REPO_ROOT / "results/phase4/README.md").read_text()
+    lists = [m.split(",") for m in re.findall(r"--tests (\S+)", text)]
+    assert lists
+    for tests in lists:
+        assert set(tests) <= set(plan.T) | set(plan.PREFLIGHT)
+        assert {t for t in plan.T if t.startswith("U50-LNX-") or t == "LNX-T14"} <= set(tests)
+        assert {n for t in tests if t in plan.T for n in plan.T[t]["needs"]} | set(plan.PREFLIGHT) <= set(tests)
+
+
 def test_the_reserved_vector_word_erratum_is_in_the_receipts_and_the_matrix(tmp_path, monkeypatch, blocked):
     """contracts/decision_log.md R14 item 6: the bitstreams have it, and guest Linux tests with vector code in user mode are exposed"""
     exposed = {"U50-LNX-03", "U50-LNX-04", "U50-LNX-05"}

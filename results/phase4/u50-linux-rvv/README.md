@@ -70,14 +70,33 @@ All three are **FAIL** with the assertion named above, booted with `cacheflex.rv
 ## The guest with all patches in Linux: not finished
 
 There is no receipt yet of a complete boot of the fixed guest.  Four boots of it (manifest `93b2e8d5135cef4b...`; VLEN 128, 256, 512, and
-VLEN 128 with the boot flow of the card) were still running on the RTL on 2026-12-28 at 23:55 PST.  Each needs more than 13 hours, and
+VLEN 128 with the boot flow of the card) were still running on the RTL on 2026-12-29 at 03:05 PST.  Each needs more than 13 hours, and
 their logs come here with a receipt, whatever the verdict, when they end.  What the consoles said until then:
 
 | VLEN | Checks of `cf_vctx_test` (`U50-LNX-05/rvv`) |
 |---|---|
-| 128 | all 11 PASS.  `yield_switch`, where the published kernel stopped: 36 rounds, 105 involuntary switches, 0 bad.  `forced_preemption`, where the mailbox boot with patch 0005 alone stopped: 9 rounds, 55 involuntary switches, 0 bad |
-| 256 | `first_use_clean`, `fork_copies_state` and `exec_drops_state` PASS; `yield_switch` had not ended |
-| 512 | the program had not started |
+| 128 | all 11 PASS, then `kern_bl` (GEMM and attention, RVV baseline) with rc=0, then the driver was being loaded.  `yield_switch`, where the published kernel stopped: 36 rounds, 105 involuntary switches, 0 bad.  `forced_preemption`, where the mailbox boot with patch 0005 alone stopped: 9 rounds, 55 involuntary switches, 0 bad |
+| 256 | all 11 PASS, then the first workload of `kern_bl` PASS |
+| 512 | `first_use_clean`, `fork_copies_state` and `exec_drops_state` PASS; `yield_switch` had not ended |
 
 So the fix is shown with receipts by the bare-metal runs `vctx_patched_*` at the three widths; in Linux it is shown, without a receipt,
-at VLEN 128 only.
+at VLEN 128 and 256.
+
+The guest of the deployment bundle (`linux-rvv-guest-20261229`, manifest `2c52c56f616b2d3b...`) has the same Image, firmware and driver as
+the guest of these boots, by SHA-256.  Its test programs, initramfs and device trees are newer.
+
+## The guest of the bundle on Spike
+
+Spike is an instruction-set simulator: it has no Ocelot vector unit, so it cannot show the stall, and nothing here is an `rtl_sim` or
+`u50_board` result.  It shows that the programs, their sizes and the order of the test lists are right before the card runs them.  Every
+console was judged with the rules of the board session (`fpga/u50/board/linux_console.py`), without a problem:
+
+| Test list | Boot modes | VLEN | Result |
+|---|---|---|---|
+| short list of the RTL boots | BL, CF disabled, CF enabled | 128, 256, 512 | all programs rc=0 |
+| `kernels` (U50-LNX-04), W1 to W7 at the full size of BENCHMARK_PERF_SPEC | BL, CF enabled | 128, 256, 512 | every result within the tolerance of the oracle; nonzero SPM counts in every CF pass |
+| `context` (U50-LNX-05), with the card's firmware and device trees | BL, CF disabled, CF enabled | 128, 256, 512 | all programs rc=0 |
+| `scalar` and `panic`, with the card's firmware and device trees | BL, CF disabled | 128 | programs rc=0; the panic is recognised |
+| `hang` | BL, CF disabled | 128 | recognised as a guest that does not end |
+
+The CacheFlex instructions are a Spike extension of this task that models them in software.  These runs are not archived.
