@@ -95,3 +95,22 @@ def test_a_withdrawn_receipt_is_final(landed):
     with pytest.raises(SystemExit, match="not a PASS"):
         run(manifest, store)
     assert {p: p.read_bytes() for p in manifest.parent.rglob("*") if p.is_file()} == now
+
+
+def test_the_six_withdrawn_receipts_name_what_was_lost():
+    """contracts/decision_log.md R14 item 1: the lost paths and digests are in blockers[], and the landed manifest is a committed
+    artifact of the receipt, byte for byte."""
+    found = sorted(h.PHASE4.glob("*/*-u50-soc-r6/*/BUILD-07b/" + withdraw.LANDED))
+    assert len(found) == 6
+    for keep in found:
+        r, landed = h.load(keep.parent / "manifest.json"), h.load(keep)
+        assert (r["status"], landed["status"]) == ("BLOCKED", "PASS")
+        now = {a["path"]: a["sha256"] for a in r["artifacts"]}
+        assert now[withdraw.LANDED] == hashlib.sha256(keep.read_bytes()).hexdigest()
+        lost = [a for a in landed["artifacts"] if a["sha256"] not in now.values()]
+        assert sorted(a["kind"] for a in lost) == ["bitstream", "kernel_object"]
+        for a in lost:
+            assert a["path"] in r["blockers"][0]["evidence"] and a["sha256"] in r["blockers"][0]["evidence"]
+        # what is left outside git is the installed platform, which is in no work tree
+        outside = [a for a in r["artifacts"] if a["path"].startswith("/")]
+        assert {a["kind"] for a in outside} == {"platform"} and not any("/worktrees/" in a["path"] for a in outside)
