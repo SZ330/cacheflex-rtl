@@ -29,15 +29,19 @@ that every test passed.
 
 ## Kernels linked into the platform (Vitis 2025.1, `xcu50-fsvh2104-2-e`, stated clock 50 MHz)
 
-| Profile | WNS / WHS ns, whole design | WNS ns, kernel | kernel LUT (SLR0 / SLR1) | FF | BRAM | DSP | `ap_clk` MHz | BUILD-07b | `.xclbin` SHA-256 |
+| Profile | WNS / WHS ns, whole design | WNS ns, kernel | kernel LUT (SLR0 / SLR1) | FF | BRAM | DSP | `ap_clk` MHz | BUILD-07b | SHA-256 of the lost `.xclbin` |
 |---|---|---|---|---|---|---|---|---|---|
-| BL 128 | +0.055 / +0.009 | +1.183 | 238,220 (115,237 / 122,983) | 93,290 | 133 | 171 | 50 | PASS | `029d1bbab6516dd6` |
-| CF 128 | +0.055 / +0.009 | +2.110 | 247,395 (143,398 / 103,997) | 97,599 | 139 | 171 | 50 | PASS | `0a4a153f66ded73e` |
-| BL 256 | +0.037 / +0.009 | +0.456 | 322,302 (125,540 / 196,762) | 107,115 | 133 | 277 | 50 | PASS | `dbb51c0b9b03dce5` |
-| CF 256 | +0.055 / +0.009 | +0.924 | 333,832 (183,378 / 150,454) | 111,631 | 139 | 277 | 50 | PASS | `63d9c584f8e064ce` |
-| BL 512 | +0.055 / +0.009 | +0.862 | 491,370 (222,083 / 269,287) | 134,656 | 133 | 489 | 50 | PASS | `c0541170ea1d5e16` |
-| CF 512 | +0.033 / +0.009 | +0.586 | 499,254 (233,042 / 266,212) | 139,510 | 139 | 489 | 50 | PASS | `f0b6fb5fbafb1f28` |
+| BL 128 | +0.055 / +0.009 | +1.183 | 238,220 (115,237 / 122,983) | 93,290 | 133 | 171 | 50 | BLOCKED | `029d1bbab6516dd6` |
+| CF 128 | +0.055 / +0.009 | +2.110 | 247,395 (143,398 / 103,997) | 97,599 | 139 | 171 | 50 | BLOCKED | `0a4a153f66ded73e` |
+| BL 256 | +0.037 / +0.009 | +0.456 | 322,302 (125,540 / 196,762) | 107,115 | 133 | 277 | 50 | BLOCKED | `dbb51c0b9b03dce5` |
+| CF 256 | +0.055 / +0.009 | +0.924 | 333,832 (183,378 / 150,454) | 111,631 | 139 | 277 | 50 | BLOCKED | `63d9c584f8e064ce` |
+| BL 512 | +0.055 / +0.009 | +0.862 | 491,370 (222,083 / 269,287) | 134,656 | 133 | 489 | 50 | BLOCKED | `c0541170ea1d5e16` |
+| CF 512 | +0.033 / +0.009 | +0.586 | 499,254 (233,042 / 266,212) | 139,510 | 139 | 489 | 50 | BLOCKED | `f0b6fb5fbafb1f28` |
 
+* The numbers are from the sign-off reports, which are kept.  The receipts landed as PASS (`manifest_as_landed.json`) and are BLOCKED
+  since 2026-12-28: the `.xo` and `.xclbin` files were only in the work tree that linked them, which was removed, and VERIFICATION_SPEC
+  section 6 rejects a PASS with a missing artifact.  `config.withdrawn` names the lost files.  A later link of the same kernels, with
+  other digests, is kept in `/workspace/cacheflex_u50_artifacts/u50_link_r6/`; it has no BUILD-07b receipt.
 * Whole design means the routed design with the platform.  Its worst paths are the platform's own; the kernel's is in the next column.
   The clocks listed in every `.xclbin` are `hbm_aclk` 450, `KERNEL_CLK` 500 and `DATA_CLK` 50 MHz; `DATA_CLK` is the kernel's `ap_clk`.
 * `report_cdc` of the kernel has no finding.  `report_cdc` of the whole design is archived beside it; what it finds inside the

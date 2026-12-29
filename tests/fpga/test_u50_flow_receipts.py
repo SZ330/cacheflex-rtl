@@ -19,6 +19,7 @@ U50_FPGA_HOST_SPEC.md sections 1-2 shell-only (pre-SoC) receipts):
 
 import argparse
 import json
+import pathlib
 import re
 import shutil
 from collections import defaultdict
@@ -39,6 +40,46 @@ def test_evidence_receipt_valid(path):
     assert path != "<no evidence>", "fpga/u50/evidence has no receipts"
     errs = h.flow.validate_file(REG, path)
     assert not errs, errs
+
+
+def _short_lived(artifact: str, receipt) -> bool:
+    """a path that goes away with the task that wrote it: a task worktree, a scratch directory, or this checkout by its absolute name"""
+    p = pathlib.PurePosixPath(artifact)
+    if p.is_absolute():
+        return bool({"worktrees", "tmp", "scratch"} & set(p.parts)) or p.is_relative_to(h.REPO_ROOT)
+    inside = [q for q in ((receipt.parent / p).resolve(), (h.REPO_ROOT / p).resolve()) if q.is_file()]
+    return not any(q.is_relative_to(h.REPO_ROOT) and q.relative_to(h.REPO_ROOT).parts[0] != "out" for q in inside)
+
+
+def test_artifacts_outlive_the_task_that_made_them():
+    """VERIFICATION_SPEC section 6 rejects a PASS with a missing artifact, and a task worktree is removed when its work has landed:
+    an artifact is a file of this repository, or it is named by a path outside every worktree and scratch directory"""
+    bad = [f"{p.relative_to(h.REPO_ROOT)}: {a['kind']} {a['path']}" for p in MANIFESTS for a in h.load(p)["artifacts"]
+           if _short_lived(a["path"], p)]
+    assert not bad, "\n".join(bad)
+
+
+def test_withdrawn_receipts_keep_what_landed():
+    """a PASS whose files are gone is BLOCKED (withdraw_link_receipts.py): the receipt that landed stays beside it byte for byte, every
+    lost file is named with the digest it had, and nothing else that was recorded about the run changes"""
+    for p in MANIFESTS:
+        r = h.load(p)
+        w = r["config"].get("withdrawn")
+        if not w:
+            continue
+        landed = p.parent / w["landed_receipt"]["path"]
+        old = h.load(landed)
+        assert h.flow.sha256_file(landed) == w["landed_receipt"]["sha256"], p
+        assert (r["status"], old["status"], w["landed_receipt"]["status"]) == ("BLOCKED", "PASS", "PASS"), p
+        same = ("run_id", "test_id", "cell_id", "timestamp_utc", "environment", "build_profile", "variant", "source_revisions",
+                "spec_revisions", "tools", "vector", "workload", "execution", "correctness")
+        assert {k: r[k] for k in same} == {k: old[k] for k in same}, p
+        was, now = ({a["sha256"]: a for a in x["artifacts"]} for x in (old, r))
+        lost = {x["sha256"]: x for x in w["lost"]}
+        assert lost and set(now) == (set(was) - set(lost)) | {w["landed_receipt"]["sha256"]}, p
+        for d, x in lost.items():
+            assert (x["kind"], x["path"]) == (was[d]["kind"], was[d]["path"]) and d in r["blockers"][0]["evidence"], p
+        assert r["measurements"]["fpga"]["bitstream"] is None and r["measurements"]["fpga"]["fpga_category"] is None, p
 
 
 def _by_run():
