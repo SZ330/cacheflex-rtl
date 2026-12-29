@@ -90,11 +90,6 @@ its SHA-256 `c723681ce05a09b7f2c25bd089be436a14b00cca89d7d8b871e88282c4b5a0fa` e
 `ac6008da85624dcc3d2c158327cabc55eb8ee28f`) and arrive under `results/phase3/` when it lands. For this entry they were read
 from that commit and checked against the figures above.
 
-*Superseded 2026-12-29.* `ABI-LNX-04` (R13) changed the guest driver and its test, so all five widths ran again in the R11 order,
-and the receipts above were replaced. They are in git history (commit `6c1f74d`). The `VLEN=128` run that is now in
-`results/phase3/` also has 16/16 cells PASS: 142,554,932 cycles, `rtl_errors=0`, 46,654.03 s of wall time, on the same simulator.
-Its `qualification.json` has SHA-256 `6c45cc897913010abe5fb023f1d6cbd6788f50dbdcaac4502a302f421f801ffe`.
-
 **Not yet shown.** When R11 was written, no `VLEN=256` receipt had been committed, so step 2 was not met and the exception
 could not yet be used. 512, 1024 and 2048 were `NOT_RUN`. R11 claims no `G5L-RTL` result for any width but 128.
 
@@ -103,6 +98,22 @@ on a prose-only reconciliation, directed by the SOLACE Manager under `SPEC.md` ย
 text that now matches the ratified decision. No constant, encoding, offset, field or layout changed, no generated artifact
 carries the text, and the regenerated `contracts/generated/*` differ only in the registry SHA-256. A bump would invalidate
 every committed receipt, because validators compare `spec_revisions.interface_registry_version` with the registry.
+
+## Addendum to R11 (2026-12-29): the VLEN=128 sign-off run and its rerun
+
+The R11 entry above and the evidence line in `SPEC.md` ยง4 are dated records of the sign-off on 2026-12-22. They stay as they are.
+This note only says which run `results/phase3/` holds now. It changes no rule and approves nothing.
+
+`ABI-LNX-04` (R13) changed the guest driver and its test after the sign-off, so all five widths ran again in the R11 order: 128, then
+256, then 512, 1024 and 2048 in parallel. The rerun supersedes the sign-off run as the current `G5L-RTL` result:
+
+| `VLEN=128` run | guest bundle | cells | cycles | `rtl_errors` | wall time | SHA-256 of `results/phase3/vlen_128/qualification.json` | where |
+|---|---|---|---:|---:|---:|---|---|
+| sign-off run cited by R11 | `15ca3f7341c1` | 16/16 PASS | 139,659,099 | 0 | 46,006.08 s | `aeb5e8080d3d9aae1d51a9824a2de63f13864caa05142a561acc437131b1a776` | git history, commit `6c1f74d` |
+| current run | `90034efb2d39` | 16/16 PASS | 142,554,932 | 0 | 46,654.03 s | `6c45cc897913010abe5fb023f1d6cbd6788f50dbdcaac4502a302f421f801ffe` | `results/phase3/` |
+
+Both ran on the same Phase-1 simulator (SHA-256 `c723681ce05a09b7f2c25bd089be436a14b00cca89d7d8b871e88282c4b5a0fa`). The other widths are
+in `experiments/phase3_linux/README.md`.
 
 ## R12 - CFPB run-parameter block and completion rules (Gate G5, TASK-22)
 
