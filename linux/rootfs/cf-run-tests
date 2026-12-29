@@ -1,0 +1,41 @@
+# CacheFlex Linux qualification run, sourced by /init (BusyBox ash; uses show/stage).
+# One pass per boot on the normal-L2 (BL) RTL; every program prints "@@CF CHECK/RESULT"
+# lines and its exit status is recorded as "@@CF EXIT <name> rc=<n>".
+run() {
+	name=$1
+	shift
+	stage "$name"
+	"$@"
+	echo "@@CF EXIT $name rc=$?"
+}
+
+# LNX-T02: real RV64 user ELFs, static and dynamic (glibc ld.so + libcacheflex.so.1)
+run hello_static /usr/bin/cf_hello
+run hello_dynamic /usr/bin/cf_hello.dyn
+
+# LNX-T03: timers, traps, VM, syscalls, fork/exec, signals, preemption
+run lnx_sys /usr/bin/cf_lnx_sys
+
+# LNX-T10 diagnostic: user RVV on this kernel, kernel vlenb probe
+run rvv_probe /usr/libexec/cacheflex/cf_rvv_probe
+
+# LNX-T04: normal-L2 correctness (scalar FP16 GEMM / attention vs host oracle, L2 bench)
+run gemm_t04 /usr/bin/cf_gemm --shape 16 16 64 --seed 0xCF04
+run gemm_w_scaled /usr/bin/cf_gemm --w all --scale 64
+run attn_t04 /usr/bin/cf_attention --tokens 16 --heads 2 --head-dim 16 --seed 0xA704 --dump
+run attn_t04_fused /usr/bin/cf_attention --tokens 16 --heads 2 --head-dim 16 --seed 0xA704 --fused
+run l2bench /usr/bin/cf_l2bench --sizes 16,256,1024 --accesses 512 --copy-kib 64
+
+# LNX-T16 (+ DIAG_SWMODEL): driver load, UAPI, fail closed, ABI mismatch, unload
+run uapi /usr/bin/cf_uapi_test
+run uapi_dynamic_caps /usr/bin/cf_hello.dyn --caps
+
+# LNX-T15: after everything above the CacheFlex-capable kernel executed zero SPM ops
+stage counters
+for c in spm_ops ctx_save ctx_restore spill fill spm_trap exec_flush fork_copy task_release vstate_first_use; do
+	read -r v < /sys/kernel/cacheflex/$c
+	echo "@@CF KCOUNTER $c=$v"
+done
+show interrupts /proc/interrupts
+stage done
+echo "@@CF DONE"

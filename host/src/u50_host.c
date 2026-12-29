@@ -630,6 +630,26 @@ static int contains_ci(const char *s, const char *needle) {
 
 static int lv_sku(const char *sku) { return strcmp(sku, "A-U50-P00G-LV-G") == 0; }
 
+/*
+ * Alveo DFx-2RP shells report their base partition name via XRT (e.g.
+ * "xilinx_u50_gen3x16_xdma_base_5"), while Vitis .xclbin headers carry the
+ * matching development platform VBNV ("xilinx_u50_gen3x16_xdma_5_202210_1").
+ * Accept either an exact match or a matching <prefix>_base_<gen> <->
+ * <prefix>_<gen>_<ver> pair; XRT load_xclbin() also enforces the interface UUID.
+ */
+static int shell_matches_platform(const char *platform, const char *shell) {
+    if (!shell[0] || strcmp(platform, shell) == 0) return 1;
+    const char *base = strstr(shell, "_base_");
+    if (!base) return 0;
+    size_t pre_len = (size_t)(base - shell);
+    const char *gen = base + 6;
+    size_t gen_len = strlen(gen);
+    if (!gen_len) return 0;
+    return strncmp(platform, shell, pre_len) == 0 && platform[pre_len] == '_' &&
+           strncmp(platform + pre_len + 1, gen, gen_len) == 0 &&
+           (platform[pre_len + 1 + gen_len] == '_' || platform[pre_len + 1 + gen_len] == '\0');
+}
+
 /* xclbin (axlf): magic "xclbin2\0"; axlf_header.m_platformVBNV[64] at byte 352. */
 static int check_xclbin(u50_device_t *d, const uint8_t *buf, size_t len, char *platform, size_t plen) {
     if (len < 416 || memcmp(buf, "xclbin2\0", 8) != 0) {
@@ -640,7 +660,7 @@ static int check_xclbin(u50_device_t *d, const uint8_t *buf, size_t len, char *p
     platform[plen - 1 < 64 ? plen - 1 : 64] = 0;
     int is_lv = contains_ci(platform, "u50lv");
     if (!contains_ci(platform, "u50") || is_lv != lv_sku(d->board.sku) ||
-        (d->board.shell[0] && strcmp(platform, d->board.shell) != 0)) {
+        !shell_matches_platform(platform, d->board.shell)) {
         u50_set_err(d, "xclbin platform '%s' does not match the installed shell '%s' (SKU %s)", platform,
                     d->board.shell, d->board.sku);
         return U50_E_WRONG_SHELL;
@@ -880,29 +900,50 @@ static void console_append(u50_device_t *d, u50_run_info_t *ri, const char *s, s
 }
 
 static int console_poll(u50_device_t *d, u50_run_info_t *ri) {
-    uint8_t hb[8];
+    uint8_t hb[16];
     char buf[4096];
-    int rc = dma_xfer(d, CF_MM_MAILBOX_BASE + CF_MB_LOG_HEAD_OFFSET, hb, 8, 0, "console_head", 0);
+    /* Read both LOG_HEAD (0x68) and LOG_TAIL (0x70): guest firmware (sw/firmware/mailbox.h) and
+     * cf_u50_tsi_host advance LOG_TAIL as the monotonic write cursor (leaving LOG_HEAD at the
+     * oldest byte), while the mock backend advances LOG_HEAD and expects the host to ack LOG_TAIL. */
+    int rc = dma_xfer(d, CF_MM_MAILBOX_BASE + CF_MB_LOG_HEAD_OFFSET, hb, 16, 0, "console_head", 0);
     if (rc) return rc;
-    uint64_t head = u50_rd64le(hb);
+    uint64_t head = u50_rd64le(hb), tail = u50_rd64le(hb + 8);
+    int guest_uses_tail = (d->backend != U50_BACKEND_MOCK) && (tail > head);
+    uint64_t produced = guest_uses_tail ? tail : head;
     u50_console_t *c = &d->con;
-    if (head < c->cursor) c->cursor = head; /* ring reset by the guest */
-    if (head - c->cursor > U50_LOG_RING_BYTES) {
-        ri->console_dropped += head - c->cursor - U50_LOG_RING_BYTES;
-        c->cursor = head - U50_LOG_RING_BYTES;
+    if (produced < c->cursor) c->cursor = produced; /* ring reset by the guest */
+    if (produced - c->cursor > U50_LOG_RING_BYTES) {
+        ri->console_dropped += produced - c->cursor - U50_LOG_RING_BYTES;
+        c->cursor = produced - U50_LOG_RING_BYTES;
     }
-    if (head == c->cursor) return U50_OK;
-    while (c->cursor < head) {
+    if (produced == c->cursor) return U50_OK;
+    while (c->cursor < produced) {
         uint64_t pos = c->cursor % U50_LOG_RING_BYTES;
-        size_t take = (size_t)(head - c->cursor);
+        size_t take = (size_t)(produced - c->cursor);
         if (take > sizeof(buf)) take = sizeof(buf);
         if (take > U50_LOG_RING_BYTES - pos) take = (size_t)(U50_LOG_RING_BYTES - pos);
         if ((rc = dma_xfer(d, U50_LOG_RING_GPA + pos, buf, take, 0, "console_ring", 0))) return rc;
         console_append(d, ri, buf, take);
         c->cursor += take;
     }
-    u50_wr64le(hb, c->cursor); /* consumer cursor back to the guest (shared mailbox) */
+    if (guest_uses_tail) return U50_OK; /* never overwrite the guest's producer pointer */
+    u50_wr64le(hb, c->cursor); /* consumer cursor back to the mock guest */
     return dma_xfer(d, CF_MM_MAILBOX_BASE + CF_MB_LOG_TAIL_OFFSET, hb, 8, 1, "console_tail", 0);
+}
+
+/* LNX-T13: the only host access to guest DRAM outside the mailbox while the guest runs.  Nothing outside
+ * HOST_SHARED passes; who may write which part of it, and when, is the protocol of u50_handoff.h. */
+static int ho_xfer(void *ctx, uint64_t gpa, void *buf, size_t n, int to_dev, const char *reason) {
+    if (gpa < CF_MM_HOST_SHARED_BASE || n > CF_MM_HOST_SHARED_SIZE ||
+        gpa - CF_MM_HOST_SHARED_BASE > CF_MM_HOST_SHARED_SIZE - n)
+        return U50_E_RANGE;
+    return dma_xfer((u50_device_t *)ctx, gpa, buf, n, to_dev, reason ? reason : "handoff_poll", reason != NULL);
+}
+static int ho_read(void *ctx, uint64_t gpa, void *buf, size_t n, const char *reason) {
+    return ho_xfer(ctx, gpa, buf, n, 0, reason);
+}
+static int ho_write(void *ctx, uint64_t gpa, const void *buf, size_t n, const char *reason) {
+    return ho_xfer(ctx, gpa, (void *)buf, n, 1, reason);
 }
 
 /* ---------------- run (HREG-01..07, HOST-005..008, HOST-LNX-01..02) ---------------- */
@@ -1051,6 +1092,12 @@ static uint32_t timeout_cycles_for(u50_device_t *d, const u50_run_opts_t *o) {
     if (o->debug_no_watchdog) return 0;
     uint64_t hz = d->cfg.core_clock_hz ? d->cfg.core_clock_hz : U50_MAX_CORE_CLOCK_HZ;
     uint64_t ms = o->timeout_ms ? o->timeout_ms : 1;
+    /* Real hardware uses a 32-bit cycle watchdog (~85.9 s at 50 MHz). When the requested
+     * wall-clock timeout exceeds 32 bits of cycles, disable the 32-bit device watchdog (0)
+     * and let the host wall-clock deadline (o->timeout_ms), heartbeat stall check, and
+     * telemetry watchdog enforce the bound instead of prematurely aborting long workloads. */
+    if (d->backend != U50_BACKEND_MOCK && (ms > UINT64_MAX / hz || (ms * hz / 1000) > 0xFFFFFFFFull))
+        return 0;
     if (ms > UINT64_MAX / hz) return 0xFFFFFFFFu;
     uint64_t c = ms * hz / 1000;
     return c == 0 ? 1 : c > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)c;
@@ -1162,6 +1209,17 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
         u50_set_err(d, "interrupted before START");
         return finish(d, &ri, U50_E_INTERRUPTED);
     }
+    const u50_ho_io_t ho_io = {d, ho_read, ho_write};
+    if (o.handoff && (rc = u50_handoff_prepare(o.handoff, &ho_io))) {
+        u50_set_err(d, "cannot initialise the exchange area in HOST_SHARED: %s", u50_errname(rc));
+        return finish(d, &ri, rc);
+    }
+    cf_counter_snapshot_t cnt_before;
+    int have_cnt_before = 0;
+    memset(&cnt_before, 0, sizeof(cnt_before));
+    if (d->backend != U50_BACKEND_MOCK && (d->caps.capabilities & CF_HREG_CAP_COUNTERS) &&
+        u50_get_counters(d, &cnt_before) == U50_OK)
+        have_cnt_before = 1;
     if ((rc = u50_reg_wr(d, CF_HREG_CONTROL, CF_HREG_CONTROL_START)) || (rc = read_status(d, &st)) ||
         (rc = u50_reg_rd(d, CF_HREG_ERROR_CODE, &v)))
         return finish(d, &ri, rc);
@@ -1189,7 +1247,13 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
             break;
         }
         if (st & CF_HREG_STATUS_SPM_ENABLED) ri.spm_enabled_seen = 1;
-        if (console_poll(d, &ri) == U50_E_DEVICE_LOST) {
+        /* Bare-metal guest log lines live in L2 until cf_u50_tsi_host flushes the ring before DONE;
+         * only poll mid-run for mock or streaming Linux runs so stale HBM bytes are never spliced in. */
+        if ((d->backend == U50_BACKEND_MOCK || is_linux(d)) && console_poll(d, &ri) == U50_E_DEVICE_LOST) {
+            rc = U50_E_DEVICE_LOST;
+            break;
+        }
+        if (o.handoff && u50_handoff_poll(o.handoff, &ho_io) == U50_E_DEVICE_LOST) {
             rc = U50_E_DEVICE_LOST;
             break;
         }
@@ -1242,6 +1306,7 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
         d->ops->wait_us(d->ctx, o.poll_us);
     }
     if (!d->lost) console_poll(d, &ri);
+    if (o.handoff) u50_handoff_finish(o.handoff, &ho_io);
     ri.duration_s = (double)(u50_now_ns() - t0) / 1e9;
     if (d->lost) {
         u50_set_err(d, "device lost during the run");
@@ -1254,7 +1319,16 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
     rd64(d, CF_HREG_FAULT_PC_LO, &ri.fault_pc);
     u50_reg_rd(d, CF_HREG_RUN_ID, &ri.run_token_echo);
     u50_reg_rd(d, CF_HREG_RESULT_CHECKSUM, &ri.result_checksum);
-    if (d->caps.capabilities & CF_HREG_CAP_COUNTERS) u50_get_counters(d, &ri.counters);
+    if (d->caps.capabilities & CF_HREG_CAP_COUNTERS) {
+        u50_get_counters(d, &ri.counters);
+        if (have_cnt_before) {
+            if (ri.counters.cycle >= cnt_before.cycle) ri.counters.cycle -= cnt_before.cycle;
+            if (ri.counters.spm_reads >= cnt_before.spm_reads) ri.counters.spm_reads -= cnt_before.spm_reads;
+            if (ri.counters.spm_writes >= cnt_before.spm_writes) ri.counters.spm_writes -= cnt_before.spm_writes;
+            if (ri.counters.hbm_bytes >= cnt_before.hbm_bytes) ri.counters.hbm_bytes -= cnt_before.hbm_bytes;
+            ri.counters.heartbeat = (uint32_t)(ri.counters.heartbeat - cnt_before.heartbeat);
+        }
+    }
     mailbox_read(d, &ri);
     if (rc == U50_OK && !ri.recovery[0]) {
         if (ri.status & CF_HREG_STATUS_FAULT) {

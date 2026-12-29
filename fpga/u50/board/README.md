@@ -40,6 +40,58 @@ person to say.  The form is copied into the results.
 A Flow B image needs the same comparison, of `fpga/u50/xdc/board/*.xdc` with the master XDC, before it is loaded.  There is no
 Flow B image and no program that loads one here.
 
+## Guest Linux (U50-LNX-01..05, LNX-T13, LNX-T14)
+
+`guest/linux/` has one set of OpenSBI, kernel and initramfs, a device tree per boot mode and test list, and one manifest per
+profile, boot mode and test list.  The device tree decides which programs `init` starts:
+
+| boot mode | test list | programs | used by |
+|---|---|---|---|
+| `linux_bl` | `scalar` | scalar system tests and the five scalar workloads of LNX-T04, `/dev/cacheflex` must be absent | U50-LNX-01, 02, 03, LNX-T14 (BL) |
+| `linux_cf_disabled` | `scalar` | the same on a CacheFlex card with the driver off | U50-LNX-01, 02, 03, LNX-T14 (CF) |
+| `linux_cf_enabled` | `context` | driver, privileges, RVV and SPM state of preempted, forked and killed tasks | U50-LNX-03, 05 (CF) |
+| `linux_bl`, `linux_cf_disabled` | `context` | the RVV part of it; no driver | U50-LNX-05 (BL, CF) |
+| `linux_bl`, `linux_cf_enabled` | `kernels` | vector operations, GEMM W1..W7 at full size and attention against the scalar reference in the guest | U50-LNX-04 |
+| `linux_bl`, `linux_cf_disabled` | `panic` | none: `init` is `/bin/false`, so the kernel panics | LNX-T14 |
+| `linux_bl`, `linux_cf_disabled` | `hang` | none: `init` is `/bin/sleep`, so the watchdog of the host fires | LNX-T14 |
+
+Each boot ends with `poweroff`, which OpenSBI turns into mailbox state DONE and exit code 0.  The receipt of `u50-run` stays `BLOCKED`
+for a guest that is not bare metal; `board_session.py` judges the console of the boot with `linux_console.py` and records the
+completion categories one by one: `kernel_banner`, `PID1`, `LINUX_SCALAR_ONLY`, `LINUX_RVV`, `LINUX_CF_SINGLE_TASK` and
+`LINUX_CF_PREEMPTIVE`.  A test passes only when the categories it asks for are reached and all its programs passed; what else failed
+in the same boot is in the record of the step.  The card's SPM counters must be zero in every boot but those that run the CacheFlex
+programs (`linux_cf_enabled` with the `context` or `kernels` list), and not zero there.
+
+No single boot shows a CacheFlex category.  They stand for lists of tests (contracts/decision_log.md R14), so `board_session.py` judges
+them at the end of a session from all its Linux boots of a VLEN and prints what is missing; `session.json` has it under `linux`:
+
+* `LINUX_CF_SINGLE_TASK`: U50-LNX-01..04 on BL and CF, with LNX-T01..T07, T10..T13, T15 and T16 shown by their boots.
+* `LINUX_CF_PREEMPTIVE`: that, U50-LNX-05, LNX-T07b, T08, T09 and T14.
+
+**A guest that stops while user programs may use RVV** (U50-LNX-03 to 05) is a `FAIL`, and the reasons name erratum
+`OCELOT-RESERVED-OPV` of these bitstreams as a possible cause (`ERRATUM` in `board_plan.py`).  It is likely to happen: both boots of
+this guest on the RTL at VLEN 128 stopped, one in U50-LNX-03 and one in U50-LNX-04.  Do not repeat the test to get a PASS:
+report the FAIL with its output directory.  Only new bitstreams repair it (RTL change: work item Phase2-Ocelot-OPV-Fix).
+
+**LNX-T13** exchanges data between the host and the running guest, in all three boot modes: `u50-run --handoff 8` on this side, and in
+the guest the test-only kernel module `cf_hostshm` with its program (`linux/rvv/hostshm`, contracts/decision_log.md R15, R16; it is not
+`/dev/cacheflex`, and there is no `/dev/mem`).  In every round the host writes new data by DMA, the guest discards its cached
+copies, reads and hashes; then the other way round with a clean.  The test passes when the hashes of both sides agree in every round, the
+pages around the data are untouched, the guest was refused everything outside its own window, and the system tests pass after the
+module is gone.  `host.handoff` in the receipt has the host's side with the hash of every round.  User programs may not use RVV in these
+boots, so the erratum above does not reach them.
+
+* U50-LNX-04 and 05 run RVV user code under demand paging: U50-V09b has to pass first, in the same session.
+* U50-LNX-03 needs U50-LNX-01, U50-LNX-02 and U50-S01 in the same session, and not U50-V09b.
+* U50-LNX-02 boots, resets the guest from the host and boots again to PID 1 on the same loaded bitstream: that is the reboot the test asks
+  for.  It never reboots the host and never touches the QSPI.  A `reboot` inside the guest ends in OpenSBI with exit code 2, because
+  only the host can load the images again.
+* LNX-T14 loads the bitstream of another VLEN and then its own (cold boot), boots again after a reset (warm boot), and boots after a
+  kernel panic and after a guest that never ends.  `u50-run` says `FAIL` for these two, which is what the step expects, and
+  resets the guest by itself; the next boot shows that this worked.
+* The `kernels` boots have a limit of 4 hours.  Their real length on the card is not known yet.
+* `python3 linux_console.py --mode linux_cf_enabled console.txt` judges a stored console again.
+
 ## Results
 
 Results are `results/session.json` and one directory per step with the command, its output and the receipt of the tool

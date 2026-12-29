@@ -11,6 +11,7 @@ Every command is a list of words; `{...}` words are filled in per profile:
   {guest}    guest/<profile id>                        {other}   guest/<id of another width of the same variant>
   {otherx}   the .xclbin of that other width           {out}     output directory of the step
   {vlen}     VLEN of the profile                       {prev}    output directory of the step before
+  {linux}    guest/linux/<profile id>: the start of the names of its guest Linux boot manifests
 
 What a step must show is `expect`:
   pass       receipt status PASS: the host oracle recomputed the raw result buffer
@@ -22,6 +23,14 @@ What a step must show is `expect`:
   interrupt  SIGINT after `after_s` seconds: exit code 130 and never PASS
   tool       the command exits 0, or 2 with a receipt that has no error (information tools report NOT_RUN)
   replay     every logged instruction of the run before agrees with the ISA model (replay.py exits 0 and says PASS)
+  linux      a guest Linux boot (`boot_mode`) powered itself off, reached the completion categories `reached` and passed `programs`
+             (linux_console.py), with SPM accesses exactly in linux_cf_enabled.  The host has no oracle for what a Linux guest
+             computes, so the receipt itself stays BLOCKED, as with `control`
+  linux_panic, linux_hang
+             a guest Linux boot that is made to end: the kernel panics because its init ends, or init sleeps until the watchdog fires.
+             The console shows it, the receipt says FAIL, and u50-run reset the guest by itself (LNX-T14)
+
+A step with `only` = "bl" or "cf" is for that variant alone: steps(test, mode) gives the steps of one variant.
 """
 from collections import OrderedDict
 
@@ -33,6 +42,7 @@ PROFILES = OrderedDict([
     (1024, (("bl", "U50CacheBaselineVLEN1024"), ("cf", "U50CacheFlexVLEN1024"))),
     (2048, (("bl", "U50CacheBaselineVLEN2048"), ("cf", "U50CacheFlexVLEN2048")))])
 SHELL = "xilinx_u50_gen3x16_xdma_5_202210_1"
+INSTALLED_SHELL = "xilinx_u50_gen3x16_xdma_base_5"
 
 ACCEPT = {"scalar": 0x01, "fp16_fma": 0x02, "vector_registers": 0x04, "vector_ops": 0x08, "load_store_stream": 0x10,
           "vstart_store": 0x20, "layer": 0x40, "vstart_in_beat": 0x80}
@@ -55,6 +65,11 @@ def order(vlens=VLENS, modes=("bl", "cf")):
     return [(v, m, p) for v in VLENS if v in vlens for m, p in PROFILES[v] if m in modes]
 
 
+def patience(timeout_s):
+    """Seconds the session gives a u50-run with this --timeout-ms: the tool itself gives up at most 10 % late, then writes its receipt."""
+    return timeout_s + timeout_s // 10 + 120
+
+
 def run(prog, expect, oracle=(), params=(), timeout_s=600, only=None, xclbin="{xclbin}", guest="{guest}", extra=(), **kw):
     cmd = ["u50-run", "--device", "{dev}", "--program", xclbin, "--elf", guest + "/" + prog + ".elf",
            "--manifest", guest + "/" + prog + ".manifest.json", "--require-telemetry",
@@ -63,7 +78,7 @@ def run(prog, expect, oracle=(), params=(), timeout_s=600, only=None, xclbin="{x
         cmd += ["--oracle", ",".join(oracle)]
     for name, value in params:
         cmd += ["--param", "%s=%s" % (name, value)]
-    return dict(cmd=cmd + list(extra), expect=expect, only=only, timeout_s=timeout_s + 120, **kw)
+    return dict(cmd=cmd + list(extra), expect=expect, only=only, timeout_s=patience(timeout_s), **kw)
 
 
 def accept(*sections, **kw):
@@ -84,8 +99,26 @@ def info(**kw):
     return tool("u50-info", "--device", "{dev}", "--program", "{xclbin}", "--require-telemetry", **kw)
 
 
+# the test lists that linux/rvv/build_rvv_guest.py (U50_LISTS) boots with cacheflex.rvv=on
+USER_RVV = ("context", "kernels")
+
+
+def linux(mode, tests, programs, reached, timeout_s):
+    """One boot of the LINUX_RVV guest (linux/rvv) in `mode` with the test list `tests` of its /init."""
+    cmd = ["u50-run", "--device", "{dev}", "--program", "{xclbin}", "--manifest", "{linux}.%s.%s.manifest.json" % (mode, tests),
+           "--require-telemetry", "--timeout-ms", str(timeout_s * 1000), "--console-out", "{out}/console.txt"]
+    return dict(cmd=cmd, expect="linux", only="bl" if mode == "linux_bl" else "cf", timeout_s=patience(timeout_s), boot_mode=mode,
+                programs=programs, reached=reached, user_rvv=tests in USER_RVV,
+                uses_spm=mode == "linux_cf_enabled" and tests in USER_RVV)        # the CacheFlex programs use vectors too
+
+
+def stopped(mode, how, timeout_s):
+    """One boot that is made to end early, `how` = "panic" or "hang"."""
+    return dict(linux(mode, how, (), ("kernel_banner",), timeout_s), expect="linux_" + how)
+
+
 def reset(mode):
-    return tool("u50-reset", "--device", "{dev}", "--mode", mode)
+    return tool("u50-reset", "--device", "{dev}", "--program", "{xclbin}", "--mode", mode)
 
 
 def gemm(names, **kw):
@@ -105,13 +138,37 @@ ONCE = "first profile"
 CF = "cf"
 BASIC = (128, 256)
 
+# Known fault of the vector unit in every U50 bitstream so far (contracts/decision_log.md R14, item 6).  Nothing here hides it: a
+# guest that it stops is a FAIL, and board_session.py names it as a possible cause.
+ERRATUM = OrderedDict([
+    ("id", "OCELOT-RESERVED-OPV"),
+    ("ocelot", "feb6947c2b3c05e0663e6b1f49a90380cff483c6"),
+    ("what", "While mstatus.VS / sstatus.VS is not Off, an instruction word with a reserved OP-V encoding (0xc70330d7 for one) goes to "
+             "the vector unit even when it is only fetched on a mispredicted path.  The load queue entry it takes there is never "
+             "released, and a later vsetvl, vector CSR access or vector restore, of any privilege, waits for ever: the core stops, "
+             "without a trap."),
+    ("where", "tt_id.sv, tt_lq.sv and tt_vec_illegal.sv of the Ocelot vector unit"),
+    ("exposed", "code that runs with VS on: user programs with RVV under Linux, and bare-metal vector programs.  The guest's Linux "
+                "and OpenSBI keep VS Off outside their vector save and restore and do not leak an entry, but the kernel's next "
+                "restore stops when a user program did.  Ordinary compiled code has such words across two instructions (0x069300d7 "
+                "in the C library).  Both boots of the fixed guest that ended on the RTL, at VLEN 128, stopped: expect it on the card"),
+    ("rule", "a guest that stops is FAIL; this erratum is named as a possible cause, the run is not repeated and not excused"),
+    ("bitstreams", "every current U50 bitstream: the six .xclbin of this bundle, both BL and CF at VLEN 128, 256 and 512"),
+    ("fix", "RTL: decode reserved OP-V words as illegal instructions before issue, release the load queue entries of killed ones "
+            "(ISA_ABI_SPEC.md ISA-DEC-01, MICROARCH_HW_SPEC.md HW-SAFE-01), then new bitstreams.  The work item Phase2-Ocelot-OPV-Fix "
+            "has the RTL change; it is not in this bundle"),
+    ("evidence", ["results/phase4/u50-linux-rvv/rtl_sim/vctx_%s_vlen%d/receipt.json" % (name, n)
+                  for name in ("wrongpath_shipped", "user_reserved_word") for n in (128, 256, 512)]),
+])
+
 T = OrderedDict()
 
 
 def test(tid, what, *steps, **kw):
     """`scope`: PER_WIDTH or ONCE; `mode`: runtime_mode of its receipts; `missing`: why nothing can be run yet;
-    `needs`: tests that must have passed before this one, on BL and on CF, at every width up to its own.  U50-V09b for the tests that
-    run RVV code on demand-paged memory, where any store can be restarted at any vstart (VERIFICATION_SPEC.md section 5)."""
+    `needs`: tests that must have passed before this one, on BL and on CF, at every width up to its own; a needed test
+    has no needs itself.  U50-V09b for the tests that run RVV code on demand-paged memory, where any store can be restarted at any
+    vstart (VERIFICATION_SPEC.md section 5); a booted guest and the SPM instructions for the driver checks (decision_log.md R14)."""
     T[tid] = dict(what=what, steps=list(steps), scope=kw.pop("scope", PER_WIDTH), mode=kw.pop("mode", "bare_metal"),
                   vlens=kw.pop("vlens", VLENS), variant=kw.pop("variant", None), missing=kw.pop("missing", None),
                   note=kw.pop("note", None), needs=kw.pop("needs", ()))
@@ -120,22 +177,35 @@ def test(tid, what, *steps, **kw):
     assert not kw, kw
 
 
+def exposure(tid):
+    """How ERRATUM can show in a test: the receipts say it for every test, because every current bitstream has it."""
+    steps = T[tid]["steps"]
+    if any(s.get("user_rvv") for s in steps):
+        return "exposed, a stop is likely: programs use RVV in user mode under Linux"
+    if any(s["expect"].startswith("linux") for s in steps):
+        return "not exposed: user mode has no RVV in these boots, kernel and firmware keep VS Off"
+    if any(s["cmd"][0] in ("u50-run", "python3") and s["expect"] != "reject" for s in steps):
+        return "exposed: bare-metal programs run with VS on from the start"
+    return "no guest code: nothing of this test runs on the core, or no command is packaged"
+
+
 # ---- preflight: a hard gate, nothing below runs before all of it has passed -----------------------------------------
 XBUTIL = ("xbutil", "examine", "--device", "{bdf}", "--report")
 test("U50-B01", "SKU, serial number and PCIe ID", tool(*XBUTIL + ("platform",)), info(), scope=ONCE, mode="none")
 test("U50-B02", "installed shell is the platform the .xclbin was linked for",
-     tool(*XBUTIL + ("platform",), stdout_has=SHELL), scope=ONCE, mode="none")
+     tool(*XBUTIL + ("platform",), stdout_has=(SHELL, INSTALLED_SHELL)), scope=ONCE, mode="none")
 test("U50-B03", "HBM_CATTRIP_LS is owned by the static shell (Flow A)", scope=ONCE, mode="none",
      missing="a person compares pin J18 of every .xclbin, by its SHA-256 in evidence/link_cattrip.json, with the UG1371 master XDC "
              "installed on this host and fills in the form of `board_session.py attest` (--attest U50-B03=FILE)")
 test("U50-B04", "airflow, power limit and telemetry", tool(*XBUTIL + ("electrical", "thermal", "mechanical")), info(),
      scope=ONCE, mode="none")
-test("U50-B05", "PCIe / XRT link", tool(*XBUTIL + ("pcie-info",)), tool("xbutil", "validate", "--device", "{bdf}", "--run", "quick"),
+test("U50-B05", "PCIe / XRT link", tool(*XBUTIL + ("pcie-info",)),
+     tool("xbutil", "validate", "--device", "{bdf}", "--run", "pcie-link", "--run", "sc-version"),
      scope=ONCE, mode="none")
-test("U50-B06", "volatile, golden-safe load", tool("xbmgmt", "examine", "--device", "{mgmt}", "--report", "platform", keep="flash"),
+test("U50-B06", "volatile, golden-safe load", tool("xbmgmt", "examine", keep="flash"),
      tool("u50-load", "--device", "{dev}", "--program", "{xclbin}", "--elf", "{guest}/u50_accept.elf", "--manifest",
           "{guest}/u50_accept.manifest.json"),
-     tool("xbmgmt", "examine", "--device", "{mgmt}", "--report", "platform", same_as="flash"), scope=ONCE)
+     tool("xbmgmt", "examine", same_as="flash"), scope=ONCE)
 test("U50-B07", "HBM calibration and 4 KiB AXI stress", info(),
      accept("load_store_stream", params=STREAM, extra=STREAM_BUF + ["--repeat", "8"]), scope=ONCE)
 test("U50-B08", "host reset and recovery", reset("halt"), reset("soft"), reset("clear"), reset("full"), info(),
@@ -209,12 +279,72 @@ test("U50-S14", "reset in the middle of a bridge transfer", dict(CF_GEMM, expect
 test("U50-S15", "SPM counters: BL zero, CF non-zero", dict(CF_GEMM, spm="by variant"))
 
 # ---- Linux ----------------------------------------------------------------------------------------------------------
-# 01 and 02 are scalar (LINUX_SCALAR_ONLY) and 03 tests the driver interface; 04 and 05 run RVV user code under demand paging
-LINUX = "the guest Linux images come from the Linux boot stack task (TASK-19)"
-for _i, _w in enumerate(("normal-L2 Linux to PID 1", "VM, timers, scheduler, fork / exec, reboot",
-                         "CacheFlex driver, UAPI, privilege", "guest Linux BL / CF GEMM and attention",
-                         "forced preemption and exit in the middle of a bridge transfer"), 1):
-    test("U50-LNX-%02d" % _i, _w, mode="linux_guest", missing=LINUX, needs=("U50-V09b",) if _i in (4, 5) else ())
+# Test lists of the LINUX_RVV guest: `scalar` (kernel without RVV for user code, LINUX_SCALAR_ONLY), `context` (vector and SPM
+# state under forced preemption), `kernels` (vector operations, GEMM W1..W7 and attention against their oracle, then `context`)
+# and `handoff` (LNX-T13; LINUX_SCALAR_ONLY).
+# 01..03 judge the programs they are about; 04 and 05, the claims that need everything, judge every program of their boots.  A boot is
+# asked for the categories it can show by itself.  LINUX_CF_SINGLE_TASK and LINUX_CF_PREEMPTIVE stand for lists of tests
+# (contracts/decision_log.md R14): board_session.py judges them at the end of a session, per width, with linux_console.qualify().
+CF_ON = ("module_load", "dev", "kern_cf", "spm_ctx", "module_unload")
+SYSTEM_BOOT = ("kernel_banner", "PID1")
+SCALAR = [("linux_bl", "scalar"), ("linux_cf_disabled", "scalar")]
+
+
+def scalar(programs, reached):
+    return [linux(mode, tests, programs, SYSTEM_BOOT + reached, 300) for mode, tests in SCALAR]
+
+
+def context(mode):
+    return linux(mode, "context", ("rvv_ctx", "kern_bl") + (CF_ON if mode == "linux_cf_enabled" else ("uapi",)),
+                 SYSTEM_BOOT + ("LINUX_RVV",), 600)
+
+
+def kernels(mode):
+    return linux(mode, "kernels", ("hello", "lnx_sys", "rvv_ctx", "rvv_ops", "kern_bl", "kern_bl_negative") +
+                 (CF_ON if mode == "linux_cf_enabled" else ("uapi",)), SYSTEM_BOOT + ("LINUX_RVV",), 14400)
+
+
+def handoff(mode, rounds):
+    """LNX-T13: u50-run and the guest's test-only module cf_hostshm exchange data in HOST_SHARED while Linux runs.  The system tests
+    come after the module is gone."""
+    step = linux(mode, "handoff", ("handoff", "lnx_sys"), SYSTEM_BOOT + ("LINUX_SCALAR_ONLY",), 300)
+    return dict(step, cmd=step["cmd"] + ["--handoff", str(rounds)], handoff=rounds)
+
+
+# LNX-T04: the scalar workloads of the bare Linux gate
+WORKLOADS = ("gemm_t04", "gemm_w_scaled", "attn_t04", "attn_t04_fused", "l2bench")
+
+test("U50-LNX-01", "normal-L2 Linux to PID 1", *scalar(("hello",) + WORKLOADS, ()), mode="linux_guest",
+     note="the scalar workloads of LNX-T04 run in the same boot and are judged here")
+test("U50-LNX-02", "VM, timers, scheduler, fork / exec, reboot", *(
+    scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) + [reset("soft")] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) + [reset("full")] +
+    scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",))), mode="linux_guest",
+     note="the reboot is a reset of the guest by the host and a clean second boot to PID 1 on the loaded bitstream (decision_log.md "
+          "R14), never a reboot of the host or a flash cycle: the mailbox firmware cannot load the images again, so a `reboot` by the "
+          "guest itself needs the host too")
+test("U50-LNX-03", "CacheFlex driver, UAPI, privilege", *(
+    scalar(("uapi",), ()) + [linux("linux_cf_enabled", "context", ("module_load", "dev", "module_unload"), SYSTEM_BOOT, 600)]),
+     mode="linux_guest", needs=("U50-LNX-01", "U50-LNX-02", "U50-S01"),
+     note="U50-V09b is not needed: the owner's answer in contracts/decision_log.md R14")
+# RVV user code on demand-paged memory
+test("U50-LNX-04", "guest Linux BL / CF GEMM and attention", kernels("linux_bl"), kernels("linux_cf_enabled"),
+     mode="linux_guest", needs=("U50-V09b",),
+     note="W1..W7 at the sizes of BENCHMARK_PERF_SPEC section 2; the numeric oracle runs in the guest")
+test("U50-LNX-05", "forced preemption and exit in the middle of a bridge transfer", context("linux_bl"),
+     context("linux_cf_disabled"), context("linux_cf_enabled"), mode="linux_guest", needs=("U50-V09b",))
+# the two board gates of OS_LINUX_SPEC.md section 3 that U50-LNX-01..05 do not contain
+test("LNX-T13", "guest Linux and host DMA: fence, flush, invalidate, isolation, hashes", *[
+    handoff(m, 8) for m in ("linux_bl", "linux_cf_disabled", "linux_cf_enabled")], mode="linux_guest",
+     note="both sides hash what they wrote and what they read, each round with new data; the guest has old copies of the data in its "
+          "caches from the second round on.  The module is linux/rvv/hostshm (decision_log.md R15, R16), not /dev/cacheflex")
+test("LNX-T14", "guest Linux cold boot, warm boot, panic and watchdog recovery", *(
+    [tool("u50-info", "--device", "{dev}", "--program", "{otherx}", "--require-telemetry")] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) +
+    [reset("soft")] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) +
+    [stopped(m, "panic", 300) for m, _ in SCALAR] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) +
+    [stopped(m, "hang", 60) for m, _ in SCALAR] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",))), mode="linux_guest",
+     note="XRT keeps an image that is already loaded, so the bitstream of another width goes in first and the cold boot loads this "
+          "one anew.  u50-run resets the guest after the panic and after the timeout by itself; no other reset comes before the next "
+          "boot.  Only volatile images, never the QSPI")
 
 # ---- workloads and physical sign-off --------------------------------------------------------------------------------
 test("U50-W01", "scalar and FP16", accept("scalar", "fp16_fma"))
@@ -258,6 +388,10 @@ def applies(tid, vlen, mode):
     return vlen in t["vlens"] and t["variant"] in (None, mode)
 
 
+def steps(tid, mode):
+    return [s for s in T[tid]["steps"] if s["only"] in (None, mode)]
+
+
 def needed(tid, vlen):
     """[(test, profile id)] that must have passed before `tid` runs on either variant of this width: both variants of every width up
     to it.  CF comes after BL, so `tid` waits for the other tests of both (board_session.jobs)."""
@@ -274,10 +408,16 @@ def fill(cmd, **kw):
 
 
 def example(tid):
-    """The commands of a test for its first profile, with the placeholders the board host fills in."""
-    v, m, p = next(x for x in order() if applies(tid, x[0], x[1]))
-    other = 256 if v == 128 else 128
-    oid = dict(PROFILES[other])[m]
-    kw = dict(dev="xrt:$U50_BDF", bdf="$U50_BDF", mgmt="$U50_MGMT_BDF", xclbin="xclbin/%s.xclbin" % p, guest="guest/" + p,
-              other="guest/" + oid, otherx="xclbin/%s.xclbin" % oid, out="$OUT", prev="$OUT", vlen=v)
-    return [" ".join(fill(s["cmd"], **kw)) for s in T[tid]["steps"]]
+    """The commands of a test for its first profile, with the placeholders the board host fills in.  A test whose variants differ is
+    shown for the first profile of each."""
+    first = [x for x in order() if applies(tid, x[0], x[1])]
+    shown = [next(x for x in first if x[1] == mode) for mode in ("bl", "cf") if any(x[1] == mode for x in first)]
+    if all(s["only"] is None for s in T[tid]["steps"]):
+        shown = first[:1]
+    out = []
+    for v, m, p in shown:
+        oid = dict(PROFILES[256 if v == 128 else 128])[m]
+        kw = dict(dev="xrt:$U50_BDF", bdf="$U50_BDF", mgmt="$U50_MGMT_BDF", xclbin="xclbin/%s.xclbin" % p, guest="guest/" + p,
+                  linux="guest/linux/" + p, other="guest/" + oid, otherx="xclbin/%s.xclbin" % oid, out="$OUT", prev="$OUT", vlen=v)
+        out += [" ".join(fill(s["cmd"], **kw)) for s in steps(tid, m)]
+    return out

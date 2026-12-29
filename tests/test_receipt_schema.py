@@ -468,6 +468,8 @@ def test_artifacts_hashed_on_disk(tmp_path, reg):
     (tmp_path / r["artifacts"][1]["path"]).unlink()
     errs = validate_receipt(r, reg, base_dir=str(tmp_path))
     assert any("missing on disk" in e for e in errs)
+    # the registry says what the validator does (contracts/decision_log.md R14 item 3)
+    assert "a PASS is rejected when an artifact file is missing or its SHA-256 differs" in reg["result_schema"]["pass_rules"]["all"][0]
 
 
 def test_wrong_environment_rejected(reg):

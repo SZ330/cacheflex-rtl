@@ -37,6 +37,7 @@ void u50_receipt_set_device(u50_json_t *r, u50_device_t *d, const char *selector
 void u50_receipt_set_run(u50_json_t *r, u50_device_t *d, const u50_run_info_t *ri);
 void u50_receipt_set_spm_unused(u50_json_t *r); /* CF-ON -> CF-OFF: the caller declares a run without SPM use */
 void u50_receipt_set_telemetry(u50_json_t *r, const u50_telemetry_t *t, int rc);
+void u50_receipt_set_handoff(u50_json_t *r, const u50_handoff_t *h); /* host.handoff (LNX-T13) */
 void u50_receipt_add_blocker(u50_json_t *r, const char *reason, const char *prereq, const char *evidence,
                              const char *next_action);
 int u50_receipt_add_artifact(u50_json_t *r, const char *path, const char *kind, const char *description);

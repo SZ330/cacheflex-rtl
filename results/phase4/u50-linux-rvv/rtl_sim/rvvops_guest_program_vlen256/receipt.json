@@ -1,0 +1,195 @@
+{
+ "architecture": "riscv64",
+ "artifacts": [
+  {
+   "description": "output of the program and of the simulator",
+   "kind": "sim_log",
+   "path": "rvvops.log",
+   "sha256": "09b3a7d2d0b2dbfecd9f2841ad8f58dc49134c7ea29fb069a2007283f374a1c6"
+  },
+  {
+   "description": "command line, hashes and verdict",
+   "kind": "run_record",
+   "path": "run.json",
+   "sha256": "5bedcb8a9497cdab54d2d6f72c7f3a45091cd4c1856578bcc204badf860ad79d"
+  },
+  {
+   "description": "RTL assertions of the run",
+   "kind": "assertion_log",
+   "path": "assertions.log",
+   "sha256": "3a08b4c062a15f57f992a052fa54e0ae543c73b48a82b428ac94a547292dfe86"
+  },
+  {
+   "description": "functional coverage of the run; no RTL code coverage",
+   "kind": "coverage_log",
+   "path": "coverage.log",
+   "sha256": "342f3afea0e2e2b8ffdba5546bfb2c9e63c945e53fb59e79b80c2469a311ca08"
+  }
+ ],
+ "backend_id": "riscv_rvv_baseline",
+ "blockers": [],
+ "build_profile": "U50CacheFlexVLEN256",
+ "cell_id": "U50CacheFlexVLEN256/CF-OFF/guest_program",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "config": {
+  "chipyard_config": "U50CacheFlexVLEN256Config",
+  "clock_hz": null,
+  "l2_ways": 8,
+  "memory_map": "MEM-MAP-1",
+  "spm_ways": 0,
+  "tiling": null
+ },
+ "correctness": {
+  "atol": 0.0,
+  "checksums": {
+   "log_sha256": "09b3a7d2d0b2dbfecd9f2841ad8f58dc49134c7ea29fb069a2007283f374a1c6"
+  },
+  "failing_elements": 0,
+  "failures": [],
+  "nan_inf_count": 0,
+  "norm_error": 0.0,
+  "oracle": "a scalar model of each operation in the program",
+  "rtol": 0.0,
+  "scope": "registers and CSRs, compared bit by bit",
+  "tolerances": "exact_bitwise",
+  "verdict": "PASS"
+ },
+ "environment": "rtl_sim",
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/p2/vlen_256/simulator-U50CacheFlexVLEN256Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/rvvops/v256/rvvops.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=00000000800001c0",
+   "+fromhost=0000000080000240",
+   "+progress=0000000080000200",
+   "+stall=1000000",
+   "+max-cycles=60000000"
+  ],
+  "cwd": "out/t27/rvvops/v256/run",
+  "end_utc": "2026-12-29T08:43:49Z",
+  "exit_code": 0,
+  "harness_verdict": "PASS",
+  "rtl_errors": 0,
+  "start_utc": "2026-12-29T08:40:27Z",
+  "timeout_s": null
+ },
+ "measurements": {
+  "bandwidth_gbps": null,
+  "clock_hz": null,
+  "counters": {
+   "bridge_tlb_flushes": 0,
+   "bridge_tlb_misses": 0,
+   "l2_bank_stalls": 0,
+   "l2_bus_faults": 0,
+   "l2_bypass_gets": 0,
+   "l2_bypass_puts": 0,
+   "l2_conv_dirty_wb": 0,
+   "l2_conversions": 0,
+   "l2_hit_invals": 0,
+   "l2_hit_reads": 0,
+   "l2_sideband_ops": 0,
+   "l2_spill_lines": 0,
+   "l2_spm_line_reads": 0,
+   "l2_spm_line_writes": 0,
+   "rtl_counter_registers": 26,
+   "spm_alloc": 0,
+   "spm_bridge_ops": 0,
+   "spm_config": 0,
+   "spm_dealloc": 0,
+   "spm_faults": 0,
+   "spm_lsq_ops": 0,
+   "spm_reads": 0,
+   "spm_writes": 0
+  },
+  "counters_note": "read from the RTL's own counters at the end",
+  "cycles": 514641,
+  "duration_s": 201.89,
+  "gflops": null,
+  "repetition_index": 0,
+  "roi": "whole program",
+  "sim_khz": 2.549
+ },
+ "run_id": "p4-rvvops-guest_program-256-20261229T084349Z",
+ "runtime_mode": "bare_metal",
+ "schema_version": "1.0.0",
+ "source_revisions": {
+  "chipyard": "b3186e4a70f01d57d0adfa413661369541add63b",
+  "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
+  "parent": "7819c365973276636eec0c8f3e905ff01fc2c54d",
+  "patch_hash": "f303c5c71841f92f620a34a74a7e233ac05a204d3efae12475120692386187ee",
+  "patch_note": "patch_hash is the RTL overlay hw/cacheflex/overlay; 3rdparty is unmodified",
+  "rtl_built_at_parent": "0785830f5aa5f573ee96467a787407887f3c1533"
+ },
+ "spec_revisions": {
+  "interface_registry_sha256": "52962ad2bf18af50c1bb876b098c299e1ed27cb7762e9e4883d3490c71d3105e",
+  "interface_registry_version": "1.0.0",
+  "specs_sha256": "6517a40027cb818a03a570c089fad1382bd2fed995cf54a906896abe511099f5"
+ },
+ "status": "PASS",
+ "test_id": "P4-LNX-RVVOPS",
+ "timestamp_utc": "2026-12-29T08:43:49Z",
+ "tools": {
+  "compiler": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "simulator": "Verilator 5.026 2024-06-15",
+  "simulator_sha256": "00583579cc4f57e015013b7315fa06b6f3c51f0f590e05eeaf8ab21b633371f7",
+  "vivado_xrt": null
+ },
+ "variant": "CF-OFF",
+ "vector": {
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "VLEN_bits": 256,
+  "bus_width_bits": null,
+  "fp16": {
+   "scalar_zfhmin": false,
+   "zvfh_advertised": false
+  },
+  "isa_flags": null,
+  "physical_lanes": null,
+  "vl": null,
+  "vlenb": 32
+ },
+ "workload": {
+  "binary_sha256": "fd19f7c24d80c60ce37204c086f076db1b26a87a50aebae9c567982f1df7adc9",
+  "checks": {
+   "mask": "PASS",
+   "numeric": "PASS",
+   "tail": "PASS",
+   "vlenb": "PASS"
+  },
+  "description": "the vector operations of the guest program cf_rvvops_test (LNX-T10) on 259 elements, without Linux",
+  "input_sha256": "fd19f7c24d80c60ce37204c086f076db1b26a87a50aebae9c567982f1df7adc9",
+  "layout": null,
+  "output_sha256": "09b3a7d2d0b2dbfecd9f2841ad8f58dc49134c7ea29fb069a2007283f374a1c6",
+  "precision": "uint32 and FP32, element bits",
+  "seed": null,
+  "shape": {
+   "dims": {
+    "checks": 4
+   },
+   "op": "data_movement"
+  },
+  "sources_sha256": {
+   "experiments/phase4_u50_linux/rvvops/build.sh": "ad42c5d6fdfefa97fce6fa3162b255869654261e43ed5231b0f268640de79532",
+   "experiments/phase4_u50_linux/rvvops/cf_lnx.h": "a9071d76ca7f31aafdf98c147c0a467be387e4c08634ec7ce7d742be39b72ae5",
+   "experiments/phase4_u50_linux/rvvops/math.h": "9c408e581191cb27763434ff028135d133987c66c53ccde7cbe16b1fc6f07062",
+   "experiments/phase4_u50_linux/rvvops/stdio.h": "bab98a41878c340d1a3b8bb40dede82f9a79e762ce2c2e26c3f57acda30cbced",
+   "linux/rvv/src/cf_rvvops_test.c": "0ac8cea65628f2876f4a6042765979788d2d661396e5421f3478531e0b3ee840",
+   "linux/rvv/src/rvvops_user.S": "0a83e63f3d9dcf41cf7b4fc3b3eecde10c3b33891232a0411978c2022b7a7446",
+   "linux/rvv/src/vctx_user.S": "1aa39175aab3a2180e990d9ed486b57bfdcc4dedeb7db10848583d9417bea90b"
+  }
+ }
+}

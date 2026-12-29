@@ -1,0 +1,68 @@
+{
+  "magic": "CFIM",
+  "manifest_version": 1,
+  "schema_version": "1.0.0",
+  "isa_class": "RV64-LE",
+  "isa_string": "rv64imafdc_zicsr_zifencei_zihpm",
+  "hardware_profile_id": "U50CacheFlexVLEN512",
+  "vlen_bits": 512,
+  "spm_isa_version": "0x0100",
+  "project_abi_version": "1.0.0",
+  "boot_mode": "linux_cf_disabled",
+  "entry_pc": "0x80000000",
+  "trap_vector": "0x80000000",
+  "segments": [
+    {
+      "name": "opensbi",
+      "file": "opensbi.bin",
+      "gpa": "0x80000000",
+      "size": "0x20b88",
+      "perms": "RWX",
+      "sha256": "9e1edc6789ecb2c4b7b673af79839352a042f823f82ece08cf844a56f280a9fc"
+    },
+    {
+      "name": "kernel",
+      "file": "Image",
+      "gpa": "0x80200000",
+      "size": "0xa8e740",
+      "perms": "RWX",
+      "sha256": "d2fe17caca732c767ade4e9a9bb05c1ccf3b2a96a772f2bebd49a8ed243902eb"
+    },
+    {
+      "name": "initramfs",
+      "file": "initramfs.cpio",
+      "gpa": "0x84000000",
+      "size": "0x2ca600",
+      "perms": "R",
+      "sha256": "57a87af66257df22a75f610e84cb16a52a24524e10cd9f1c766ee6dcbd0d7a5e"
+    },
+    {
+      "name": "dtb",
+      "file": "cacheflex-cf-disabled.dtb",
+      "gpa": "0x88000000",
+      "size": "0xf41",
+      "perms": "R",
+      "sha256": "8d4649b4407e6094f3701946c58de364e580026f4e967961af437dc292b7c3ab"
+    }
+  ],
+  "stack": {
+    "base": "0x801f0000",
+    "size": "0x10000"
+  },
+  "bss": {
+    "base": "0x801e0000",
+    "size": "0x10000"
+  },
+  "mailbox": {
+    "gpa": "0x8ff00000",
+    "size": "0x100000"
+  },
+  "image_sha256": "d2fe17caca732c767ade4e9a9bb05c1ccf3b2a96a772f2bebd49a8ed243902eb",
+  "opensbi_sha256": "9e1edc6789ecb2c4b7b673af79839352a042f823f82ece08cf844a56f280a9fc",
+  "kernel_image_sha256": "d2fe17caca732c767ade4e9a9bb05c1ccf3b2a96a772f2bebd49a8ed243902eb",
+  "dtb_sha256": "8d4649b4407e6094f3701946c58de364e580026f4e967961af437dc292b7c3ab",
+  "initramfs_sha256": "57a87af66257df22a75f610e84cb16a52a24524e10cd9f1c766ee6dcbd0d7a5e",
+  "source_sha": "a90c0ea7758e99e55c491277dd16a72b7df76d3f",
+  "build_id": "u50-linux-U50CacheFlexVLEN512-linux_cf_disabled",
+  "pid1_ready_marker": "@@CF PID1"
+}

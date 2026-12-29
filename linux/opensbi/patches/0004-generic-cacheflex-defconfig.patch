@@ -1,0 +1,26 @@
+CacheFlex OpenSBI overlay 0004: minimal generic-platform defconfig for the
+Chipyard SmallBobcat SoC (HTIF console + reset, PLIC, ACLINT MSWI/MTIMER).
+
+The default generic defconfig compiles in six platform overrides and ~25 FDT
+drivers; at cold boot each one runs whole-tree fdt_find_match scans of the DTB.
+On the Phase-1 Ocelot RTL (~0.1 IPC on this code, ~3 kHz in Verilator) that
+costs millions of cycles between the banner and the boot summary.  Only the
+devices this SoC has are kept; linux/scripts/bundle.py builds with
+PLATFORM_DEFCONFIG=cacheflex_defconfig.
+---
+diff --git a/platform/generic/configs/cacheflex_defconfig b/platform/generic/configs/cacheflex_defconfig
+new file mode 100644
+index 0000000..a386f3a
+--- /dev/null
++++ b/platform/generic/configs/cacheflex_defconfig
+@@ -0,0 +1,10 @@
++CONFIG_FDT_IPI=y
++CONFIG_FDT_IPI_MSWI=y
++CONFIG_FDT_IRQCHIP=y
++CONFIG_FDT_IRQCHIP_PLIC=y
++CONFIG_FDT_RESET=y
++CONFIG_FDT_RESET_HTIF=y
++CONFIG_FDT_SERIAL=y
++CONFIG_FDT_SERIAL_HTIF=y
++CONFIG_FDT_TIMER=y
++CONFIG_FDT_TIMER_MTIMER=y

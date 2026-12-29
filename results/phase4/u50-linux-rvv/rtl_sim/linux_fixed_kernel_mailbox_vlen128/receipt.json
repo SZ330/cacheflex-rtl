@@ -1,0 +1,299 @@
+{
+ "architecture": "riscv64",
+ "artifacts": [
+  {
+   "description": "the whole console",
+   "kind": "boot_log",
+   "path": "console.log.gz",
+   "sha256": "56203ab2f9bdfad3e00ed84479aaffbcec4a849027436ae340a1fc9afe184482"
+  },
+  {
+   "description": "the start of the mailbox at the end of the run",
+   "kind": "mailbox_dump",
+   "path": "mailbox.bin.gz",
+   "sha256": "03c4c428dd044bd4ac55642988422c6ba61daf9133d31bc0184fa192a222f9cf"
+  },
+  {
+   "description": "output of the simulator with its CacheFlex counters",
+   "kind": "sim_log",
+   "path": "harness.log.gz",
+   "sha256": "2fe5d1543942725a2f9e52c0df44ffad98c5f1d6bee231bde66b0858a2fcf80e"
+  },
+  {
+   "description": "command line, hashes and times",
+   "kind": "run_record",
+   "path": "run.json",
+   "sha256": "784ecc3acbb8fc66bcb61aa435f4f8c46fce7b93a863aa7a62bc6c2174812fb6"
+  },
+  {
+   "description": "RTL assertions of the run",
+   "kind": "assertion_log",
+   "path": "assertions.log",
+   "sha256": "ef4b0fb65146b0eb2cec1302d012ccb1801f088bd857307d5b36c6635b5ca3ed"
+  },
+  {
+   "description": "functional coverage of the run; no RTL code coverage",
+   "kind": "coverage_log",
+   "path": "coverage.log",
+   "sha256": "b7654c0c5d0c67579ade94dd7ae2fc8ee3fe29265eef89acf1c27fbf8a47de17"
+  },
+  {
+   "description": "kernel messages of the vector context code and the driver",
+   "kind": "driver_log",
+   "path": "driver.log",
+   "sha256": "3b5b615ef0e5dc8229e68d1a80d2ccdb3e84929440ff7ddfa42c5a8a3ee64804"
+  },
+  {
+   "description": "verdicts of module_load, dev, module_unload, uapi",
+   "kind": "uapi_receipt",
+   "path": "uapi.json",
+   "sha256": "3e7e1a9ae694f10a9f20b79041e033b446aced65448b0d1a4ba1819488b036b3"
+  },
+  {
+   "description": "verdicts of rvv_ctx, spm_ctx",
+   "kind": "preemption_receipt",
+   "path": "preemption.json",
+   "sha256": "a2667c7a324c949ff2ec3fa5c41f3eaa98b85681ae4d56906b99e4c654dff28e"
+  }
+ ],
+ "backend_id": "riscv_rvv_cacheflex",
+ "blockers": [
+  {
+   "evidence": "console.log.gz",
+   "next_action": "see the log",
+   "prerequisite": "a run without it",
+   "reason": "the test list did not run to its end"
+  },
+  {
+   "evidence": "console.log.gz",
+   "next_action": "see the log",
+   "prerequisite": "a run without it",
+   "reason": "no orderly power-off"
+  },
+  {
+   "evidence": "console.log.gz",
+   "next_action": "see the log",
+   "prerequisite": "a run without it",
+   "reason": "kern_cf did not end"
+  },
+  {
+   "evidence": "console.log.gz",
+   "next_action": "see the log",
+   "prerequisite": "a run without it",
+   "reason": "spm_ctx did not run"
+  },
+  {
+   "evidence": "console.log.gz",
+   "next_action": "see the log",
+   "prerequisite": "a run without it",
+   "reason": "module_unload did not run"
+  }
+ ],
+ "build_profile": "U50CacheFlexVLEN128",
+ "cell_id": "U50CacheFlexVLEN128/CF/fixed_kernel_mailbox",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "config": {
+  "chipyard_config": "U50CacheFlexVLEN128Config",
+  "clock_hz": null,
+  "l2_ways": 8,
+  "linux": {
+   "boot_mode": "linux_cf_enabled",
+   "cmdline": "earlycon=sbi console=hvc0 rdinit=/init cacheflex.rvv=on",
+   "dram_image_sha256": "e7491277db7a7faa9fc279832a2afee59bd25957452b946f93c9725290d1093d",
+   "driver_sha256": "2116e86950499e589e621be1017330901c4b2923f71fd94315496c8c19060e83",
+   "dtb_sha256": "14f62848a38fb4931e1acc53044ababc59dd4f0236322fd4cf2e8f7fbf402e5b",
+   "elf_sha256": "e11d6010cedb0f2d11cd89eb2279511120bc58bb160294a2fce470125fc4e202",
+   "guest_manifest_sha256": "93b2e8d5135cef4ba4d1c2bc1f1cc237f025ed18c1994c1298730056157450d1",
+   "image_sha256": "db3d56c8290163cb368e93f1c2533c22f78c1199f3bd53a38f28953c0f568b7d",
+   "initramfs_sha256": "b500294d0c1473306a000098e8ed01b153ee68fe8345289950d21b682edde049",
+   "opensbi_sha256": "522832dc33dbeef1ab3ecb756885efaf7a85c3c2cfa17dd0131c98386aa14e0a",
+   "programs_sha256": {
+    "usr/libexec/cacheflex/cf_dev_test": "cdf9d152c11919be49a2ae15c7a0ca29bb04e842c4c268bffd96fd95a121ea74",
+    "usr/libexec/cacheflex/cf_kern_bl_test": "9f27357e9da3957b515b0a8182eda477f94eb6b8ab0c1415e1dacc88b24d6f92",
+    "usr/libexec/cacheflex/cf_kern_cf_test": "29bb8151a9abc422025460eacbfab8c590c3661aa10d1ccb565650ae5938eab6",
+    "usr/libexec/cacheflex/cf_module_test": "93b0b0ed5e0d5a436cfc59c1c6586dcb218ddf995a55a15097c6b88a98f4a08f",
+    "usr/libexec/cacheflex/cf_spmctx_test": "adcc125aac5d387e3a4b1a88f62a4104b050c0269c6f91c3403e80fe5b2d67a2",
+    "usr/libexec/cacheflex/cf_uapi_rvv_test": "54acd8acee937a8dc43311b006610951890a29180be8263eb025f0c44052f878",
+    "usr/libexec/cacheflex/cf_vctx_test": "e11d6010cedb0f2d11cd89eb2279511120bc58bb160294a2fce470125fc4e202"
+   }
+  },
+  "memory_map": "MEM-MAP-1",
+  "spm_ways": 1,
+  "tiling": null
+ },
+ "correctness": {
+  "atol": 0.0,
+  "checksums": {
+   "console_sha256": "ca5488fbb7d476e7dbd52a1d9e57d40dc3c3a7fc105b5fcdfce75da638c7c926"
+  },
+  "failing_elements": 7,
+  "failures": [
+   "the test list did not run to its end",
+   "no orderly power-off",
+   "kern_cf did not end",
+   "spm_ctx did not run",
+   "module_unload did not run",
+   "mailbox: state RUNNING, exit code 0",
+   "simulator: verdict RTL_ASSERT_STORM, 200 RTL assertions"
+  ],
+  "kernel_oracle": [
+   "U50-LNX-04/bl gemm_16x80x64/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=1280 failing=0 nan_inf=0 abs_err=2.345e-04 rel_err=4.819e-04 cold_equals_warm=1 sha256=e0c81ea3204abf8d99e148005153d955da318786a6df3734251c264c2dc183fd",
+   "U50-LNX-04/bl attn_80x1x16/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=144 failing=0 nan_inf=0 abs_err=3.840e-05 rel_err=6.574e-02 cold_equals_warm=1 sha256=2b66d9cee6715ee755c9839fa3921a169ded8f7f508177365f8108313218ee2c",
+   "U50-LNX-04/bl attn_80x1x16_fused/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=144 failing=0 nan_inf=0 abs_err=2.836e-05 rel_err=5.285e-02 cold_equals_warm=1 sha256=8a79cf1d6aa6ed4df364b32bfe53fc247aee43dc5e4b1dc31ce3cbcdc0e07346",
+   "U50-LNX-04/cf gemm_16x80x64/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=1280 failing=0 nan_inf=0 abs_err=2.345e-04 rel_err=4.819e-04 cold_equals_warm=1 sha256=e0c81ea3204abf8d99e148005153d955da318786a6df3734251c264c2dc183fd",
+   "U50-LNX-04/cf gemm_16x80x64/RVV_CF/oracle PASS policy=fp32_widening_or_small_k checked=1280 failing=0 nan_inf=0 abs_err=2.345e-04 rel_err=4.819e-04 cold_equals_warm=1 sha256=e0c81ea3204abf8d99e148005153d955da318786a6df3734251c264c2dc183fd"
+  ],
+  "nan_inf_count": 0,
+  "norm_error": 0.0,
+  "oracle": "the guest programs' own references; a numeric oracle for the FP16 kernels",
+  "rtol": 0.0,
+  "scope": "registers and CSRs, compared bit by bit; the FP16 kernels are judged in the guest, under the policy and with the errors in kernel_oracle",
+  "tolerances": "exact_bitwise",
+  "verdict": "FAIL"
+ },
+ "environment": "rtl_sim",
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/p2/vlen_128/simulator-U50CacheFlexVLEN128Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/boot/full3_bundle/mailbox/linux_cf_enabled/dram.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=8f000000",
+   "+fromhost=8f000008",
+   "+max-cycles=600000000",
+   "+stall=40000000",
+   "+progress=8ff00070",
+   "+dump=8ff00000:98304:mailbox.bin"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/boot/full3_mb128",
+  "end_utc": "2026-12-29T13:28:57Z",
+  "exit_code": 125,
+  "harness_verdict": "RTL_ASSERT_STORM",
+  "rtl_errors": 200,
+  "start_utc": "2026-12-29T00:19:33Z",
+  "timeout_s": 345600
+ },
+ "measurements": {
+  "bandwidth_gbps": null,
+  "categories": {
+   "LINUX_RVV": false,
+   "LINUX_SCALAR_ONLY": false,
+   "PID1": true,
+   "kernel_banner": true
+  },
+  "clock_hz": null,
+  "counters": {
+   "bridge_tlb_flushes": 6460,
+   "bridge_tlb_misses": 7,
+   "l2_bank_stalls": 694,
+   "l2_bus_faults": 0,
+   "l2_bypass_gets": 0,
+   "l2_bypass_puts": 439,
+   "l2_conv_dirty_wb": 111,
+   "l2_conversions": 544,
+   "l2_hit_invals": 378,
+   "l2_hit_reads": 147,
+   "l2_sideband_ops": 8918,
+   "l2_spill_lines": 2,
+   "l2_spm_line_reads": 4034,
+   "l2_spm_line_writes": 1531,
+   "rtl_counter_registers": 26,
+   "spm_alloc": 6,
+   "spm_bridge_ops": 584,
+   "spm_config": 0,
+   "spm_dealloc": 6,
+   "spm_faults": 11,
+   "spm_lsq_ops": 4448,
+   "spm_reads": 2576,
+   "spm_writes": 1288
+  },
+  "counters_note": "read from the RTL's own counters at the end",
+  "cycles": 144573035,
+  "duration_s": 47364.25,
+  "gflops": null,
+  "mailbox": {
+   "exit_code": 0,
+   "log_bytes": 19822,
+   "log_head": 0,
+   "log_tail": 19822,
+   "state": "RUNNING"
+  },
+  "programs": {
+   "dev": "passed",
+   "kern_bl": "passed",
+   "kern_cf": "kern_cf did not end",
+   "module_load": "passed",
+   "rvv_ctx": "passed"
+  },
+  "repetition_index": 0,
+  "roi": "whole program",
+  "sim_khz": 3.052
+ },
+ "note": "The same guest as linux_fixed_kernel_vlen128 with the boot flow of the card (mailbox firmware). cf_vctx_test, kern_bl and cf_dev_test ended with rc=0; the core then stopped in kern_cf, after the RVV_BL attention passes and before any output of the RVV_CF attention. The cause is not known yet. This run was never copied.",
+ "run_id": "p4-linux-fixed_kernel_mailbox-128-20261229T001933Z",
+ "runtime_mode": "linux_guest",
+ "schema_version": "1.0.0",
+ "source_revisions": {
+  "chipyard": "b3186e4a70f01d57d0adfa413661369541add63b",
+  "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
+  "parent": "9204fdcc5a4878a703e3ead6d99ca22f49ba6ace",
+  "patch_hash": "f303c5c71841f92f620a34a74a7e233ac05a204d3efae12475120692386187ee",
+  "patch_note": "patch_hash is the RTL overlay hw/cacheflex/overlay; 3rdparty is unmodified",
+  "rtl_built_at_parent": "5e1ec34f292f56620df9a6921ed1ac9efbd7874f"
+ },
+ "spec_revisions": {
+  "interface_registry_sha256": "52962ad2bf18af50c1bb876b098c299e1ed27cb7762e9e4883d3490c71d3105e",
+  "interface_registry_version": "1.0.0",
+  "specs_sha256": "6517a40027cb818a03a570c089fad1382bd2fed995cf54a906896abe511099f5"
+ },
+ "status": "FAIL",
+ "test_id": "P4-LNX-RVV-BOOT",
+ "timestamp_utc": "2026-12-29T13:28:57Z",
+ "tools": {
+  "compiler": "riscv-tools",
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "simulator": "Verilator 5.026 2024-06-15",
+  "simulator_sha256": "77904d0c5120f6fa166d2e3f01d2300b10e99bae307a41f10b6145542dfc3e97",
+  "vivado_xrt": null
+ },
+ "variant": "CF",
+ "vector": {
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "VLEN_bits": 128,
+  "bus_width_bits": null,
+  "fp16": {
+   "scalar_zfhmin": false,
+   "zvfh_advertised": false
+  },
+  "isa_flags": null,
+  "physical_lanes": null,
+  "vl": null,
+  "vlenb": 16
+ },
+ "workload": {
+  "binary_sha256": "db3d56c8290163cb368e93f1c2533c22f78c1199f3bd53a38f28953c0f568b7d",
+  "description": "Linux with vector context switching (cacheflex.rvv=on) and the test list of linux/rvv",
+  "input_sha256": "e7491277db7a7faa9fc279832a2afee59bd25957452b946f93c9725290d1093d",
+  "layout": null,
+  "output_sha256": "ca5488fbb7d476e7dbd52a1d9e57d40dc3c3a7fc105b5fcdfce75da638c7c926",
+  "precision": null,
+  "seed": null,
+  "shape": {
+   "dims": {
+    "programs": 5
+   },
+   "op": "data_movement"
+  }
+ }
+}

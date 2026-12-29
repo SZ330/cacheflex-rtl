@@ -1,0 +1,279 @@
+{
+ "architecture": "riscv64",
+ "artifacts": [
+  {
+   "description": "the whole console",
+   "kind": "boot_log",
+   "path": "console.log.gz",
+   "sha256": "690227e6f1bb080c948f8db65318072fbfa8635a74733b6829feecb9fe5b873c"
+  },
+  {
+   "description": "output of the simulator with its CacheFlex counters",
+   "kind": "sim_log",
+   "path": "harness.log.gz",
+   "sha256": "d88799b315c326ed818f4c7cb905e381f6031c7df0d541ca88b61df9f0e2717b"
+  },
+  {
+   "description": "command line, hashes and times",
+   "kind": "run_record",
+   "path": "run.json",
+   "sha256": "590938ca748ebce8136bd94f2263054d569bdc0edeeea23519f0e75cea8d8c1d"
+  },
+  {
+   "description": "RTL assertions of the run",
+   "kind": "assertion_log",
+   "path": "assertions.log",
+   "sha256": "ad60803bb19c5a212b0f0eb46d5f23cd2097bb201179e6d3a19aee6a6d14e50f"
+  },
+  {
+   "description": "functional coverage of the run; no RTL code coverage",
+   "kind": "coverage_log",
+   "path": "coverage.log",
+   "sha256": "34215d2688112b4a45132b30b12e792ac87c78a1ca11991ccf5a0fe2d1e53631"
+  },
+  {
+   "description": "kernel messages of the vector context code and the driver",
+   "kind": "driver_log",
+   "path": "driver.log",
+   "sha256": "9a7ab3a87061ee4a1f3b50cfd3710ac9791ce3f71f28f5ce1ccd0dee69f6c607"
+  },
+  {
+   "description": "verdicts of module_load, dev, module_unload, uapi",
+   "kind": "uapi_receipt",
+   "path": "uapi.json",
+   "sha256": "ca28dafb802121545794ac5aeba5c633784ab4e1427340b94c46feed991544dc"
+  },
+  {
+   "description": "verdicts of rvv_ctx, spm_ctx",
+   "kind": "preemption_receipt",
+   "path": "preemption.json",
+   "sha256": "5788b15a1c5ad10db85937d92341dfc3b464aaee9a9f002715bfbb283def6c3e"
+  }
+ ],
+ "backend_id": "riscv_rvv_baseline",
+ "blockers": [
+  {
+   "evidence": "console.log.gz",
+   "next_action": "see the log",
+   "prerequisite": "a run without it",
+   "reason": "the test list did not run to its end"
+  },
+  {
+   "evidence": "console.log.gz",
+   "next_action": "see the log",
+   "prerequisite": "a run without it",
+   "reason": "no orderly power-off"
+  },
+  {
+   "evidence": "console.log.gz",
+   "next_action": "see the log",
+   "prerequisite": "a run without it",
+   "reason": "rvv_ctx did not end"
+  },
+  {
+   "evidence": "console.log.gz",
+   "next_action": "see the log",
+   "prerequisite": "a run without it",
+   "reason": "kern_bl did not run"
+  },
+  {
+   "evidence": "console.log.gz",
+   "next_action": "see the log",
+   "prerequisite": "a run without it",
+   "reason": "module_load did not run"
+  }
+ ],
+ "build_profile": "U50CacheFlexVLEN256",
+ "cell_id": "U50CacheFlexVLEN256/CF-OFF/vstart_kernel",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "config": {
+  "chipyard_config": "U50CacheFlexVLEN256Config",
+  "clock_hz": null,
+  "l2_ways": 8,
+  "linux": {
+   "boot_mode": "linux_cf_enabled",
+   "cmdline": "earlycon=sbi console=hvc0 rdinit=/init cacheflex.rvv=on",
+   "dram_image_sha256": "ca5a485b5a532f29258d30fe9b01f877a0dc06cabb7ab4587b27f1dc40d3a5e8",
+   "driver_sha256": "2116e86950499e589e621be1017330901c4b2923f71fd94315496c8c19060e83",
+   "dtb_sha256": "14f62848a38fb4931e1acc53044ababc59dd4f0236322fd4cf2e8f7fbf402e5b",
+   "elf_sha256": "e11d6010cedb0f2d11cd89eb2279511120bc58bb160294a2fce470125fc4e202",
+   "guest_manifest_sha256": "c5a51bff9a7dd7f2bd9afdf79ed3fc654f6795cd08c1596f999f15b2a29a2a0c",
+   "image_sha256": "3315d1e26c22f499b1af456b18fd6d64e14520e12cb124b6a7dd953d01c596c9",
+   "initramfs_sha256": "b500294d0c1473306a000098e8ed01b153ee68fe8345289950d21b682edde049",
+   "opensbi_sha256": "484e4aafdcb813de324161b448b89a3429749ee580c1f7d601fba752a2c3a0f7",
+   "programs_sha256": {
+    "usr/libexec/cacheflex/cf_dev_test": "cdf9d152c11919be49a2ae15c7a0ca29bb04e842c4c268bffd96fd95a121ea74",
+    "usr/libexec/cacheflex/cf_kern_bl_test": "9f27357e9da3957b515b0a8182eda477f94eb6b8ab0c1415e1dacc88b24d6f92",
+    "usr/libexec/cacheflex/cf_kern_cf_test": "29bb8151a9abc422025460eacbfab8c590c3661aa10d1ccb565650ae5938eab6",
+    "usr/libexec/cacheflex/cf_module_test": "93b0b0ed5e0d5a436cfc59c1c6586dcb218ddf995a55a15097c6b88a98f4a08f",
+    "usr/libexec/cacheflex/cf_spmctx_test": "adcc125aac5d387e3a4b1a88f62a4104b050c0269c6f91c3403e80fe5b2d67a2",
+    "usr/libexec/cacheflex/cf_uapi_rvv_test": "54acd8acee937a8dc43311b006610951890a29180be8263eb025f0c44052f878",
+    "usr/libexec/cacheflex/cf_vctx_test": "e11d6010cedb0f2d11cd89eb2279511120bc58bb160294a2fce470125fc4e202"
+   }
+  },
+  "memory_map": "MEM-MAP-1",
+  "spm_ways": 0,
+  "tiling": null
+ },
+ "correctness": {
+  "atol": 0.0,
+  "checksums": {
+   "console_sha256": "fc73c8e4948edeb07a35dbf17acbe5c58a3517a0442cb957e16089790d0c5123"
+  },
+  "failing_elements": 10,
+  "failures": [
+   "the test list did not run to its end",
+   "no orderly power-off",
+   "rvv_ctx did not end",
+   "kern_bl did not run",
+   "module_load did not run",
+   "dev did not run",
+   "kern_cf did not run",
+   "spm_ctx did not run",
+   "module_unload did not run",
+   "simulator: verdict RTL_ASSERT_STORM, 200 RTL assertions"
+  ],
+  "kernel_oracle": [],
+  "nan_inf_count": 0,
+  "norm_error": 0.0,
+  "oracle": "the guest programs' own references; a numeric oracle for the FP16 kernels",
+  "rtol": 0.0,
+  "scope": "registers and CSRs, compared bit by bit; the FP16 kernels are judged in the guest, under the policy and with the errors in kernel_oracle",
+  "tolerances": "exact_bitwise",
+  "verdict": "FAIL"
+ },
+ "environment": "rtl_sim",
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/p2/vlen_256/simulator-U50CacheFlexVLEN256Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/boot/full2_bundle/rtl/linux_cf_enabled/dram.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=80020b90",
+   "+fromhost=80020b88",
+   "+max-cycles=600000000",
+   "+stall=5000000"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/boot/full2_v256",
+  "end_utc": "2026-12-28T23:33:17Z",
+  "exit_code": 125,
+  "harness_verdict": "RTL_ASSERT_STORM",
+  "rtl_errors": 200,
+  "start_utc": "2026-12-28T15:30:29Z",
+  "timeout_s": 345600
+ },
+ "measurements": {
+  "bandwidth_gbps": null,
+  "categories": {
+   "LINUX_CF_PREEMPTIVE": false,
+   "LINUX_CF_SINGLE_TASK": false,
+   "LINUX_RVV": false,
+   "LINUX_SCALAR_ONLY": false,
+   "PID1": true,
+   "kernel_banner": true
+  },
+  "clock_hz": null,
+  "counters": {
+   "bridge_tlb_flushes": 4449,
+   "bridge_tlb_misses": 0,
+   "l2_bank_stalls": 0,
+   "l2_bus_faults": 0,
+   "l2_bypass_gets": 0,
+   "l2_bypass_puts": 0,
+   "l2_conv_dirty_wb": 0,
+   "l2_conversions": 0,
+   "l2_hit_invals": 0,
+   "l2_hit_reads": 0,
+   "l2_sideband_ops": 0,
+   "l2_spill_lines": 0,
+   "l2_spm_line_reads": 0,
+   "l2_spm_line_writes": 0,
+   "rtl_counter_registers": 26,
+   "spm_alloc": 0,
+   "spm_bridge_ops": 0,
+   "spm_config": 0,
+   "spm_dealloc": 0,
+   "spm_faults": 0,
+   "spm_lsq_ops": 0,
+   "spm_reads": 0,
+   "spm_writes": 0
+  },
+  "counters_note": "read from the RTL's own counters at the end",
+  "cycles": 74952112,
+  "duration_s": 28967.46,
+  "gflops": null,
+  "programs": {
+   "rvv_ctx": "rvv_ctx did not end"
+  },
+  "repetition_index": 0,
+  "roi": "whole program",
+  "sim_khz": 2.587
+ },
+ "note": "Kernel with linux/rvv/patches/0005 only (vector unit still on in kernel code). The core stops in the phase forced_preemption; the README describes the recorded cause. During this run a debugger injected a handler that forks stopped copies of the simulator (for replays) with a private copy of the simulated DRAM; the simulated machine itself was not changed.",
+ "run_id": "p4-linux-vstart_kernel-256-20261228T153029Z",
+ "runtime_mode": "linux_guest",
+ "schema_version": "1.0.0",
+ "source_revisions": {
+  "chipyard": "b3186e4a70f01d57d0adfa413661369541add63b",
+  "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
+  "parent": "13c16c55815a29beab80bec8132d07fa96214b4e",
+  "patch_hash": "f303c5c71841f92f620a34a74a7e233ac05a204d3efae12475120692386187ee",
+  "patch_note": "patch_hash is the RTL overlay hw/cacheflex/overlay; 3rdparty is unmodified",
+  "rtl_built_at_parent": "0785830f5aa5f573ee96467a787407887f3c1533"
+ },
+ "spec_revisions": {
+  "interface_registry_sha256": "4d5fef7d86485e25e904103452fd773c357911100544530b2b1c0e4d871f57b8",
+  "interface_registry_version": "1.0.0",
+  "specs_sha256": "6517a40027cb818a03a570c089fad1382bd2fed995cf54a906896abe511099f5"
+ },
+ "status": "FAIL",
+ "test_id": "P4-LNX-RVV-BOOT",
+ "timestamp_utc": "2026-12-28T23:33:17Z",
+ "tools": {
+  "compiler": "riscv-tools",
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "simulator": "Verilator 5.026 2024-06-15",
+  "simulator_sha256": "00583579cc4f57e015013b7315fa06b6f3c51f0f590e05eeaf8ab21b633371f7",
+  "vivado_xrt": null
+ },
+ "variant": "CF-OFF",
+ "vector": {
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "VLEN_bits": 256,
+  "bus_width_bits": null,
+  "fp16": {
+   "scalar_zfhmin": false,
+   "zvfh_advertised": false
+  },
+  "isa_flags": null,
+  "physical_lanes": null,
+  "vl": null,
+  "vlenb": 32
+ },
+ "workload": {
+  "binary_sha256": "3315d1e26c22f499b1af456b18fd6d64e14520e12cb124b6a7dd953d01c596c9",
+  "description": "Linux with vector context switching (cacheflex.rvv=on) and the test list of linux/rvv",
+  "input_sha256": "ca5a485b5a532f29258d30fe9b01f877a0dc06cabb7ab4587b27f1dc40d3a5e8",
+  "layout": null,
+  "output_sha256": "fc73c8e4948edeb07a35dbf17acbe5c58a3517a0442cb957e16089790d0c5123",
+  "precision": null,
+  "seed": null,
+  "shape": {
+   "dims": {
+    "programs": 1
+   },
+   "op": "data_movement"
+  }
+ }
+}

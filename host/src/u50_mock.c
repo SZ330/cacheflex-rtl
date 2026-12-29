@@ -30,7 +30,7 @@
 #include "u50_mock_guest.h"
 
 #define MOCK_STATE_MAGIC 0x4B434F4Du /* "MOCK" */
-#define MOCK_STATE_VERSION 6u
+#define MOCK_STATE_VERSION 7u
 #define MOCK_DRAIN_BOUND 65536u /* DRAIN_CYCLES of cf_u50_hreg_ctrl.sv */
 #define MOCK_N_COUNTERS 4
 
@@ -44,6 +44,9 @@ typedef struct mock_guest {
     uint64_t progress;  /* forward-progress cycles (drives HEARTBEAT) */
     uint64_t text_done; /* console bytes emitted */
     uint64_t bridge_ops, lsq_ops;
+    /* HANDOFF: the block published last; half: only its first line has reached HBM */
+    u50_ho_block_t ho;
+    uint32_t ho_half;
 } mock_guest_t;
 
 typedef struct mock_regs {
@@ -392,6 +395,64 @@ static void guest_finish(mock_dev_t *m) {
     }
 }
 
+/* ---- HANDOFF: the guest's half of u50_handoff.h, with one fault if the program asks for it ---- */
+#define HO_GPA(off) (CF_MM_HOST_SHARED_BASE + (uint64_t)(off))
+
+static void ho_publish(mock_dev_t *m, uint32_t state, uint32_t round) {
+    mock_guest_t *g = &m->r.g;
+    g->ho.magic = U50_HO_GUEST_MAGIC, g->ho.version = U50_HO_VERSION;
+    g->ho.state = state, g->ho.round = round, g->ho.bytes = u50_ho_bytes(round);
+    g->ho.sum = 0;
+    g->ho.sum = u50_ho_sum(&g->ho);
+    g->ho_half = g->arg == U50_MG_HO_TORN;
+    mem_write(m, HO_GPA(U50_HO_GUEST_CTL), &g->ho, g->ho_half ? U50_HO_LINE : sizeof(g->ho));
+}
+
+static void ho_sha(const uint8_t *p, uint32_t n, uint8_t out[32]) {
+    u50_sha256_t s;
+    u50_sha256_init(&s);
+    u50_sha256_update(&s, p, n);
+    u50_sha256_final(&s, out);
+}
+
+static void ho_answer(mock_dev_t *m, uint32_t round) {
+    mock_guest_t *g = &m->r.g;
+    const uint32_t fault = round == 2 ? g->arg : 0, bytes = u50_ho_bytes(round);
+    uint8_t *p = (uint8_t *)malloc(bytes);
+    if (!p) abort();
+    mem_read(m, HO_GPA(U50_HO_H2G), p, bytes);
+    if (fault == U50_MG_HO_STALE) p[bytes - 1] ^= 1;
+    ho_sha(p, bytes, g->ho.h2g_sha);
+    for (uint32_t i = 0; i < bytes / 4; i++) u50_wr32le(p + 4 * i, u50_ho_reply(u50_rd32le(p + 4 * i), i, round));
+    if (fault == U50_MG_HO_WRONG) p[bytes / 2] ^= 1;
+    ho_sha(p, bytes, g->ho.g2h_sha);
+    mem_write(m, HO_GPA(U50_HO_G2H), p, fault == U50_MG_HO_UNCLEAN ? bytes - U50_HO_LINE : bytes);
+    if (fault == U50_MG_HO_GUARD) mem_write(m, HO_GPA(u50_ho_guard(3)) + 8, p, 4);
+    free(p);
+    g->ho.stale = u50_ho_warm(round) && g->arg != U50_MG_HO_COLD ? bytes / U50_HO_LINE : 0;
+    ho_publish(m, fault == U50_MG_HO_GIVES_UP ? U50_HO_GUEST_FAIL : U50_HO_REPLY, round);
+}
+
+static void ho_step(mock_dev_t *m) {
+    mock_guest_t *g = &m->r.g;
+    u50_ho_block_t h;
+    if (g->ho_half) {
+        g->ho_half = 0;
+        mem_write(m, HO_GPA(U50_HO_GUEST_CTL), &g->ho, sizeof(g->ho));
+        return;
+    }
+    mem_read(m, HO_GPA(U50_HO_HOST_CTL), &h, sizeof(h));
+    if (h.magic != U50_HO_HOST_MAGIC || h.sum != u50_ho_sum(&h)) return;
+    if (h.state == U50_HO_ABORT || g->ho.state == U50_HO_BYE || g->ho.state == U50_HO_GUEST_FAIL) guest_done(m, 0);
+    else if (h.state == U50_HO_READY && !g->ho.state) ho_publish(m, U50_HO_OFFER, 1);
+    else if (h.state == U50_HO_DATA && g->ho.state == U50_HO_OFFER && h.round == g->ho.round) ho_answer(m, h.round);
+    else if (h.state == U50_HO_ACK && g->ho.state == U50_HO_REPLY && h.round == g->ho.round) {
+        if (g->arg == U50_MG_HO_EARLY) guest_done(m, 0);
+        else if (h.round == h.rounds) ho_publish(m, U50_HO_BYE, h.round);
+        else ho_publish(m, U50_HO_OFFER, h.round + (h.round == 1 && g->arg == U50_MG_HO_ORDER ? 2 : 1));
+    }
+}
+
 static void advance(mock_dev_t *m, uint64_t n) {
     mock_regs_t *r = &m->r;
     if (r->removed) return;
@@ -413,6 +474,10 @@ static void advance(mock_dev_t *m, uint64_t n) {
     g->elapsed += n;
     int watchdog = r->timeout_cycles && !r->ignore_watchdog;
     uint64_t limit = watchdog ? r->timeout_cycles : UINT64_MAX;
+    if (g->op == U50_MG_OP_HANDOFF && g->elapsed <= limit) {
+        ho_step(m);
+        if (!g->active || !(r->status & CF_HREG_STATUS_BUSY)) return;
+    }
     if (g->op == U50_MG_OP_CONSOLE && !g->hang) {
         uint64_t t = g->elapsed < limit ? g->elapsed : limit;
         uint64_t upto = t / 50; /* 50 cycles per console byte */

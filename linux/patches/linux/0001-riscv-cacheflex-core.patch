@@ -1,0 +1,1209 @@
+From: CacheFlex Phase-3 Linux <cacheflex@build-host>
+Subject: [PATCH] riscv: CacheFlex guest-kernel core (OSK-001..020, LNX-015..022, LNX-OVL-01)
+
+Applies to FireMarshal boards/default/linux @ 71bece669db27e8c5bf1b6e25780bab194d23103
+(Linux 6.2.0 + FireMarshal RoCC/timebase/fence patches); applied out of tree by
+linux/scripts/bundle.py (the read-only submodule is never modified).
+
+- head.S: record the non-UEFI handoff (a0 hart, a1 DTB, satp, sstatus) for LNX-T01.
+- asm/cacheflex{,_core}.h, kernel/cacheflex.c: per-thread SPM descriptor in
+  thread_struct; hardware discovery (sz330,cacheflex DT node AND a readable
+  spm_status CSR, probed under an extable fixup) gating cacheflex_hw_key; the
+  OSK-012..017 context-switch save/restore at switch_to; exec/fork/exit teardown;
+  /sys/kernel/cacheflex feature report and counters; an exec notifier chain so
+  /dev/cacheflex discards a process's handles at exec (ABI-LNX-03).
+- entry.S/traps.c: excp_vect_table[24] -> do_trap_spm_fault (64-bit stval decode,
+  per-task latch, SIGBUS/SIGSEGV with si_addr = stval; never do_trap_unknown).
+- kernel/cacheflex_vector.c, traps.c, signal.c, process.c: lazy RVV user context
+  (v0-v31, vl, vtype, vstart, vcsr) behind cacheflex_rvv_key: first-use trap,
+  switch save/restore, fork copy, exec drop, release free, signal-frame save and
+  rt_sigreturn restore.  Off unless V is advertised or cacheflex.rvv=on is given.
+
+With CacheFlex absent and RVV off both static keys stay disabled: the switch hook
+is two NOP jumps and the kernel executes zero SPM operations (LNX-T15).
+---
+diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
+index b463c69f2..3cc5eebbc 100644
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -462,6 +462,29 @@ config RISCV_ROCC
+ 	help
+ 	  Say N here if you want to disable all non-standard custom instructions
+ 
++config RISCV_CACHEFLEX
++	bool "SZ330 CacheFlex SPM support (OSK-001..020, LNX-015..022)"
++	depends on 64BIT && MMU
++	default n
++	help
++	  Per-task CacheFlex SPM context (spm_ctl/base/bound/backing_ptr),
++	  cause-24 spm_fault delivery, boot handoff evidence and the hooks the
++	  /dev/cacheflex driver needs.  Every SPM operation is behind a static
++	  key that is enabled only when the device tree describes CacheFlex
++	  hardware and its spm_status CSR is readable, so normal-L2 and
++	  CacheFlex-disabled systems execute zero SPM operations.
++
++config RISCV_CACHEFLEX_RVV
++	bool "Lazy RVV context save/restore (capability gated)"
++	depends on RISCV_CACHEFLEX
++	default n
++	help
++	  Lazy first-use RVV state (v0-v31, vl, vtype, vstart, vcsr) with
++	  save/restore on context switch, fork, exec and signal delivery.
++	  Off unless the device tree advertises V or cacheflex.rvv=on is
++	  given (diagnostic): Linux stays LINUX_SCALAR_ONLY until precise
++	  RVV traps are qualified on the target.
++
+ endmenu # "Platform type"
+ 
+ menu "Kernel features"
+diff --git a/arch/riscv/include/asm/cacheflex.h b/arch/riscv/include/asm/cacheflex.h
+new file mode 100644
+index 000000000..48345448b
+--- /dev/null
++++ b/arch/riscv/include/asm/cacheflex.h
+@@ -0,0 +1,108 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * SZ330 CacheFlex guest-kernel core (OS_LINUX_SPEC.md OSK-001..020, LNX-015..022).
++ *
++ * Constants mirror contracts/generated/cacheflex_isa.h (registry v1.0.0); the
++ * project test tests/linux checks they stay identical.  Every SPM operation and
++ * every RVV state operation sits behind a static key that is off unless the
++ * hardware is described and probed (CacheFlex) or Linux RVV is enabled, so a
++ * normal-L2 or CacheFlex-disabled system executes zero SPM operations.
++ */
++#ifndef _ASM_RISCV_CACHEFLEX_H
++#define _ASM_RISCV_CACHEFLEX_H
++
++#include <linux/bits.h>
++
++#define CF_CSR_SPM_CTL			0x5c0
++#define CF_CSR_SPM_BASE			0x5c1
++#define CF_CSR_SPM_BOUND		0x5c2
++#define CF_CSR_SPM_BACKING_PTR		0x5c3
++#define CF_CSR_SPM_STATUS		0x5c4
++#define CF_EXC_SPM_FAULT		24
++
++#define CF_SPM_CTL_ENABLE		BIT_ULL(0)
++#define CF_SPM_CTL_ACTIVE_WAYS_SHIFT	1
++#define CF_SPM_CTL_PRESERVE_DEFAULT	BIT_ULL(9)
++#define CF_SPM_CTL_OWNER_SHIFT		16
++#define CF_SPM_CTL_OWNER_MASK		(0xffffULL << CF_SPM_CTL_OWNER_SHIFT)
++#define CF_SPM_CTL_FAULTS_SHIFT		32
++#define CF_SPM_CTL_FAULTS_MASK		(0xffULL << CF_SPM_CTL_FAULTS_SHIFT)
++#define CF_SPM_CTL_SW_FIELDS		(CF_SPM_CTL_ENABLE | CF_SPM_CTL_PRESERVE_DEFAULT | CF_SPM_CTL_OWNER_MASK)
++#define CF_SPM_DEALLOC_PRESERVE		BIT_ULL(8)
++
++#define CF_SPM_STATUS_VLENB(s)		((u32)((s) & 0xffff))
++#define CF_SPM_STATUS_MAX_WAYS(s)	((u32)(((s) >> 16) & 0xff))
++#define CF_SPM_STATUS_ACTIVE_WAYS(s)	((u32)(((s) >> 24) & 0xff))
++#define CF_SPM_STATUS_PENDING(s)	((u32)(((s) >> 32) & 0xff))
++#define CF_SPM_STATUS_ISA_VER(s)	((u32)(((s) >> 40) & 0xffff))
++
++/* stval layout of cause 24 (exceptions.spm_fault.tval_layout) */
++#define CF_STVAL_SUBCODE(t)		((u32)((t) >> 56))
++#define CF_STVAL_OP_ID(t)		((u32)(((t) >> 52) & 0xf))
++#define CF_STVAL_OPERAND(t)		((t) & ((1ULL << 48) - 1))
++#define CF_FAULT_BOUNDS			1
++#define CF_FAULT_ALIGN			2
++#define CF_FAULT_OWNER_DISABLED		3
++#define CF_FAULT_ILLEGAL_BITMAP		4
++#define CF_FAULT_BACKING_PMP_WRAP	5
++#define CF_FAULT_BUS_DENIED_CORRUPT	6
++#define CF_FAULT_CAPACITY_BUSY		7
++#define CF_FAULT_BRIDGE_XLATE		8
++
++#define CF_THREAD_ACTIVE		BIT(0)	/* owns SPM ways */
++#define CF_THREAD_SPILLED		BIT(1)	/* ways spilled to backing */
++#define CF_THREAD_PRESERVE		BIT(2)	/* preserve policy */
++
++#ifndef __ASSEMBLY__
++#include <linux/types.h>
++
++struct task_struct;
++struct pt_regs;
++
++/*
++ * Per-thread SPM descriptor (OSK-004..008): ABI version, way bitmap, window,
++ * owner generation, backing buffer, policy, pending bridges, latched faults and
++ * the last synchronous spm_fault (cause 24) the thread took.
++ */
++struct cacheflex_thread {
++	u64 ctl;		/* saved ENABLE | PRESERVE_DEFAULT | OWNER_ID only */
++	u64 base;
++	u64 bound;
++	u64 backing_ptr;
++	u64 backing_size;
++	u64 way_mask;		/* from the descriptor, never from ACTIVE_WAYS */
++	u32 owner_gen;
++	u32 abi_version;
++	u32 flags;
++	u32 latched_faults;
++	u64 pending_bridges;
++	u64 fault_stval;
++	u64 fault_sepc;
++	u64 fault_count;
++	void *vstate;		/* lazily allocated RVV state (CONFIG_RISCV_CACHEFLEX_RVV) */
++};
++
++#ifdef CONFIG_RISCV_CACHEFLEX
++void cacheflex_flush_thread(void);
++int cacheflex_dup_thread(struct task_struct *dst, struct task_struct *src);
++void cacheflex_release_thread(struct task_struct *tsk);
++void cacheflex_handle_spm_fault(struct pt_regs *regs);
++#else
++static inline void cacheflex_flush_thread(void) { }
++static inline int cacheflex_dup_thread(struct task_struct *d, struct task_struct *s) { return 0; }
++static inline void cacheflex_release_thread(struct task_struct *t) { }
++#endif
++
++#ifdef CONFIG_RISCV_CACHEFLEX_RVV
++#define CF_V_SIGMAGIC	0x53565643u	/* "CVVS" in sc_fpregs.q.reserved[0] */
++bool cacheflex_vector_first_use(struct pt_regs *regs);
++size_t cacheflex_v_sigframe_size(void);
++long cacheflex_v_save_sigframe(struct pt_regs *regs, void __user *ctx, size_t size);
++long cacheflex_v_restore_sigframe(struct pt_regs *regs, void __user *ctx, size_t size);
++#else
++static inline bool cacheflex_vector_first_use(struct pt_regs *regs) { return false; }
++static inline size_t cacheflex_v_sigframe_size(void) { return 0; }
++#endif
++
++#endif /* __ASSEMBLY__ */
++#endif /* _ASM_RISCV_CACHEFLEX_H */
+diff --git a/arch/riscv/include/asm/cacheflex_core.h b/arch/riscv/include/asm/cacheflex_core.h
+new file mode 100644
+index 000000000..25611f7a7
+--- /dev/null
++++ b/arch/riscv/include/asm/cacheflex_core.h
+@@ -0,0 +1,69 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * CacheFlex core state shared by the context-switch hook, the core and the
++ * /dev/cacheflex driver: static keys, hardware discovery, counters.
++ */
++#ifndef _ASM_RISCV_CACHEFLEX_CORE_H
++#define _ASM_RISCV_CACHEFLEX_CORE_H
++
++#include <asm/cacheflex.h>
++
++#ifdef CONFIG_RISCV_CACHEFLEX
++#include <linux/jump_label.h>
++#include <linux/atomic.h>
++
++DECLARE_STATIC_KEY_FALSE(cacheflex_hw_key);
++DECLARE_STATIC_KEY_FALSE(cacheflex_rvv_key);
++
++struct cacheflex_hw_info {
++	bool present;		/* sz330,cacheflex described AND spm_status readable */
++	bool dt_node;
++	u64 spm_status;
++	u32 vlenb;		/* hardware vlenb (kernel probe), 0 if no V */
++	u32 max_l2_ways;
++	u32 l2_sets;
++	u32 isa_version;
++	const char *reason;
++};
++extern struct cacheflex_hw_info cacheflex_hw;
++
++struct cacheflex_counters {
++	atomic64_t ctx_save, ctx_restore, spill, fill, spm_trap;
++	atomic64_t vstate_first_use, vstate_save, vstate_restore, vstate_sig_save, vstate_sig_restore;
++	atomic64_t exec_flush, fork_copy, task_release, spm_ops;
++};
++extern struct cacheflex_counters cacheflex_cnt;
++extern unsigned long cacheflex_boot_handoff[4];
++
++void __cacheflex_spm_switch(struct task_struct *prev, struct task_struct *next);
++const char *cacheflex_boot_mode(void);
++u32 cacheflex_hw_vlenb(void);
++struct notifier_block;
++int cacheflex_register_exec_notifier(struct notifier_block *nb);
++int cacheflex_unregister_exec_notifier(struct notifier_block *nb);
++
++#ifdef CONFIG_RISCV_CACHEFLEX_RVV
++void cacheflex_vstate_switch(struct task_struct *prev, struct task_struct *next);
++void cacheflex_vstate_free(struct task_struct *tsk);
++int cacheflex_vstate_dup(struct task_struct *dst, struct task_struct *src);
++void cacheflex_vstate_flush(void);
++bool cacheflex_rvv_enabled(void);
++#else
++static inline bool cacheflex_rvv_enabled(void) { return false; }
++#endif
++
++/* Context-switch hook (OSK-012..017): with both keys off this is two NOP jumps. */
++static __always_inline void cacheflex_switch_to(struct task_struct *prev, struct task_struct *next)
++{
++#ifdef CONFIG_RISCV_CACHEFLEX_RVV
++	if (static_branch_unlikely(&cacheflex_rvv_key))
++		cacheflex_vstate_switch(prev, next);
++#endif
++	if (static_branch_unlikely(&cacheflex_hw_key))
++		__cacheflex_spm_switch(prev, next);
++}
++#else
++static inline void cacheflex_switch_to(struct task_struct *p, struct task_struct *n) { }
++#endif
++
++#endif /* _ASM_RISCV_CACHEFLEX_CORE_H */
+diff --git a/arch/riscv/include/asm/processor.h b/arch/riscv/include/asm/processor.h
+index 94a0590c6..ca1c5e63b 100644
+--- a/arch/riscv/include/asm/processor.h
++++ b/arch/riscv/include/asm/processor.h
+@@ -11,6 +11,7 @@
+ #include <vdso/processor.h>
+ 
+ #include <asm/ptrace.h>
++#include <asm/cacheflex.h>
+ 
+ /*
+  * This decides where the kernel will search for a free chunk of vm
+@@ -39,6 +40,9 @@ struct thread_struct {
+ 	unsigned long s[12];	/* s[0]: frame pointer */
+ 	struct __riscv_d_ext_state fstate;
+ 	unsigned long bad_cause;
++#ifdef CONFIG_RISCV_CACHEFLEX
++	struct cacheflex_thread cf;	/* SPM descriptor + RVV state (OSK-004..008) */
++#endif
+ };
+ 
+ /* Whitelist the fstate from the task_struct for hardened usercopy */
+diff --git a/arch/riscv/include/asm/switch_to.h b/arch/riscv/include/asm/switch_to.h
+index 11463489f..24cefd691 100644
+--- a/arch/riscv/include/asm/switch_to.h
++++ b/arch/riscv/include/asm/switch_to.h
+@@ -12,6 +12,7 @@
+ #include <asm/processor.h>
+ #include <asm/ptrace.h>
+ #include <asm/csr.h>
++#include <asm/cacheflex_core.h>
+ 
+ #ifdef CONFIG_FPU
+ extern void __fstate_save(struct task_struct *save_to);
+@@ -77,6 +78,7 @@ do {							\
+ 	struct task_struct *__next = (next);		\
+ 	if (has_fpu())					\
+ 		__switch_to_aux(__prev, __next);	\
++	cacheflex_switch_to(__prev, __next);		\
+ 	((last) = __switch_to(__prev, __next));		\
+ } while (0)
+ 
+diff --git a/arch/riscv/kernel/Makefile b/arch/riscv/kernel/Makefile
+index 4cf303a77..33917a41e 100644
+--- a/arch/riscv/kernel/Makefile
++++ b/arch/riscv/kernel/Makefile
+@@ -38,6 +38,8 @@ obj-y	+= cpufeature.o
+ obj-y	+= entry.o
+ obj-y	+= irq.o
+ obj-y	+= process.o
++obj-$(CONFIG_RISCV_CACHEFLEX)	+= cacheflex.o
++obj-$(CONFIG_RISCV_CACHEFLEX_RVV)	+= cacheflex_vector.o
+ obj-y	+= ptrace.o
+ obj-y	+= reset.o
+ obj-y	+= setup.o
+diff --git a/arch/riscv/kernel/cacheflex.c b/arch/riscv/kernel/cacheflex.c
+new file mode 100644
+index 000000000..4a1d7ad11
+--- /dev/null
++++ b/arch/riscv/kernel/cacheflex.c
+@@ -0,0 +1,361 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * SZ330 CacheFlex guest-kernel core (OS_LINUX_SPEC.md OSK-001..020, LNX-015..022,
++ * LNX-OVL-01).
++ *
++ *  - LNX-T01 boot handoff evidence (a0 hart, a1 DTB, satp, sstatus as received);
++ *  - hardware discovery: CacheFlex is present only if the device tree has a
++ *    "sz330,cacheflex" node AND its spm_status CSR is readable (probed under an
++ *    exception-table fixup); only then is cacheflex_hw_key enabled, so normal-L2 /
++ *    CacheFlex-disabled kernels execute zero SPM operations;
++ *  - per-thread SPM descriptor save/restore at the legal context-switch boundary
++ *    (OSK-012..017: drain, save, retain owner-tagged ways, restore incoming owner);
++ *  - exec / fork / exit teardown of the descriptor;
++ *  - cause-24 spm_fault delivery (do_trap_spm_fault: 64-bit stval decode, per-task
++ *    latch, SIGBUS/SIGSEGV, never do_trap_unknown, never an oops);
++ *  - /sys/kernel/cacheflex observability (feature report and counters, no data).
++ */
++#include <linux/init.h>
++#include <linux/kernel.h>
++#include <linux/export.h>
++#include <linux/kobject.h>
++#include <linux/notifier.h>
++#include <linux/of.h>
++#include <linux/printk.h>
++#include <linux/sched.h>
++#include <linux/sched/signal.h>
++#include <linux/sched/task_stack.h>
++#include <linux/sysfs.h>
++#include <asm/asm-extable.h>
++#include <asm/bug.h>
++#include <asm/extable.h>
++#include <asm/cacheflex_core.h>
++#include <asm/csr.h>
++#include <asm/processor.h>
++#include <asm/ptrace.h>
++
++unsigned long cacheflex_boot_handoff[4] __section(".data");
++
++DEFINE_STATIC_KEY_FALSE(cacheflex_hw_key);
++EXPORT_SYMBOL_GPL(cacheflex_hw_key);
++DEFINE_STATIC_KEY_FALSE(cacheflex_rvv_key);
++EXPORT_SYMBOL_GPL(cacheflex_rvv_key);
++
++struct cacheflex_hw_info cacheflex_hw = { .reason = "not probed" };
++EXPORT_SYMBOL_GPL(cacheflex_hw);
++struct cacheflex_counters cacheflex_cnt;
++EXPORT_SYMBOL_GPL(cacheflex_cnt);
++
++#define CF_DRAIN_SPINS	1000000
++
++static const char *cf_boot_mode = "unknown";
++
++const char *cacheflex_boot_mode(void)
++{
++	return cf_boot_mode;
++}
++EXPORT_SYMBOL_GPL(cacheflex_boot_mode);
++
++u32 cacheflex_hw_vlenb(void)
++{
++	return cacheflex_hw.vlenb;
++}
++EXPORT_SYMBOL_GPL(cacheflex_hw_vlenb);
++
++/*
++ * exec notification for /dev/cacheflex: handles are released (discard) when their
++ * owning process execs, even if the descriptor survives exec (ABI-LNX-03)
++ */
++static BLOCKING_NOTIFIER_HEAD(cacheflex_exec_chain);
++
++int cacheflex_register_exec_notifier(struct notifier_block *nb)
++{
++	return blocking_notifier_chain_register(&cacheflex_exec_chain, nb);
++}
++EXPORT_SYMBOL_GPL(cacheflex_register_exec_notifier);
++
++int cacheflex_unregister_exec_notifier(struct notifier_block *nb)
++{
++	return blocking_notifier_chain_unregister(&cacheflex_exec_chain, nb);
++}
++EXPORT_SYMBOL_GPL(cacheflex_unregister_exec_notifier);
++
++/* spm_status read that survives an illegal-instruction trap (no CacheFlex CSRs) */
++static int cf_read_spm_status_safe(u64 *val)
++{
++	unsigned long v = 0;
++	int err = 0;
++
++	asm volatile("1:	csrr %[v], %[csr]\n"
++		     "2:\n"
++		     _ASM_EXTABLE_UACCESS_ERR_ZERO(1b, 2b, %[err], %[v])
++		     : [v] "+r" (v), [err] "+r" (err)
++		     : [csr] "i" (CF_CSR_SPM_STATUS)
++		     : "memory");
++	*val = v;
++	return err;
++}
++
++/* hardware vlenb, read with sstatus.VS temporarily on; 0 if the CSR traps (no V) */
++#define CF_SR_VS	_AC(0x00000600, UL)
++static u32 cf_probe_vlenb(void)
++{
++	unsigned long v = 0, old;
++	int err = 0;
++
++	old = csr_read_set(CSR_STATUS, CF_SR_VS);
++	asm volatile("1:	csrr %[v], 0xc22\n"
++		     "2:\n"
++		     _ASM_EXTABLE_UACCESS_ERR_ZERO(1b, 2b, %[err], %[v])
++		     : [v] "+r" (v), [err] "+r" (err)
++		     :
++		     : "memory");
++	csr_clear(CSR_STATUS, CF_SR_VS);
++	csr_set(CSR_STATUS, old & CF_SR_VS);
++	return err ? 0 : (u32)v;
++}
++
++static void __init cf_l2_geometry(void)
++{
++	struct device_node *np = of_find_compatible_node(NULL, NULL, "sifive,inclusivecache0");
++	u32 size = 0, sets = 0, block = 0;
++
++	if (!np)
++		return;
++	if (!of_property_read_u32(np, "cache-size", &size) && !of_property_read_u32(np, "cache-sets", &sets) &&
++	    !of_property_read_u32(np, "cache-block-size", &block) && sets && block) {
++		cacheflex_hw.max_l2_ways = size / (sets * block);
++		cacheflex_hw.l2_sets = sets;
++	}
++	of_node_put(np);
++}
++
++static int __init cacheflex_core_init(void)
++{
++	struct device_node *np;
++	const char *mode = NULL;
++
++	pr_info("cacheflex: boot handoff hart=%lu a1=0x%lx satp=0x%lx sstatus=0x%lx (S-mode entry, %s)\n",
++		cacheflex_boot_handoff[0], cacheflex_boot_handoff[1], cacheflex_boot_handoff[2],
++		cacheflex_boot_handoff[3], cacheflex_boot_handoff[2] == 0 ? "MMU off" : "MMU ON");
++
++	np = of_find_node_by_path("/chosen");
++	if (np) {
++		if (!of_property_read_string(np, "sz330,boot-mode", &mode))
++			cf_boot_mode = kstrdup_const(mode, GFP_KERNEL) ?: "unknown";
++		of_node_put(np);
++	}
++	cf_l2_geometry();
++	cacheflex_hw.vlenb = cf_probe_vlenb();
++
++	np = of_find_compatible_node(NULL, NULL, "sz330,cacheflex");
++	cacheflex_hw.dt_node = np != NULL;
++	of_node_put(np);
++	if (!cacheflex_hw.dt_node) {
++		cacheflex_hw.reason = "no sz330,cacheflex device-tree node (normal-L2 SoC)";
++	} else if (cf_read_spm_status_safe(&cacheflex_hw.spm_status)) {
++		cacheflex_hw.reason = "spm_status CSR unreadable";
++	} else if (!strcmp(cf_boot_mode, "linux_cf_disabled")) {
++		cacheflex_hw.reason = "CacheFlex present but disabled by boot mode linux_cf_disabled";
++	} else {
++		cacheflex_hw.present = true;
++		cacheflex_hw.isa_version = CF_SPM_STATUS_ISA_VER(cacheflex_hw.spm_status);
++		cacheflex_hw.reason = "present";
++		static_branch_enable(&cacheflex_hw_key);
++	}
++	pr_info("cacheflex: boot_mode=%s hw=%s (%s) l2_ways=%u l2_sets=%u hw_vlenb=%u\n",
++		cf_boot_mode, cacheflex_hw.present ? "present" : "absent", cacheflex_hw.reason,
++		cacheflex_hw.max_l2_ways, cacheflex_hw.l2_sets, cacheflex_hw.vlenb);
++	return 0;
++}
++arch_initcall(cacheflex_core_init);
++
++/* ---- context switch (OSK-012..017), only reachable with cacheflex_hw_key on ---- */
++void __cacheflex_spm_switch(struct task_struct *prev, struct task_struct *next)
++{
++	struct cacheflex_thread *p = &prev->thread.cf, *n = &next->thread.cf;
++	u64 st, ctl;
++	int spins = 0;
++
++	if (!(p->flags & CF_THREAD_ACTIVE) && !(n->flags & CF_THREAD_ACTIVE))
++		return;
++	if (p->flags & CF_THREAD_ACTIVE) {
++		/* 1-2: the outgoing thread issues nothing more; drain older SPM accesses and
++		 * retained post-retirement bridge records before its context is captured */
++		mb();
++		do {
++			st = csr_read(CF_CSR_SPM_STATUS);
++		} while (CF_SPM_STATUS_PENDING(st) && ++spins < CF_DRAIN_SPINS);
++		p->pending_bridges = CF_SPM_STATUS_PENDING(st);
++		/* 3: save the SPM CSRs (software fields only, never the raw spm_ctl word) */
++		ctl = csr_read(CF_CSR_SPM_CTL);
++		p->ctl = ctl & CF_SPM_CTL_SW_FIELDS;
++		p->base = csr_read(CF_CSR_SPM_BASE);
++		p->bound = csr_read(CF_CSR_SPM_BOUND);
++		p->backing_ptr = csr_read(CF_CSR_SPM_BACKING_PTR);
++		p->latched_faults |= (u32)((ctl & CF_SPM_CTL_FAULTS_MASK) >> CF_SPM_CTL_FAULTS_SHIFT);
++		csr_clear(CF_CSR_SPM_CTL, CF_SPM_CTL_FAULTS_MASK);
++		WARN_ON_ONCE(p->way_mask & ~(u64)CF_SPM_STATUS_ACTIVE_WAYS(st));
++		/* 4: the owner-tagged ways are retained (never overcommitted, OSK-009..011) */
++		atomic64_inc(&cacheflex_cnt.ctx_save);
++	}
++	/* 5: incoming owner (fresh spm_ctl from the saved fields, FAULTS = 0), or disabled */
++	if (n->flags & CF_THREAD_ACTIVE) {
++		csr_write(CF_CSR_SPM_BASE, n->base);
++		csr_write(CF_CSR_SPM_BOUND, n->bound);
++		csr_write(CF_CSR_SPM_BACKING_PTR, n->backing_ptr);
++		csr_write(CF_CSR_SPM_CTL, n->ctl & CF_SPM_CTL_SW_FIELDS);
++		atomic64_inc(&cacheflex_cnt.ctx_restore);
++	} else {
++		csr_write(CF_CSR_SPM_CTL, 0);
++		csr_write(CF_CSR_SPM_BASE, 0);
++		csr_write(CF_CSR_SPM_BOUND, 0);
++	}
++}
++
++/* exec: the new image starts with no SPM context and no RVV state (ABI-LNX-03) */
++void cacheflex_flush_thread(void)
++{
++	struct cacheflex_thread *t = &current->thread.cf;
++
++	/* begin_new_exec() context (sleepable, single-threaded after de_thread) */
++	blocking_notifier_call_chain(&cacheflex_exec_chain, 0, current);
++
++	if (static_branch_unlikely(&cacheflex_hw_key) && (t->flags & CF_THREAD_ACTIVE)) {
++		csr_write(CF_CSR_SPM_CTL, 0);
++		csr_write(CF_CSR_SPM_BASE, 0);
++		csr_write(CF_CSR_SPM_BOUND, 0);
++	}
++	t->ctl = t->base = t->bound = t->backing_ptr = t->backing_size = t->way_mask = 0;
++	t->owner_gen = t->abi_version = t->flags = t->latched_faults = 0;
++	t->pending_bridges = 0;
++#ifdef CONFIG_RISCV_CACHEFLEX_RVV
++	cacheflex_vstate_flush();
++#endif
++	atomic64_inc(&cacheflex_cnt.exec_flush);
++}
++
++/* fork/clone: SPM ownership is never shared with the child; RVV state is copied */
++int cacheflex_dup_thread(struct task_struct *dst, struct task_struct *src)
++{
++	struct cacheflex_thread *t = &dst->thread.cf;
++
++	t->ctl = t->base = t->bound = t->backing_ptr = t->backing_size = t->way_mask = 0;
++	t->owner_gen = t->abi_version = t->flags = t->latched_faults = 0;
++	t->pending_bridges = t->fault_stval = t->fault_sepc = t->fault_count = 0;
++	t->vstate = NULL;
++	atomic64_inc(&cacheflex_cnt.fork_copy);
++#ifdef CONFIG_RISCV_CACHEFLEX_RVV
++	return cacheflex_vstate_dup(dst, src);
++#else
++	return 0;
++#endif
++}
++
++void cacheflex_release_thread(struct task_struct *tsk)
++{
++#ifdef CONFIG_RISCV_CACHEFLEX_RVV
++	cacheflex_vstate_free(tsk);
++#endif
++	atomic64_inc(&cacheflex_cnt.task_release);
++}
++
++/* ---- cause 24: synchronous spm_fault (LNX-OVL-01, LNX-T07b) ---- */
++static const char *const cf_fault_names[] = {
++	"?", "BOUNDS", "ALIGN", "OWNER_DISABLED", "ILLEGAL_BITMAP_SELECTOR",
++	"BACKING_PMP_WRAP", "BUS_DENIED_CORRUPT", "CAPACITY_BUSY", "BRIDGE_XLATE",
++};
++
++void cacheflex_handle_spm_fault(struct pt_regs *regs)
++{
++	u64 tval = regs->badaddr;	/* full 64-bit stval: SUBCODE | OP_ID | OPERAND */
++	u32 sub = CF_STVAL_SUBCODE(tval);
++	const char *name = sub < ARRAY_SIZE(cf_fault_names) ? cf_fault_names[sub] : "?";
++	int sig, code;
++
++	atomic64_inc(&cacheflex_cnt.spm_trap);
++	if (!user_mode(regs)) {
++		if (!fixup_exception(regs))
++			die(regs, "CacheFlex spm_fault in kernel mode");
++		return;
++	}
++	current->thread.cf.fault_stval = tval;
++	current->thread.cf.fault_sepc = regs->epc;
++	current->thread.cf.fault_count++;
++	switch (sub) {
++	case CF_FAULT_OWNER_DISABLED:
++	case CF_FAULT_BRIDGE_XLATE:
++		sig = SIGSEGV;
++		code = SEGV_ACCERR;
++		break;
++	default:
++		sig = SIGBUS;
++		code = BUS_ADRERR;
++		break;
++	}
++	if (show_unhandled_signals && printk_ratelimit())
++		pr_info("cacheflex: %s[%d] spm_fault %s op=%u operand=0x%llx sepc=0x%lx stval=0x%llx -> %s\n",
++			current->comm, task_pid_nr(current), name, CF_STVAL_OP_ID(tval),
++			CF_STVAL_OPERAND(tval), regs->epc, tval, sig == SIGBUS ? "SIGBUS" : "SIGSEGV");
++	/* si_addr carries the exact 64-bit stval payload; sepc is in the ucontext */
++	force_sig_fault(sig, code, (void __user *)(uintptr_t)tval);
++}
++
++/* ---- /sys/kernel/cacheflex: feature report + counters (no SPM data) ---- */
++#define CF_CNT_ATTR(_n)								\
++static ssize_t _n##_show(struct kobject *k, struct kobj_attribute *a, char *buf)	\
++{ return sysfs_emit(buf, "%lld\n", (long long)atomic64_read(&cacheflex_cnt._n)); }	\
++static struct kobj_attribute _n##_attr = __ATTR_RO(_n)
++
++CF_CNT_ATTR(ctx_save);
++CF_CNT_ATTR(ctx_restore);
++CF_CNT_ATTR(spill);
++CF_CNT_ATTR(fill);
++CF_CNT_ATTR(spm_trap);
++CF_CNT_ATTR(spm_ops);
++CF_CNT_ATTR(vstate_first_use);
++CF_CNT_ATTR(vstate_save);
++CF_CNT_ATTR(vstate_restore);
++CF_CNT_ATTR(vstate_sig_save);
++CF_CNT_ATTR(vstate_sig_restore);
++CF_CNT_ATTR(exec_flush);
++CF_CNT_ATTR(fork_copy);
++CF_CNT_ATTR(task_release);
++
++static ssize_t features_show(struct kobject *k, struct kobj_attribute *a, char *buf)
++{
++	return sysfs_emit(buf,
++		"boot_mode=%s hw_present=%d dt_node=%d reason=\"%s\" spm_isa_version=0x%x l2_ways=%u l2_sets=%u "
++		"hw_vlenb=%u rvv=%s linux_label=%s\n",
++		cf_boot_mode, cacheflex_hw.present, cacheflex_hw.dt_node, cacheflex_hw.reason,
++		cacheflex_hw.isa_version, cacheflex_hw.max_l2_ways, cacheflex_hw.l2_sets, cacheflex_hw.vlenb,
++		cacheflex_rvv_enabled() ? "enabled" : "off",
++		cacheflex_rvv_enabled() ? "LINUX_RVV" : "LINUX_SCALAR_ONLY");
++}
++static struct kobj_attribute features_attr = __ATTR_RO(features);
++
++static ssize_t boot_handoff_show(struct kobject *k, struct kobj_attribute *a, char *buf)
++{
++	return sysfs_emit(buf, "hart=%lu a1=0x%lx satp=0x%lx sstatus=0x%lx\n", cacheflex_boot_handoff[0],
++			  cacheflex_boot_handoff[1], cacheflex_boot_handoff[2], cacheflex_boot_handoff[3]);
++}
++static struct kobj_attribute boot_handoff_attr = __ATTR_RO(boot_handoff);
++
++static struct attribute *cf_attrs[] = {
++	&features_attr.attr, &boot_handoff_attr.attr,
++	&ctx_save_attr.attr, &ctx_restore_attr.attr, &spill_attr.attr, &fill_attr.attr,
++	&spm_trap_attr.attr, &spm_ops_attr.attr, &vstate_first_use_attr.attr, &vstate_save_attr.attr,
++	&vstate_restore_attr.attr, &vstate_sig_save_attr.attr, &vstate_sig_restore_attr.attr,
++	&exec_flush_attr.attr, &fork_copy_attr.attr, &task_release_attr.attr, NULL,
++};
++static const struct attribute_group cf_group = { .attrs = cf_attrs };
++
++static int __init cacheflex_sysfs_init(void)
++{
++	struct kobject *kobj = kobject_create_and_add("cacheflex", kernel_kobj);
++
++	if (!kobj)
++		return -ENOMEM;
++	return sysfs_create_group(kobj, &cf_group);
++}
++late_initcall(cacheflex_sysfs_init);
+diff --git a/arch/riscv/kernel/cacheflex_vector.c b/arch/riscv/kernel/cacheflex_vector.c
+new file mode 100644
+index 000000000..fa4c366fd
+--- /dev/null
++++ b/arch/riscv/kernel/cacheflex_vector.c
+@@ -0,0 +1,334 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Lazy RVV user context for the CacheFlex guest kernel (OSK-012..017 step 3,
++ * LNX-016, CC-021): v0-v31 (32 x vlenb bytes), vl, vtype, vstart and vcsr per task.
++ *
++ * Capability gated: cacheflex_rvv_key is enabled only when the kernel command line
++ * asks for it (cacheflex.rvv=on, diagnostic) or the device tree advertises V, AND
++ * the hardware vlenb probe succeeds.  The CacheFlex Linux bundle advertises no V
++ * (the Phase-1 BL RTL lacks restartable precise vector traps), so by default a user
++ * vector instruction stays an illegal instruction (SIGILL) and Linux is
++ * LINUX_SCALAR_ONLY; nothing here runs.
++ *
++ * With the key on: the first user vector instruction (sstatus.VS == Off) traps as
++ * illegal; the task gets a zeroed state (vtype.vill = 1, vl = 0), VS = Clean, and
++ * the instruction is retried.  __switch_to saves a Dirty outgoing state and
++ * restores the incoming one; fork duplicates it, exec drops it, task release frees
++ * it; signal delivery stores it after the rt_sigframe (sc_fpregs.q.reserved[0] =
++ * CF_V_SIGMAGIC, [1] = size) and rt_sigreturn restores it.
++ */
++#include <linux/init.h>
++#include <linux/kernel.h>
++#include <linux/of.h>
++#include <linux/preempt.h>
++#include <linux/sched.h>
++#include <linux/sched/task_stack.h>
++#include <linux/slab.h>
++#include <linux/string.h>
++#include <linux/uaccess.h>
++#include <asm/cacheflex_core.h>
++#include <asm/csr.h>
++#include <asm/processor.h>
++#include <asm/ptrace.h>
++
++#define CF_SR_VS		_AC(0x00000600, UL)
++#define CF_SR_VS_OFF		_AC(0x00000000, UL)
++#define CF_SR_VS_INITIAL	_AC(0x00000200, UL)
++#define CF_SR_VS_CLEAN		_AC(0x00000400, UL)
++#define CF_SR_VS_DIRTY		_AC(0x00000600, UL)
++#define CF_CSR_VSTART		0x008
++#define CF_CSR_VCSR		0x00f
++#define CF_CSR_VL		0xc20
++#define CF_CSR_VTYPE		0xc21
++#define CF_VTYPE_VILL		(1UL << 63)
++
++struct cf_vstate {
++	u64 vstart, vl, vtype, vcsr;
++	u8 data[];		/* 32 * vlenb */
++};
++
++/* user signal-frame layout following struct rt_sigframe */
++struct cf_v_sigctx {
++	u32 magic, size;
++	u64 vlenb, vstart, vl, vtype, vcsr;
++	u8 data[];
++};
++
++static bool cf_rvv_requested __initdata;
++static u32 cf_vlenb;
++
++static int __init cf_rvv_param(char *s)
++{
++	cf_rvv_requested = s && (!strcmp(s, "on") || !strcmp(s, "1"));
++	return 0;
++}
++early_param("cacheflex.rvv", cf_rvv_param);
++
++bool cacheflex_rvv_enabled(void)
++{
++	return static_branch_unlikely(&cacheflex_rvv_key);
++}
++EXPORT_SYMBOL_GPL(cacheflex_rvv_enabled);
++
++static size_t cf_vdata_bytes(void)
++{
++	return 32 * (size_t)cf_vlenb;
++}
++
++static int __init cacheflex_rvv_init(void)
++{
++	struct device_node *np = of_find_node_by_path("/cpus/cpu@0");
++	const char *isa = NULL;
++	bool dt_v = false;
++
++	if (np && !of_property_read_string(np, "riscv,isa", &isa) && !strncmp(isa, "rv64", 4)) {
++		const char *p;
++
++		for (p = isa + 4; *p && *p != '_' && *p != 'z' && *p != 's' && *p != 'x'; p++)
++			if (*p == 'v')
++				dt_v = true;
++	}
++	of_node_put(np);
++	cf_vlenb = cacheflex_hw_vlenb();
++	if ((dt_v || cf_rvv_requested) && cf_vlenb) {
++		static_branch_enable(&cacheflex_rvv_key);
++		pr_info("cacheflex: Linux RVV user context ENABLED (%s), vlenb=%u, %zu B/task\n",
++			dt_v ? "V in riscv,isa" : "cacheflex.rvv=on diagnostic", cf_vlenb,
++			sizeof(struct cf_vstate) + cf_vdata_bytes());
++	} else {
++		pr_info("cacheflex: Linux RVV user context off: V %s, hardware vlenb=%u -> LINUX_SCALAR_ONLY\n",
++			dt_v ? "advertised" : "not advertised", cf_vlenb);
++	}
++	return 0;
++}
++/* after cacheflex_core_init (arch_initcall) has probed vlenb */
++subsys_initcall(cacheflex_rvv_init);
++
++/* kernel-side vector access: VS must be non-Off while the instructions run */
++static inline unsigned long cf_v_enable(void)
++{
++	return csr_read_set(CSR_STATUS, CF_SR_VS);
++}
++
++static inline void cf_v_restore_status(unsigned long old)
++{
++	csr_clear(CSR_STATUS, CF_SR_VS);
++	csr_set(CSR_STATUS, old & CF_SR_VS);
++}
++
++static void cf_vsave(struct cf_vstate *vs)
++{
++	unsigned long old = cf_v_enable(), stride = 8 * (unsigned long)cf_vlenb;
++	void *p = vs->data;
++
++	vs->vstart = csr_read(CF_CSR_VSTART);
++	vs->vcsr = csr_read(CF_CSR_VCSR);
++	vs->vl = csr_read(CF_CSR_VL);
++	vs->vtype = csr_read(CF_CSR_VTYPE);
++	csr_write(CF_CSR_VSTART, 0);
++	asm volatile(".option push\n"
++		     ".option arch, +v\n"
++		     "vs8r.v v0, (%0)\n"
++		     "add %0, %0, %1\n"
++		     "vs8r.v v8, (%0)\n"
++		     "add %0, %0, %1\n"
++		     "vs8r.v v16, (%0)\n"
++		     "add %0, %0, %1\n"
++		     "vs8r.v v24, (%0)\n"
++		     ".option pop\n"
++		     : "+r" (p) : "r" (stride) : "memory");
++	cf_v_restore_status(old);
++}
++
++static void cf_vrestore(const struct cf_vstate *vs)
++{
++	unsigned long old = cf_v_enable(), stride = 8 * (unsigned long)cf_vlenb;
++	const void *p = vs->data;
++
++	csr_write(CF_CSR_VSTART, 0);
++	asm volatile(".option push\n"
++		     ".option arch, +v\n"
++		     "vl8re8.v v0, (%0)\n"
++		     "add %0, %0, %1\n"
++		     "vl8re8.v v8, (%0)\n"
++		     "add %0, %0, %1\n"
++		     "vl8re8.v v16, (%0)\n"
++		     "add %0, %0, %1\n"
++		     "vl8re8.v v24, (%0)\n"
++		     "vsetvl x0, %2, %3\n"
++		     ".option pop\n"
++		     : "+r" (p) : "r" (stride), "r" (vs->vl), "r" (vs->vtype) : "memory");
++	csr_write(CF_CSR_VSTART, vs->vstart);
++	csr_write(CF_CSR_VCSR, vs->vcsr);
++	cf_v_restore_status(old);
++}
++
++static struct cf_vstate *cf_vstate_alloc(gfp_t gfp)
++{
++	struct cf_vstate *vs = kzalloc(sizeof(*vs) + cf_vdata_bytes(), gfp);
++
++	if (vs)
++		vs->vtype = CF_VTYPE_VILL;
++	return vs;
++}
++
++static inline void cf_set_vs(struct pt_regs *regs, unsigned long vs)
++{
++	regs->status = (regs->status & ~CF_SR_VS) | vs;
++}
++
++void cacheflex_vstate_switch(struct task_struct *prev, struct task_struct *next)
++{
++	struct cf_vstate *pv = prev->thread.cf.vstate, *nv = next->thread.cf.vstate;
++	struct pt_regs *pr = task_pt_regs(prev);
++
++	if (pv && (pr->status & CF_SR_VS) == CF_SR_VS_DIRTY) {
++		cf_vsave(pv);
++		cf_set_vs(pr, CF_SR_VS_CLEAN);
++		atomic64_inc(&cacheflex_cnt.vstate_save);
++	}
++	if (nv && (task_pt_regs(next)->status & CF_SR_VS) != CF_SR_VS_OFF) {
++		cf_vrestore(nv);
++		atomic64_inc(&cacheflex_cnt.vstate_restore);
++	}
++}
++
++static bool cf_is_vector_insn(u32 insn)
++{
++	u32 op = insn & 0x7f, f3 = (insn >> 12) & 7, csr = insn >> 20;
++
++	if (op == 0x57)
++		return true;
++	if ((op == 0x07 || op == 0x27) && (f3 == 0 || f3 >= 5))
++		return true;
++	if (op == 0x73 && f3 != 0 && f3 != 4)
++		return csr == CF_CSR_VSTART || csr == 0x009 || csr == 0x00a || csr == CF_CSR_VCSR ||
++		       csr == CF_CSR_VL || csr == CF_CSR_VTYPE || csr == 0xc22;
++	return false;
++}
++
++bool cacheflex_vector_first_use(struct pt_regs *regs)
++{
++	struct cf_vstate *vs;
++	u16 lo, hi;
++
++	if (!static_branch_unlikely(&cacheflex_rvv_key) || (regs->status & CF_SR_VS) != CF_SR_VS_OFF)
++		return false;
++	if (get_user(lo, (u16 __user *)regs->epc) || (lo & 3) != 3 ||
++	    get_user(hi, (u16 __user *)(regs->epc + 2)))
++		return false;
++	if (!cf_is_vector_insn(lo | ((u32)hi << 16)))
++		return false;
++	vs = current->thread.cf.vstate;
++	if (!vs) {
++		vs = cf_vstate_alloc(GFP_KERNEL);
++		if (!vs)
++			return false;	/* SIGILL rather than a half-initialised context */
++		current->thread.cf.vstate = vs;
++	}
++	preempt_disable();
++	cf_vrestore(vs);		/* never expose another task's vector registers */
++	cf_set_vs(regs, CF_SR_VS_CLEAN);
++	preempt_enable();
++	atomic64_inc(&cacheflex_cnt.vstate_first_use);
++	return true;
++}
++
++void cacheflex_vstate_flush(void)
++{
++	struct pt_regs *regs = task_pt_regs(current);
++	void *vs = current->thread.cf.vstate;
++
++	current->thread.cf.vstate = NULL;
++	cf_set_vs(regs, CF_SR_VS_OFF);
++	kfree(vs);
++}
++
++int cacheflex_vstate_dup(struct task_struct *dst, struct task_struct *src)
++{
++	struct cf_vstate *sv = src->thread.cf.vstate;
++
++	dst->thread.cf.vstate = NULL;
++	if (!sv || !static_branch_unlikely(&cacheflex_rvv_key))
++		return 0;
++	preempt_disable();
++	if (src == current && (task_pt_regs(src)->status & CF_SR_VS) == CF_SR_VS_DIRTY) {
++		cf_vsave(sv);
++		cf_set_vs(task_pt_regs(src), CF_SR_VS_CLEAN);
++	}
++	preempt_enable();
++	dst->thread.cf.vstate = kmemdup(sv, sizeof(*sv) + cf_vdata_bytes(), GFP_KERNEL);
++	return dst->thread.cf.vstate ? 0 : -ENOMEM;
++}
++
++void cacheflex_vstate_free(struct task_struct *tsk)
++{
++	kfree(tsk->thread.cf.vstate);
++	tsk->thread.cf.vstate = NULL;
++}
++
++size_t cacheflex_v_sigframe_size(void)
++{
++	if (!static_branch_unlikely(&cacheflex_rvv_key) || !current->thread.cf.vstate ||
++	    (task_pt_regs(current)->status & CF_SR_VS) == CF_SR_VS_OFF)
++		return 0;
++	return ALIGN(sizeof(struct cf_v_sigctx) + cf_vdata_bytes(), 16);
++}
++
++long cacheflex_v_save_sigframe(struct pt_regs *regs, void __user *ctx, size_t size)
++{
++	struct cf_vstate *vs = current->thread.cf.vstate;
++	struct cf_v_sigctx __user *c = ctx;
++	long err = 0;
++
++	preempt_disable();
++	if ((regs->status & CF_SR_VS) == CF_SR_VS_DIRTY) {
++		cf_vsave(vs);
++		cf_set_vs(regs, CF_SR_VS_CLEAN);
++	}
++	preempt_enable();
++	err |= __put_user(CF_V_SIGMAGIC, &c->magic);
++	err |= __put_user((u32)size, &c->size);
++	err |= __put_user((u64)cf_vlenb, &c->vlenb);
++	err |= __put_user(vs->vstart, &c->vstart);
++	err |= __put_user(vs->vl, &c->vl);
++	err |= __put_user(vs->vtype, &c->vtype);
++	err |= __put_user(vs->vcsr, &c->vcsr);
++	err |= __copy_to_user(c->data, vs->data, cf_vdata_bytes());
++	if (!err)
++		atomic64_inc(&cacheflex_cnt.vstate_sig_save);
++	return err;
++}
++
++long cacheflex_v_restore_sigframe(struct pt_regs *regs, void __user *ctx, size_t size)
++{
++	struct cf_vstate *vs = current->thread.cf.vstate;
++	struct cf_v_sigctx __user *c = ctx;
++	u32 magic, sz;
++	u64 vlenb;
++	long err = 0;
++
++	if (!static_branch_unlikely(&cacheflex_rvv_key) || !vs ||
++	    size != ALIGN(sizeof(struct cf_v_sigctx) + cf_vdata_bytes(), 16))
++		return -EINVAL;
++	err |= __get_user(magic, &c->magic);
++	err |= __get_user(sz, &c->size);
++	err |= __get_user(vlenb, &c->vlenb);
++	if (err || magic != CF_V_SIGMAGIC || sz != size || vlenb != cf_vlenb)
++		return -EINVAL;
++	err |= __get_user(vs->vstart, &c->vstart);
++	err |= __get_user(vs->vl, &c->vl);
++	err |= __get_user(vs->vtype, &c->vtype);
++	err |= __get_user(vs->vcsr, &c->vcsr);
++	err |= __copy_from_user(vs->data, c->data, cf_vdata_bytes());
++	if (err)
++		return err;
++	vs->vstart &= 8 * (u64)cf_vlenb - 1;
++	vs->vcsr &= 7;
++	preempt_disable();
++	cf_vrestore(vs);
++	cf_set_vs(regs, CF_SR_VS_CLEAN);
++	preempt_enable();
++	atomic64_inc(&cacheflex_cnt.vstate_sig_restore);
++	return 0;
++}
+diff --git a/arch/riscv/kernel/entry.S b/arch/riscv/kernel/entry.S
+index 99d38fdf8..25ff3074b 100644
+--- a/arch/riscv/kernel/entry.S
++++ b/arch/riscv/kernel/entry.S
+@@ -597,6 +597,17 @@ ENTRY(excp_vect_table)
+ 	RISCV_PTR do_page_fault   /* load page fault */
+ 	RISCV_PTR do_trap_unknown
+ 	RISCV_PTR do_page_fault   /* store page fault */
++#ifdef CONFIG_RISCV_CACHEFLEX
++	RISCV_PTR do_trap_unknown /* 16 */
++	RISCV_PTR do_trap_unknown /* 17 */
++	RISCV_PTR do_trap_unknown /* 18 */
++	RISCV_PTR do_trap_unknown /* 19 */
++	RISCV_PTR do_trap_unknown /* 20 */
++	RISCV_PTR do_trap_unknown /* 21 */
++	RISCV_PTR do_trap_unknown /* 22 */
++	RISCV_PTR do_trap_unknown /* 23 */
++	RISCV_PTR do_trap_spm_fault /* 24: CacheFlex spm_fault (LNX-OVL-01) */
++#endif
+ excp_vect_table_end:
+ END(excp_vect_table)
+ 
+diff --git a/arch/riscv/kernel/head.S b/arch/riscv/kernel/head.S
+index 4bf6c449d..9923ff339 100644
+--- a/arch/riscv/kernel/head.S
++++ b/arch/riscv/kernel/head.S
+@@ -292,6 +292,17 @@ clear_bss_done:
+ 	/* Save hart ID and DTB physical address */
+ 	mv s0, a0
+ 	mv s1, a1
++#ifdef CONFIG_RISCV_CACHEFLEX
++	/* LNX-T01: record the non-UEFI handoff exactly as received */
++	la a2, cacheflex_boot_handoff
++	XIP_FIXUP_OFFSET a2
++	REG_S a0, 0(a2)
++	REG_S a1, RISCV_SZPTR(a2)
++	csrr a3, CSR_SATP
++	REG_S a3, (2 * RISCV_SZPTR)(a2)
++	csrr a3, CSR_STATUS
++	REG_S a3, (3 * RISCV_SZPTR)(a2)
++#endif
+ 
+ 	la a2, boot_cpu_hartid
+ 	XIP_FIXUP_OFFSET a2
+diff --git a/arch/riscv/kernel/process.c b/arch/riscv/kernel/process.c
+index 0c1d161b0..ab99339e2 100644
+--- a/arch/riscv/kernel/process.c
++++ b/arch/riscv/kernel/process.c
+@@ -22,6 +22,7 @@
+ #include <asm/stacktrace.h>
+ #include <asm/string.h>
+ #include <asm/switch_to.h>
++#include <asm/cacheflex.h>
+ #include <asm/thread_info.h>
+ #include <asm/cpuidle.h>
+ 
+@@ -151,15 +152,23 @@ void flush_thread(void)
+ 	fstate_off(current, task_pt_regs(current));
+ 	memset(&current->thread.fstate, 0, sizeof(current->thread.fstate));
+ #endif
++	cacheflex_flush_thread();
+ }
+ 
+ int arch_dup_task_struct(struct task_struct *dst, struct task_struct *src)
+ {
+ 	fstate_save(src, task_pt_regs(src));
+ 	*dst = *src;
+-	return 0;
++	return cacheflex_dup_thread(dst, src);
+ }
+ 
++#ifdef CONFIG_RISCV_CACHEFLEX
++void arch_release_task_struct(struct task_struct *tsk)
++{
++	cacheflex_release_thread(tsk);
++}
++#endif
++
+ int copy_thread(struct task_struct *p, const struct kernel_clone_args *args)
+ {
+ 	unsigned long clone_flags = args->flags;
+diff --git a/arch/riscv/kernel/signal.c b/arch/riscv/kernel/signal.c
+index bfb2afa41..6fb828070 100644
+--- a/arch/riscv/kernel/signal.c
++++ b/arch/riscv/kernel/signal.c
+@@ -19,6 +19,7 @@
+ #include <asm/signal32.h>
+ #include <asm/switch_to.h>
+ #include <asm/csr.h>
++#include <asm/cacheflex.h>
+ 
+ extern u32 __user_rt_sigreturn[2];
+ 
+@@ -46,13 +47,20 @@ static long restore_fp_state(struct pt_regs *regs,
+ 
+ 	fstate_restore(current, regs);
+ 
+-	/* We support no other extension state at this time. */
++	/*
++	 * The only other extension state is the CacheFlex RVV context, flagged by
++	 * reserved[0] = CF_V_SIGMAGIC, reserved[1] = its size (rt_sigreturn restores it).
++	 */
+ 	for (i = 0; i < ARRAY_SIZE(sc_fpregs->q.reserved); i++) {
+ 		u32 value;
+ 
+ 		err = __get_user(value, &sc_fpregs->q.reserved[i]);
+ 		if (unlikely(err))
+ 			break;
++#ifdef CONFIG_RISCV_CACHEFLEX_RVV
++		if ((i == 0 && value == CF_V_SIGMAGIC) || (i == 1 && value != 0))
++			continue;
++#endif
+ 		if (value != 0)
+ 			return -EINVAL;
+ 	}
+@@ -121,6 +129,22 @@ SYSCALL_DEFINE0(rt_sigreturn)
+ 	if (restore_sigcontext(regs, &frame->uc.uc_mcontext))
+ 		goto badframe;
+ 
++#ifdef CONFIG_RISCV_CACHEFLEX_RVV
++	{
++		u32 magic = 0, vsize = 0;
++
++		if (__get_user(magic, &frame->uc.uc_mcontext.sc_fpregs.q.reserved[0]) ||
++		    __get_user(vsize, &frame->uc.uc_mcontext.sc_fpregs.q.reserved[1]))
++			goto badframe;
++		if (magic == CF_V_SIGMAGIC &&
++		    (!access_ok((void __user *)(frame + 1), vsize) ||
++		     cacheflex_v_restore_sigframe(regs, (void __user *)(frame + 1), vsize)))
++			goto badframe;
++		if (magic != CF_V_SIGMAGIC && vsize)
++			goto badframe;
++	}
++#endif
++
+ 	if (restore_altstack(&frame->uc.uc_stack))
+ 		goto badframe;
+ 
+@@ -181,9 +205,10 @@ static int setup_rt_frame(struct ksignal *ksig, sigset_t *set,
+ {
+ 	struct rt_sigframe __user *frame;
+ 	long err = 0;
++	size_t vsize = cacheflex_v_sigframe_size();	/* 0 unless a live RVV context */
+ 
+-	frame = get_sigframe(ksig, regs, sizeof(*frame));
+-	if (!access_ok(frame, sizeof(*frame)))
++	frame = get_sigframe(ksig, regs, sizeof(*frame) + vsize);
++	if (!access_ok(frame, sizeof(*frame) + vsize))
+ 		return -EFAULT;
+ 
+ 	err |= copy_siginfo_to_user(&frame->info, &ksig->info);
+@@ -193,6 +218,13 @@ static int setup_rt_frame(struct ksignal *ksig, sigset_t *set,
+ 	err |= __put_user(NULL, &frame->uc.uc_link);
+ 	err |= __save_altstack(&frame->uc.uc_stack, regs->sp);
+ 	err |= setup_sigcontext(frame, regs);
++#ifdef CONFIG_RISCV_CACHEFLEX_RVV
++	if (vsize) {
++		err |= __put_user(CF_V_SIGMAGIC, &frame->uc.uc_mcontext.sc_fpregs.q.reserved[0]);
++		err |= __put_user((u32)vsize, &frame->uc.uc_mcontext.sc_fpregs.q.reserved[1]);
++		err |= cacheflex_v_save_sigframe(regs, (void __user *)(frame + 1), vsize);
++	}
++#endif
+ 	err |= __copy_to_user(&frame->uc.uc_sigmask, set, sizeof(*set));
+ 	if (err)
+ 		return -EFAULT;
+diff --git a/arch/riscv/kernel/traps.c b/arch/riscv/kernel/traps.c
+index 549bde5c9..e31dcf6cc 100644
+--- a/arch/riscv/kernel/traps.c
++++ b/arch/riscv/kernel/traps.c
+@@ -22,6 +22,7 @@
+ #include <asm/bug.h>
+ #include <asm/csr.h>
+ #include <asm/processor.h>
++#include <asm/cacheflex.h>
+ #include <asm/ptrace.h>
+ #include <asm/thread_info.h>
+ 
+@@ -111,8 +112,20 @@ DO_ERROR_INFO(do_trap_insn_misaligned,
+ 	SIGBUS, BUS_ADRALN, "instruction address misaligned");
+ DO_ERROR_INFO(do_trap_insn_fault,
+ 	SIGSEGV, SEGV_ACCERR, "instruction access fault");
+-DO_ERROR_INFO(do_trap_insn_illegal,
+-	SIGILL, ILL_ILLOPC, "illegal instruction");
++asmlinkage __visible __trap_section void do_trap_insn_illegal(struct pt_regs *regs)
++{
++	/* CacheFlex lazy RVV: a first user vector instruction (capability gated) */
++	if (user_mode(regs) && cacheflex_vector_first_use(regs))
++		return;
++	do_trap_error(regs, SIGILL, ILL_ILLOPC, regs->epc, "Oops - illegal instruction");
++}
++
++#ifdef CONFIG_RISCV_CACHEFLEX
++asmlinkage __visible __trap_section void do_trap_spm_fault(struct pt_regs *regs)
++{
++	cacheflex_handle_spm_fault(regs);
++}
++#endif
+ DO_ERROR_INFO(do_trap_load_fault,
+ 	SIGSEGV, SEGV_ACCERR, "load access fault");
+ #ifndef CONFIG_RISCV_M_MODE

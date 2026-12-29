@@ -30,7 +30,7 @@ def bundle(tmp_path):
     p = tmp_path / "INDEX.json"
     p.write_text(json.dumps({"bundle_id": "b", "source_revisions": {"chipyard": "a" * 40, "ocelot": "b" * 40},
                              "profiles": [{"id": i, "xclbin": None, "xclbin_sha256": None} for _, _, i in plan.order()],
-                             "files": [], "on_card_tests": make_bundle.on_card_tests()}))
+                             "files": [], "linux_guest": None, "on_card_tests": make_bundle.on_card_tests()}))
     return p
 
 
@@ -44,7 +44,7 @@ def test_every_on_card_test_has_a_blocked_receipt(blocked, bundle):
     got = {r["test_id"]: r for r in map(h.load, blocked)}
     want = {"U50-C%02d" % i for i in range(5)} | {"U50-V%02d" % i for i in (2, 3, 4, 5, 6, 9)} | {"U50-V09b"} \
         | {"FPGA-HW-%02d" % i for i in range(1, 13)} | {"U50-S%02d" % i for i in range(1, 16)} \
-        | {"U50-LNX-%02d" % i for i in range(1, 6)} | {"U50-W%02d" % i for i in range(1, 7)} \
+        | {"U50-LNX-%02d" % i for i in range(1, 6)} | {"LNX-T13", "LNX-T14"} | {"U50-W%02d" % i for i in range(1, 7)} \
         | {"U50-P%02d" % i for i in (5, 6, 7)} | {"HOST-T%02d" % i for i in range(1, 13)}
     assert set(got) == want
     for tid, r in got.items():
@@ -57,14 +57,25 @@ def test_every_on_card_test_has_a_blocked_receipt(blocked, bundle):
         assert b["bundle"] == {"bundle_id": "b", "index_sha256": h.flow.sha256_file(bundle), "link_cattrip_sha256": None, "xclbin_sha256": {}}
         (art,) = r["artifacts"]
         assert art["sha256"] == b["bundle"]["index_sha256"] and art["kind"] == "deployment_bundle_index"
-        assert len(b["commands"]) == len(plan.T[tid]["steps"]) and tid in b["runner"]
+        assert len(b["commands"]) == len(plan.example(tid)) >= len(plan.steps(tid, "cf")) and tid in b["runner"]
         why = [x["reason"] for x in r["blockers"]]
         assert "no Alveo U50" in why[0] and all(x["next_action"] for x in r["blockers"])
         assert "J18" in why[1] and "--attest U50-B03=b03.json" in r["blockers"][1]["next_action"]      # a person's, whatever is linked
         assert "no profile has an .xclbin" in why[2]
         t = plan.T[tid]
-        assert len(why) == 3 + bool(t["missing"]) + bool(t["needs"]), (tid, why)      # a test without commands says so
+        no_linux = [x for x in why if "no guest Linux images" in x]
+        assert bool(no_linux) == ("LNX" in tid)
+        erratum = any(s.get("user_rvv") for s in t["steps"])
+        assert len(why) == 3 + bool(t["missing"]) + bool(t["needs"]) + len(no_linux) + erratum, (tid, why)      # a test without commands says so
         assert "scripts/xsd/k2f.xsl" in r["blockers"][2]["prerequisite"] and b["note"] == t["note"]
+
+
+def test_a_bundle_with_linux_images_does_not_ask_for_them(tmp_path, monkeypatch, bundle):
+    bundle.write_text(json.dumps(dict(json.loads(bundle.read_text()), linux_guest={"bundle": "guest/linux/linux_rvv_bundle.json"})))
+    assert _run(monkeypatch, "blocked", "--run-id", "t", "--out-root", tmp_path / "out", "--bundle", bundle) == 0
+    got = [h.load(p) for p in (tmp_path / "out").rglob("U50-LNX-*/manifest.json")]
+    assert len(got) == 5 and all(r["status"] == "BLOCKED" for r in got)
+    assert "no guest Linux images" not in json.dumps([r["blockers"] for r in got])
 
 
 def test_blocked_receipts_name_the_profiles_without_a_bitstream(tmp_path, monkeypatch, bundle):
@@ -94,12 +105,57 @@ def test_the_store_buffer_hang_blocks_rvv_demand_paging_only(blocked):
     for t in ("U50-LNX-04", "U50-LNX-05"):
         (b,) = hit[t]
         assert "demand paging" in b["reason"] and "LINUX_SCALAR_ONLY" in b["reason"]
-        assert b["reason"].startswith("U50-V09b has not passed")
+        assert b["reason"].startswith("U50-V09b has to pass in the session that runs this test")
+        run = {(x["profile"], x["status"]) for x in h.load(h.REPO_ROOT / b["evidence"].split(":")[0])["tests"] if x["test_id"] == "U50-V09b"}
+        assert run == {(p, "PASS") for _, _, p in plan.order((128, 256))}
         for x in ("U50-V09b PASS on the card", "feb6947c or newer", "masked and unmasked", "at VLEN 128 and at VLEN 256", "vstart=32"):
             assert x in b["prerequisite"]
+    (b,) = [b for b in got["U50-LNX-03"]["blockers"] if "has to pass in the session" in b["reason"] or "have to pass in the session" in b["reason"]]
+    assert b["reason"].startswith("U50-LNX-01, U50-LNX-02 and U50-S01 have to pass in the session that runs this test")
+    assert "U50-V09b" not in json.dumps(b) and "decision_log.md R14" in b["evidence"]
     assert got["U50-V09b"]["config"]["board"]["profiles_not_run"] == [p for _, _, p in plan.order((128, 256))]
     noted = {t for t, r in got.items() if "neither those restarts (U50-V09b does) nor RVV demand paging" in (r["config"]["board"]["note"] or "")}
     assert noted == {"FPGA-HW-06", "U50-C00", "U50-V05", "U50-V09", "HOST-T12"}
+
+
+def test_the_documented_linux_session_has_every_test_it_needs():
+    """results/phase4/README.md: a session runs a test only after what it needs has passed in that session"""
+    text = (h.REPO_ROOT / "results/phase4/README.md").read_text()
+    lists = [m.split(",") for m in re.findall(r"--tests (\S+)", text)]
+    assert lists
+    for tests in lists:
+        assert set(tests) <= set(plan.T) | set(plan.PREFLIGHT)
+        assert {t for t in plan.T if t.startswith("U50-LNX-") or t == "LNX-T14"} <= set(tests)
+        assert {n for t in tests if t in plan.T for n in plan.T[t]["needs"]} | set(plan.PREFLIGHT) <= set(tests)
+
+
+def test_the_reserved_vector_word_erratum_is_in_the_receipts_and_the_matrix(tmp_path, monkeypatch, blocked):
+    """contracts/decision_log.md R14 item 6 and R15 item 3: every receipt says that its bitstreams have it and how the test is exposed;
+    it is a blocker of the guest Linux tests with vector code in user mode"""
+    exposed = {"U50-LNX-03", "U50-LNX-04", "U50-LNX-05"}
+    said = {}
+    for r in map(h.load, blocked):
+        tid, board = r["test_id"], r["config"]["board"]
+        assert board["errata"] == [dict(plan.ERRATUM, this_test=plan.exposure(tid))], tid
+        said.setdefault(plan.exposure(tid), set()).add(tid)
+        hit = [b for b in r["blockers"] if plan.ERRATUM["id"] in b["reason"]]
+        assert len(hit) == (tid in exposed), tid
+        for b in hit:
+            assert "every current U50 bitstream" in b["reason"] and "Phase2-Ocelot-OPV-Fix" in b["prerequisite"]
+            assert "new bitstreams" in b["prerequisite"] and set(b["evidence"].split(", ")) == set(plan.ERRATUM["evidence"])
+    assert "Phase2-Ocelot-OPV-Fix" in plan.ERRATUM["fix"] and "every current U50 bitstream" in plan.ERRATUM["bitstreams"]
+    by = {t: k.split(":")[0] for k, v in said.items() for t in v}
+    assert {t for t in by if by[t] == "exposed, a stop is likely"} == exposed
+    assert {t for t in by if by[t] == "not exposed"} == {"U50-LNX-01", "U50-LNX-02", "LNX-T13", "LNX-T14"}
+    assert {by[t] for t in ("U50-V04", "U50-W02", "U50-S01", "FPGA-HW-06", "U50-P05", "HOST-T08")} == {"exposed"}
+    assert {by[t] for t in ("U50-P07", "HOST-T01")} == {"no guest code"}
+    for path in plan.ERRATUM["evidence"]:                            # FAIL runs of the same Ocelot revision as the bitstreams
+        r = h.load(h.REPO_ROOT / path)
+        assert r["status"] == "FAIL" and r["environment"] == "rtl_sim" and plan.ERRATUM["ocelot"] == r["source_revisions"]["ocelot"]
+    index = h.load(h.REPO_ROOT / "fpga/u50/bundle/INDEX.json")
+    assert index["source_revisions"]["ocelot"] == plan.ERRATUM["ocelot"]
+    _run(monkeypatch, "matrix", tmp_path / "out", "--out", tmp_path / "m.json")
+    assert h.load(tmp_path / "m.json")["errata"] == [dict(plan.ERRATUM, linux_tests=sorted(exposed))]
 
 
 def test_fpga_hw_pass_is_never_credited_to_another_gate(tmp_path, monkeypatch, blocked):
@@ -121,9 +177,13 @@ def test_fpga_hw_pass_is_never_credited_to_another_gate(tmp_path, monkeypatch, b
 
 @pytest.mark.parametrize("passed,unmet", [
     ({"U50-LNX-04", "U50-LNX-05"}, {"U50-LNX-04", "U50-LNX-05"}), ({"U50-LNX-04", "U50-V09b"}, set()),
-    ({"FPGA-HW-%02d" % i for i in range(1, 13)} | {"U50-LNX-01", "U50-LNX-02"}, set())], ids=["rvv linux", "with V09b", "G5, scalar linux"])
-def test_the_matrix_wants_v09b_before_linux_with_rvv(tmp_path, monkeypatch, blocked, passed, unmet):
-    """VERIFICATION_SPEC section 5: U50-V09b is a prerequisite of U50-LNX-04 and 05, not of FPGA-HW-01..12, U50-LNX-01 or 02"""
+    ({"FPGA-HW-%02d" % i for i in range(1, 13)} | {"U50-LNX-01", "U50-LNX-02"}, set()),
+    ({"U50-LNX-01", "U50-LNX-03", "U50-V09b"}, {"U50-LNX-03"}),
+    ({"U50-LNX-01", "U50-LNX-02", "U50-LNX-03", "U50-S01"}, set())],
+    ids=["rvv linux", "with V09b", "G5, scalar linux", "driver checks", "driver checks with 01, 02 and S01"])
+def test_the_matrix_wants_what_a_linux_test_needs(tmp_path, monkeypatch, blocked, passed, unmet):
+    """VERIFICATION_SPEC section 5: U50-V09b is a prerequisite of U50-LNX-04 and 05, not of FPGA-HW-01..12 or
+    U50-LNX-01..03; U50-LNX-03 needs U50-LNX-01, U50-LNX-02 and U50-S01 (contracts/decision_log.md R14)"""
     monkeypatch.setattr(br.flow, "validate_file", lambda *_: [])
     for p in blocked:
         r = h.load(p)
@@ -133,7 +193,7 @@ def test_the_matrix_wants_v09b_before_linux_with_rvv(tmp_path, monkeypatch, bloc
     rc = _run(monkeypatch, "matrix", tmp_path / "out", "--out", out)
     m = json.loads(out.read_text())
     assert {x.split()[0] for x in m["unmet"]} == unmet and not (unmet and (rc == 0 or m["complete"]))
-    assert all("U50-V09b" in x and "BLOCKED" in x for x in m["unmet"])
+    assert sorted(m["unmet"]) == sorted(f"{t} is PASS and {n}, which it needs, is BLOCKED" for t in unmet for n in plan.T[t]["needs"] if n not in passed)
 
 
 def test_receipts_of_a_run_are_never_replaced(tmp_path, monkeypatch, blocked, bundle):
