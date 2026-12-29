@@ -336,7 +336,7 @@ test("U50-LNX-05", "forced preemption and exit in the middle of a bridge transfe
 test("LNX-T13", "guest Linux and host DMA: fence, flush, invalidate, isolation, hashes", *[
     handoff(m, 8) for m in ("linux_bl", "linux_cf_disabled", "linux_cf_enabled")], mode="linux_guest",
      note="both sides hash what they wrote and what they read, each round with new data; the guest has old copies of the data in its "
-          "caches from the second round on.  The module is linux/rvv/hostshm (decision_log.md R15), not /dev/cacheflex")
+          "caches from the second round on.  The module is linux/rvv/hostshm (decision_log.md R15, R16), not /dev/cacheflex")
 test("LNX-T14", "guest Linux cold boot, warm boot, panic and watchdog recovery", *(
     [tool("u50-info", "--device", "{dev}", "--program", "{otherx}", "--require-telemetry")] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) +
     [reset("soft")] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) +

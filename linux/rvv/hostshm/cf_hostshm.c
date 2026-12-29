@@ -8,8 +8,9 @@
  *
  * Host DMA goes to HBM behind the guest's caches (ISA_ABI_SPEC.md section 5).  This SoC has no cache-block
  * instructions; what it has is the Flush64 register of the inclusive L2, which writes a dirty line back, then drops it
- * from L2 and L1.  The module therefore also maps the L2 control page.  Because the register always writes back first,
- * dropping a line that the guest had dirtied would overwrite the host's data: hence the ownership rule in hs_write().
+ * from L2 and L1.  The module therefore also maps the L2 control page, for that register alone and only on a core without
+ * Zicbom (contracts/decision_log.md R16).  Because the register always writes back first, dropping a line that the guest
+ * had dirtied would overwrite the host's data: hence the ownership rule in hs_write().
  */
 #define pr_fmt(fmt) "cf_hostshm: " fmt
 
@@ -211,6 +212,22 @@ static int find_region(void)
 	return r;
 }
 
+/* A core with cache-block instructions needs no L2 control page.  The device tree is asked, not the kernel: the kernel
+ * hides a Zicbom without a block size.  A core whose ISA is not known counts as one that has it. */
+static bool has_zicbom(void)
+{
+	struct device_node *cpu;
+	const char *isa;
+
+	for_each_of_cpu_node(cpu) {
+		if (of_property_read_string(cpu, "riscv,isa", &isa) || strstr(isa, "zicbom")) {
+			of_node_put(cpu);
+			return true;
+		}
+	}
+	return false;
+}
+
 static int find_l2(void)
 {
 	struct device_node *n = of_find_compatible_node(NULL, NULL, "sifive,inclusivecache0");
@@ -235,6 +252,10 @@ static int __init hs_init(void)
 	if (r) {
 		pr_err("the device tree does not reserve HOST_SHARED as no-map\n");
 		return r;
+	}
+	if (has_zicbom()) {
+		pr_err("this core has Zicbom: the L2 control page is for cores without it\n");
+		return -ENODEV;
 	}
 	r = find_l2();
 	if (r) {

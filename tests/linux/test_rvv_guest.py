@@ -70,12 +70,20 @@ def test_only_the_boot_argument_turns_user_rvv_on():
 
 
 def test_the_handoff_module_is_for_the_test_alone():
-    """contracts/decision_log.md R15: LNX-T13 has a module of its own, only root opens it, it maps nothing for user space, and the
+    """contracts/decision_log.md R15, R16: LNX-T13 has a module of its own, only root opens it, it maps nothing for user space, and the
     boots on the card leave no step of the exchange out"""
     assert {m for m, lists in guest.U50_BOOTS.items() if "handoff" in lists} == set(linux_console.MODES)
     assert guest.U50_LISTS["handoff"].split() == guest.U50_LISTS["scalar"].split() + ["CF_RUN=handoff"]
     code = re.sub(r"/\*.*?\*/|//[^\n]*", "", (RVV / "hostshm/cf_hostshm.c").read_text(), flags=re.S)
     assert re.search(r"\.mode\s*=\s*0600\b", code) and ".mmap" not in code and "remap_pfn" not in code
+    # R16: the module itself maps HOST_SHARED and, on a core without Zicbom, the page of the L2 controller, and nothing else; only
+    # the ioctl flushes, after its checks of the range.  The guest's program tries mmap and ranges outside on every boot.
+    assert re.findall(r"\b\w*(?:remap|_to_virt|__va|fixmap|kmap)\w*\([^;]*;", code) == [
+        "memremap(CF_MM_HOST_SHARED_BASE, CF_MM_HOST_SHARED_SIZE, MEMREMAP_WB);", "ioremap(CF_MM_L2_CTRL_BASE, CF_MM_L2_CTRL_SIZE);"]
+    assert re.findall(r"\bwrite[bwlq]\w*\([^;]*;", code) == ["writeq(CF_MM_HOST_SHARED_BASE + off + i, l2 + L2_FLUSH64);"]
+    assert re.search(r"!in_region\(h\.range\.off.*U50_HO_LINE - 1.*guest_owns.*\bflush_lines\(h\.range\.off", code, re.S)
+    assert code.count("flush_lines(") == 2                # its definition and the ioctl
+    assert re.search(r"__init hs_init\(void\).*\bhas_zicbom\(\).*\bioremap\(", code, re.S)
     config = (ROOT / "linux/kernel/config").read_text()
     assert "# CONFIG_DEVMEM is not set" in config and "CONFIG_MODULES=y" in config
     driver = "".join(f.read_text() for f in (ROOT / "linux/driver").rglob("*.[ch]"))

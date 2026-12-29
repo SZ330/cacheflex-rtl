@@ -74,7 +74,7 @@ this guest on the RTL at VLEN 128 stopped, one in U50-LNX-03 and one in U50-LNX-
 report the FAIL with its output directory.  Only new bitstreams repair it (RTL change: work item Phase2-Ocelot-OPV-Fix).
 
 **LNX-T13** exchanges data between the host and the running guest, in all three boot modes: `u50-run --handoff 8` on this side, and in
-the guest the test-only kernel module `cf_hostshm` with its program (`linux/rvv/hostshm`, contracts/decision_log.md R15; it is not
+the guest the test-only kernel module `cf_hostshm` with its program (`linux/rvv/hostshm`, contracts/decision_log.md R15, R16; it is not
 `/dev/cacheflex`, and there is no `/dev/mem`).  In every round the host writes new data by DMA, the guest discards its cached
 copies, reads and hashes; then the other way round with a clean.  The test passes when the hashes of both sides agree in every round, the
 pages around the data are untouched, the guest was refused everything outside its own window, and the system tests pass after the

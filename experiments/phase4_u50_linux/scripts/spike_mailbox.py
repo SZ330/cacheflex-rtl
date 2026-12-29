@@ -53,6 +53,8 @@ def main():
     ap.add_argument("--timeout", type=int, default=900)
     ap.add_argument("--handoff", type=int, metavar="ROUNDS")
     ap.add_argument("--skip", type=int, choices=(1, 2), help="with --handoff: a negative control")
+    ap.add_argument("--zicbom", action="store_true", help="with --handoff: a negative control, a device tree whose core has Zicbom: "
+                    "the module must not load")
     ap.add_argument("--evict", type=int, default=0, metavar="K", help="with --handoff: a line leaves the cache every K accesses")
     a = ap.parse_args()
     if a.handoff and not (a.tree or "").endswith(".handoff"):
@@ -74,6 +76,10 @@ def main():
             dts, n = re.subn(r'(bootargs = "[^"]*)"', r'\1 CF_HANDOFF_SKIP=%d"' % a.skip, dts)
             if n != 1:
                 raise SystemExit("spike_mailbox: %d bootargs in %s.dtb" % (n, a.tree))
+        if a.zicbom:
+            dts, n = re.subn(r'(riscv,isa = "[^"]*)";', r'\1_zicbom";\n\t\t\triscv,cbom-block-size = <0x40>;', dts)
+            if n != 1:
+                raise SystemExit("spike_mailbox: %d ISA strings in %s.dtb" % (n, a.tree))
         tree = out / "spike.dtb"
         dtc(move_clint(dts) if a.handoff else dts, tree)
     image += tree.read_bytes()

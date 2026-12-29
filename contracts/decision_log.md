@@ -330,6 +330,24 @@ bundle index name the erratum (`ERRATUM` in `fpga/u50/board/board_plan.py`), and
 `U50-LNX-05`. No completion claim is weakened for it. The RTL change belongs to the work item Phase2-Ocelot-OPV-Fix
 (`3rdparty/chipyard/generators/boom`, VLEN 128 to 2048); it needs new bitstreams to reach the card.
 
+## R16 - Phase-4 U50 Linux, third round of clarifications (TASK-27)
+
+Two answers from the owner. No spec file changes. If this entry and a spec ever differ, the spec wins.
+
+**1. What the module of `LNX-T13` may map** (`OS_LINUX_SPEC.md` §2 `OSK-017`, §3; `MICROARCH_HW_SPEC.md` §4; it makes R15 item 2
+precise). Two ranges and nothing else: the `HOST_SHARED` region that the device tree reserves and, on a core without `Zicbom`, the
+4 KiB register page of the SiFive L2 cache controller (`0x02010000`, `Flush64` at `0x02010200`, as the device tree's cache-controller
+node says). The page serves only to clean and invalidate 64-byte-aligned physical addresses that were checked to lie in
+`HOST_SHARED`. User space gets neither mapping: no `mmap`, no flush of an address of its choice.
+`linux/rvv/hostshm/cf_hostshm.c` keeps to that and refuses to load on a core whose device tree says `Zicbom`. The test
+`test_the_handoff_module_is_for_the_test_alone` holds the source to it, the guest's program tries `mmap` and ranges outside the region
+on every boot, and `spike_mailbox.py --zicbom` shows the refusal.
+
+**2. Raw receipts of `u50-run`** (`VERIFICATION_SPEC.md` §6). The receipts that `u50-run` wrote on the card on 2026-12-27
+(`results/phase4/u50-g5-oncard-*`) stay an archive: unchanged, with a map from SHA-256 to the files that exist
+(`results/phase4/u50-g5-oncard-artifacts.json`), and counted by no gate. A gate counts only receipts that the `RESULT_SCHEMA`
+validator accepts. A check that has only a raw receipt is not counted until a receipt of that kind is published for it.
+
 ## Worker-level choices (needing confirmation where noted)
 
 * **W1C semantics:** W1C applies to the instruction's explicit operand, never to merged RMW data. `csrrs`
