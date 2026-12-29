@@ -4,6 +4,7 @@
 # S: a trap from U saves x1..x31/sepc/sstatus into the task (tp = task while in the kernel, sscratch = task while in
 #    U, 0 while in S: the arch/riscv/kernel/entry.S convention); a trap from S (timer while cf_vrestore of the
 #    first use runs with interrupts on) uses a frame on the kernel stack.
+#include "vctx_entry.h"
   .option norvc
 
   .macro GPRS op, base            # every register but x0, x2 (sp), x4 (tp)
@@ -118,7 +119,8 @@ k_entry:
   GPRS  sd, sp
   csrr  t0, sepc
   sd    t0, 256(sp)
-  csrr  t0, sstatus
+  li    t1, KERNEL_ENTRY_CLEAR
+  csrrc t0, sstatus, t1
   sd    t0, 264(sp)
   mv    a0, sp
   call  k_trap_kernel
@@ -136,7 +138,7 @@ k_from_user:
   sd    t0, 32(tp)
   csrr  t0, sepc
   sd    t0, 256(tp)
-  li    t1, (1 << 18) | (3 << 13) # SUM | FS, as _save_context does
+  li    t1, KERNEL_ENTRY_CLEAR    # as _save_context does
   csrrc t0, sstatus, t1
   sd    t0, 264(tp)
   la    sp, k_stack_top

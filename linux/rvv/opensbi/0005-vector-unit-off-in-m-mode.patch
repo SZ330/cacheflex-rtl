@@ -1,0 +1,47 @@
+firmware, lib: sbi: keep the vector unit off in M-mode
+
+mstatus_init() turns mstatus.VS on when misa has V, and the trap handler runs with
+the VS of the interrupted context, so firmware code runs with the vector unit
+enabled from reset on, and again at every timer interrupt taken from a task with
+live vector state.  On the Ocelot core any code that runs with VS on can block the
+vector unit: a reserved vector encoding fetched behind a mispredicted branch keeps
+its load-queue entry for ever (see linux/rvv/patches/0006 for the mechanism).
+
+Do not turn VS on at reset, and clear it in the trap handler after MSTATUS is saved;
+the trap exit writes the saved value back.  S-mode is entered with VS = Off and can
+turn it on in sstatus.
+---
+diff --git a/firmware/fw_base.S b/firmware/fw_base.S
+--- a/firmware/fw_base.S
++++ b/firmware/fw_base.S
+@@ -651,6 +651,13 @@
+ 	REG_S	t0, SBI_TRAP_REGS_OFFSET(mepc)(sp)
+ 	csrr	t0, CSR_MSTATUS
+ 	REG_S	t0, SBI_TRAP_REGS_OFFSET(mstatus)(sp)
++	/*
++	 * Run the handler with the vector unit off; the trap exit restores the
++	 * saved MSTATUS.  With VS on, the Ocelot core issues vector words that a
++	 * mispredicted branch fetches, and a reserved one blocks the vector unit.
++	 */
++	li	t0, MSTATUS_VS
++	csrc	CSR_MSTATUS, t0
+ 	.if \have_mstatush
+ 	csrr	t0, CSR_MSTATUSH
+ 	REG_S	t0, SBI_TRAP_REGS_OFFSET(mstatusH)(sp)
+diff --git a/lib/sbi/sbi_hart.c b/lib/sbi/sbi_hart.c
+--- a/lib/sbi/sbi_hart.c
++++ b/lib/sbi/sbi_hart.c
+@@ -43,9 +43,10 @@
+ 	if (misa_extension('D') || misa_extension('F'))
+ 		mstatus_val |=  MSTATUS_FS;
+ 
+-	/* Enable Vector context */
+-	if (misa_extension('V'))
+-		mstatus_val |=  MSTATUS_VS;
++	/*
++	 * Leave the vector context off: OpenSBI has no vector code, and S-mode
++	 * turns it on through sstatus.VS (see _trap_handler for the reason).
++	 */
+ 
+ 	csr_write(CSR_MSTATUS, mstatus_val);
+ 

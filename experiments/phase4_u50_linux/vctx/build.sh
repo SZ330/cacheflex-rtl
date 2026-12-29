@@ -10,11 +10,12 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/../../phase1_bl_qual/env.sh"
 shift 2
 [ $# -gt 0 ] || set -- "$P1_ROOT/linux/patches/linux/0001-riscv-cacheflex-core.patch" \
-  "$P1_ROOT/linux/rvv/patches/0005-riscv-cacheflex-vector-vstart.patch"
+  "$P1_ROOT"/linux/rvv/patches/*.patch
 mkdir -p "$T"
-python3 "$HERE/extract_kernel_code.py" "$T/vctx_kernel.h" "$@"
+python3 "$HERE/extract_kernel_code.py" "$T/vctx_kernel.h" \
+  "$P1_ROOT/3rdparty/chipyard/software/firemarshal/boards/default/linux/arch/riscv/kernel/entry.S" "$@"
 "$RV_GCC" -march=rv64imafdv -mabi=lp64d -mcmodel=medany -O2 -g -ffreestanding -fno-builtin -fno-tree-vectorize -fno-common \
-  -nostdlib -nostartfiles -static -mno-relax -Wall -Wno-unused-function -DVLEN_BITS="$VLEN" -DP1_TEST_ID=200 \
+  -nostdlib -nostartfiles -static -mno-relax -Wall -Wno-unused-function -DVLEN_BITS="$VLEN" ${VCTX_CFLAGS:-} -DP1_TEST_ID=200 \
   -DP1_OUT_BYTES='(1u << 20)' -I"$T" -I"$P1_DIR/tests/common" -Wl,--no-warn-rwx-segments -T "$P1_DIR/tests/common/link.ld" \
   -o "$T/vctx.elf" "$P1_DIR/tests/common/crt.S" "$P1_DIR/tests/common/p1_rt.c" "$HERE/vctx_entry.S" "$HERE/vctx.c"
 "$RV_OBJDUMP" -d "$T/vctx.elf" > "$T/vctx.dis"

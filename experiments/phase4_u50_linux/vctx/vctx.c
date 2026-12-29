@@ -1,7 +1,9 @@
 // S-mode + Sv39 test of the Linux vector context code (arch/riscv/kernel/cacheflex_vector.c: cf_vsave/cf_vrestore).
 //
 // vctx_kernel.h is cut out of the kernel patch at build time (extract_kernel_code.py), so the instructions executed
-// here are the shipped ones.  Three phases, each step with its own progress value (a hang names its step):
+// here are the shipped ones.  The phases, each step with its own progress value (a hang names its step):
+//   wrong   the reserved vector words a mispredicted branch of kernel code can fetch, with sstatus.VS as the kernel's
+//           trap entry leaves it, then a restore + save (see s_wrong)
 //   micro   restore + save round trips in S mode: vtype (vill included), vstart, buffer alignment, cold/warm TLB
 //   flight  save right behind vector/scalar memory traffic that is still in flight
 //   irq     the same round trips with machine timer interrupts landing inside the sequences
@@ -192,6 +194,41 @@ static void s_flight(void) {
 }
 static void s_irq(void) { round_trips("irq", 2); }
 
+// ---- wrong-path vector words -----------------------------------------------------------------------------------
+// Behind a mispredicted branch or return the core fetches whatever bytes are there.  With sstatus.VS on it issues words
+// that look like vector instructions to the vector unit before the branch resolves.  A reserved OP-V encoding that the
+// illegal-instruction filter does not know gets a load-queue entry, is killed, and the entry is never released since no
+// unit writes a result for it: the next vsetvl waits for an empty load queue for ever ("Pipeline has hung").  With VS
+// off the decoder marks the word as excepting and it is never issued.  So the kernel must run with VS off outside its
+// save and restore code.  0xc70330d7 is the word found in the recorded stall of a Linux boot.
+#define WP_WORD 0xc70330d7
+#ifndef WRONG_PATH_ONLY
+#define WRONG_PATH_ONLY 0                             // 1: stop after this phase
+#endif
+#define WP_SITE(n)                                                                                                    \
+  __attribute__((noinline, aligned(64))) static void wp_site##n(u64 a, u64 b) {                                       \
+    asm volatile("div t0, %0, %1\ndiv t0, t0, %1\nbnez t0, 1f\n.rept " #n "\nnop\n.endr\n.rept 4\n.word %2\n.endr\n1:" \
+                 "div t0, %0, %1\ndiv t0, t0, %1\nbeqz t0, 2f\nj 3f\n"                                                \
+                 "2:.rept " #n "\nnop\n.endr\n.rept 4\n.word %2\n.endr\n3:"                                          \
+                 ::"r"(a), "r"(b), "i"(WP_WORD) : "t0");                                                              \
+  }
+WP_SITE(0) WP_SITE(1) WP_SITE(2) WP_SITE(3) WP_SITE(5) WP_SITE(8) WP_SITE(13) WP_SITE(21)
+static void (*const wp_site[8])(u64, u64) = {wp_site0, wp_site1, wp_site2, wp_site3, wp_site5, wp_site8, wp_site13, wp_site21};
+static void s_wrong(void) {
+  for (int n = 0; n < 8; n++) {
+    next_step();
+    fill_vs(pa_vs(0, 0), 0xC0, cf_vlenb, 0, 0);
+    cf_vrestore(va_vs(0, 0));
+    csr_set(CSR_STATUS, CF_SR_VS);                    // the interrupted user task had live vector state
+    csr_clear(CSR_STATUS, KERNEL_ENTRY_CLEAR);        // what the kernel's trap entry clears
+    wp_site[n](~0ull >> 1, 3);                        // two branches, the words on the taken and on the other side
+    cf_vrestore(va_vs(0, 0));
+    cf_vsave(va_vs(1, 0));
+    same_vs("wrong", pa_vs(0, 0), pa_vs(1, 0));
+  }
+  csr_set(CSR_STATUS, CF_SR_VS);                      // the next phases use vector instructions directly
+}
+
 // ---- kernel model ----------------------------------------------------------------------------------------------
 struct task {
   u64 x[32], epc, status;                 // offsets used by vctx_entry.S
@@ -365,6 +402,9 @@ int main(void) {
   ticks_per_64k = MTIME - t0;
   p1_printf("[vctx] mtime: %lu ticks per 65536 cycles\n", ticks_per_64k);
 
+  p1_printf("[vctx] wrong from step %lu (trap entry clears %lx)\n", step + 1, (u64)KERNEL_ENTRY_CLEAR);
+  run_s(s_wrong);
+  if (WRONG_PATH_ONLY) return p1_finish("vctx");
   p1_printf("[vctx] micro from step %lu\n", step + 1);
   run_s(s_micro);
   p1_printf("[vctx] flight from step %lu\n", step + 1);

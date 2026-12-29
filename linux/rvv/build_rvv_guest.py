@@ -6,7 +6,8 @@
 
 Steps (in dependency order; `all` runs them all):
   base       linux/scripts/bundle.py: sources kernel driver busybox userspace, into --base, with the kernel patches of
-             linux/patches/linux and linux/rvv/patches
+             linux/patches/linux and linux/rvv/patches, and the OpenSBI patches of linux/opensbi/patches and
+             linux/rvv/opensbi
   programs   linux/rvv/src: the RVV / CacheFlex test programs (make -C linux/rvv)
   initramfs  the scalar guest's initramfs + those programs, with linux/rvv/rootfs/cf-run-tests as the test list
   dtb        dtb/: one device tree per boot mode, bootargs + cacheflex.rvv=on; the CF SoC modes add the discovery node.
@@ -17,9 +18,11 @@ Steps (in dependency order; `all` runs them all):
   manifest   manifest.json: SHA-256 of every product, sources, patch sets and toolchains
 
 The kernel configuration, driver, BusyBox and scalar userspace are those of linux/scripts/bundle.py.  The fixes in
-linux/rvv/patches touch only code that cacheflex.rvv=on enables; they are not in linux/patches/linux because the scalar
-Image that results/phase3 was measured with is identified by that patch set.  RVV is selected by the command line only
-(LNX-012): the device tree never advertises V, and the kernel enables it after its own probe.
+linux/rvv/patches (vstart in the vector context) and in linux/rvv/patches + linux/rvv/opensbi (kernel and firmware run
+with the vector unit off) matter only once user code has used vectors, which cacheflex.rvv=on allows.  They are not in
+linux/patches/linux and linux/opensbi/patches because the scalar guest that results/phase3 was measured with is
+identified by those patch sets.  RVV is selected by the command line only (LNX-012): the device tree never advertises V,
+and the kernel enables it after its own probe.
 
 Products in DIR/bundle: Image, initramfs.cpio, cacheflex.ko, dtb/<boot mode>.dtb, rtl/<boot mode>/,
 mailbox/<boot mode>/, u50/fw_jump.bin, u50/<boot mode>.<list>.dtb.  DIR has to be inside the repository (mkdtb.py).
@@ -80,13 +83,13 @@ class Rvv:
         return self.work / "programs"
 
 
-def kernel_patches(r: Rvv) -> pathlib.Path:
-    """one directory with the scalar guest's kernel patches followed by the RVV ones"""
-    files = sorted((ROOT / "linux/patches/linux").glob("*.patch")) + sorted((RVV_DIR / "patches").glob("*.patch"))
+def with_rvv_patches(r: Rvv, name: str, scalar_dir: str, rvv_dir: pathlib.Path) -> pathlib.Path:
+    """one directory with the scalar guest's patches of a source tree followed by the RVV ones"""
+    files = sorted((ROOT / scalar_dir).glob("*.patch")) + sorted(rvv_dir.glob("*.patch"))
     names = [p.name for p in files]
     if names != sorted(set(names)):
-        raise SystemExit("base: linux/rvv/patches must sort after linux/patches/linux: %s" % names)
-    d = r.work / "kernel-patches"
+        raise SystemExit("base: %s must sort after %s: %s" % (rvv_dir.relative_to(ROOT), scalar_dir, names))
+    d = r.work / (name + "-patches")
     if d.exists():
         shutil.rmtree(d)
     d.mkdir()
@@ -96,13 +99,14 @@ def kernel_patches(r: Rvv) -> pathlib.Path:
 
 
 def step_base(r: Rvv):
-    scalar = b.SOURCES["linux"]
-    b.SOURCES["linux"] = (*scalar[:3], str(kernel_patches(r)))
+    scalar = dict(b.SOURCES)
+    for name, sub in (("linux", "patches"), ("opensbi", "opensbi")):
+        b.SOURCES[name] = (*scalar[name][:3], str(with_rvv_patches(r, name, scalar[name][3], RVV_DIR / sub)))
     try:
         for s in (b.step_sources, b.step_kernel, b.step_driver, b.step_busybox, b.step_userspace):
             s(r.c)
     finally:
-        b.SOURCES["linux"] = scalar
+        b.SOURCES.update(scalar)
 
 
 def cf_instructions(elf: pathlib.Path, cross: str) -> int:
@@ -194,12 +198,12 @@ def step_rtl(r: Rvv):
 
 
 def u50_opensbi_patches():
-    """the project's OpenSBI patches with the RTL-simulation HTIF host replaced by the U50 mailbox console"""
+    """the RVV guest's OpenSBI patches with the RTL-simulation HTIF host replaced by the U50 mailbox console"""
     rtl = sorted((ROOT / "linux/opensbi/patches").glob("*.patch"))
     common = [p for p in rtl if "htif-cacheflex-rtl-sim-host" not in p.name]
     if len(common) != len(rtl) - 1:
         raise SystemExit("u50: the RTL-simulation HTIF patch is not in linux/opensbi/patches")
-    return common + sorted(U50_PATCHES.glob("*.patch"))
+    return common + sorted((RVV_DIR / "opensbi").glob("*.patch")) + sorted(U50_PATCHES.glob("*.patch"))
 
 
 def step_u50(r: Rvv):

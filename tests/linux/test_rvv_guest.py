@@ -1,5 +1,5 @@
-"""The LINUX_RVV guest (linux/rvv) and the tools around it: what its init runs, its boot arguments, the kernel patch and the
-mailbox console.  The guest itself is built by linux/rvv/build_rvv_guest.py; nothing here builds or boots one.
+"""The LINUX_RVV guest (linux/rvv) and the tools around it: what its init runs, its boot arguments, the kernel and firmware
+patches and the mailbox console.  The guest itself is built by linux/rvv/build_rvv_guest.py; nothing here builds or boots one.
 """
 import re
 import struct
@@ -69,13 +69,33 @@ def test_only_the_boot_argument_turns_user_rvv_on():
 def test_the_card_firmware_has_the_mailbox_in_place_of_the_simulator_host():
     names = [p.name for p in guest.u50_opensbi_patches()]
     assert "0001-u50-mailbox-console-reset.patch" in names and not [n for n in names if "htif-cacheflex-rtl-sim-host" in n]
+    assert set(p.name for p in (RVV / "opensbi").glob("*.patch")) <= set(names)
 
 
-# ------------------------------------------------------------------------------------------------ the kernel's save and restore code
+def test_the_rvv_patches_follow_the_scalar_ones(tmp_path):
+    r = guest.Rvv(tmp_path, tmp_path / "base", None, ())
+    for name, scalar, rvv in (("linux", "linux/patches/linux", "patches"), ("opensbi", "linux/opensbi/patches", "opensbi")):
+        assert guest.b.SOURCES[name][3] == scalar             # what the scalar guest of results/phase3 is built with
+        both = sorted(p.name for p in guest.with_rvv_patches(r, name, scalar, RVV / rvv).iterdir())
+        first = sorted(p.name for p in (ROOT / scalar).glob("*.patch"))
+        assert both[:len(first)] == first and both[len(first):] == sorted(p.name for p in (RVV / rvv).glob("*.patch")) != []
+
+
+# ------------------------------------------------------------------------------------------------ the kernel's vector code
+def hunks(patch, path, old):
+    """the lines of `path` that the hunks of a patch show, before (old) or after it"""
+    text = next(t for t in patch.read_text().split("diff --git ")[1:] if t.splitlines()[0].endswith(" b/" + path))
+    return "".join(l[1:] for l in text.split("\n@@ ", 1)[1].splitlines(True)[1:]
+                   if l[0] in (" -" if old else " +"))
+
+
 def extract(tmp_path, patches):
-    out = tmp_path / "code.h"
-    subprocess.run([sys.executable, str(VCTX / "extract_kernel_code.py"), str(out), *map(str, patches)], check=True)
-    return out.read_text()
+    """(the code, the sstatus bits that the trap entry clears) as the bare-metal test gets them"""
+    base, out = tmp_path / "entry.S", tmp_path / "code.h"
+    base.write_text("".join(hunks(p, "arch/riscv/kernel/entry.S", old=True) for p in (PATCHES[-1], PATCHES[0])))
+    subprocess.run([sys.executable, str(VCTX / "extract_kernel_code.py"), str(out), str(base), *map(str, patches)], check=True)
+    clear = re.search(r"#define KERNEL_ENTRY_CLEAR (0x\w+)", (tmp_path / "vctx_entry.h").read_text()).group(1)
+    return out.read_text(), int(clear, 16)
 
 
 def body(code, name):
@@ -83,16 +103,29 @@ def body(code, name):
 
 
 def test_a_vector_save_puts_vstart_back_while_the_unit_is_on(tmp_path):
-    save = body(extract(tmp_path, PATCHES), "cf_vsave")
+    save = body(extract(tmp_path, PATCHES)[0], "cf_vsave")
     last_store, back, off = (save.index(x) for x in ("vs8r.v v24", "csr_write(CF_CSR_VSTART, vs->vstart);", "cf_v_restore_status(old);"))
     assert last_store < back < off
-    before = body(extract(tmp_path, PATCHES[:1]), "cf_vsave")
+    before = body(extract(tmp_path, PATCHES[:1])[0], "cf_vsave")
     assert "csr_write(CF_CSR_VSTART, vs->vstart);" not in before      # the defect that the follow-up patch removes
 
 
 def test_the_vector_restore_is_the_shipped_one(tmp_path):
-    a, b = (body(extract(tmp_path, p), "cf_vrestore") for p in (PATCHES, PATCHES[:1]))
+    a, b = (body(extract(tmp_path, p)[0], "cf_vrestore") for p in (PATCHES, PATCHES[:1]))
     assert a == b and a.index("vl8re8.v v24") < a.index("csr_write(CF_CSR_VSTART, vs->vstart);")
+
+
+def test_kernel_and_firmware_run_with_the_vector_unit_off(tmp_path):
+    """a reserved vector word that a mispredicted branch of kernel code fetches must not reach the vector unit"""
+    sr_vs = 0x600
+    assert extract(tmp_path, PATCHES[:1])[1] & sr_vs == 0             # the defect: the interrupted task's VS stays on
+    assert extract(tmp_path, PATCHES)[1] & sr_vs == sr_vs
+    assert hunks(PATCHES[-1], "arch/riscv/kernel/head.S", old=False).count("li t0, SR_FS | SR_VS\n") == 2
+    fw, = (RVV / "opensbi").glob("*.patch")
+    entry = hunks(fw, "firmware/fw_base.S", old=False)
+    assert entry.index("SBI_TRAP_REGS_OFFSET(mstatus)(sp)") < entry.index("li\tt0, MSTATUS_VS\n\tcsrc\tCSR_MSTATUS, t0")
+    reset = hunks(fw, "lib/sbi/sbi_hart.c", old=False)
+    assert "MSTATUS_FS" in reset and "MSTATUS_VS" not in reset
 
 
 # ------------------------------------------------------------------------------------------------ the console in the mailbox

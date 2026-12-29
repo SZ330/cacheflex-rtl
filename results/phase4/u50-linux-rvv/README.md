@@ -23,9 +23,9 @@ interrupts at 20000, 6000 and 2500 cycles.  Every task compares all 32 registers
 This program does not reproduce the stall of the card.  It does not have OpenSBI, superpage mappings, SPM traffic at the same time, or the
 latency of the HBM.
 
-## `linux_shipped_kernel_vlen128`: the stall on the RTL
+## `linux_shipped_kernel_vlen128`: a stall on the RTL
 
 The published scalar kernel, booted with `cacheflex.rvv=on` on the same model: **FAIL**.  The test program `cf_vctx_test` runs its first
 three phases (`fork_copies_state` fails because of the lost `vstart`, the defect that patch 0005 repairs) and the core stops committing
 instructions at about cycle 68507000, in the phase in which three vector processes call `sched_yield` in turn.  The model reports this as
-`Pipeline has hung` (`BoomCore`, 8192 cycles without a commit).  This is the stall of the card, reproduced.
+`Pipeline has hung` (`BoomCore`, 8192 cycles without a commit).
