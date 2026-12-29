@@ -248,7 +248,8 @@ earlier kernels were already too large: their receipts are BLOCKED and name the 
 * **Erratum `OCELOT-RESERVED-OPV`** of every U50 bitstream so far: while `VS` is not Off, an instruction word with a reserved OP-V
   encoding stops the vector unit for good, even when it is only fetched on a mispredicted path; such a word should be an illegal
   instruction (ISA-DEC-01).  The guest's Linux and OpenSBI keep `VS` Off outside their vector save and restore.  User programs with
-  RVV under Linux (U50-LNX-03 to 05) and bare-metal vector programs are still exposed.  A run that stops is a `FAIL`; the
+  RVV under Linux (U50-LNX-03 to 05) and bare-metal vector programs are still exposed, and a user program that hit such a word stops the
+  kernel's next vector restore as well.  Both RTL boots of this guest at VLEN 128 stopped, so expect it on the card.  A run that stops is a `FAIL`; the
   session names the erratum as a possible cause and does not repeat the run.  Only new RTL and new bitstreams remove it.  The full
   entry is `ERRATUM` in `board/board_plan.py`, the RTL runs that show it are in `results/phase4/u50-linux-rvv/README.md`.
 * The other known gaps of the Ocelot vector unit are listed in `results/phase1/bl_qualification_report.md`.

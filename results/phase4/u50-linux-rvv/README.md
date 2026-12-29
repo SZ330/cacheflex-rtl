@@ -18,7 +18,8 @@ On the card the guest stopped in `cf_vrestore` / `cf_vsave`.  On the RTL it stop
    the core issues it to the vector unit, one cycle before it kills it.
 3. The vector unit has given it an entry of its load queue by then.  A killed entry is released when its result arrives; for this encoding
    no unit produces one.  The entry stays.
-4. The next `vsetvl` or vector CSR write waits for an empty load queue: for ever.  The core stops committing.
+4. The next `vsetvl`, vector CSR access or vector restore waits for that entry: for ever, whatever privilege it runs in.  The core stops
+   committing.
 
 The model reports this as `BoomCore.sv:1642: Assertion failed`: the watchdog of BOOM for 8192 cycles without a commit
 (`Pipeline has hung` in `core.scala`).
@@ -29,9 +30,35 @@ With VS off the decoder marks such a word as an exception and never issues it.  
 value of the interrupted context back a few instructions before `sret` / `mret`; neither piece of code has a branch in that window
 (disassembly of the guest's Image and `fw_jump.elf`).
 
-What is left is an erratum of the RTL in the signed-off bitstreams: a **user** program runs with VS on, so its own mispredicted branches
-can still fetch such a word if one is within reach, and a program that executes one stops the core instead of getting SIGILL.  Only a
-change of the vector unit repairs that.  That the stall seen on the card is this one is an inference; the card gives no trace.
+**The fix covers the kernel and the firmware only.**  A **user** program with vector state runs with VS on by right.  Its own mispredicted
+branches can fetch such a word, and the leaked entry then stops the next vector instruction of anybody, the kernel's `cf_vrestore`
+included.  This happens in Linux on the RTL, see the next section.  It is an erratum of the RTL in the signed-off bitstreams
+(`OCELOT-RESERVED-OPV`), and only a change of the vector unit repairs it.  That the stall seen on the card is one of these two is an
+inference; the card gives no trace.
+
+## The same stall from user mode
+
+`diagnosis/user_mode_leak_vlen128` has the record of a monitored copy of the guest at VLEN 128 with all patches (manifest
+`93b2e8d5135cef4b...`).  The copy started at the entry of `sys_finit_module`, from a state made with Spike, and at cycle 1750000 the
+monitor changed the state of the replacement generator of the data cache and the CLINT time by one, to get another timing
+(`vmon.cc`, seed 1).  It is a diagnosis and no result of a test, so it has no receipt.
+
+| Cycle | Event (`events.log`: `I` issue to the vector unit with privilege, VS and word; `L` change of a load queue entry) |
+|---|---|
+| 6909728 | **user mode** issues `0x069300d7` (OPIVV, funct6 `000001`: reserved) |
+| 6909792 | it is killed; entry 0 of the load queue goes to KILL and stays there |
+| 7065662 | the kernel, in S mode, issues `vl8re8.v v0, (a5)`, the first instruction of `cf_vrestore`; the core commits nothing any more |
+
+`0x069300d7` is no instruction of any program.  It is the upper half of a `bgeu` or `bne` and the lower half of the `addi a3, a4, 1` behind
+it.  The user programs of the guest have it at 14 places (libc 7, busybox 4, `cf-tools` 2, the loader 1), always across two instructions,
+and it is one of many words there that are no RVV instruction (the C library has them at 615 places; which others leak is not
+determined).  So this is ordinary compiled code and not an oddity of the test programs.
+The console stops between `error_codes` and `umode_privilege` of `cf_dev_test`, which is also where `linux_fixed_kernel_vlen128` stopped.
+Three copies with other seeds passed that place or were still short of it.
+
+`vctx_user_reserved_word_*` shows the same without Linux, in about 270000 cycles: three user tasks with the word behind mispredicted branches,
+switched by the code of the fixed kernel.  It stalls at 128, 256 and 512.  `vctx_user_legal_word_*` is the same program with `vadd.vv` in
+place of the word, and it passes at all three.  The pair is the test for a corrected RTL.
 
 ## `vctx_*`: `cf_vsave` / `cf_vrestore` in S-mode
 
@@ -44,6 +71,8 @@ under Sv39: two vector tasks and one scalar task, preempted by timer interrupts 
 |---|---|---|
 | `vctx_wrongpath_shipped_*` | the patch set of the published guest, phase `wrong` alone | **FAIL**: the core stops at the first restore, at each width |
 | `vctx_patched_*` | with all patches of `linux/rvv/patches` | PASS, all phases, `wrong` first: 4904925 cycles at VLEN 128, 7554066 at 256, 12815067 at 512, no RTL assertion, no wrong register or CSR |
+| `vctx_user_reserved_word_*` | with all patches, the phase `user_wrong` alone | **FAIL**: a reserved word on a wrong path of a *user* task stops the core, at each width |
+| `vctx_user_legal_word_*` | same, a legal word in its place | PASS: the control of the run above, no evidence that user mode is free of the stall |
 | `vctx_program_vs_on_vlen256` | with all patches | **FAIL**, a defect of an earlier test program: its own S-mode code ran with VS on, and a mispredicted return met the planted word.  Kept because it shows the exposure of code with branches |
 | `vctx_shipped_*` | the patch set of the published guest | without the phase `wrong` there is no stall and no lost state at any width; this build of the program did not compare `vstart` after a save |
 | `vctx_shipped_jitter_vlen128` | same | same, with random DRAM latency |
@@ -79,8 +108,9 @@ card.  What the consoles say until then:
 | `cf_dev_test` (`U50-LNX-03/cf`) | PASS up to `other_process_refused`; the core stopped before `umode_privilege` was printed | rc=0 |
 | `kern_cf` (GEMM and attention, CacheFlex) | not reached | GEMM equal to the baseline bit by bit; attention stopped after the `RVV_BL` passes, before any output of `RVV_CF` |
 
-So the two places where the older kernels stopped pass now, and the guest is **not** free of the stall.  The cause of these two is not
-known yet.
+So the two places where the older kernels stopped pass now, and the guest is **not** free of the stall.  The leak from user mode above stops a
+copy of this guest at the place of the first one.  The two boots themselves kept no signals, so for them it is the likely cause and
+not a shown one.
 
 An earlier version of this page said that a resumed copy of the guest and four replays had passed the step where the first one stopped.
 **That is withdrawn.**  Those copies of the simulator shared one simulated DRAM, so their results are not valid.  The boots archived here

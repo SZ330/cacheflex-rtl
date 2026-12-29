@@ -144,14 +144,18 @@ ERRATUM = OrderedDict([
     ("ocelot", "feb6947c2b3c05e0663e6b1f49a90380cff483c6"),
     ("what", "While mstatus.VS / sstatus.VS is not Off, an instruction word with a reserved OP-V encoding (0xc70330d7 for one) goes to "
              "the vector unit even when it is only fetched on a mispredicted path.  The load queue entry it takes there is never "
-             "released, and the next vsetvl or vector CSR write waits for ever: the core stops, without a trap."),
+             "released, and a later vsetvl, vector CSR access or vector restore, of any privilege, waits for ever: the core stops, "
+             "without a trap."),
     ("where", "tt_id.sv, tt_lq.sv and tt_vec_illegal.sv of the Ocelot vector unit"),
     ("exposed", "code that runs with VS on: user programs with RVV under Linux, and bare-metal vector programs.  The guest's Linux "
-                "and OpenSBI keep VS Off outside their vector save and restore, so they are not"),
+                "and OpenSBI keep VS Off outside their vector save and restore and do not leak an entry, but the kernel's next "
+                "restore stops when a user program did.  Ordinary compiled code has such words across two instructions (0x069300d7 "
+                "in the C library).  Both boots of the fixed guest that ended on the RTL, at VLEN 128, stopped: expect it on the card"),
     ("rule", "a guest that stops is FAIL; this erratum is named as a possible cause, the run is not repeated and not excused"),
     ("fix", "RTL: decode reserved OP-V words as illegal instructions before issue, release the load queue entries of killed ones "
             "(ISA_ABI_SPEC.md ISA-DEC-01), then new bitstreams.  Not in this bundle"),
-    ("evidence", ["results/phase4/u50-linux-rvv/rtl_sim/vctx_wrongpath_shipped_vlen%d/receipt.json" % n for n in (128, 256, 512)]),
+    ("evidence", ["results/phase4/u50-linux-rvv/rtl_sim/vctx_%s_vlen%d/receipt.json" % (name, n)
+                  for name in ("wrongpath_shipped", "user_reserved_word") for n in (128, 256, 512)]),
 ])
 
 T = OrderedDict()

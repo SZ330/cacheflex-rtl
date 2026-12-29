@@ -297,6 +297,8 @@ not one of them. It stays a prerequisite of `U50-LNX-04` and `U50-LNX-05`, which
 encodings as `illegal_instruction` before they are issued to the vector unit, and must release the load-queue entries of killed
 vector instructions. The Ocelot RTL in the current U50 bitstreams does neither (`results/phase4/u50-linux-rvv/README.md`). A
 user-mode failure that it causes on those bitstreams is reported as `FAIL` or `BLOCKED` with this cause, never masked.
+Measured later on the RTL: a reserved word on a wrong path of a *user* program also stops the kernel's next vector restore, so `VS`
+Off in S and M mode does not protect Linux from user code (`results/phase4/u50-linux-rvv/rtl_sim/vctx_user_reserved_word_vlen*`).
 
 ## Worker-level choices (needing confirmation where noted)
 

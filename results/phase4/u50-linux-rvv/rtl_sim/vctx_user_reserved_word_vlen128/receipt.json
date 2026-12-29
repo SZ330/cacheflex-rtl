@@ -1,0 +1,205 @@
+{
+ "architecture": "riscv64",
+ "artifacts": [
+  {
+   "description": "output of the program and of the simulator",
+   "kind": "sim_log",
+   "path": "vctx.log",
+   "sha256": "dbb24d66934ec3b91cdea595bc7048be58b5e2cf19a9acec6aa33e68d512c608"
+  },
+  {
+   "description": "command line, hashes and verdict",
+   "kind": "run_record",
+   "path": "run.json",
+   "sha256": "343509bc8063d2cae04e3cccab95de02846f32b2eeea6365319708b0d6bb8fb6"
+  },
+  {
+   "description": "RTL assertions of the run",
+   "kind": "assertion_log",
+   "path": "assertions.log",
+   "sha256": "4eed117256b966b8e7333318ea1fc074a7dcdeaf532d893bca7457c3c4d26eed"
+  },
+  {
+   "description": "functional coverage of the run; no RTL code coverage",
+   "kind": "coverage_log",
+   "path": "coverage.log",
+   "sha256": "768029296fc5c5bcf14ff6e5be798918928130b6845a93a7af41051d338159b6"
+  }
+ ],
+ "backend_id": "riscv_rvv_baseline",
+ "blockers": [
+  {
+   "evidence": "vctx.log",
+   "next_action": "see the log",
+   "prerequisite": "a run without it",
+   "reason": "verdict RTL_ASSERT_STORM"
+  },
+  {
+   "evidence": "vctx.log",
+   "next_action": "see the log",
+   "prerequisite": "a run without it",
+   "reason": "200 RTL assertions"
+  }
+ ],
+ "build_profile": "U50CacheFlexVLEN128",
+ "cell_id": "U50CacheFlexVLEN128/CF-OFF/user_reserved_word",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "config": {
+  "chipyard_config": "U50CacheFlexVLEN128Config",
+  "clock_hz": null,
+  "l2_ways": 8,
+  "memory_map": "MEM-MAP-1",
+  "spm_ways": 0,
+  "tiling": null
+ },
+ "correctness": {
+  "atol": 0.0,
+  "checksums": {
+   "log_sha256": "dbb24d66934ec3b91cdea595bc7048be58b5e2cf19a9acec6aa33e68d512c608"
+  },
+  "failing_elements": 0,
+  "failures": [],
+  "nan_inf_count": 0,
+  "norm_error": 0.0,
+  "oracle": "the program's own copy of all 32 registers and 7 CSRs",
+  "rtol": 0.0,
+  "scope": "registers and CSRs, compared bit by bit",
+  "tolerances": "exact_bitwise",
+  "verdict": "FAIL"
+ },
+ "environment": "rtl_sim",
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/p2/vlen_128/simulator-U50CacheFlexVLEN128Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27/out/t27/uw/red128/img/vctx.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=00000000800001c0",
+   "+fromhost=0000000080000240",
+   "+progress=0000000080000200",
+   "+stall=1000000",
+   "+max-cycles=60000000"
+  ],
+  "cwd": "out/t27/uw/red128/run",
+  "end_utc": "2026-12-29T15:11:20Z",
+  "exit_code": 125,
+  "harness_verdict": "RTL_ASSERT_STORM",
+  "rtl_errors": 200,
+  "start_utc": "2026-12-29T15:09:51Z",
+  "timeout_s": null
+ },
+ "measurements": {
+  "bandwidth_gbps": null,
+  "clock_hz": null,
+  "counters": {
+   "bridge_tlb_flushes": 3,
+   "bridge_tlb_misses": 0,
+   "l2_bank_stalls": 0,
+   "l2_bus_faults": 0,
+   "l2_bypass_gets": 0,
+   "l2_bypass_puts": 0,
+   "l2_conv_dirty_wb": 0,
+   "l2_conversions": 0,
+   "l2_hit_invals": 0,
+   "l2_hit_reads": 0,
+   "l2_sideband_ops": 0,
+   "l2_spill_lines": 0,
+   "l2_spm_line_reads": 0,
+   "l2_spm_line_writes": 0,
+   "rtl_counter_registers": 26,
+   "spm_alloc": 0,
+   "spm_bridge_ops": 0,
+   "spm_config": 0,
+   "spm_dealloc": 0,
+   "spm_faults": 0,
+   "spm_lsq_ops": 0,
+   "spm_reads": 0,
+   "spm_writes": 0
+  },
+  "counters_note": "read from the RTL's own counters at the end",
+  "cycles": 268335,
+  "duration_s": 89.01,
+  "gflops": null,
+  "repetition_index": 0,
+  "roi": "whole program",
+  "sim_khz": 3.015
+ },
+ "note": "The erratum OCELOT-RESERVED-OPV in user mode, shown without Linux: the save, restore and trap entry code is that of the fixed kernel (all patches), the vector unit is off in S and M mode, and the core still stops. The word is the one a Linux boot fetched on a wrong path of a user program; it is issued because a program with vector state runs with VS on. The control vctx_user_legal_word_vlen128 differs in this one word and passes. Software cannot remove this one; the RTL has to decode reserved OP-V words as illegal.",
+ "run_id": "p4-vctx-user_reserved_word-128-20261229T151120Z",
+ "runtime_mode": "bare_metal",
+ "schema_version": "1.0.0",
+ "source_revisions": {
+  "chipyard": "b3186e4a70f01d57d0adfa413661369541add63b",
+  "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
+  "parent": "9ea60d71986202713f116e3e5898fd3592ce0db1",
+  "patch_hash": "f303c5c71841f92f620a34a74a7e233ac05a204d3efae12475120692386187ee",
+  "patch_note": "patch_hash is the RTL overlay hw/cacheflex/overlay; 3rdparty is unmodified",
+  "rtl_built_at_parent": "5e1ec34f292f56620df9a6921ed1ac9efbd7874f"
+ },
+ "spec_revisions": {
+  "interface_registry_sha256": "52962ad2bf18af50c1bb876b098c299e1ed27cb7762e9e4883d3490c71d3105e",
+  "interface_registry_version": "1.0.0",
+  "specs_sha256": "6517a40027cb818a03a570c089fad1382bd2fed995cf54a906896abe511099f5"
+ },
+ "status": "FAIL",
+ "test_id": "P4-LNX-VCTX",
+ "timestamp_utc": "2026-12-29T15:11:20Z",
+ "tools": {
+  "compiler": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "simulator": "Verilator 5.026 2024-06-15",
+  "simulator_sha256": "77904d0c5120f6fa166d2e3f01d2300b10e99bae307a41f10b6145542dfc3e97",
+  "vivado_xrt": null
+ },
+ "variant": "CF-OFF",
+ "vector": {
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "VLEN_bits": 128,
+  "bus_width_bits": null,
+  "fp16": {
+   "scalar_zfhmin": false,
+   "zvfh_advertised": false
+  },
+  "isa_flags": null,
+  "physical_lanes": null,
+  "vl": null,
+  "vlenb": 16
+ },
+ "workload": {
+  "binary_sha256": "ca3fc40fe23ab819426d518bc7a281b27a64e15b5b4d27b784a84beca794501b",
+  "description": "three user tasks with live vector state, each with 16 mispredicted branches whose wrong side holds the word, and a system call that switches the task (cf_vsave, cf_vrestore of the kernel) after every second one",
+  "input_sha256": "ca3fc40fe23ab819426d518bc7a281b27a64e15b5b4d27b784a84beca794501b",
+  "kernel_code_sha256": "fac626a8771745a0ab6c0690977925342bccdd6c4c2e0513ed81da750575ad1c",
+  "kernel_patches_sha256": {
+   "linux/patches/linux/0001-riscv-cacheflex-core.patch": "94c3fad2417addade6bbf21d1979870cbd8a29442f23df26e97b9cb1aa6273dd",
+   "linux/rvv/patches/0005-riscv-cacheflex-vector-vstart.patch": "3d443b892213f77d1c6c209ba39d16543a6e246be38f1f1d596e4de7d9a311d9",
+   "linux/rvv/patches/0006-riscv-vector-unit-off-in-kernel.patch": "c4f4e1e32f7ec7cfefc191bc51b04f9c0f2b4fea74480afb13b8b120340023cf"
+  },
+  "layout": null,
+  "output_sha256": "dbb24d66934ec3b91cdea595bc7048be58b5e2cf19a9acec6aa33e68d512c608",
+  "phases": [
+   "user_wrong"
+  ],
+  "precision": "raw register and CSR bits",
+  "seed": null,
+  "shape": {
+   "dims": {
+    "checks": 0
+   },
+   "op": "data_movement"
+  },
+  "trap_entry_clears": "0x46600",
+  "user_wrong_path_word": "0x069300d7"
+ }
+}
