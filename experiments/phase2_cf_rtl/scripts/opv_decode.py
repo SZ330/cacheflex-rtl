@@ -59,7 +59,15 @@ SLOTS = 12
 CASE = struct.Struct("<I8BI")                          # opv_case_t
 VILL = 0xFF
 VS_CLEAN = 2
-BUDGET, STALL = 200_000_000, 60_000
+BUDGET = 200_000_000
+
+
+def stall_limit(vlen):
+    """Cycles without a finished case.  BOOM's own check (8192 cycles without a commit) finds a core that waits; this one
+    has to leave time for the scalar model of the largest data case, about 100 cycles for each of VLEN elements."""
+    return max(60_000, 240 * vlen)
+
+
 MARCH = "rv64imafdv_zifencei"
 OUTCOMES = ("OK", "NO_TRAP", "WRONG_TRAP", "FALSE_TRAP", "STATE", "FOLLOW_ON", "WRONG_DATA", "HANG")
 REPORTED = (0x069300D7, 0xC70330D7)                    # the words that stopped guest Linux (decision log, R14)
@@ -374,12 +382,12 @@ def build(vlen, outdir, cs):
     return dict(name="cf_opv", elf=base + ".elf", hex=base + ".hex", syms=syms)
 
 
-def run_slice(sim, img, rundir, first, last, max_hangs):
+def run_slice(sim, img, rundir, first, last, max_hangs, stall):
     """Run cases [first, last); relaunch after every hang.  -> (records of the launches, hung case numbers)."""
     recs, hung, at = [], [], first
     while at < last:
         t = dict(name="s%05d_%05d" % (at, last), hex=img["hex"], elf=img["elf"])
-        r = p2lib.run_sim(sim, t, img["syms"], rundir, BUDGET, STALL,
+        r = p2lib.run_sim(sim, t, img["syms"], rundir, BUDGET, stall,
                           ["+poke=%x:%x" % (img["syms"][k], x) for k, x in (("opv_first", at), ("opv_last", last))],
                           wall_timeout_s=4 * 3600)
         recs.append(r)
@@ -401,7 +409,7 @@ def run_variant(vlen, variant, img, cs, out, a, git):
     cuts = [lo + (hi - lo) * i // n for i in range(n + 1)]
     recs, hung = [], []
     with concurrent.futures.ThreadPoolExecutor(max_workers=a.jobs) as ex:
-        futs = [ex.submit(run_slice, sim, img, rundir, x, y, a.max_hangs) for x, y in zip(cuts, cuts[1:])]
+        futs = [ex.submit(run_slice, sim, img, rundir, x, y, a.max_hangs, stall_limit(vlen)) for x, y in zip(cuts, cuts[1:])]
         for f in futs:
             r, h = f.result()
             recs += r
@@ -417,7 +425,7 @@ def run_variant(vlen, variant, img, cs, out, a, git):
     for r in recs:
         counters.update(r["counters"] or {})
     v.update(vlen=vlen, variant=variant, git=git, counters=dict(counters), timeout_s=recs[0]["timeout_s"],
-             timeout_cycles=BUDGET, stall_cycles=STALL, image_sha256=recs[0]["image_sha256"], cwd=rundir,
+             timeout_cycles=BUDGET, stall_cycles=stall_limit(vlen), image_sha256=recs[0]["image_sha256"], cwd=rundir,
              rtl_asserts=sorted({x for r in recs for x in r["rtl_asserts"]}),
              simulator_sha256=recs[0]["simulator_sha256"], hung_cases=sorted(hung), elf_sha256=recs[0]["elf_sha256"],
              cycles=sum(r["cycles"] or 0 for r in recs), range=[lo, hi], only=a.only,
