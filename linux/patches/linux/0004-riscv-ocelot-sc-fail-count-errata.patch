@@ -1,0 +1,90 @@
+From: CacheFlex Phase-3 Linux <cacheflex@build-host>
+Subject: [PATCH] riscv: Ocelot BOOM L1D failed-SC count erratum (second clearing SC on trap return)
+
+Applies on top of 0003 (FireMarshal boards/default/linux @ 71bece669db2); applied out of
+tree by linux/scripts/bundle.py.
+
+restore_all clears any dangling reservation with `sc.d zero, a2, PT_EPC(sp)`.  That SC is
+meant to fail, and for every trap from user mode it targets the same address (the task's
+pt_regs).  The Phase-1 Ocelot BL RTL's BOOM L1 data cache keeps a debug count of failed SCs
+to one address (boom lsu/dcache.scala:686-704: debug_sc_fail_addr/_cnt).  Only a successful
+SC to that address or a failed SC to another address resets the count, and the RTL asserts
+at 100 ("L1DCache failed too many SCs in a row", BoomNonBlockingDCache assert__assert_4).
+The VLEN=128 boot hit this at cycle 51.58M, during the first user processes: /init was
+printing /proc/cpuinfo, PID 1 at 0.27 s.  Each RTL message counts toward the 200-message storm limit, and the run
+ended RTL_ASSERT_STORM.  The cache behaves correctly; the defect is the
+assertion, which is reported to the RTL owner.  Replaying the rule over a Spike commit log of this
+bundle gives the same point: the count reaches 100 at a pt_regs slot right after the
+cpuinfo read, with a maximum of 210.  All 7185 trap-return SCs fail, and only 27 other SCs fail.
+
+- Kconfig: RISCV_ERRATA_OCELOT_SC_FAIL_COUNT (default n; set by kernel/cacheflex.config).
+- entry.S: restore_all issues a second reservation-clearing SC, to PT_STATUS(sp) with the
+  value just loaded from it.  It fails too, because the first SC invalidated any reservation.
+  The same replay with this change gives a maximum count of 1.
+- kernel/cacheflex.c: one boot line names the erratum so every receipt can bind it.
+---
+diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
+index d807d9e87..634eb928c 100644
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -504,6 +504,25 @@ config RISCV_ERRATA_OCELOT_SFENCE_ADDR
+ 	  stays assertion-clean.  As with ERRATA_SIFIVE_CIP_1200 only the
+ 	  TLB refill cost changes.
+ 
++config RISCV_ERRATA_OCELOT_SC_FAIL_COUNT
++	bool "Ocelot BOOM L1D: second reservation-clearing SC on trap return"
++	default n
++	help
++	  The trap return path clears any dangling LR reservation with an
++	  SC to PT_EPC(sp).  That SC is meant to fail, and for every trap
++	  from user mode it targets the same address (the task's pt_regs).
++	  The Ocelot BOOM L1 data cache counts failed SCs to one address
++	  and asserts at 100 (boom lsu/dcache.scala:704, "L1DCache failed
++	  too many SCs in a row").  Only a successful SC to that address or
++	  a failed SC to another address resets the count, so any process
++	  that takes 100 traps in a row fires the assertion, and the
++	  Phase-1 simulator ends the run as an assertion storm.  The cache
++	  itself behaves correctly.
++	  With this option the trap return issues a second SC, to
++	  PT_STATUS(sp) with the value just loaded from it.  It fails as
++	  well (the first SC invalidated the reservation), and no
++	  failed-SC run grows past 1.
++
+ endmenu # "Platform type"
+ 
+ menu "Kernel features"
+diff --git a/arch/riscv/kernel/cacheflex.c b/arch/riscv/kernel/cacheflex.c
+index 50e701de4..ca7c43dca 100644
+--- a/arch/riscv/kernel/cacheflex.c
++++ b/arch/riscv/kernel/cacheflex.c
+@@ -168,6 +168,8 @@ static int __init cacheflex_core_init(void)
+ 		cacheflex_hw.max_l2_ways, cacheflex_hw.l2_sets, cacheflex_hw.vlenb);
+ 	if (IS_ENABLED(CONFIG_RISCV_ERRATA_OCELOT_SFENCE_ADDR))
+ 		pr_info("cacheflex: errata ocelot_sfence_addr: page TLB flushes use the full sfence.vma (NBDTLB tlb.scala:339)\n");
++	if (IS_ENABLED(CONFIG_RISCV_ERRATA_OCELOT_SC_FAIL_COUNT))
++		pr_info("cacheflex: errata ocelot_sc_fail_count: trap return clears the reservation with a second SC to another address (L1D dcache.scala:704)\n");
+ 	return 0;
+ }
+ arch_initcall(cacheflex_core_init);
+diff --git a/arch/riscv/kernel/entry.S b/arch/riscv/kernel/entry.S
+index 25ff3074b..b6cc2f911 100644
+--- a/arch/riscv/kernel/entry.S
++++ b/arch/riscv/kernel/entry.S
+@@ -314,6 +314,17 @@ restore_all:
+ 	 */
+ 	REG_L  a2, PT_EPC(sp)
+ 	REG_SC x0, a2, PT_EPC(sp)
++#ifdef CONFIG_RISCV_ERRATA_OCELOT_SC_FAIL_COUNT
++	/*
++	 * Ocelot BOOM L1D (boom lsu/dcache.scala:704) asserts once 100 SCs to one
++	 * address fail in a row; only a successful SC there or a failing SC to
++	 * another address resets its count.  The SC above fails by design, and for
++	 * every trap from user mode at the same pt_regs slot.  A second one to
++	 * another slot, storing the value just loaded from it, keeps the count at 1.
++	 */
++	addi t0, sp, PT_STATUS		/* t0, a0 and a2 are reloaded below */
++	REG_SC x0, a0, (t0)
++#endif
+ 
+ 	csrw CSR_STATUS, a0
+ 	csrw CSR_EPC, a2

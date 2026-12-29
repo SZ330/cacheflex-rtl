@@ -11,7 +11,7 @@ synthesizable SystemVerilog plus the scripts that verify it; nothing on this hos
 | `rtl/` shell (HREG-MAP-1 registers, HBM range / 4 KiB guard + AXI isolation, CATTRIP, SLR slices) | Verilator suites pass; Vivado 2025.1 OOC synth + route PASS at VLEN 128..2048 |
 | Guest | **CFMG scripted guest stub** (`cf_u50_guest_stub`, mirrors `host/include/u50_mock_guest.h`), *not* a RISC-V core.  CAPABILITIES = `0x1C` (HBM, COUNTERS, GUEST_RESET): no RVV / CF / PRECISE whatever `VLEN_BITS` / `CF_ENABLE` say |
 | Ocelot BL/CF SoC at the guest port (`GUEST_KIND=1`) | Integrated (`rtl/soc/`): the Phase 1/2 Chipyard exports, co-simulated through the shell and built out of context by `run_u50_soc.py`; see "Ocelot SoC build" below and the BUILD-06 / BUILD-07a / BUILD-07b receipts for the state of each profile |
-| `.xclbin` / bitstream | VLEN 128, 256 and 512, BL and CF: linked into the platform with `v++` and signed off at 50 MHz (BUILD-07b).  VLEN 1024 and 2048 do not fit the platform and have none; see "Results" |
+| `.xclbin` / bitstream | VLEN 128, 256 and 512, BL and CF: linked into the platform with `v++` and signed off at 50 MHz; the BUILD-07b receipts are BLOCKED since the linked files are gone.  VLEN 1024 and 2048 do not fit the platform and have none; see "Results" |
 | Board tests | **BLOCKED** - nothing has run on a card yet: this host has no U50, and the session that linked the kernels was not allowed to open a remote shell on the one that has.  Everything they need, bitstreams included, is packaged by `scripts/make_bundle.py`; see "On-card tests" |
 
 The receipts of `run_u50_flow.py synth | route` are shell-only (pre-SoC) receipts (U50_FPGA_HOST_SPEC.md sections 1-2):
@@ -245,6 +245,14 @@ earlier kernels were already too large: their receipts are BLOCKED and name the 
 * Guest code must not use `vlseg` / `vlsseg` at VLEN 512 and above, nor indexed loads and stores whose index is narrower than
   the data with more than one index register (HW-SAFE-01, upstream errata).  The guest images here do neither;
   `tests/sw/test_sw_compiler.py` checks the ones that `sw/` builds.
+* **Erratum `OCELOT-RESERVED-OPV`** of every U50 bitstream so far: while `VS` is not Off, an instruction word with a reserved OP-V
+  encoding stops the vector unit for good, even when it is only fetched on a mispredicted path; such a word should be an illegal
+  instruction (ISA-DEC-01).  The guest's Linux and OpenSBI keep `VS` Off outside their vector save and restore.  User programs with
+  RVV under Linux (U50-LNX-03 to 05) and bare-metal vector programs are still exposed, and a user program that hit such a word stops the
+  kernel's next vector restore as well.  Both RTL boots of this guest at VLEN 128 stopped, so expect it on the card.  A run that stops is a `FAIL`; the
+  session names the erratum as a possible cause and does not repeat the run.  Only new RTL and new bitstreams remove it; the work item
+  Phase2-Ocelot-OPV-Fix has the RTL change.  Every on-card receipt says how its test is exposed (`config.board.errata`).  The full
+  entry is `ERRATUM` in `board/board_plan.py`, the RTL runs that show it are in `results/phase4/u50-linux-rvv/README.md`.
 * The other known gaps of the Ocelot vector unit are listed in `results/phase1/bl_qualification_report.md`.
 
 ### On-card tests
@@ -268,9 +276,17 @@ Receipts are never replaced in place, because a published matrix names them by S
 receipt command refuses a run id that already has the receipt, the Vivado flows before they start: rerun with a new `--run-id`
 and `--supersedes <old run id>`, then make the matrix again.
 
-The bundle whose index is committed (`bundle/INDEX.json`, id `u50-g5-20261226-r6`) has the signed-off `.xclbin` files of VLEN 128, 256
-and 512, BL and CF, the guest images and the host sources.  The index names every file with its SHA-256.  The files themselves are not
-in git: `make_bundle.py` left them in `out/bundle/u50-g5-20261226-r6/` of the work tree that linked the kernels.
+There is one exception, for a PASS of BUILD-07b whose `.xo`, `link.cfg` or `.xclbin` is gone: section 6 rejects a PASS with a missing
+artifact, wherever it is published.  `withdraw_link_receipts.py <manifest>... --search <durable directory>` looks for the files by
+SHA-256.  If one is lost for good, the receipt becomes BLOCKED, and the PASS as it landed stays beside it, byte for byte, as
+`manifest_as_landed.json`.  So keep the files of a link outside every work tree before its receipts are written:
+`test_artifacts_outlive_the_task_that_made_them` refuses a receipt that names a file inside one.
+
+The bundle whose index is committed (`bundle/INDEX.json`, id `u50-linux-20261229-r12`) has the `.xclbin` files of VLEN 128, 256 and 512,
+BL and CF, that ran on the card on 2026-12-27, the bare-metal guest images, the LINUX_RVV guest and the host sources.  The index names
+every file with its SHA-256.  The files themselves are not in git; [results/phase4/README.md](../../results/phase4/README.md) says where
+they are.  The `.xclbin` files are the ones of `/workspace/cacheflex_u50_artifacts/u50_link_r6/`.  The bundle before it,
+`u50-g5-20261226-r6`, had the lost ones of the BUILD-07b table below; its on-card receipts of 2026-12-26 are kept.
 
 U50-S02, S03, S06, S08, S09 and S10 run directed Phase 2 programs and replay their instruction logs on the ISA model:
 [experiments/u50_rvv/README.md](../../experiments/u50_rvv/README.md).  A PASS of U50-S10 is about the results of the O-01..O-12
@@ -286,16 +302,18 @@ The device has 871,680 LUTs.  The base_5 dynamic region, where the kernel must f
 `results/phase4/2026-12-25/20261225T180000Z-u50-soc-r6/`; the rows of VLEN 1024 and 2048 are of the earlier run
 `evidence/2026-12-24/20261224T132052Z-u50-soc-r5/`, which those receipts cite.
 
-**Linked into the platform (BUILD-07b).**  This is the timing of the bitstreams that go to the card.
+**Linked into the platform (BUILD-07b).**  The numbers are from the sign-off reports of the links of 2026-12-25 and 26, which are kept
+in the receipts' directories.  The receipts landed as PASS and are BLOCKED since 2026-12-28: the `.xo` and `.xclbin` files were only in
+the work tree that linked them, and it was removed.  `config.withdrawn` of each receipt names the lost files.
 
-| Profile | WNS / WHS ns, whole design | WNS ns, kernel | kernel LUT (SLR0 / SLR1) | FF | BRAM | DSP | `ap_clk` MHz | BUILD-07b | `.xclbin` SHA-256 |
+| Profile | WNS / WHS ns, whole design | WNS ns, kernel | kernel LUT (SLR0 / SLR1) | FF | BRAM | DSP | `ap_clk` MHz | BUILD-07b | SHA-256 of the lost `.xclbin` |
 |---|---|---|---|---|---|---|---|---|---|
-| BL 128 | +0.055 / +0.009 | +1.183 | 238,220 (115,237 / 122,983) | 93,290 | 133 | 171 | 50 | PASS | `029d1bbab6516dd6` |
-| CF 128 | +0.055 / +0.009 | +2.110 | 247,395 (143,398 / 103,997) | 97,599 | 139 | 171 | 50 | PASS | `0a4a153f66ded73e` |
-| BL 256 | +0.037 / +0.009 | +0.456 | 322,302 (125,540 / 196,762) | 107,115 | 133 | 277 | 50 | PASS | `dbb51c0b9b03dce5` |
-| CF 256 | +0.055 / +0.009 | +0.924 | 333,832 (183,378 / 150,454) | 111,631 | 139 | 277 | 50 | PASS | `63d9c584f8e064ce` |
-| BL 512 | +0.055 / +0.009 | +0.862 | 491,370 (222,083 / 269,287) | 134,656 | 133 | 489 | 50 | PASS | `c0541170ea1d5e16` |
-| CF 512 | +0.033 / +0.009 | +0.586 | 499,254 (233,042 / 266,212) | 139,510 | 139 | 489 | 50 | PASS | `f0b6fb5fbafb1f28` |
+| BL 128 | +0.055 / +0.009 | +1.183 | 238,220 (115,237 / 122,983) | 93,290 | 133 | 171 | 50 | BLOCKED | `029d1bbab6516dd6` |
+| CF 128 | +0.055 / +0.009 | +2.110 | 247,395 (143,398 / 103,997) | 97,599 | 139 | 171 | 50 | BLOCKED | `0a4a153f66ded73e` |
+| BL 256 | +0.037 / +0.009 | +0.456 | 322,302 (125,540 / 196,762) | 107,115 | 133 | 277 | 50 | BLOCKED | `dbb51c0b9b03dce5` |
+| CF 256 | +0.055 / +0.009 | +0.924 | 333,832 (183,378 / 150,454) | 111,631 | 139 | 277 | 50 | BLOCKED | `63d9c584f8e064ce` |
+| BL 512 | +0.055 / +0.009 | +0.862 | 491,370 (222,083 / 269,287) | 134,656 | 133 | 489 | 50 | BLOCKED | `c0541170ea1d5e16` |
+| CF 512 | +0.033 / +0.009 | +0.586 | 499,254 (233,042 / 266,212) | 139,510 | 139 | 489 | 50 | BLOCKED | `f0b6fb5fbafb1f28` |
 
 * Whole design means the routed design with the platform in it.  Its worst paths are the platform's own, in the clocks of its
   PCIe and HBM logic; the next column is the kernel's.  Every link passed at the first implementation strategy.

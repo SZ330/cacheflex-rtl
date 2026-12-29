@@ -3,8 +3,8 @@
 
 Probes the host tools named by the spec without installing anything.
   (default)  print the live probe; exit 0 if every core tool is present at the expected version,
-             1 otherwise.  Missing optional capabilities (U50 card, XRT, gem5, LLVM) are reported as
-             BLOCKED capabilities, never as PASS.
+             1 otherwise.  Missing optional capabilities (U50 card, XRT, gem5, LLVM, the pinned guest
+             Linux toolchain) are reported as BLOCKED capabilities, never as PASS.
   --write    also refresh contracts/host_tools.json (snapshot)
 """
 
@@ -35,11 +35,14 @@ K2F_XSL = "scripts/xsd/k2f.xsl"
 GCC14 = "/opt/rh/gcc-toolset-14/root/usr/bin/gcc"
 GXX14 = "/opt/rh/gcc-toolset-14/root/usr/bin/g++"
 DISK_MIN_FREE_GIB = 100
+BLOCKED_KINDS = ("fpga", "u50", "arm_reference", "linux_guest")    # missing: capability BLOCKED, core tools still pass
+sys.path.insert(0, str(ROOT / "linux/scripts"))
+import guest_toolchain  # noqa: E402  (linux/toolchain.lock.json, shared with linux/scripts/bundle.py)
 
 
-def run(argv: List[str], timeout: int = 60) -> Optional[str]:
+def run(argv: List[str], timeout: int = 60, env: Optional[dict] = None) -> Optional[str]:
     try:
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return (r.stdout + r.stderr) if r.returncode == 0 else None
@@ -76,6 +79,35 @@ def probe_riscv_gcc(tmp: pathlib.Path):
                 "BUILD_REPRO_SPEC 'RISC-V RVV 1.0 + zvfh GCC 13.2.0'", march_accepted=march,
                 scoped_zvfh_inline_asm=scoped,
                 note="global -march is rv64imafdv (guest_abi.fp16_isa_gating); zvfh only in scoped .option regions")
+
+
+def probe_linux_gcc(tmp: pathlib.Path, pkgs: Optional[str] = None) -> OrderedDict:
+    """RV64 Linux guest cross-toolchain (conda riscv-tools 1.0.3 and its four library packages).  ok means that every
+    pin of linux/toolchain.lock.json matches and that the compiler and archiver run with only the pinned libraries added;
+    a different or broken toolchain is as BLOCKED as a missing one, because bundle.py refuses it."""
+    lock = guest_toolchain.load_lock()
+    pkgs = pkgs or os.environ.get("P3_CONDA_PKGS") or lock["conda_pkgs_default"]
+    ident = guest_toolchain.identify(pkgs, lock)
+    cc = ident["compiler"]["path"]
+    libs = guest_toolchain.library_dirs(lock, pkgs)
+    env = dict(os.environ, LD_LIBRARY_PATH=":".join(libs + [d for d in [os.environ.get("LD_LIBRARY_PATH")] if d]))
+    ver = first(run([cc, "--version"], env=env), r"\) (\d+\.\d+\.\d+)")
+    src, obj, lib = tmp / "guest.c", tmp / "guest.o", tmp / "libguest.a"
+    src.write_text("#include <stdio.h>\nint main(void){return puts(\"\") < 0;}\n")
+    compiles = run([cc, "-march=rv64imafdc", "-mabi=lp64d", "-c", str(src), "-o", str(obj)], env=env) is not None
+    archives = compiles and run([cc[:-len("gcc")] + "ar", "rcs", str(lib), str(obj)], env=env) is not None
+    problems = list(ident["problems"])
+    if os.path.exists(cc) and not (compiles and archives):
+        problems.append("%s with the pinned libraries does not %s" % (cc, "archive" if compiles else "compile"))
+    t = tool("riscv64-unknown-linux-gnu-gcc", "linux_guest", cc, ver, lock["compiler"]["version"],
+             "BUILD_REPRO_SPEC 'RV64 Linux guest cross-toolchain (riscv64-unknown-linux-gnu-*)'",
+             lock="linux/toolchain.lock.json", compiler_sha256=lock["compiler"]["sha256"], packages=ident["packages"],
+             ld_library_path=libs, compiles=compiles, archives=archives, problems=problems)
+    t["ok"] = t["ok"] and not problems
+    if not t["ok"]:
+        t["blocked_reason"] = ("the guest boot bundle (linux/scripts/bundle.py) cannot be built: %s"
+                               % ("; ".join(problems) or "compiler version %s, pinned %s" % (ver, t["expected_version"])))
+    return t
 
 
 def vitis_candidates() -> List[pathlib.Path]:
@@ -126,6 +158,7 @@ def probe_vitis_link(candidates: List[pathlib.Path]) -> OrderedDict:
 def probe(tmp: pathlib.Path) -> OrderedDict:
     tools = []
     tools.append(probe_riscv_gcc(tmp))
+    tools.append(probe_linux_gcc(tmp))
     vout = run([VERILATOR, "--version"])
     tools.append(tool("verilator", "core", VERILATOR, first(vout, r"Verilator (\d+\.\d+)"), "5.026",
                       "BUILD_REPRO_SPEC 'Verilator 5.026'"))
@@ -177,7 +210,7 @@ def probe(tmp: pathlib.Path) -> OrderedDict:
     core_ok = all(t["ok"] for t in tools if t["kind"] == "core") and disk["ok"] and disk["tmpdir_on_data2"]
     blocked = OrderedDict()
     for t in tools:
-        if not t["ok"] and t["kind"] in ("fpga", "u50", "arm_reference"):
+        if not t["ok"] and t["kind"] in BLOCKED_KINDS:
             blocked[t["name"]] = t.get("blocked_reason", "missing: targets needing %s report BLOCKED" % t["name"])
     return OrderedDict([("snapshot_version", 1), ("generator", "scripts/check_host.sh --write"),
                         ("core_ok", core_ok), ("tools", tools), ("disk", disk),
@@ -194,9 +227,9 @@ def main(argv=None) -> int:
     with tempfile.TemporaryDirectory(prefix="cf-host-") as d:
         res = probe(pathlib.Path(d))
     for t in res["tools"]:
-        state = "OK" if t["ok"] else ("BLOCKED" if t["kind"] in ("fpga", "u50", "arm_reference") else
+        state = "OK" if t["ok"] else ("BLOCKED" if t["kind"] in BLOCKED_KINDS else
                                       ("absent" if t["kind"] == "optional" else "FAIL"))
-        print("check_host: %-24s %-8s %s" % (t["name"], state, t.get("version") or t.get("path") or ""))
+        print("check_host: %-29s %-8s %s" % (t["name"], state, t.get("version") or t.get("path") or ""))
     print("check_host: /data2 free %.1f GiB (min %d) TMPDIR=%s" % (res["disk"]["free_gib"], DISK_MIN_FREE_GIB,
                                                                  res["disk"]["tmpdir"]))
     if args.write:

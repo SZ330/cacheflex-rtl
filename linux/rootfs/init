@@ -1,0 +1,43 @@
+#!/bin/sh
+# CacheFlex guest PID 1 (BusyBox ash, LNX-T02).  Console markers "@@CF ..." are parsed by
+# experiments/phase3_linux/scripts/parse_boot_log.py; everything else is the raw log.
+# Shell builtins are used wherever possible: every fork+exec costs RTL-simulation time.
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mount -t tmpfs -o mode=1777 tmpfs /tmp
+
+show() {	# show <tag> <file>: the file between BEGIN/END markers, without forking
+	echo "@@CF BEGIN $1"
+	while IFS= read -r l || [ -n "$l" ]; do echo "$l"; done < "$2"
+	echo "@@CF END $1"
+}
+stage() {
+	read -r up idle < /proc/uptime
+	echo "@@CF STAGE $1 uptime=$up"
+}
+
+read -r comm < /proc/self/comm
+read -r cmdline < /proc/cmdline
+echo "@@CF PID1 pid=$$ comm=$comm cmdline=$cmdline"
+stage pid1
+echo "@@CF UNAME $(uname -a)"
+show cpuinfo /proc/cpuinfo
+show iomem /proc/iomem
+show meminfo /proc/meminfo
+read -r mode < /proc/device-tree/chosen/sz330,boot-mode
+read -r isa < /proc/device-tree/cpus/cpu@0/riscv,isa
+echo "@@CF BOOTMODE $mode"
+echo "@@CF ISA $isa"
+show cacheflex_features /sys/kernel/cacheflex/features
+show boot_handoff /sys/kernel/cacheflex/boot_handoff
+if [ -x /usr/bin/cf-run-tests ]; then
+	. /usr/bin/cf-run-tests
+else
+	/usr/bin/cf_hello
+	/usr/bin/cf_hello.dyn
+fi
+stage poweroff
+echo "@@CF POWEROFF"
+poweroff -f

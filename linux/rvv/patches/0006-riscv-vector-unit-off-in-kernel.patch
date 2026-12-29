@@ -1,0 +1,90 @@
+riscv: keep the vector unit off while the kernel runs
+
+The trap entry clears sstatus.SUM and sstatus.FS but not sstatus.VS, which this
+kernel version does not know.  After a trap from a task with live vector state,
+and from boot on if the firmware hands over with VS on, all kernel code therefore
+runs with the vector unit enabled.
+
+On the Ocelot core that ends in a hang.  Behind a mispredicted branch or return
+the core fetches whatever bytes are there; with VS on, a word with the OP-V opcode
+is issued to the vector unit before the branch resolves.  If it is a reserved
+encoding that the illegal-instruction filter (tt_vec_illegal.sv) does not know, it
+allocates an entry in the vector load queue (tt_id.sv), is killed, and the entry
+stays in state KILL for ever: tt_lq.sv releases a killed entry when its result
+arrives, and no unit produces one for such an encoding.  The next vsetvl or vector
+CSR write waits for an empty load queue, so the core stops at the first vector
+code that runs afterwards.  In this kernel that is cf_vsave() or cf_vrestore().
+Seen on the RTL at VLEN 128 and 256 with real boots; the recorded word was
+0xc70330d7, fetched behind the return of cacheflex_vstate_switch().
+
+With VS off the decoder marks every vector word as an illegal instruction and it is
+never issued, so clear VS together with FS at trap entry and at boot.  The value of
+the interrupted context is in pt_regs as before and comes back with the trap
+return.  cf_vsave() and cf_vrestore() already turn VS on around their straight-line
+code and restore the previous value, which is now always Off.
+
+Nothing changes for user code: a task that runs with VS on is still exposed to the
+hardware defect.
+---
+diff --git a/arch/riscv/include/asm/csr.h b/arch/riscv/include/asm/csr.h
+--- a/arch/riscv/include/asm/csr.h
++++ b/arch/riscv/include/asm/csr.h
+@@ -24,6 +24,8 @@
+ #define SR_FS_CLEAN	_AC(0x00004000, UL)
+ #define SR_FS_DIRTY	_AC(0x00006000, UL)
+ 
++#define SR_VS		_AC(0x00000600, UL) /* Vector Status */
++
+ #define SR_XS		_AC(0x00018000, UL) /* Extension Status */
+ #define SR_XS_OFF	_AC(0x00000000, UL)
+ #define SR_XS_INITIAL	_AC(0x00008000, UL)
+diff --git a/arch/riscv/kernel/entry.S b/arch/riscv/kernel/entry.S
+--- a/arch/riscv/kernel/entry.S
++++ b/arch/riscv/kernel/entry.S
+@@ -79,8 +79,14 @@
+ 	 *
+ 	 * Disable the FPU to detect illegal usage of floating point in kernel
+ 	 * space.
++	 *
++	 * Disable the vector unit: only cf_vsave()/cf_vrestore() turn it on.
++	 * With VS on, the Ocelot core issues whatever a mispredicted branch or
++	 * return of kernel code fetches, if it looks like a vector instruction.
++	 * A reserved encoding among it keeps its entry in the vector load queue
++	 * for ever, and the next vsetvl waits for that queue to drain.
+ 	 */
+-	li t0, SR_SUM | SR_FS
++	li t0, SR_SUM | SR_FS | SR_VS
+ 
+ 	REG_L s0, TASK_TI_USER_SP(tp)
+ 	csrrc s1, CSR_STATUS, t0
+diff --git a/arch/riscv/kernel/head.S b/arch/riscv/kernel/head.S
+--- a/arch/riscv/kernel/head.S
++++ b/arch/riscv/kernel/head.S
+@@ -140,10 +140,10 @@
+ 	.option pop
+ 
+ 	/*
+-	 * Disable FPU to detect illegal usage of
+-	 * floating point in kernel space
++	 * Disable FPU and vector unit to detect illegal usage of
++	 * floating point or vector instructions in kernel space
+ 	 */
+-	li t0, SR_FS
++	li t0, SR_FS | SR_VS
+ 	csrc CSR_STATUS, t0
+ 
+ 	/* Set trap vector to spin forever to help debug */
+@@ -234,10 +234,10 @@
+ .option pop
+ 
+ 	/*
+-	 * Disable FPU to detect illegal usage of
+-	 * floating point in kernel space
++	 * Disable FPU and vector unit to detect illegal usage of
++	 * floating point or vector instructions in kernel space
+ 	 */
+-	li t0, SR_FS
++	li t0, SR_FS | SR_VS
+ 	csrc CSR_STATUS, t0
+ 
+ #ifdef CONFIG_RISCV_BOOT_SPINWAIT

@@ -3,8 +3,8 @@
 
   board_receipts.py blocked --bundle INDEX.json [--run-id ID] [--out-root DIR]
         one BLOCKED u50_board receipt per on-card test: U50-C00..C04, U50-V02..V06, U50-V09, U50-V09b,
-        FPGA-HW-01..12, U50-S01..S15, U50-LNX-01..05, U50-W01..W06, U50-P05..P07, HOST-T01..T12.  INDEX.json is the index of the
-        deployment bundle (make_bundle.py) those tests run from; every receipt carries its hash and the commands
+        FPGA-HW-01..12, U50-S01..S15, U50-LNX-01..05, LNX-T13, LNX-T14, U50-W01..W06, U50-P05..P07, HOST-T01..T12.  INDEX.json is the
+        index of the deployment bundle (make_bundle.py) those tests run from; every receipt carries its hash and the commands
   board_receipts.py matrix RUN_DIR... [--out FILE]
         aggregate of the receipts under RUN_DIR (VERIFICATION_SPEC.md section 6): every profile x build gate, the
         build-side checks U50-V01 / V07 / V08 / P01 / P03 / P04 of every profile (each answered by a build receipt)
@@ -43,6 +43,7 @@ PER_WIDTH = OrderedDict([
                           "XDCs; the check on the card is U50-B03")),
 ])
 # on-card tests after the preflight: what they check, their commands and runtime_mode are the plan of the board session
+V09B_ON_CARD = "results/phase4/u50-g5-oncard-128-256/20261227T015500Z-vlen128-256-full/session.json"
 TESTS = OrderedDict((t, v) for t, v in plan.T.items() if t not in plan.PREFLIGHT)
 
 
@@ -73,6 +74,7 @@ def cmd_blocked(a, reg: dict) -> int:
             ("bundle", OrderedDict([("bundle_id", index["bundle_id"]), ("index_sha256", flow.sha256_file(a.bundle)),
                                     ("link_cattrip_sha256", audit), ("xclbin_sha256", linked)])),
             ("commands", commands), ("note", t["note"]),
+            ("errata", [OrderedDict(plan.ERRATUM, this_test=plan.exposure(tid))]),
             ("runner", f"python3 board_session.py run --device $U50_BDF --mgmt $U50_MGMT_BDF --out $OUT --tests {tid}")])
         r["artifacts"] = [OrderedDict([("path", str(where)),
                                        ("sha256", flow.sha256_file(a.bundle)), ("kind", "deployment_bundle_index"),
@@ -103,23 +105,42 @@ def cmd_blocked(a, reg: dict) -> int:
                 "the BUILD-06 / BUILD-07a / BUILD-07b receipts of these profiles; `blocked` in the bundle index",
                 "link the kernels that fit (link_u50.py), sign off timing inside the shell, make a bundle with their .xclbin files; "
                 "the tests of the other profiles do not wait for them"))
-        if t["missing"] and mode != "linux_guest":
+        if t["missing"]:
             r["blockers"].append(flow.blocker(
                 "no command is packaged for this test: " + t["missing"], "a board program for the test",
                 "on_card_tests of the bundle index", "add the program to the bundle"))
-        if mode == "linux_guest":
+        if mode == "linux_guest" and not index.get("linux_guest"):
             r["blockers"].append(flow.blocker(
-                "the guest Linux images are produced by the Linux boot stack task (TASK-19)", "TASK-19 landed",
-                "coordination plan of this task", "rerun after TASK-19 lands and the bare-metal gates pass on the card"))
-        if t["needs"]:
+                "the bundle has no guest Linux images (guest/linux)", "a guest bundle of linux/rvv/build_rvv_guest.py",
+                "linux_guest of the bundle index is null", "make the bundle with make_bundle.py --linux"))
+        if t["needs"] and "U50-V09b" not in t["needs"]:
+            names = " and ".join([", ".join(t["needs"][:-1]), t["needs"][-1]])
             r["blockers"].append(flow.blocker(
-                f"{', '.join(t['needs'])} has not passed: RVV user code under demand paging is not certified on the card.  After a page fault a store restarts at vstart != 0, "
-                "and at VLEN 128 and 256 tt_store_buffer.sv before Ocelot feb6947c then waited for registers it had dropped from the "
-                "64-byte beat (HW-SAFE-01 item 3, V-022).  The fix passed in RTL simulation (results/phase2/vstart_rvv), not on a card.  "
-                "Scalar Linux (LINUX_SCALAR_ONLY) is not affected", plan.VSTART_FIX,
-                "fpga/u50/README.md, limits of the vector unit; vstart_store of sw/apps/u50_accept.c leaves these restarts out, so a "
-                "PASS of FPGA-HW-06 does not cover them; its section vstart_in_beat (U50-V09b) runs them",
-                "run U50-V09b of the bundle on the card, BL and CF, at VLEN 128 and 256, then this test"))
+                f"{names} have to pass in the session that runs this test, before it: the driver, UAPI and privilege checks stand on a "
+                "guest that boots and restarts, and on the SPM instructions and CSRs of the same card",
+                f"{names}: PASS on every profile they apply to, at every VLEN up to the one of this test",
+                "contracts/decision_log.md R14 (the owner's answer); `needs` in fpga/u50/board/board_plan.py",
+                f"run {names} of the bundle on the card, then this test, in one session"))
+        if "U50-V09b" in t["needs"]:
+            r["blockers"].append(flow.blocker(
+                f"{', '.join(t['needs'])} has to pass in the session that runs this test, before it: RVV user code under demand paging.  After "
+                "a page fault a store restarts at vstart != 0, and at VLEN 128 and 256 tt_store_buffer.sv before Ocelot feb6947c then waited "
+                "for registers it had dropped from the 64-byte beat (HW-SAFE-01 item 3, V-022).  The fix passed in RTL simulation "
+                "(results/phase2/vstart_rvv) and, in an earlier session with other guest images, on the card.  Scalar Linux "
+                "(LINUX_SCALAR_ONLY) is not affected", plan.VSTART_FIX,
+                f"{V09B_ON_CARD}: PASS, BL and CF, at VLEN 128 and 256; fpga/u50/README.md, limits of the vector unit; vstart_store of "
+                "sw/apps/u50_accept.c leaves these restarts out, so a PASS of FPGA-HW-06 does not cover them; its section vstart_in_beat "
+                "(U50-V09b) runs them",
+                "run U50-V09b of the bundle on the card, BL and CF, at VLEN 128 and 256, then this test, in one session"))
+        if any(s.get("user_rvv") for s in t["steps"]):
+            r["blockers"].append(flow.blocker(
+                f"erratum {plan.ERRATUM['id']} of every current U50 bitstream: a reserved OP-V word on a wrong path of a user program "
+                "with RVV stops the core at the kernel's next vector restore.  Kernel and firmware cannot prevent it.  The test may still be "
+                "run on these bitstreams; a guest that stops is FAIL, is not repeated and is not excused",
+                "RTL that decodes reserved OP-V words as illegal instructions before issue and releases the load queue entries of killed "
+                "ones, from the work item Phase2-Ocelot-OPV-Fix, and new bitstreams of it",
+                ", ".join(plan.ERRATUM["evidence"]),
+                "land the RTL change, build and sign off new bitstreams, make a bundle with them, run this test from it"))
         if a.supersedes:
             r["config"]["supersedes_run_id"] = a.supersedes
         out = flow.new_dir(a, "u50-board", tid)
@@ -202,6 +223,7 @@ def cmd_matrix(a, reg: dict) -> int:
         ("builds", OrderedDict((p["id"], OrderedDict((t, entry(t, p["id"])) for t in BUILD_TESTS)) for p in profiles)),
         ("per_width_gates", OrderedDict((p["id"], OrderedDict((t, per_width(t, p["id"])) for t in PER_WIDTH)) for p in profiles)),
         ("board", OrderedDict((t, entry(t, "none")) for t in [*flow.BOARD_CHECKS, *TESTS])),
+        ("errata", [OrderedDict(plan.ERRATUM, linux_tests=[t for t in TESTS if any(s.get("user_rvv") for s in TESTS[t]["steps"])])]),
     ])
     state = {t: (e or {}).get("status") for t, e in m["board"].items()}
     m["unmet"] = [f"{t} is PASS and {n}, which it needs, is {state[n]}" for t in TESTS if state[t] == "PASS"

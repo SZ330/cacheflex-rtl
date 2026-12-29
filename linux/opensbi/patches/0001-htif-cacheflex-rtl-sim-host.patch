@@ -1,0 +1,135 @@
+CacheFlex OpenSBI overlay 0001: HTIF console/exit for the Phase-1 RTL-simulation host
+(experiments/phase1_bl_qual harness/p1_tsi.cc), applied out of tree to the pinned
+OpenSBI 5ccebf0a7ec7 by linux/scripts/bundle.py (the submodule stays read-only).
+
+- That host decodes tohost bit 0 as "exit" before the device field, so a standard
+  HTIF putchar of an odd character ('\r' = 0x0d, '1', ...) would end the run.
+  Console output is line-buffered in a 64 B-aligned buffer and sent with the host's
+  string command (device 2, command 0, payload = buffer address); '\r' and NUL are
+  dropped; the line is flushed on '\n', when full and before a system reset.
+- The host has no console input: htif_getc returns "no character" without a
+  GETC request.
+- htif_system_reset reports why the guest stopped: exit code 0 = shutdown,
+  2 = reboot (Linux panic with panic=-1 reboots), 3 = SYSFAIL.
+---
+diff --git a/lib/utils/sys/htif.c b/lib/utils/sys/htif.c
+index b4e6321..cdceb20 100644
+--- a/lib/utils/sys/htif.c
++++ b/lib/utils/sys/htif.c
+@@ -8,9 +8,18 @@
+ #include <sbi/riscv_locks.h>
+ #include <sbi/sbi_console.h>
+ #include <sbi/sbi_error.h>
++#include <sbi/sbi_ecall_interface.h>
+ #include <sbi/sbi_system.h>
+ #include <sbi_utils/sys/htif.h>
+ 
++/*
++ * CacheFlex overlay: the RTL-sim HTIF host (experiments/phase1_bl_qual harness)
++ * has no console input (see htif_getc) and takes console output as line writes
++ * (see htif_putc).
++ */
++#define CACHEFLEX_HTIF_OUTPUT_ONLY 1
++#define CACHEFLEX_HTIF_DEV_PUTS 2
++
+ #define HTIF_DATA_BITS		48
+ #define HTIF_DATA_MASK		((1ULL << HTIF_DATA_BITS) - 1)
+ #define HTIF_DATA_SHIFT		0
+@@ -89,6 +98,11 @@ static void __check_fromhost()
+ 		return;
+ 	__write_fromhost(0);
+ 
++#ifdef CACHEFLEX_HTIF_OUTPUT_ONLY
++	/* the host's acknowledgement of a CacheFlex line write (see htif_putc) */
++	if (FROMHOST_DEV(fh) == CACHEFLEX_HTIF_DEV_PUTS)
++		return;
++#endif
+ 	/* this should be from the console */
+ 	if (FROMHOST_DEV(fh) != HTIF_DEV_CONSOLE)
+ 		__builtin_trap();
+@@ -159,6 +173,42 @@ static void htif_putc(char ch)
+ 	magic_mem[3] = HTIF_CONSOLE_CMD_PUTC;
+ 	do_tohost_fromhost(HTIF_DEV_SYSTEM, 0, (uint64_t)(uintptr_t)magic_mem);
+ }
++#elif defined(CACHEFLEX_HTIF_OUTPUT_ONLY)
++/*
++ * CacheFlex RTL-simulation host console (experiments/phase1_bl_qual harness,
++ * p1_tsi.cc): that host decodes tohost bit 0 as "exit" before it looks at the
++ * device field, so a standard HTIF putchar of an odd character (e.g. '\r', '1')
++ * would end the simulation.  Its own string command (device 2, command 0,
++ * payload = physical address of a NUL-terminated string) is used instead: the
++ * console is line-buffered in an aligned buffer (even address, bit 0 clear) and
++ * flushed on '\n', when full, and before a system reset.  '\r' is dropped.
++ */
++static char cf_htif_line[256] __aligned(64);
++static unsigned long cf_htif_len;
++
++static void cf_htif_flush_locked(void)
++{
++	if (!cf_htif_len)
++		return;
++	cf_htif_line[cf_htif_len] = '\0';
++	__asm__ __volatile__("fence rw, rw" : : : "memory");
++	__set_tohost(CACHEFLEX_HTIF_DEV_PUTS, 0, (uint64_t)(unsigned long)cf_htif_line);
++	/* the host reads the string before acknowledging: wait, then reuse */
++	while (__read_tohost())
++		__check_fromhost();
++	cf_htif_len = 0;
++}
++
++static void htif_putc(char ch)
++{
++	if (ch == '\r' || ch == '\0')	/* a NUL would end the host's string early */
++		return;
++	spin_lock(&htif_lock);
++	cf_htif_line[cf_htif_len++] = ch;
++	if (ch == '\n' || cf_htif_len >= sizeof(cf_htif_line) - 1)
++		cf_htif_flush_locked();
++	spin_unlock(&htif_lock);
++}
+ #else
+ static void htif_putc(char ch)
+ {
+@@ -177,6 +227,16 @@ static int htif_getc(void)
+ 	return -1;
+ #endif
+ 
++#ifdef CACHEFLEX_HTIF_OUTPUT_ONLY
++	/*
++	 * CacheFlex RTL-simulation host (experiments/phase1_bl_qual harness)
++	 * implements HTIF console output and exit only: never post a GETC
++	 * request it cannot answer; the console has no input.
++	 */
++	(void)ch;
++	return -1;
++#endif
++
+ 	spin_lock(&htif_lock);
+ 
+ 	__check_fromhost();
+@@ -219,9 +279,24 @@ static int htif_system_reset_check(u32 type, u32 reason)
+ 
+ static void htif_system_reset(u32 type, u32 reason)
+ {
++	/*
++	 * CacheFlex: the HTIF exit code tells the host why the guest stopped:
++	 * 0 = shutdown (clean poweroff), 2 = reboot request (Linux panic with
++	 * panic=-1, or reboot), 3 = shutdown/reboot reported as a system
++	 * failure.  A reboot can therefore never look like a clean exit.
++	 */
++	uint64_t code = 0;
++
++#ifdef CACHEFLEX_HTIF_OUTPUT_ONLY
++	cf_htif_flush_locked();	/* never lose the last (partial) console line */
++#endif
++	if (reason == SBI_SRST_RESET_REASON_SYSFAIL)
++		code = 3;
++	else if (type != SBI_SRST_RESET_TYPE_SHUTDOWN)
++		code = 2;
+ 	while (1) {
+ 		__write_fromhost(0);
+-		__write_tohost(1);
++		__write_tohost((code << 1) | 1);
+ 	}
+ }
+ 

@@ -16,6 +16,7 @@
 #include <vector>
 
 #include <experimental/xrt_ip.h>
+#include <version.h>
 #include <xrt/xrt_bo.h>
 #include <xrt/xrt_device.h>
 
@@ -41,7 +42,12 @@ int map_gpa(XrtCtx *x, uint64_t gpa, size_t n, xrt::bo **bo, uint64_t *off) {
     if ((rel + n - 1) / U50_HBM_PC_BYTES != pc) return U50_E_RANGE; /* caller splits at PC boundaries */
     try {
         if (!x->bos[pc]) {
-            x->bos[pc].reset(new xrt::bo(x->dev, (size_t)U50_HBM_PC_BYTES, xrt::bo::flags::normal, (unsigned)pc));
+            /*
+             * device_only performs direct PCIe XDMA pread/pwrite into HBM without a
+             * 256 MiB host-RAM shadow buffer, avoiding XRT 2.17 partial-offset sync
+             * staleness on sub-page host/guest mailbox handoffs.
+             */
+            x->bos[pc].reset(new xrt::bo(x->dev, (size_t)U50_HBM_PC_BYTES, xrt::bo::flags::device_only, (unsigned)pc));
             uint64_t addr = x->bos[pc]->address();
             if (pc == 0 && !x->window_known) x->window_base = addr, x->window_known = 1;
             if (!x->window_known || addr != x->window_base + pc * U50_HBM_PC_BYTES) return U50_E_RANGE;
@@ -90,9 +96,7 @@ int x_hbm_xfer(void *ctx, uint64_t gpa, void *buf, size_t n, int to_dev) {
         try {
             if (to_dev) {
                 bo->write(p, take, off);
-                bo->sync(XCL_BO_SYNC_BO_TO_DEVICE, take, off);
             } else {
-                bo->sync(XCL_BO_SYNC_BO_FROM_DEVICE, take, off);
                 bo->read(p, take, off);
             }
         } catch (...) {
@@ -143,13 +147,22 @@ int x_telemetry(void *ctx, u50_telemetry_t *t) {
         char err[128];
         u50_json_t *jt = u50_json_parse(th.data(), th.size(), err, sizeof(err));
         u50_json_t *je = u50_json_parse(el.data(), el.size(), err, sizeof(err));
-        double temp = -1, hbm = -1, power = json_num(u50_jget(je, "power_consuming_watts"));
+        double temp = -1, hbm = -1;
+        const u50_json_t *pw = u50_jget(je, "power_consumption_watts");
+        if (!pw) pw = u50_jget(je, "power_consuming_watts");
+        double power = json_num(pw);
+        const char *pwarn = u50_jgetstr(je, "power_consumption_warning");
         u50_json_t *arr = u50_jget(jt, "thermals");
         for (size_t i = 0; arr && arr->type == U50_J_ARR && i < arr->n; i++) {
+            const char *pres = u50_jgetstr(arr->items[i], "is_present");
+            if (pres && strcmp(pres, "false") == 0) continue;
             const char *loc = u50_jgetstr(arr->items[i], "location_id");
             double v = json_num(u50_jget(arr->items[i], "temp_C"));
-            if (loc && strstr(loc, "fpga") && v > temp) temp = v;
-            if (loc && strstr(loc, "hbm") && v > hbm) hbm = v; /* hottest HBM stack sensor */
+            if (loc && strstr(loc, "hbm")) {
+                if (v > hbm) hbm = v; /* hottest HBM stack sensor */
+            } else if (loc && strstr(loc, "fpga")) {
+                if (v > temp) temp = v;
+            }
         }
         u50_json_free(jt);
         u50_json_free(je);
@@ -159,7 +172,7 @@ int x_telemetry(void *ctx, u50_telemetry_t *t) {
         t->fpga_temp_c = temp;
         t->hbm_temp_c = hbm;
         t->board_power_w = power;
-        t->throttling = 0; /* reported through the power / temperature limits on this API */
+        t->throttling = (pwarn && strcmp(pwarn, "true") == 0) ? 1 : 0;
         t->airflow_ok = 1;
         u50_strlcpy(t->source, "xrt::info::device thermal/electrical", sizeof(t->source));
     } catch (...) {
@@ -180,15 +193,47 @@ int x_board_info(void *ctx, u50_board_info_t *bi) {
     } catch (...) {
         return U50_E_DEVICE_LOST;
     }
-    bi->serial[0] = 0; /* xbutil examine --report platform; archived by the Phase 4 preflight */
-    bi->xrt_version[0] = 0;
+    bi->serial[0] = 0;
+    try {
+        std::string pl = x->dev.get_info<xrt::info::device::platform>();
+        char err[128];
+        u50_json_t *jp = u50_json_parse(pl.data(), pl.size(), err, sizeof(err));
+        u50_json_t *arr = u50_jget(jp, "platforms");
+        if (arr && arr->type == U50_J_ARR && arr->n > 0) {
+            const u50_json_t *ctrl = u50_jget(arr->items[0], "controller");
+            const u50_json_t *cmc = u50_jget(ctrl, "card_mgmt_controller");
+            const char *sn = u50_jgetstr(cmc, "serial_number");
+            if (sn && *sn) u50_strlcpy(bi->serial, sn, sizeof(bi->serial));
+        }
+        u50_json_free(jp);
+    } catch (...) {
+    }
+    u50_strlcpy(bi->xrt_version, xrt_build_version, sizeof(bi->xrt_version));
     const char *emu = getenv("XCL_EMULATION_MODE");
     u50_strlcpy(bi->environment, emu && strcmp(emu, "hw_emu") == 0 ? "fpga_hardware_emulation" : "u50_board",
                 sizeof(bi->environment));
     return U50_OK;
 }
 
-int x_full_reset(void *) { return U50_E_UNSUPPORTED; }
+int x_full_reset(void *ctx) {
+    XrtCtx *x = static_cast<XrtCtx *>(ctx);
+    if (!x->ip) return U50_OK;
+    try {
+        x->ip->write_register(x->reg_base + CF_HREG_CONTROL, CF_HREG_CONTROL_SOFT_RESET);
+        for (int i = 0; i < 1000; i++) {
+            uint32_t st = x->ip->read_register(x->reg_base + CF_HREG_STATUS);
+            if (!(st & CF_HREG_STATUS_BUSY)) break;
+            u50_sleep_us(1000);
+        }
+        x->ip->write_register(x->reg_base + CF_HREG_CONTROL, CF_HREG_CONTROL_CLEAR_DONE_ERROR);
+        x->bos.clear();
+        x->bos.resize(U50_HBM_GUEST_PCS);
+        x->window_known = 0;
+    } catch (...) {
+        return U50_E_AXI;
+    }
+    return U50_OK;
+}
 
 void x_close(void *ctx) { delete static_cast<XrtCtx *>(ctx); }
 
@@ -217,9 +262,36 @@ extern "C" int u50_xrt_impl_open(const char *args, void **ctx, const u50_backend
         snprintf(err, errlen, "xrt::device(%s): %s", which.c_str(), e.what());
         return U50_E_NODEV;
     }
+    try {
+        auto cur = x->dev.get_xclbin_uuid();
+        if (cur) {
+            x->uuid = cur;
+            x->ip.reset(new xrt::ip(x->dev, x->uuid, x->kernel));
+        }
+    } catch (...) {
+        x->ip.reset();
+    }
     x->bos.resize(U50_HBM_GUEST_PCS);
     cfg->host_reg_base = x->reg_base;
     cfg->dram_size = CF_MM_DRAM_SIZE_U50_BOARD;
+    cfg->core_clock_hz = 50000000ull; /* 50 MHz U50 kernel clock; overridden by platform DATA_CLK if reported */
+    try {
+        std::string pl = x->dev.get_info<xrt::info::device::platform>();
+        char perr[128];
+        u50_json_t *jp = u50_json_parse(pl.data(), pl.size(), perr, sizeof(perr));
+        u50_json_t *arr = u50_jget(jp, "platforms");
+        if (arr && arr->type == U50_J_ARR && arr->n > 0) {
+            u50_json_t *clks = u50_jget(arr->items[0], "clocks");
+            for (size_t i = 0; clks && clks->type == U50_J_ARR && i < clks->n; i++) {
+                const char *id = u50_jgetstr(clks->items[i], "id");
+                double mhz = json_num(u50_jget(clks->items[i], "freq_mhz"));
+                if (id && strcmp(id, "DATA_CLK") == 0 && mhz > 0 && mhz < 150.0)
+                    cfg->core_clock_hz = (uint64_t)(mhz * 1e6);
+            }
+        }
+        u50_json_free(jp);
+    } catch (...) {
+    }
     *ops = &g_xrt_ops;
     *ctx = x.release();
     return U50_OK;

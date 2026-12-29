@@ -146,6 +146,7 @@ typedef struct u50_run_opts {
     uint64_t input_size;
     int require_telemetry;   /* gate on power / thermal before START and poll during the run */
     int halt_after_pid1;     /* Linux: HALT once the PID-1 readiness marker is seen (success) */
+    struct u50_handoff *handoff; /* LNX-T13: data exchange with the running guest (u50_handoff_host.h), or NULL */
     uint32_t poll_us;        /* status poll interval (default 1000) */
     const char *console_path;/* optional file receiving the captured guest console */
 } u50_run_opts_t;

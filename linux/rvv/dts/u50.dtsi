@@ -1,0 +1,10 @@
+/*
+ * Appended for the Alveo U50 device trees.  The SoC's real-time clock divides the core clock by 100.  Chipyard writes
+ * timebase-frequency for its 100 MHz default clock; the U50 bitstreams run at 50 MHz, so mtime counts at 0.5 MHz.  With
+ * 1 MHz in the device tree the guest's seconds last two real ones.
+ */
+/ {
+	cpus {
+		timebase-frequency = <500000>;
+	};
+};

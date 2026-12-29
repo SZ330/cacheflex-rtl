@@ -1,0 +1,44 @@
+From: CacheFlex Phase-3 Linux <cacheflex@build-host>
+Subject: [PATCH] riscv: honour DT no-map regions at the top of RAM (MEM-LNX-01)
+
+Applies on top of 0002 (FireMarshal boards/default/linux @ 71bece669db2); applied out of
+tree by linux/scripts/bundle.py.
+
+The pinned kernel carries 50e63dd8ed92 ("riscv: fix reserved memory setup"), which scans
+/reserved-memory only after paging_init() and unflatten_device_tree().  Both allocate
+from memblock top-down first (setup_vm_final()'s page tables, the unflattened tree), so
+they take the last pages of RAM.  memory_map.dram_layout puts the no-map MAILBOX region
+in the last MiB (0x8ff00000), and the VLEN=128 boot printed
+"OF: fdt: Reserved memory: failed to reserve memory for node 'mailbox@8ff00000'"
+(-EBUSY): Linux could then hand those pages out.
+
+- setup.c: allocate bottom-up (above the kernel image) from paging_init() until
+  early_init_fdt_scan_reserved_mem() has registered every node, then return to the
+  default top-down policy.  Every /reserved-memory node is honoured, and /proc/iomem
+  lists each as Reserved.
+---
+diff --git a/arch/riscv/kernel/setup.c b/arch/riscv/kernel/setup.c
+index 86acd690d..8a1226a5e 100644
+--- a/arch/riscv/kernel/setup.c
++++ b/arch/riscv/kernel/setup.c
+@@ -274,6 +274,12 @@ void __init setup_arch(char **cmdline_p)
+ 	parse_early_param();
+ 
+ 	efi_init();
++	/*
++	 * CacheFlex: the early page tables and the unflattened DT must not take the top of
++	 * RAM before the /reserved-memory no-map regions there (dram_layout MAILBOX) are
++	 * registered below.
++	 */
++	memblock_set_bottom_up(true);
+ 	paging_init();
+ #if IS_ENABLED(CONFIG_BUILTIN_DTB)
+ 	unflatten_and_copy_device_tree();
+@@ -284,6 +290,7 @@ void __init setup_arch(char **cmdline_p)
+ 		pr_err("No DTB found in kernel mappings\n");
+ #endif
+ 	early_init_fdt_scan_reserved_mem();
++	memblock_set_bottom_up(false);
+ 	misc_mem_init();
+ 
+ 	init_resources();

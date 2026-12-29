@@ -37,10 +37,22 @@
 #define U50_MG_OP_AXI_ERROR 5u    /* outgoing HBM request outside the DRAM window (HBM_AXI_ERROR) */
 #define U50_MG_OP_SPM_FAULT 6u    /* SPM ownership fault (SPM_OWNER_FAULT) */
 #define U50_MG_OP_SELFCHECK_FAIL 7u /* guest self-check failure (OUTPUT_CHECK_FAIL) */
+#define U50_MG_OP_HANDOFF 8u      /* the guest's half of u50_handoff.h; arg: U50_MG_HO_* fault to make */
 
 #define U50_MG_F_USE_SPM (1u << 0)      /* route the copy through SPM (CACHEFLEX_SPM capability) */
 #define U50_MG_F_THEN_HANG (1u << 1)    /* CONSOLE: hang after the text instead of finishing */
 #define U50_MG_F_ENABLE_SPM (1u << 2)   /* set STATUS.SPM_ENABLED while running */
 #define U50_MG_F_NO_TELEMETRY (1u << 3) /* non-compliant guest: skip the CFGT block on a CacheFlex card */
+
+/* HANDOFF: what the guest does wrong (0: nothing), in round 2 unless said otherwise */
+#define U50_MG_HO_STALE 1u    /* hashes the data it had read before the host wrote */
+#define U50_MG_HO_UNCLEAN 2u  /* leaves a line of its reply in its caches */
+#define U50_MG_HO_GUARD 3u    /* writes to a guard page */
+#define U50_MG_HO_WRONG 4u    /* answers with other data than the reply asked for */
+#define U50_MG_HO_ORDER 5u    /* skips a round */
+#define U50_MG_HO_COLD 6u     /* every round: reports that no line still read as the old data */
+#define U50_MG_HO_EARLY 7u    /* stops after round 1 */
+#define U50_MG_HO_GIVES_UP 8u /* reports a failure of its own */
+#define U50_MG_HO_TORN 9u     /* every round: publishes half a control block first (not a fault) */
 
 #endif /* U50_MOCK_GUEST_H */

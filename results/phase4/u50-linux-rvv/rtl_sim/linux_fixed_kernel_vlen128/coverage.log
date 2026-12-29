@@ -1,0 +1,66 @@
+Functional coverage: what the program reports to have run, and the RTL's CacheFlex counters.
+There is no RTL code coverage: the simulator is built without it.
+@@CF STAGE pid1 uptime=0.29
+@@CF STAGE rvv_ctx uptime=0.43
+@@CF CHECK U50-LNX-05/rvv first_use_clean PASS vl=0 vtype=8000000000000000 vstart=0 vcsr=0
+@@CF CHECK U50-LNX-05/rvv fork_copies_state PASS parent_bad=0 child_bad=0 
+@@CF CHECK U50-LNX-05/rvv exec_drops_state PASS probe_status=0
+@@CF CHECK U50-LNX-05/rvv yield_switch PASS procs=3 rounds=36 bad=0 timeouts=0 abnormal_exits=0 voluntary=0 involuntary=105
+@@CF CHECK U50-LNX-05/rvv forced_preemption PASS procs=3 rounds=9 bad=0 timeouts=0 abnormal_exits=0 voluntary=0 involuntary=55
+@@CF CHECK U50-LNX-05/rvv signal_frame PASS rounds=3 bad=0 timeouts=0 
+@@CF CHECK U50-LNX-05/rvv signal_entry_dirty PASS handler_vstart=0 interrupted_state_bad=0 
+@@CF CHECK U50-LNX-05/rvv signal_entry_clean PASS handler_vstart=0 interrupted_state_bad=0 
+@@CF CHECK U50-LNX-05/rvv demand_paging_store PASS bytes=24576 bad_words=0 faults=6
+@@CF CHECK U50-LNX-05/rvv demand_paging_load PASS bytes=24576 bad_words=0
+@@CF CHECK U50-LNX-05/rvv kernel_vsave_vrestore_ran PASS vstate_save=+60 vstate_restore=+225
+@@CF RESULT U50-LNX-05/rvv PASS checks=11 failed=0
+@@CF STAGE kern_bl uptime=0.59
+@@CF CHECK U50-LNX-04/bl user_cycle_counter PASS rdcycle in user mode
+@@CF CHECK U50-LNX-04/bl gemm_16x80x64/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl gemm_16x80x64/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl gemm_16x80x64/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=1280 failing=0 nan_inf=0 abs_err=2.345e-04 rel_err=4.819e-04 cold_equals_warm=1 sha256=e0c81ea3204abf8d99e148005153d955da318786a6df3734251c264c2dc183fd
+@@CF CHECK U50-LNX-04/bl attn_80x1x16/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl attn_80x1x16/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl attn_80x1x16/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=144 failing=0 nan_inf=0 abs_err=3.840e-05 rel_err=6.574e-02 cold_equals_warm=1 sha256=2b66d9cee6715ee755c9839fa3921a169ded8f7f508177365f8108313218ee2c
+@@CF CHECK U50-LNX-04/bl attn_80x1x16_fused/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl attn_80x1x16_fused/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl attn_80x1x16_fused/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=144 failing=0 nan_inf=0 abs_err=2.836e-05 rel_err=5.285e-02 cold_equals_warm=1 sha256=8a79cf1d6aa6ed4df364b32bfe53fc247aee43dc5e4b1dc31ce3cbcdc0e07346
+@@CF RESULT U50-LNX-04/bl PASS checks=10 failed=0
+@@CF STAGE module_load uptime=0.83
+@@CF CHECK U50-LNX-03/module insmod PASS finit_module=0
+@@CF CHECK U50-LNX-03/module bound_to_hardware PASS query=0 flags=0x13
+@@CF CHECK U50-LNX-03/module no_way_owned PASS used_ways=0x0 live_handles=0
+@@CF RESULT U50-LNX-03/module PASS checks=3 failed=0
+@@CF STAGE dev uptime=0.89
+@@CF CHECK U50-LNX-03/cf query_caps PASS rc=0 flags=0x13 vlen=128 profile=0x207 spm_isa=0x100 ways=0/8 slot=64
+@@CF CHECK U50-LNX-03/cf alloc_window PASS rc=0 window=[0x10000,0x30000) used_ways=0x6 handles=1
+@@CF CHECK U50-LNX-03/cf alloc_reads_zero PASS slots=32 nonzero=0
+@@CF CHECK U50-LNX-03/cf copy_in_out PASS bytes=8192 rc=0/0 equal=1 bridges=+256 spm_ops=+258
+@@CF CHECK U50-LNX-03/cf user_ops_and_driver_agree PASS spm_ld/spm_st/spm_cp/spm_wb against COPY_IN/COPY_OUT: bad=0
+@@CF CHECK U50-LNX-03/cf fence_status PASS rc=0/0 active_ways=0x6 pending=0 bridge_count=320 spm_status=0xa01000006080010
+@@CF CHECK U50-LNX-03/cf error_codes PASS align=-22,-22,-22 range=-22 fault=-14,-14 gen=-9 version=-71 flags=-22 empty=-22 bridges=+0
+@@CF CHECK U50-LNX-03/cf quota PASS over=-28 ways=0x6 fill=0 ways=0x1e release=0 ways=0x6
+@@CF CHECK U50-LNX-03/cf other_process_refused PASS inherited_fd_eperm=1 foreign_handle_ebadf=1 no_window_in_child=1 status=0x700
+bridge_tlb_flushes=6135
+bridge_tlb_misses=4
+l2_bank_stalls=0
+l2_bus_faults=0
+l2_bypass_gets=2
+l2_bypass_puts=240
+l2_conv_dirty_wb=56
+l2_conversions=158
+l2_hit_invals=189
+l2_hit_reads=142
+l2_sideband_ops=820
+l2_spill_lines=0
+l2_spm_line_reads=374
+l2_spm_line_writes=184
+rtl_counter_registers=26
+spm_alloc=2
+spm_bridge_ops=384
+spm_config=0
+spm_dealloc=1
+spm_faults=1
+spm_lsq_ops=408
+spm_reads=16
+spm_writes=8

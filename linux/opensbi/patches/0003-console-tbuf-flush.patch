@@ -1,0 +1,29 @@
+CacheFlex OpenSBI overlay 0003: OpenSBI 1.2 print() buffering bug.  For one
+sbi_printf() longer than 255 characters (the boot banner) printc() dropped the
+256th character and nputs_all() then emitted the NUL terminator as console
+output.  Flush the full console_tbuf from printc() instead (as later upstream
+releases do).
+---
+diff --git a/lib/sbi/sbi_console.c b/lib/sbi/sbi_console.c
+index f3ac003..327b18b 100644
+--- a/lib/sbi/sbi_console.c
++++ b/lib/sbi/sbi_console.c
+@@ -145,6 +145,18 @@ static void printc(char **out, u32 *out_len, char ch)
+ 
+ 	if (out_len && *out_len > 0)
+ 		--(*out_len);
++
++	/*
++	 * CacheFlex overlay: flush a full console_tbuf here.  Unpatched, the
++	 * 256th character of one long sbi_printf() was dropped (the slot is kept
++	 * for the terminator) and print() then emitted the NUL terminator itself.
++	 */
++	if (out_len && *out_len == 1 && *out >= console_tbuf &&
++	    *out < console_tbuf + CONSOLE_TBUF_MAX) {
++		nputs_all(console_tbuf, CONSOLE_TBUF_MAX - 1);
++		*out = console_tbuf;
++		*out_len = CONSOLE_TBUF_MAX;
++	}
+ }
+ 
+ static int prints(char **out, u32 *out_len, const char *string, int width,
