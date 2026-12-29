@@ -36,7 +36,10 @@ def cases_of(verdict):
                 for p in verdict["probes"]}
     cs = verdict.get("cases") or {}
     if isinstance(cs, list):
-        return {"%s %s" % (c["id"], c["desc"]): c["status"] for c in cs}
+        out = {"%s %s" % (c["id"], c.get("desc") or c["name"]): c["status"] for c in cs}
+        if len(out) != len(cs):
+            raise ValueError("two cases of %s have the same name" % verdict.get("test"))
+        return out
     return {k: c["verdict"] for k, c in cs.items() if "verdict" in c}             # "(prologue)" has none
 
 
