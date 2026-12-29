@@ -59,3 +59,18 @@ All three are **FAIL** with the assertion named above, booted with `cacheflex.rv
 | `linux_shipped_kernel_vlen128` | published | 68507000 | `yield_switch`; `fork_copies_state` failed before (the lost `vstart`) |
 | `linux_vstart_kernel_vlen256` | with patch 0005, without 0006 | 74944000 | `forced_preemption` |
 | `linux_vstart_kernel_mailbox_vlen128` | same, boot flow of the card (mailbox firmware) | 74397000 | `forced_preemption` |
+
+## The guest with all patches in Linux: not finished
+
+There is no receipt yet of a complete boot of the fixed guest.  Four boots of it (manifest `93b2e8d5135cef4b...`; VLEN 128, 256, 512, and
+VLEN 128 with the boot flow of the card) were still running on the RTL on 2026-12-28 at 23:55 PST.  Each needs more than 13 hours, and
+their logs come here with a receipt, whatever the verdict, when they end.  What the consoles said until then:
+
+| VLEN | Checks of `cf_vctx_test` (`U50-LNX-05/rvv`) |
+|---|---|
+| 128 | all 11 PASS.  `yield_switch`, where the published kernel stopped: 36 rounds, 105 involuntary switches, 0 bad.  `forced_preemption`, where the mailbox boot with patch 0005 alone stopped: 9 rounds, 55 involuntary switches, 0 bad |
+| 256 | `first_use_clean`, `fork_copies_state` and `exec_drops_state` PASS; `yield_switch` had not ended |
+| 512 | the program had not started |
+
+So the fix is shown with receipts by the bare-metal runs `vctx_patched_*` at the three widths; in Linux it is shown, without a receipt,
+at VLEN 128 only.
