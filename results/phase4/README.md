@@ -23,8 +23,9 @@ that every test passed.
 | `u50-g5-oncard-all6/20261227T101800Z-u50-linux-all6/` | **real Alveo U50 live RV64 Linux 6.2 boot & `/dev/cacheflex` suite** across all 6 bitstreams (9 boot configs: `linux_bl`, `linux_cf_disabled`, `linux_cf_enabled`): **9/9 PASS** |
 | `u50-g5-oncard-all6/INDEX.json`, `link_cattrip.json`, `b03.json` | 6-bitstream deployment bundle index, pin `J18` (`HBM_CATTRIP_LS`) audit (6/6 PASS), and signed `U50-B03` attestation |
 | `u50-linux-rvv/rtl_sim/<run>` | the LINUX_RVV guest and its vector save and restore code on the RTL: no on-card result ([README](u50-linux-rvv/README.md)) |
-| `2026-12-29/20261229T110200Z-u50-bundle-r9/INDEX.json` | index of the deployment bundle `u50-linux-20261229-r9`: the six `.xclbin` files of the on-card runs, the LINUX_RVV guest, the bare-metal images, the board programs; SHA-256 per file |
-| `2026-12-29/20261229T110200Z-u50-board-r10/u50-board/<test>` | the on-card tests of that bundle: BLOCKED, nothing of it has run on a card yet |
+| `2026-12-29/20261229T152000Z-u50-bundle-r10/INDEX.json` | index of the deployment bundle `u50-linux-20261229-r10`: the six `.xclbin` files of the on-card runs, the LINUX_RVV guest, the bare-metal images, the board programs; SHA-256 per file |
+| `2026-12-29/20261229T152000Z-u50-board-r11/u50-board/<test>` | the on-card tests of that bundle: BLOCKED, nothing of it has run on a card yet |
+| `2026-12-29/20261229T110200Z-u50-bundle-r9/`, `2026-12-29/20261229T110200Z-u50-board-r10/` | the same for the bundle `u50-linux-20261229-r9`; superseded: same guest and `.xclbin` files; its test plan and README did not say yet that user programs with RVV can stop this guest, and its bare-metal images carry an older commit |
 | `2026-12-28/20261229T002100Z-u50-bundle-r8/`, `2026-12-29/20261229T002100Z-u50-board-r9/` | the same for the bundle `u50-linux-20261228-r8`; superseded: same kernel, firmware and driver, but its test plan is older than the owner's answers in `contracts/decision_log.md` R14, and its guest runs W1 to W5 at reduced sizes |
 | `2026-12-28/20261228T163000Z-u50-bundle-r7/`, `2026-12-28/20261228T163000Z-u50-board-r8/` | the same for the bundle `u50-linux-20261228-r7`; superseded: its guest kernel still has the stall in `cf_vsave`/`cf_vrestore` ([README](u50-linux-rvv/README.md)), do not run it on a card |
 
@@ -55,7 +56,7 @@ that every test passed.
 `.xo` and `.xclbin` files are too large for git.  Each receipt names them with their SHA-256.  They are in `/workspace/cacheflex_u50_artifacts/` on
 the build host, outside every work tree:
 
-* `u50-linux-20261229-r9/`: the deployment bundle whose index is `fpga/u50/bundle/INDEX.json`; `make_bundle.py check --all <dir>`
+* `u50-linux-20261229-r10/`: the deployment bundle whose index is `fpga/u50/bundle/INDEX.json`; `make_bundle.py check --all <dir>`
   compares every file with the index.
 * `linux-rvv-guest-20261229/`: the LINUX_RVV guest of that bundle as `linux/rvv/build_rvv_guest.py` made it, with its `manifest.json`.
 * `u50-linux-20261228-r8/`, `linux-rvv-guest-20261228/`: the bundle before it and its guest, which the long RTL boots run
@@ -127,14 +128,14 @@ Using the exact same 6 signed-off `.xclbin` bitstreams (no FPGA rebuild) plus th
 The earlier `2026-12-26/*-u50-board-r*` directories record the pre-board BLOCKED receipts generated before a card host was attached.  To repeat an on-card run from a bundle:
 
 ```sh
-python3 fpga/u50/scripts/board_remote.py push    --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261229-r9 --execute --authorized-by "<who, when>"
-python3 fpga/u50/scripts/board_remote.py build   --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261229-r9 --execute --authorized-by "<who, when>"
-# on the board host, in cacheflex_u50_runs/u50-linux-20261229-r9: write the form of U50-B03, which a person then fills in
+python3 fpga/u50/scripts/board_remote.py push    --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261229-r10 --execute --authorized-by "<who, when>"
+python3 fpga/u50/scripts/board_remote.py build   --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261229-r10 --execute --authorized-by "<who, when>"
+# on the board host, in cacheflex_u50_runs/u50-linux-20261229-r10: write the form of U50-B03, which a person then fills in
 python3 board_session.py attest --out b03.json
 # again on the build host
-python3 fpga/u50/scripts/board_remote.py run     --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261229-r9 --session g5-1 --execute --authorized-by "<who, when>" \
+python3 fpga/u50/scripts/board_remote.py run     --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261229-r10 --session g5-1 --execute --authorized-by "<who, when>" \
     --device 0000:01:00.1 --mgmt 0000:01:00.0 -- --attest U50-B03=b03.json
-python3 fpga/u50/scripts/board_remote.py collect --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261229-r9 --session g5-1 --execute --authorized-by "<who, when>"
+python3 fpga/u50/scripts/board_remote.py collect --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261229-r10 --session g5-1 --execute --authorized-by "<who, when>"
 ```
 
 Without `--execute` each line only prints its commands.  `run` loads only `.xclbin` files whose SHA-256 is in the audit record and in
@@ -143,7 +144,7 @@ telemetry is lost.  Guest Linux with the CacheFlex driver (U50-LNX-03) waits for
 U50-LNX-01, U50-LNX-02 and U50-S01, guest Linux with RVV (U50-LNX-04 and -05) for a PASS of U50-V09b on BL and on CF at every width up to its own.  `collect` writes to
 `results/phase4/<bundle id>/<session>/`.
 
-### Guest Linux with RVV: bundle `u50-linux-20261229-r9`
+### Guest Linux with RVV: bundle `u50-linux-20261229-r10`
 
 The same steps with this bundle.  Its `.xclbin` files and its audit of pin J18 are those that
 `u50-g5-oncard-all6/b03.json` was signed for, so on the board host that signed it the form can be used again; `board_session.py` checks
