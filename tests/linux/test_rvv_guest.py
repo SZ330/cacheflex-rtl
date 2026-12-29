@@ -19,7 +19,8 @@ import linux_console  # noqa: E402
 import mailbox_console as mailbox  # noqa: E402
 
 PATCHES = [ROOT / "linux/patches/linux/0001-riscv-cacheflex-core.patch", *sorted((RVV / "patches").glob("*.patch"))]
-BOOTS = [(m, t) for m, lists in guest.U50_BOOTS.items() for t in lists]
+NO_INIT = ("panic", "hang")                               # LNX-T14: another program in the place of /init
+BOOTS = [(m, t) for m, lists in guest.U50_BOOTS.items() for t in lists if t not in NO_INIT]
 
 
 # ------------------------------------------------------------------------------------------------ init and boot arguments
@@ -60,10 +61,25 @@ def test_init_runs_the_programs_that_the_board_session_judges(tmp_path, mode, te
 
 
 def test_only_the_boot_argument_turns_user_rvv_on():
-    assert {t: arguments(t)[1] for t in guest.U50_LISTS} == {"scalar": False, "context": True, "kernels": True}
+    assert {t for t in guest.U50_LISTS if arguments(t)[1]} == {"context", "kernels"}
     assert set(guest.U50_BOOTS) == set(guest.BOOT_MODES) == set(linux_console.MODES)
     for f in (RVV / "dts").glob("*.dtsi"):
         assert "riscv,isa" not in f.read_text(), f          # no tree tells the kernel or a program about V
+
+
+def test_the_recovery_boots_replace_init_and_nothing_else():
+    """LNX-T14: the kernel takes the last rdinit; words after -- go to that program"""
+    for tests, words in (("panic", ["rdinit=/bin/false"]), ("hang", ["rdinit=/bin/sleep", "--", "1000000"])):
+        assert guest.U50_LISTS[tests].split() == guest.U50_LISTS["scalar"].split() + words
+        assert {m for m, lists in guest.U50_BOOTS.items() if tests in lists} == {"linux_bl", "linux_cf_disabled"}
+
+
+def test_the_scalar_workloads_are_those_of_the_scalar_guest():
+    """LNX-T04 compares their output with what the guest of results/phase3 printed: the same command lines"""
+    def lines(path):
+        text = (ROOT / path).read_text()
+        return {p: re.search(r"run %s (/usr/bin/.*)" % p, text).group(1) for p in boots.SCALAR}
+    assert lines("linux/rvv/rootfs/cf-run-tests") == lines("linux/rootfs/cf-run-tests")
 
 
 def test_the_card_firmware_has_the_mailbox_in_place_of_the_simulator_host():

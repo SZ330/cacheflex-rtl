@@ -44,7 +44,7 @@ def test_every_on_card_test_has_a_blocked_receipt(blocked, bundle):
     got = {r["test_id"]: r for r in map(h.load, blocked)}
     want = {"U50-C%02d" % i for i in range(5)} | {"U50-V%02d" % i for i in (2, 3, 4, 5, 6, 9)} | {"U50-V09b"} \
         | {"FPGA-HW-%02d" % i for i in range(1, 13)} | {"U50-S%02d" % i for i in range(1, 16)} \
-        | {"U50-LNX-%02d" % i for i in range(1, 6)} | {"U50-W%02d" % i for i in range(1, 7)} \
+        | {"U50-LNX-%02d" % i for i in range(1, 6)} | {"LNX-T13", "LNX-T14"} | {"U50-W%02d" % i for i in range(1, 7)} \
         | {"U50-P%02d" % i for i in (5, 6, 7)} | {"HOST-T%02d" % i for i in range(1, 13)}
     assert set(got) == want
     for tid, r in got.items():

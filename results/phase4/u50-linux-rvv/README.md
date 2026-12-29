@@ -49,6 +49,13 @@ under Sv39: two vector tasks and one scalar task, preempted by timer interrupts 
 | `vctx_shipped_jitter_vlen128` | same | same, with random DRAM latency |
 | `vctx_vstart_vlen128` | same, `vstart` compared | FAIL, as expected: `cf_vsave` leaves the live `vstart` at 0; patch 0005 repairs it |
 
+## `rvvops_guest_program_*`: the vector operations of LNX-T10
+
+`experiments/phase4_u50_linux/rvvops` builds the guest program `cf_rvvops_test` without Linux and with 259 elements (1027 in the guest):
+`vlenb`, eleven operations on 32-bit elements (integer add at LMUL 1 to 8, FP32 multiply-add, strided, indexed, masked, short `vl`),
+every element compared with a scalar model.  PASS with no RTL assertion in 534172 cycles at VLEN 128,
+514641 at 256 and 504889 at 512.  This is a check of the program and of the vector unit, not the receipt of LNX-T10, which needs Linux.
+
 ## `linux_shipped_kernel_vlen128`, `linux_vstart_kernel_*`: the stall in Linux
 
 All three are **FAIL** with the assertion named above, booted with `cacheflex.rvv=on`.  The program is

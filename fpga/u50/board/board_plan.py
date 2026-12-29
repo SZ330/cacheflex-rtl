@@ -26,6 +26,9 @@ What a step must show is `expect`:
   linux      a guest Linux boot (`boot_mode`) powered itself off, reached the completion categories `reached` and passed `programs`
              (linux_console.py), with SPM accesses exactly in linux_cf_enabled.  The host has no oracle for what a Linux guest
              computes, so the receipt itself stays BLOCKED, as with `control`
+  linux_panic, linux_hang
+             a guest Linux boot that is made to end: the kernel panics because its init ends, or init sleeps until the watchdog fires.
+             The console shows it, the receipt says FAIL, and u50-run reset the guest by itself (LNX-T14)
 
 A step with `only` = "bl" or "cf" is for that variant alone: steps(test, mode) gives the steps of one variant.
 """
@@ -62,6 +65,11 @@ def order(vlens=VLENS, modes=("bl", "cf")):
     return [(v, m, p) for v in VLENS if v in vlens for m, p in PROFILES[v] if m in modes]
 
 
+def patience(timeout_s):
+    """Seconds the session gives a u50-run with this --timeout-ms: the tool itself gives up at most 10 % late, then writes its receipt."""
+    return timeout_s + timeout_s // 10 + 120
+
+
 def run(prog, expect, oracle=(), params=(), timeout_s=600, only=None, xclbin="{xclbin}", guest="{guest}", extra=(), **kw):
     cmd = ["u50-run", "--device", "{dev}", "--program", xclbin, "--elf", guest + "/" + prog + ".elf",
            "--manifest", guest + "/" + prog + ".manifest.json", "--require-telemetry",
@@ -70,7 +78,7 @@ def run(prog, expect, oracle=(), params=(), timeout_s=600, only=None, xclbin="{x
         cmd += ["--oracle", ",".join(oracle)]
     for name, value in params:
         cmd += ["--param", "%s=%s" % (name, value)]
-    return dict(cmd=cmd + list(extra), expect=expect, only=only, timeout_s=timeout_s + 120, **kw)
+    return dict(cmd=cmd + list(extra), expect=expect, only=only, timeout_s=patience(timeout_s), **kw)
 
 
 def accept(*sections, **kw):
@@ -95,8 +103,13 @@ def linux(mode, tests, programs, reached, timeout_s):
     """One boot of the LINUX_RVV guest (linux/rvv) in `mode` with the test list `tests` of its /init."""
     cmd = ["u50-run", "--device", "{dev}", "--program", "{xclbin}", "--manifest", "{linux}.%s.%s.manifest.json" % (mode, tests),
            "--require-telemetry", "--timeout-ms", str(timeout_s * 1000), "--console-out", "{out}/console.txt"]
-    return dict(cmd=cmd, expect="linux", only="bl" if mode == "linux_bl" else "cf", timeout_s=timeout_s + 120, boot_mode=mode,
+    return dict(cmd=cmd, expect="linux", only="bl" if mode == "linux_bl" else "cf", timeout_s=patience(timeout_s), boot_mode=mode,
                 programs=programs, reached=reached)
+
+
+def stopped(mode, how, timeout_s):
+    """One boot that is made to end early, `how` = "panic" or "hang"."""
+    return dict(linux(mode, how, (), ("kernel_banner",), timeout_s), expect="linux_" + how)
 
 
 def reset(mode):
@@ -227,8 +240,10 @@ test("U50-S15", "SPM counters: BL zero, CF non-zero", dict(CF_GEMM, spm="by vari
 
 # ---- Linux ----------------------------------------------------------------------------------------------------------
 # Three test lists of the LINUX_RVV guest: `scalar` (kernel without RVV for user code, LINUX_SCALAR_ONLY), `context` (vector and SPM
-# state under forced preemption) and `kernels` (GEMM and attention against their oracle at on-card sizes, then `context`).  01..03
-# judge the programs they are about; 04 and 05, the claims that need everything, judge every program of their boots.
+# state under forced preemption) and `kernels` (vector operations, GEMM W1..W7 and attention against their oracle, then `context`).
+# 01..03 judge the programs they are about; 04 and 05, the claims that need everything, judge every program of their boots.  A boot is
+# asked for the categories it can show by itself.  LINUX_CF_SINGLE_TASK and LINUX_CF_PREEMPTIVE stand for lists of tests
+# (contracts/decision_log.md R14): board_session.py judges them at the end of a session, per width, with linux_console.qualify().
 CF_ON = ("module_load", "dev", "kern_cf", "spm_ctx", "module_unload")
 SYSTEM_BOOT = ("kernel_banner", "PID1")
 SCALAR = [("linux_bl", "scalar"), ("linux_cf_disabled", "scalar")]
@@ -238,33 +253,49 @@ def scalar(programs, reached):
     return [linux(mode, tests, programs, SYSTEM_BOOT + reached, 300) for mode, tests in SCALAR]
 
 
-def context(mode, reached):
+def context(mode):
     return linux(mode, "context", ("rvv_ctx", "kern_bl") + (CF_ON if mode == "linux_cf_enabled" else ("uapi",)),
-                 SYSTEM_BOOT + ("LINUX_RVV",) + reached, 600)
+                 SYSTEM_BOOT + ("LINUX_RVV",), 600)
 
 
-def kernels(mode, reached):
-    return linux(mode, "kernels", ("hello", "lnx_sys", "rvv_ctx", "kern_bl", "kern_bl_negative") +
-                 (CF_ON if mode == "linux_cf_enabled" else ("uapi",)), SYSTEM_BOOT + ("LINUX_RVV",) + reached, 3600)
+def kernels(mode):
+    return linux(mode, "kernels", ("hello", "lnx_sys", "rvv_ctx", "rvv_ops", "kern_bl", "kern_bl_negative") +
+                 (CF_ON if mode == "linux_cf_enabled" else ("uapi",)), SYSTEM_BOOT + ("LINUX_RVV",), 14400)
 
 
-test("U50-LNX-01", "normal-L2 Linux to PID 1", *scalar(("hello",), ()), mode="linux_guest")
+# LNX-T04: the scalar workloads of the bare Linux gate
+WORKLOADS = ("gemm_t04", "gemm_w_scaled", "attn_t04", "attn_t04_fused", "l2bench")
+
+test("U50-LNX-01", "normal-L2 Linux to PID 1", *scalar(("hello",) + WORKLOADS, ()), mode="linux_guest",
+     note="the scalar workloads of LNX-T04 run in the same boot and are judged here")
 test("U50-LNX-02", "VM, timers, scheduler, fork / exec, reboot", *(
     scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) + [reset("soft")] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) + [reset("full")] +
     scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",))), mode="linux_guest",
-     note="the guest powers off and the host boots it again, after a soft and after a full reset: a `reboot` by the guest itself ends "
-          "in the same place, the mailbox firmware, which cannot load the images again")
+     note="the reboot is a reset of the guest by the host and a clean second boot to PID 1 on the loaded bitstream (decision_log.md "
+          "R14), never a reboot of the host or a flash cycle: the mailbox firmware cannot load the images again, so a `reboot` by the "
+          "guest itself needs the host too")
 test("U50-LNX-03", "CacheFlex driver, UAPI, privilege", *(
     scalar(("uapi",), ()) + [linux("linux_cf_enabled", "context", ("module_load", "dev", "module_unload"), SYSTEM_BOOT, 600)]),
      mode="linux_guest", needs=("U50-LNX-01", "U50-LNX-02", "U50-S01"),
      note="U50-V09b is not needed: the owner's answer in contracts/decision_log.md R14")
 # RVV user code on demand-paged memory
-test("U50-LNX-04", "guest Linux BL / CF GEMM and attention", kernels("linux_bl", ()), kernels("linux_cf_enabled", ("LINUX_CF_SINGLE_TASK",)),
+test("U50-LNX-04", "guest Linux BL / CF GEMM and attention", kernels("linux_bl"), kernels("linux_cf_enabled"),
      mode="linux_guest", needs=("U50-V09b",),
-     note="the numeric oracle runs in the guest; W1..W5 are bare-metal only (U50-W02)")
-test("U50-LNX-05", "forced preemption and exit in the middle of a bridge transfer", context("linux_bl", ()),
-     context("linux_cf_disabled", ()), context("linux_cf_enabled", ("LINUX_CF_SINGLE_TASK", "LINUX_CF_PREEMPTIVE")),
-     mode="linux_guest", needs=("U50-V09b",))
+     note="W1..W7 at the sizes of BENCHMARK_PERF_SPEC section 2; the numeric oracle runs in the guest")
+test("U50-LNX-05", "forced preemption and exit in the middle of a bridge transfer", context("linux_bl"),
+     context("linux_cf_disabled"), context("linux_cf_enabled"), mode="linux_guest", needs=("U50-V09b",))
+# the two board gates of OS_LINUX_SPEC.md section 3 that U50-LNX-01..05 do not contain
+test("LNX-T13", "guest Linux and host DMA: fence, flush, invalidate, isolation, hashes", mode="linux_guest",
+     missing="no guest program exchanges data with the host under Linux: user code cannot map HOST_SHARED (CONFIG_DEVMEM is off, and "
+             "the CacheFlex driver maps SPM only), so this needs another kernel module and its program.  Bare metal: U50-C03, HOST-T06")
+test("LNX-T14", "guest Linux cold boot, warm boot, panic and watchdog recovery", *(
+    [tool("u50-info", "--device", "{dev}", "--program", "{otherx}", "--require-telemetry")] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) +
+    [reset("soft")] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) +
+    [stopped(m, "panic", 300) for m, _ in SCALAR] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) +
+    [stopped(m, "hang", 60) for m, _ in SCALAR] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",))), mode="linux_guest",
+     note="XRT keeps an image that is already loaded, so the bitstream of another width goes in first and the cold boot loads this "
+          "one anew.  u50-run resets the guest after the panic and after the timeout by itself; no other reset comes before the next "
+          "boot.  Only volatile images, never the QSPI")
 
 # ---- workloads and physical sign-off --------------------------------------------------------------------------------
 test("U50-W01", "scalar and FP16", accept("scalar", "fp16_fma"))

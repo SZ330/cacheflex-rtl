@@ -1,11 +1,11 @@
 # Qualification run of the LINUX_RVV guest, sourced by /init instead of linux/rootfs/cf-run-tests (BusyBox ash).  Same
 # console protocol.  What runs follows from the kernel and the device tree:
-#   without cacheflex.rvv=on (LINUX_SCALAR_ONLY)  the scalar system tests, and the closed UAPI
+#   without cacheflex.rvv=on (LINUX_SCALAR_ONLY)  the scalar system tests and workloads, and the closed UAPI
 #   with it (LINUX_RVV)                           the RVV context test and the baseline kernels in every boot mode, then
 #                                                 the CacheFlex programs or the closed UAPI, as the boot mode says
 # The U50 device trees set two more words on the kernel command line, which init receives as environment.  Without them
 # the lists are short enough for RTL simulation, about 3000 cycles a second.
-#   CF_SIZES=board  the full kernel sizes, plus the system tests and the negative run
+#   CF_SIZES=board  the full kernel sizes, plus the system tests, the vector operations and the negative run
 #   CF_ROUNDS=<n>   rounds of forced preemption, and of owners killed in the middle of bridge traffic
 run() {
 	name=$1
@@ -27,9 +27,19 @@ if [ -z "$rvv" ] || [ "$CF_SIZES" = board ]; then
 	run lnx_sys /usr/bin/cf_lnx_sys
 fi
 
-if [ -n "$rvv" ]; then
+if [ -z "$rvv" ]; then
+	# U50-LNX-01 (LNX-T04): the scalar workloads, with the command lines of linux/rootfs/cf-run-tests
+	run gemm_t04 /usr/bin/cf_gemm --shape 16 16 64 --seed 0xCF04
+	run gemm_w_scaled /usr/bin/cf_gemm --w all --scale 64
+	run attn_t04 /usr/bin/cf_attention --tokens 16 --heads 2 --head-dim 16 --seed 0xA704 --dump
+	run attn_t04_fused /usr/bin/cf_attention --tokens 16 --heads 2 --head-dim 16 --seed 0xA704 --fused
+	run l2bench /usr/bin/cf_l2bench --sizes 16,256,1024 --accesses 512 --copy-kib 64
+else
 	# U50-LNX-05 (RVV): complete vector state across preemption, fork, exec, signals and page faults
 	run rvv_ctx $D/cf_vctx_test ${CF_ROUNDS:+--rounds $CF_ROUNDS --signals $CF_ROUNDS}
+
+	# U50-LNX-04 (LNX-T10): vector operations against a scalar model, and the vector length
+	[ "$CF_SIZES" = board ] && run rvv_ops $D/cf_rvvops_test
 
 	# U50-LNX-04 (BL): FP16 GEMM and attention without SPM.  The negative run (short sizes) corrupts one element: rc
 	# must be 1

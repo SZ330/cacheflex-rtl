@@ -1,8 +1,8 @@
-# LINUX_RVV guest programs (U50-LNX-03..05), added to the initramfs by linux/rvv/build_rvv_guest.py.
+# LINUX_RVV guest programs (U50-LNX-02..05), added to the initramfs by linux/rvv/build_rvv_guest.py.
 #
 #   make -C linux/rvv O=<build dir> CROSS=<linux prefix> VCROSS=<bare-metal V prefix> LIB=<libcacheflex.a>
 #
-# Vector code is only in vctx_user.S, spm_user.S and the sw/kernels objects.  Those are the project's bare-metal kernel sources,
+# Vector code is only in vctx_user.S, rvvops_user.S, spm_user.S and the sw/kernels objects.  Those are the project's bare-metal kernel sources,
 # compiled by the project's V toolchain (the pinned Linux GCC 12.2 does not know the vl/vtype clobbers they use) with the
 # same lp64d ABI, and linked here into Linux user ELFs.  cf_kern_bl_test is built with CF_VARIANT_CF=0 and is scanned
 # by build_rvv_guest.py: it must not contain a CacheFlex instruction.
@@ -47,8 +47,9 @@ $(GEN)/cf_registry_gen.h: $(ROOT)/sw/compiler/cacheflex_asm.py $(ROOT)/contracts
 $(O)/%_user.o: $(SRC)/%_user.S | $(O)
 	$(VCC) -march=rv64imafdv -mabi=lp64d -c $< -o $@
 
-NOSPM := %/cf_vctx_test %/cf_uapi_rvv_test
+NOSPM := %/cf_vctx_test %/cf_rvvops_test %/cf_uapi_rvv_test
 $(filter-out $(NOSPM),$(TESTS)): $(SPM)
+$(BIN)/cf_rvvops_test: $(O)/rvvops_user.o
 $(TESTS): $(BIN)/%: $(SRC)/%.c $(COMMON) $(LIB) $(HDRS) | $(BIN)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(filter-out $(HDRS),$(filter %.c %.o %.a,$^)) -lm
 	$(CROSS)strip $@

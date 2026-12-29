@@ -116,6 +116,7 @@ class Session:
         self.attest = dict(x.split("=", 1) for x in a.attest or []).get("U50-B03")
         self.covered = OrderedDict()     # {sha256: profile} that may be loaded; empty until U50-B03 passes
         self.passed = set()              # (test, profile)
+        self.boots = OrderedDict()       # {vlen: the consoles of its guest Linux boots, linux_console.parse()}
         self.data = OrderedDict([("schema", "u50-board-session/1"), ("started_utc", utc()), ("host", os.uname().nodename),
                                  ("bundle", json.loads((root / "INDEX.json").read_text())["bundle_id"]),
                                  ("index_sha256", sha256(root / "INDEX.json")), ("device", a.device), ("tests", [])])
@@ -214,6 +215,23 @@ class Session:
                 return (r["blockers"][0]["reason"] if r.get("blockers") else h.get("error")) or rc or h.get("outcome")
         return None
 
+    @staticmethod
+    def console(out):
+        """The facts of the console of a guest Linux boot; a boot without a console showed nothing."""
+        log = out / "console.txt"
+        return linux_console.read(log) if log.is_file() else linux_console.parse("")
+
+    def linux_categories(self):
+        """The six completion categories of every width with guest Linux boots, from all its boots and tests of this session."""
+        for vlen, boots in self.boots.items():
+            on = {t: [p for v, m, p in plan.order((vlen,)) if plan.applies(t, v, m)] for t in plan.T}
+            passed = {t for t, profs in on.items() if profs and all((t, p) in self.passed for p in profs)}
+            q = linux_console.qualify(boots, vlen, passed)
+            self.data.setdefault("linux", OrderedDict())[str(vlen)] = q
+            print("VLEN %d Linux: %s" % (vlen, ", ".join("%s %s" % (c, "yes" if y else "no") for c, y in q["categories"].items())))
+            for c, why in q["missing"].items():
+                print("  %s lacks: %s%s" % (c, "; ".join(why[:3]), " and %d more" % (len(why) - 3) if len(why) > 3 else ""))
+
     def judge(self, step, mode, vlen, code, hung, rec, out):
         """Problems of a finished step; an empty list means it showed what it must show."""
         want, bad = step["expect"], []
@@ -264,19 +282,22 @@ class Session:
             elif want == "interrupt":
                 ok = st != "PASS" and code == 130
             elif want == "linux":
-                log = out / "console.txt"
-                facts = linux_console.read(log) if log.is_file() else linux_console.parse("")
-                bad += linux_console.problems(facts, step["boot_mode"], vlen, step["programs"], step["reached"])
+                bad += linux_console.problems(self.console(out), step["boot_mode"], vlen, step["programs"], step["reached"])
                 ok = st != "FAIL" and h.get("outcome") == "OK" and mb.get("exit_code") == 0
+            elif want in ("linux_panic", "linux_hang"):
+                bad += linux_console.stopped_problems(self.console(out), want[6:])
+                panic, late = (run.get("console") or {}).get("panic_seen"), run.get("timed_out") in ("device_watchdog", "host_wall_clock")
+                ok = st == "FAIL" and (panic, late) == (want == "linux_panic", want == "linux_hang") and (
+                    run.get("recovery") == "soft_reset_ok")
             else:
                 raise RuntimeError("unknown expectation " + want)
             if not ok:
                 bad.append("expected %s, got status %s, outcome %s, exit code %d: %s" % (want, st, h.get("outcome"), code,
                                                                                         h.get("error")))
-            if step.get("spm") or want == "linux":
+            if step.get("spm") or want.startswith("linux"):
                 c = (r.get("measurements") or {}).get("counters") or {}
                 n = (c.get("spm_reads") or 0) + (c.get("spm_writes") or 0)
-                if (n > 0) != (step["boot_mode"] == "linux_cf_enabled" if want == "linux" else mode == "cf"):
+                if (n > 0) != (step["boot_mode"] == "linux_cf_enabled" if want.startswith("linux") else mode == "cf"):
                     bad.append("%s run counted %d SPM accesses" % (step.get("boot_mode", mode.upper()), n))
         for r in rec if step.get("telemetry") else []:
             t = r["host"].get("telemetry") or {}
@@ -323,8 +344,11 @@ class Session:
                     s["receipt"] = OrderedDict([("path", str((out / "receipt.json").relative_to(self.out))),
                                                 ("sha256", sha256(out / "receipt.json")),
                                                 ("status", [r.get("status") for r in rec])])
-                if step["expect"] == "linux" and (out / "console.txt").is_file():
-                    s["linux"] = linux_console.summary(linux_console.read(out / "console.txt"))
+                if step["expect"].startswith("linux"):
+                    facts = self.console(out)
+                    s["linux"] = linux_console.summary(facts)
+                    if step["expect"] == "linux":                   # not the boots that are made to end
+                        self.boots.setdefault(vlen, []).append(facts)
                 e["steps"].append(s)
                 hot = self.telemetry(rec)
                 if hot or hung:
@@ -367,6 +391,7 @@ class Session:
                         failed_width = j[1]
         except Stop as x:
             self.data["stopped"] = "telemetry: " + str(x)
+        self.linux_categories()
         self.data["finished_utc"] = utc()
         self.save()
         if self.data.get("stopped"):

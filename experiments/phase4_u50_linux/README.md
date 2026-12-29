@@ -7,6 +7,7 @@ runs are in [results/phase4/u50-linux-rvv](../../results/phase4/u50-linux-rvv/RE
 | Path | What it is |
 |---|---|
 | `vctx/` | the kernel's vector save and restore code alone, in S-mode under timer interrupts, on the RTL: minutes instead of a day |
+| `rvvops/` | the guest program of LNX-T10 (eleven vector operations against a scalar model) without Linux, on the RTL |
 | `scripts/run_rvv_boot.py` | boots the whole guest on the RTL |
 | `scripts/spike_rvv.py`, `spike_cacheflex/` | boots it on Spike, with a functional model of the CacheFlex instructions.  Development aid only |
 | `scripts/spike_mailbox.py` | the same with the card's firmware and device tree |
@@ -32,6 +33,14 @@ OCELOT_JOBS=8 python3 linux/rvv/build_rvv_guest.py --out $PWD/out/rvv --base $PW
 experiments/phase4_u50_linux/vctx/build.sh 128 out/vctx/v128        # default: the patch set of the LINUX_RVV kernel
 python3 experiments/phase4_u50_linux/vctx/run.py --sim SIMS/vlen_128/simulator-U50CacheFlexVLEN128Config \
     --image out/vctx/v128 --out out/vctx/v128/run                   # 25 min at VLEN 128, 100 min at VLEN 512
+```
+
+The vector operations of LNX-T10 run the same way, on a shorter vector than in the guest (259 elements instead of 1027):
+
+```sh
+experiments/phase4_u50_linux/rvvops/build.sh 128 out/rvvops/v128
+python3 experiments/phase4_u50_linux/vctx/run.py --name rvvops --sim SIMS/vlen_128/simulator-U50CacheFlexVLEN128Config \
+    --image out/rvvops/v128 --out out/rvvops/v128/run               # a few minutes
 ```
 
 ## The guest on RTL

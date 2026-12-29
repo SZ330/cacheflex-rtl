@@ -82,9 +82,9 @@ int cf_spm_window(cf_spm_handle_t h, uint64_t *abs_off, uint64_t *bytes)
 
 /*
  * bump heap: one anonymous mapping, populated by demand faults (vector stores take some of them).  The largest user is
- * the W6 pair, four 8 MiB outputs and the operands.
+ * the W1 pair, 86 MiB of B, 1 MiB of A and four 2.7 MiB outputs; the guest has 208 MiB.
  */
-#define HEAP_BYTES (64ul << 20)
+#define HEAP_BYTES (128ul << 20)
 static char *heap;
 static size_t heap_used;
 

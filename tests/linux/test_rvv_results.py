@@ -53,6 +53,17 @@ def test_context_switch_run_is_of_this_kernel(path):
     assert set(patches) == ({CORE, *follow} if fixed else {CORE})
 
 
+@pytest.mark.parametrize("vlen", [128, 256, 512])
+def test_the_vector_operations_of_the_guest_program_pass_on_the_rtl(vlen):
+    """LNX-T10 without Linux: the sources are those of the guest, so a change of them asks for new runs"""
+    rec = load(RESULTS / ("rvvops_guest_program_vlen%d" % vlen) / "receipt.json")
+    assert rec["status"] == "PASS" and rec["execution"]["rtl_errors"] == 0 and rec["vector"]["VLEN_bits"] == vlen
+    assert rec["workload"]["checks"] == dict.fromkeys(("vlenb", "numeric", "mask", "tail"), "PASS")
+    used = rec["workload"]["sources_sha256"]
+    assert {"linux/rvv/src/cf_rvvops_test.c", "linux/rvv/src/rvvops_user.S"} <= set(used)
+    assert used == {p: sha(ROOT / p) for p in used}
+
+
 def test_the_patched_code_passes_wherever_it_ran():
     for path in RECEIPTS:
         if path.parent.name.startswith("vctx_patched"):

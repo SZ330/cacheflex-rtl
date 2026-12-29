@@ -1,5 +1,5 @@
 /*
- * Shared declarations of the LINUX_RVV guest programs (linux/rvv): U50-LNX-03..05 of VERIFICATION_SPEC.md
+ * Shared declarations of the LINUX_RVV guest programs (linux/rvv): U50-LNX-02..05 of VERIFICATION_SPEC.md
  * section 5, run on a kernel booted with cacheflex.rvv=on.
  */
 #ifndef RVV_GUEST_H
@@ -21,6 +21,20 @@ void vctx_get(struct vctx_img *img);
 uint64_t vctx_vsetvl(uint64_t avl, uint64_t vtype);
 uint64_t vctx_vlenb(void);
 void vctx_copy(void *dst, const void *src, uint64_t n);
+
+/* ---- rvvops_user.S: vector operations on n elements, see there ------------------------------------------------ */
+#define RVVO(name) void rvvo_##name(size_t n, const uint32_t *x, const uint32_t *y, uint32_t *r, size_t half)
+RVVO(add_m1);
+RVVO(add_m2);
+RVVO(add_m4);
+RVVO(add_m8);
+RVVO(fmacc);
+RVVO(strided);
+RVVO(indexed);
+RVVO(scatter);
+RVVO(masked_add);
+RVVO(masked_store);
+RVVO(tail_add);
 
 /* ---- spm_user.S: the only CacheFlex instructions written by hand ------------------------------------------------ */
 void spmu_st(uint64_t spm_off, const void *src);	/* one vector register */

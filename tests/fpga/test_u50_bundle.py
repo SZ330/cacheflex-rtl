@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -23,6 +24,7 @@ sys.path.insert(0, str(h.SCRIPTS))
 import board_plan as plan  # noqa: E402
 import board_session as session  # noqa: E402
 import cattrip_gate as gate  # noqa: E402
+import linux_console as console  # noqa: E402
 import linux_guest  # noqa: E402
 import make_bundle  # noqa: E402
 
@@ -35,7 +37,7 @@ def test_plan_covers_every_on_card_test():
     want |= {f"U50-V{i:02d}" for i in (2, 3, 4, 5, 6, 9)} | {"U50-V09b"} | {f"FPGA-HW-{i:02d}" for i in range(1, 13)}
     want |= {f"U50-S{i:02d}" for i in range(1, 16)} | {f"U50-LNX-{i:02d}" for i in range(1, 6)}
     want |= {f"U50-W{i:02d}" for i in range(1, 7)} | {f"U50-P{i:02d}" for i in (5, 6, 7)}
-    want |= {f"HOST-T{i:02d}" for i in range(1, 13)}
+    want |= {f"HOST-T{i:02d}" for i in range(1, 13)} | {"LNX-T13", "LNX-T14"}      # the two board gates of OS_LINUX_SPEC section 3
     assert set(plan.T) == want
     for tid, t in plan.T.items():
         assert bool(t["steps"]) != bool(t["missing"]), tid      # commands, or the reason there are none
@@ -116,6 +118,9 @@ elif "/linux/" in opt("--manifest"):          # no host oracle: BLOCKED even whe
     open(opt("--console-out"), "w").write(text)
     r["status"], code = "BLOCKED", 2
     r["measurements"]["counters"]["spm_reads"] = 510 if mode == "linux_cf_enabled" else 0
+    if tests in ("panic", "hang"):            # u50-run stops such a guest, keeps the evidence and resets it (CARD-LNX-01)
+        r["status"], code, run["recovery"], run["console"] = "FAIL", 1, "soft_reset_ok", {"panic_seen": tests == "panic"}
+        r["host"]["outcome"], run["timed_out"] = ("PANIC", "no") if tests == "panic" else ("TIMEOUT", "device_watchdog")
 elif "CF_ACCEPT_FAULT=5" in params:
     r["status"], code, run["mailbox"]["exit_code"] = "FAIL", 1, 7
 elif "CF_ACCEPT_FAULT=4" in params and tid == "HOST-T09" or tid == "U50-S14":
@@ -508,7 +513,7 @@ def test_a_result_that_is_not_the_expected_one_fails(card, tid, change):
 
 
 # ---- guest Linux: the plan, linux/rvv and the stand-in consoles have to agree on what a boot runs
-BOOTS = [(t, s) for t in plan.T if t.startswith("U50-LNX-") for s in plan.T[t]["steps"] if s["expect"] == "linux"]
+BOOTS = [(t, s) for t in plan.T for s in plan.T[t]["steps"] if s["expect"].startswith("linux")]
 
 
 def boot(step):
@@ -531,6 +536,7 @@ def test_every_program_of_a_linux_boot_is_judged_by_a_test_of_that_boot():
     for b in {boot(s) for _, s in BOOTS}:
         judged = {n for _, s in BOOTS if boot(s) == b for n in s["programs"]}
         assert judged == set(boots.programs(*b)), b
+        assert {s["expect"] for _, s in BOOTS if boot(s) == b} == {"linux" if boots.programs(*b) else "linux_" + b[1]}, b
     for tid, s in BOOTS:                          # the complete claims leave nothing out
         if tid in ("U50-LNX-04", "U50-LNX-05"):
             assert set(s["programs"]) == set(boots.programs(*boot(s))), tid
@@ -538,11 +544,12 @@ def test_every_program_of_a_linux_boot_is_judged_by_a_test_of_that_boot():
 
 def test_each_linux_test_asks_for_its_own_completion_category():
     asked = {t: {(s["boot_mode"], c) for u, s in BOOTS if u == t for c in s["reached"]} for t, _ in BOOTS}
-    assert all({"kernel_banner", "PID1"} <= set(s["reached"]) for _, s in BOOTS)
+    assert all({"kernel_banner", "PID1"} <= set(s["reached"]) for _, s in BOOTS if s["expect"] == "linux")
     assert ("linux_bl", "LINUX_SCALAR_ONLY") in asked["U50-LNX-02"] and ("linux_cf_disabled", "LINUX_SCALAR_ONLY") in asked["U50-LNX-02"]
-    assert ("linux_bl", "LINUX_RVV") in asked["U50-LNX-04"] and ("linux_cf_enabled", "LINUX_CF_SINGLE_TASK") in asked["U50-LNX-04"]
-    assert ("linux_cf_enabled", "LINUX_CF_PREEMPTIVE") in asked["U50-LNX-05"]
-    assert not any("LINUX_CF" in c for t in asked for m, c in asked[t] if m != "linux_cf_enabled")
+    for tid in ("U50-LNX-04", "U50-LNX-05"):
+        assert {("linux_bl", "LINUX_RVV"), ("linux_cf_enabled", "LINUX_RVV")} <= asked[tid]
+    # no single boot shows a CacheFlex category (contracts/decision_log.md R14): the session judges those from all of them
+    assert {c for t in asked for _, c in asked[t]} == set(console.CATEGORIES[:4])
 
 
 LINUX = "U50-V09b,U50-S01,U50-LNX-01,U50-LNX-02,U50-LNX-03,U50-LNX-04,U50-LNX-05"
@@ -559,11 +566,83 @@ def test_linux_boots_record_every_category_by_itself(card):
     base = ["kernel_banner", "PID1"]
     assert cats["U50-LNX-01", "bl"] == cats["U50-LNX-02", "cf"] == base + ["LINUX_SCALAR_ONLY"]
     assert cats["U50-LNX-04", "bl"] == base + ["LINUX_RVV"]
-    assert cats["U50-LNX-05", "cf"] == base + ["LINUX_RVV", "LINUX_CF_SINGLE_TASK", "LINUX_CF_PREEMPTIVE"]
+    assert cats["U50-LNX-04", "cf"] == cats["U50-LNX-05", "cf"] == base + ["LINUX_RVV"]
     assert all(s["receipt"]["status"] == ["BLOCKED"] for v in steps.values() for s in v)     # never a PASS receipt without an oracle
     assert all(v[-1]["linux"]["programs"]["hello"] == "passed" for k, v in steps.items() if k[0] == "U50-LNX-04")
     resets = [c.split("--mode ")[1].split()[0] for c in card.calls() if c.startswith("u50-reset") and "U50-LNX-02" in c]
     assert resets == ["soft", "full"] * 2
+
+
+def test_the_reboot_of_u50_lnx_02_is_a_reset_of_the_guest_and_a_clean_second_boot():
+    """contracts/decision_log.md R14: never a reboot of the host or a flash cycle"""
+    for mode in ("bl", "cf"):
+        steps = plan.steps("U50-LNX-02", mode)
+        assert [s["expect"] if s["expect"] == "linux" else s["cmd"][-1] for s in steps] == ["linux", "soft", "linux", "full", "linux"]
+        assert all({"kernel_banner", "PID1", "LINUX_SCALAR_ONLY"} <= set(s["reached"]) for s in steps[::2])
+
+
+def test_the_cacheflex_categories_need_all_linux_tests_of_a_width(card, monkeypatch):
+    """contracts/decision_log.md R14: LINUX_CF_SINGLE_TASK and LINUX_CF_PREEMPTIVE stand for lists of tests, judged at the end"""
+    everything = LINUX + ",LNX-T13,LNX-T14"
+    first, single, both = list(console.CATEGORIES[:4]), "LINUX_CF_SINGLE_TASK", "LINUX_CF_PREEMPTIVE"
+
+    def got(want, tests, **rules):
+        card.out = card.out.with_name("s%d" % (int(re.sub(r"\D", "", card.out.name) or 0) + 1))
+        card.rules(**rules)
+        assert card.run("--continue-after-fail", tests=tests) == want
+        q = card.data["linux"]["128"]
+        assert list(card.data["linux"]) == ["128"] and list(q["categories"]) == list(console.CATEGORIES)
+        return [c for c, on in q["categories"].items() if on], q["missing"]
+    # the plan as it is: the host and the Linux guest exchange no data yet, so nothing is claimed for CacheFlex
+    reached, missing = got(2, everything)
+    assert reached == first and missing[single] == ["LNX-T13 has not passed in this session"]
+    assert missing[both] == ["%s is not reached" % single]
+    # with such a test both are within reach, and every part counts
+    monkeypatch.setitem(plan.T, "LNX-T13", dict(plan.T["LNX-T13"], steps=plan.T["HOST-T04"]["steps"], missing=None))
+    assert got(0, everything) == (first + [single, both], {})
+    for left_out, lost in (("U50-LNX-02", single), ("LNX-T13", single), ("U50-LNX-05", both), ("LNX-T14", both)):
+        reached, missing = got(2 if left_out == "U50-LNX-02" else 0, everything.replace("," + left_out, ""))
+        assert reached == first + [single] * (lost == both) and any(left_out in w for w in missing[lost]), left_out
+    for program, lost in (("rvv_ops", single), ("kern_cf", single), ("attn_t04", single)):
+        reached, missing = got(1, everything, fail=program, console={boots.ATTN: "0" * 64} if program == "attn_t04" else {})
+        assert not {single, both} & set(reached) and any(program in w for w in missing[lost]), (program, missing[lost])
+
+
+def test_the_session_outwaits_the_deadline_of_u50_run():
+    """Without a device watchdog (a timeout above 2^32 cycles) u50-run gives up 10 % after --timeout-ms and then writes its receipt."""
+    for tid, mode in ((t, m) for t in plan.T for m in ("bl", "cf")):
+        for s in plan.steps(tid, mode):
+            if "--timeout-ms" in s["cmd"]:
+                own = int(s["cmd"][s["cmd"].index("--timeout-ms") + 1]) / 1000
+                assert s["timeout_s"] >= 1.1 * own + 100, (tid, own, s["timeout_s"])
+
+
+def test_a_session_without_a_linux_boot_says_nothing_about_linux(card):
+    assert card.run(tests="HOST-T04") == 0
+    assert "linux" not in card.data
+
+
+def test_lnx_t14_boots_cold_warm_and_after_a_panic_and_a_hang(card):
+    assert card.run(tests="LNX-T14") == 0
+    for mode, prof, other in (("linux_bl", "OcelotReference128", "OcelotReference256"),
+                              ("linux_cf_disabled", "U50CacheFlexVLEN128", "U50CacheFlexVLEN256")):
+        e = next(t for t in card.data["tests"] if (t["test_id"], t["profile"]) == ("LNX-T14", prof))
+        did = []
+        for s in e["steps"]:
+            c, name = s["command"], Path(s["command"][0]).name
+            if name == "u50-run":
+                did.append(Path(c[c.index("--manifest") + 1]).name)
+            else:                                  # a loaded image stays on the card: only another one makes the next boot a cold one
+                did.append((name, Path(c[c.index("--program" if name == "u50-info" else "--mode") + 1]).name))
+        run = lambda tests: "%s.%s.%s.manifest.json" % (prof, mode, tests)
+        # no reset of the plan after the panic and the hang: the next boot has to work after the recovery of u50-run alone
+        assert did == [("u50-info", other + ".xclbin"), run("scalar"), ("u50-reset", "soft"), run("scalar"),
+                       run("panic"), run("scalar"), run("hang"), run("scalar")]
+        assert [s["receipt"]["status"][0] for s in e["steps"] if s["expect"] != "tool"] == ["BLOCKED"] * 2 + ["FAIL", "BLOCKED"] * 2
+        stopped = [s["linux"]["categories"] for s in e["steps"] if s["expect"] in ("linux_panic", "linux_hang")]
+        assert [[c for c, on in x.items() if on] for x in stopped] == [["kernel_banner"]] * 2
+    # the boots that were made to stop do not count against the width
+    assert card.data["linux"]["128"]["categories"]["PID1"]
 
 
 @pytest.mark.parametrize("tid,mode,rules,why", [
@@ -580,7 +659,16 @@ def test_linux_boots_record_every_category_by_itself(card):
     ("U50-LNX-04", "bl", {"fail": "kern_bl"}, "kern_bl"),
     ("U50-LNX-04", "cf", {"fail": "kern_cf"}, "kern_cf"),
     ("U50-LNX-04", "cf", {"fail": "spm_ctx"}, "spm_ctx"),
-    ("U50-LNX-05", "cf", {"fail": "spm_ctx"}, "LINUX_CF_PREEMPTIVE not reached"),
+    ("U50-LNX-05", "cf", {"fail": "spm_ctx"}, "spm_ctx failed"),
+    ("U50-LNX-01", "bl", {"console": {boots.ATTN: "0" * 64}}, "attention"),
+    ("U50-LNX-04", "bl", {"fail": "rvv_ops"}, "rvv_ops"),
+    ("LNX-T14", "bl", {"console": {"Kernel panic": "Kernel picnic"}}, "no kernel panic"),
+    ("LNX-T14", "bl", {"console": {"Run /bin/sleep": "Run /init"}}, "/bin/sleep"),
+    ("LNX-T14", "bl", {"change": {"linux_bl.panic": {"host.run.console.panic_seen": False}}}, "expected linux_panic"),
+    ("LNX-T14", "bl", {"change": {"linux_bl.panic": {"host.run.recovery": "soft_reset_failed"}}}, "expected linux_panic"),
+    ("LNX-T14", "bl", {"change": {"linux_bl.hang": {"host.run.recovery": "soft_reset_failed"}}}, "expected linux_hang"),
+    ("LNX-T14", "cf", {"change": {"linux_cf_disabled.hang": {"host.run.timed_out": "no"}}}, "expected linux_hang"),
+    ("LNX-T14", "cf", {"change": {"linux_cf_disabled.scalar": {"host.run.mailbox.exit_code": 2}}}, "expected linux"),
     ("U50-LNX-05", "bl", {"console": {"hw_vlenb=16": "hw_vlenb=32"}}, "vlenb"),
 ])
 def test_a_linux_boot_that_falls_short_fails(card, tid, mode, rules, why):
@@ -708,7 +796,7 @@ def test_linux_images_of_the_bundle(tmp_path):
         src / "manifest.json").read_bytes()
     want = {(pid, m, t) for _, v, pid in plan.order() for w, m, t in linux_guest.boots() if w == v}
     got = {tuple(f.name.split(".")[:3]): json.loads(f.read_text()) for f in d.glob("*.manifest.json")}
-    assert set(got) == want and len(want) == 5 * 3 + 5 * 4
+    assert set(got) == want and len(want) == 5 * 5 + 5 * 6
     for (pid, mode, tests), m in got.items():
         prof = {q: (v, w) for v, w, q in plan.order()}[pid]
         assert (m["hardware_profile_id"], m["boot_mode"], m["vlen_bits"]) == (pid, mode, prof[0]) and m["isa_string"] == ISA

@@ -2,11 +2,13 @@
 """Archive runs of the Linux vector code on the CacheFlex RTL simulators, each with a RESULT_SCHEMA receipt.
 
     make_receipts.py --sims DIR --vlen N --name NAME vctx RUN_DIR
+    make_receipts.py --sims DIR --vlen N --name NAME rvvops RUN_DIR
     make_receipts.py --sims DIR --vlen N --name NAME boot RUN_DIR --bundle GUEST_BUNDLE_DIR
 
 vctx: a run of vctx/run.py, the kernel's cf_vsave/cf_vrestore in a bare-metal S-mode scheduler.
+rvvops: a run of rvvops/build.sh's image by vctx/run.py --name rvvops, the vector operations of LNX-T10 without Linux.
 boot: a boot by run_rvv_boot.py of an image of linux/rvv/build_rvv_guest.py.
-Both go to results/phase4/u50-linux-rvv/rtl_sim/NAME_vlenN/ (receipt.json, run.json, logs).  They are simulations: they say
+All go to results/phase4/u50-linux-rvv/rtl_sim/KIND_NAME_vlenN/ (receipt.json, run.json, logs).  They are simulations: they say
 nothing about the card, whose tests U50-LNX-01..05 have receipts of their own.  Exit status 0: the receipt is valid, whatever
 its status; the status is printed.
 """
@@ -37,6 +39,7 @@ OUT = ROOT / "results/phase4/u50-linux-rvv/rtl_sim"
 REG = json.loads((ROOT / "contracts/interface_registry.json").read_text())
 PROFILE = {p["vlen_bits"]: p for p in REG["hardware_profiles"]["profiles"] if p["id"].startswith("U50CacheFlex")}
 VCTX = ROOT / "experiments/phase4_u50_linux/vctx"
+OPS = ROOT / "experiments/phase4_u50_linux/rvvops"
 CORE = "linux/patches/linux/0001-riscv-cacheflex-core.patch"
 ENTRY = ROOT / "3rdparty/chipyard/software/firemarshal/boards/default/linux/arch/riscv/kernel/entry.S"
 EXACT = "registers and CSRs, compared bit by bit"
@@ -176,46 +179,66 @@ def kernel_code(image, want, clears):
     sys.exit("the image was not built from the kernel patches of this tree")
 
 
-def vctx(a):
+def bare_metal(a, kind, about, oracle, description, more):
+    """Receipt of a run of vctx/run.py.  more(run, text): the entries of `workload` and of the version record of this kind"""
     run = json.loads((a.run / "run.json").read_text())
-    log = (a.run / "vctx.log").read_bytes()
+    log = (a.run / (kind + ".log")).read_bytes()
     if hashlib.sha256(log).hexdigest() != run["log_sha256"]:
-        sys.exit("vctx.log is not the log of run.json")
+        sys.exit("%s.log is not the log of run.json" % kind)
     text = log.decode("utf-8", "replace")
     res, counters = harness(text)
     prov = simulator(a.sims, a.vlen, run["simulator_sha256"])
-    entry = re.search(r"\(trap entry clears (\w+)\)", text)
-    entry = int(entry.group(1), 16) if entry else None
-    image = a.run.parent / "img"
-    patches = kernel_code(image if image.is_dir() else a.run.parent, run["kernel_code_sha256"], entry)
-    arc = Archive("vctx_%s_vlen%d" % (a.name, a.vlen))
-    arc.add("vctx.log", log, "sim_log", "output of the program and of the simulator")
+    extra = more(run, text)
+    arc = Archive("%s_%s_vlen%d" % (kind, a.name, a.vlen))
+    arc.add(kind + ".log", log, "sim_log", "output of the program and of the simulator")
     arc.add("run.json", (a.run / "run.json").read_bytes(), "run_record", "command line, hashes and verdict")
-    add_rtl_logs(arc, text, res, counters, re.findall(r"^\[vctx\][^\n]*|^\[p1\] vctx:[^\n]*", text, re.M))
+    add_rtl_logs(arc, text, res, counters, re.findall(r"^\[%s\][^\n]*|^\[p1\] %s:[^\n]*" % (kind, kind), text, re.M))
     checks = re.search(r"checks=(\d+) failures=(\d+)", text)
     failures = re.findall(r"^\[CHECK-FAIL\][^\n]*|^UNEXPECTED[^\n]*", text, re.M) or run["check_failures"]
     problems = [] if run["verdict"] == "PASS" else [failures[0] if failures else "verdict " + res["verdict"]]
     if res["rtl_errors"] != "0":
         problems.append("%s RTL assertions" % res["rtl_errors"])
-    if "VLEN=%d vlenb=%d\n" % (a.vlen, a.vlen // 8) not in text:
+    if about(a.vlen) not in text:
         problems.append("the program did not measure VLEN=%d" % a.vlen)
     end = (a.run / "run.json").stat().st_mtime
     rec = common(a, prov, res, counters, run["simulator_sha256"])
     rec.update(
-        run_id="p4-vctx-%s-%d-%s" % (a.name, a.vlen, utc(end).replace("-", "").replace(":", "")), test_id="P4-LNX-VCTX",
+        run_id="p4-%s-%s-%d-%s" % (kind, a.name, a.vlen, utc(end).replace("-", "").replace(":", "")), test_id="P4-LNX-" + kind.upper(),
         cell_id="%s/%s/%s" % (PROFILE[a.vlen]["id"], rec["variant"], a.name), timestamp_utc=utc(end), runtime_mode="bare_metal",
-        workload=dict(shape=dict(op="data_movement", dims=dict(checks=int(checks.group(1)) if checks else 0)), layout=None,
-                      precision="raw register and CSR bits", seed=None, input_sha256=run["elf_sha256"],
-                      output_sha256=run["log_sha256"], binary_sha256=run["elf_sha256"], kernel_patches_sha256=patches,
-                      kernel_code_sha256=run["kernel_code_sha256"], trap_entry_clears=None if entry is None else hex(entry),
-                      phases=re.findall(r"^\[vctx\] (\w+)(?: \(tick [^)]*\))? from step", text, re.M),
-                      description="cf_vsave, cf_vrestore and the lazy enabling of the kernel's cacheflex_vector.c in S-mode under "
-                                  "Sv39, preempted by timer interrupts at 20000, 6000 and 2500 cycles"),
+        workload=dict(dict(shape=dict(op="data_movement", dims=dict(checks=int(checks.group(1)) if checks else 0)), layout=None,
+                           precision="raw register and CSR bits", seed=None, input_sha256=run["elf_sha256"],
+                           output_sha256=run["log_sha256"], binary_sha256=run["elf_sha256"], description=description), **extra),
         execution=dict(argv=run["argv"], cwd=str(a.run), timeout_s=None, exit_code=run["rc"], start_utc=utc(end - run["wall_s"]),
                        end_utc=utc(end), harness_verdict=res["verdict"], rtl_errors=int(res["rtl_errors"])),
-        correctness=correctness(not problems, "the program's own copy of all 32 registers and 7 CSRs", failures,
-                                dict(log_sha256=run["log_sha256"])))
+        correctness=correctness(not problems, oracle, failures, dict(log_sha256=run["log_sha256"])))
     finish(a, arc, rec, problems)
+
+
+def vctx(a):
+    def more(run, text):
+        entry = re.search(r"\(trap entry clears (\w+)\)", text)
+        entry = int(entry.group(1), 16) if entry else None
+        image = a.run.parent / "img"
+        return dict(kernel_patches_sha256=kernel_code(image if image.is_dir() else a.run.parent, run["kernel_code_sha256"], entry),
+                    kernel_code_sha256=run["kernel_code_sha256"], trap_entry_clears=None if entry is None else hex(entry),
+                    phases=re.findall(r"^\[vctx\] (\w+)(?: \(tick [^)]*\))? from step", text, re.M))
+    bare_metal(a, "vctx", lambda n: "VLEN=%d vlenb=%d\n" % (n, n // 8), "the program's own copy of all 32 registers and 7 CSRs",
+               "cf_vsave, cf_vrestore and the lazy enabling of the kernel's cacheflex_vector.c in S-mode under Sv39, preempted by "
+               "timer interrupts at 20000, 6000 and 2500 cycles", more)
+
+
+def rvvops(a):
+    def more(run, text):
+        # The image is built again from the sources of this tree: the receipt names them only if they are those of the run
+        with tempfile.TemporaryDirectory(dir=str(a.run.parent)) as d:
+            subprocess.run(["bash", str(OPS / "build.sh"), str(a.vlen), d], cwd=str(ROOT), check=True)
+            if sha(pathlib.Path(d) / "rvvops.hex") != sha(a.run.parent / "rvvops.hex") or sha(a.run.parent / "rvvops.elf") != run["elf_sha256"]:
+                sys.exit("the image was not built from the sources of this tree")
+        return dict(sources_sha256={str(p.relative_to(ROOT)): sha(p) for p in sorted(OPS.glob("*.[hs]*")) + [
+            ROOT / "linux/rvv/src" / n for n in ("cf_rvvops_test.c", "rvvops_user.S", "vctx_user.S")]},
+            checks=dict(re.findall(r"^\[rvvops\] (\w+) (PASS|FAIL)$", text, re.M)), precision="uint32 and FP32, element bits")
+    bare_metal(a, "rvvops", lambda n: "[rvvops] vlenb PASS\n", "a scalar model of each operation in the program",
+               "the vector operations of the guest program cf_rvvops_test (LNX-T10) on 259 elements, without Linux", more)
 
 
 def programs(mode):
@@ -301,11 +324,12 @@ def main():
     ap.add_argument("--note", help="what a reader has to know about this run")
     sub = ap.add_subparsers(dest="what", required=True)
     sub.add_parser("vctx").add_argument("run", type=pathlib.Path)
+    sub.add_parser("rvvops").add_argument("run", type=pathlib.Path)
     b = sub.add_parser("boot")
     b.add_argument("run", type=pathlib.Path)
     b.add_argument("--bundle", type=pathlib.Path, required=True)
     a = ap.parse_args()
-    dict(vctx=vctx, boot=boot)[a.what](a)
+    dict(vctx=vctx, rvvops=rvvops, boot=boot)[a.what](a)
 
 
 if __name__ == "__main__":

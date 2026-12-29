@@ -3,8 +3,8 @@
 
   board_receipts.py blocked --bundle INDEX.json [--run-id ID] [--out-root DIR]
         one BLOCKED u50_board receipt per on-card test: U50-C00..C04, U50-V02..V06, U50-V09, U50-V09b,
-        FPGA-HW-01..12, U50-S01..S15, U50-LNX-01..05, U50-W01..W06, U50-P05..P07, HOST-T01..T12.  INDEX.json is the index of the
-        deployment bundle (make_bundle.py) those tests run from; every receipt carries its hash and the commands
+        FPGA-HW-01..12, U50-S01..S15, U50-LNX-01..05, LNX-T13, LNX-T14, U50-W01..W06, U50-P05..P07, HOST-T01..T12.  INDEX.json is the
+        index of the deployment bundle (make_bundle.py) those tests run from; every receipt carries its hash and the commands
   board_receipts.py matrix RUN_DIR... [--out FILE]
         aggregate of the receipts under RUN_DIR (VERIFICATION_SPEC.md section 6): every profile x build gate, the
         build-side checks U50-V01 / V07 / V08 / P01 / P03 / P04 of every profile (each answered by a build receipt)

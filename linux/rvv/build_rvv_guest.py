@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LINUX_RVV guest bundle: the qualified guest Linux booted with cacheflex.rvv=on, plus the U50-LNX-03..05 programs.
+"""LINUX_RVV guest bundle: the qualified guest Linux booted with cacheflex.rvv=on, plus the U50-LNX-02..05 programs.
 
     source linux/env.sh
     python3 linux/rvv/build_rvv_guest.py --out DIR [--base DIR] [--hw-dts FILE] STEP [STEP ...]
@@ -47,10 +47,12 @@ BL_DTSI = ROOT / "linux/dts/cacheflex-linux-bl.dtsi"
 CF_NODE = RVV_DIR / "dts/cacheflex-node.dtsi"
 U50_DTSI = RVV_DIR / "dts/u50.dtsi"
 # the test lists of the card (rootfs/cf-run-tests) and the boot modes that need them: scalar for U50-LNX-01/02, context
-# (short kernels, many rounds) for U50-LNX-03/05, kernels (full sizes) for U50-LNX-04
-U50_LISTS = {"scalar": mkdtb.BOOTARGS, "context": BOOTARGS + " CF_ROUNDS=32", "kernels": BOOTARGS + " CF_SIZES=board"}
-U50_BOOTS = {"linux_bl": ("scalar", "context", "kernels"), "linux_cf_disabled": ("scalar", "context"),
-             "linux_cf_enabled": ("context", "kernels")}
+# (short kernels, many rounds) for U50-LNX-03/05, kernels (full sizes) for U50-LNX-04.  LNX-T14 boots two trees in which
+# another program takes the place of /init: one that ends at once, so that the kernel panics, and one that never ends
+U50_LISTS = {"scalar": mkdtb.BOOTARGS, "context": BOOTARGS + " CF_ROUNDS=32", "kernels": BOOTARGS + " CF_SIZES=board",
+             "panic": mkdtb.BOOTARGS + " rdinit=/bin/false", "hang": mkdtb.BOOTARGS + " rdinit=/bin/sleep -- 1000000"}
+U50_BOOTS = {"linux_bl": ("scalar", "context", "kernels", "panic", "hang"),
+             "linux_cf_disabled": ("scalar", "context", "panic", "hang"), "linux_cf_enabled": ("context", "kernels")}
 U50_PATCHES = ROOT / "fpga/u50/linux"
 # boot mode -> is the SoC a CacheFlex one (the device tree has the discovery node)
 BOOT_MODES = {"linux_bl": False, "linux_cf_disabled": True, "linux_cf_enabled": True}
