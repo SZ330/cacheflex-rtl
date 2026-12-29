@@ -67,20 +67,27 @@ All three are **FAIL** with the assertion named above, booted with `cacheflex.rv
 | `linux_vstart_kernel_vlen256` | with patch 0005, without 0006 | 74944000 | `forced_preemption` |
 | `linux_vstart_kernel_mailbox_vlen128` | same, boot flow of the card (mailbox firmware) | 74397000 | `forced_preemption` |
 
-## The guest with all patches in Linux: not finished
+## `linux_fixed_kernel_vlen128`: the guest with all patches in Linux, stopped once more
 
-There is no receipt yet of a complete boot of the fixed guest.  Four boots of it (manifest `93b2e8d5135cef4b...`; VLEN 128, 256, 512, and
-VLEN 128 with the boot flow of the card) were still running on the RTL on 2026-12-29 at 03:05 PST.  Each needs more than 13 hours, and
-their logs come here with a receipt, whatever the verdict, when they end.  What the consoles said until then:
+**FAIL.**  The same assertion as above, at about cycle 115580000.  What the console says until then:
 
-| VLEN | Checks of `cf_vctx_test` (`U50-LNX-05/rvv`) |
+| Program | Result |
 |---|---|
-| 128 | all 11 PASS, then `kern_bl` (GEMM and attention, RVV baseline) with rc=0, then the driver was being loaded.  `yield_switch`, where the published kernel stopped: 36 rounds, 105 involuntary switches, 0 bad.  `forced_preemption`, where the mailbox boot with patch 0005 alone stopped: 9 rounds, 55 involuntary switches, 0 bad |
-| 256 | all 11 PASS, then the first workload of `kern_bl` PASS |
-| 512 | `first_use_clean`, `fork_copies_state` and `exec_drops_state` PASS; `yield_switch` had not ended |
+| `cf_vctx_test` (`U50-LNX-05/rvv`) | all 11 checks PASS.  `yield_switch`, where the published kernel stopped: 36 rounds, 105 involuntary switches, 0 bad.  `forced_preemption`, where the mailbox boot with patch 0005 alone stopped: 9 rounds, 55 involuntary switches, 0 bad |
+| `kern_bl` (GEMM and attention, RVV baseline) | rc=0 |
+| `cf_dev_test` (`U50-LNX-03/cf`) | PASS up to `other_process_refused`; the core stopped before `umode_privilege` was printed |
 
-So the fix is shown with receipts by the bare-metal runs `vctx_patched_*` at the three widths; in Linux it is shown, without a receipt,
-at VLEN 128 and 256.
+So the two places where the older kernels stopped pass now, and the guest is **not** free of the stall.  The cause of this one is not
+known yet.  A copy of the guest that was resumed on the same RTL just before `cf_dev_test` passed the whole program (13 checks), and
+four replays of the step with other memory timing passed as well, so it depends on timing.
+
+Three more boots of this guest (manifest `93b2e8d5135cef4b...`; VLEN 256, 512, and VLEN 128 with the boot flow of the card) were still
+running on 2026-12-29 at 04:30 PST.  Their logs come here with a receipt, whatever the verdict, when they end.  Until then:
+
+| VLEN | Console |
+|---|---|
+| 256 | `cf_vctx_test` 11 of 11 and `kern_bl` rc=0; `cf_dev_test` was running |
+| 512 | `cf_vctx_test` 11 of 11; `kern_bl` was running |
 
 The guest of the deployment bundle (`linux-rvv-guest-20261229`, manifest `2c52c56f616b2d3b...`) has the same Image, firmware and driver as
 the guest of these boots, by SHA-256.  Its test programs, initramfs and device trees are newer.
