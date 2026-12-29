@@ -116,12 +116,12 @@ An earlier version of this page said that a resumed copy of the guest and four r
 **That is withdrawn.**  Those copies of the simulator shared one simulated DRAM, so their results are not valid.  The boots archived here
 were never copied, except `linux_vstart_kernel_vlen256`, whose copies had a DRAM of their own.
 
-Two more boots of this guest (manifest `93b2e8d5135cef4b...`; VLEN 256 and 512) were still running on 2026-12-29 at 08:35 PST.  Their
+Two more boots of this guest (manifest `93b2e8d5135cef4b...`; VLEN 256 and 512) were still running on 2026-12-29 at 09:20 PST.  Their
 logs come here with a receipt, whatever the verdict, when they end.  Until then:
 
 | VLEN | Console |
 |---|---|
-| 256 | `cf_vctx_test` 11 of 11, `kern_bl` rc=0, `cf_dev_test` 13 of 13; `kern_cf`: GEMM and the first of two attention kernels PASS, CacheFlex equal to the baseline bit by bit; the second one was running |
+| 256 | `cf_vctx_test` 11 of 11, `kern_bl` rc=0, `cf_dev_test` 13 of 13; `kern_cf`: GEMM and the first of two attention kernels PASS, CacheFlex equal to the baseline bit by bit; of the second one all four passes returned 0, its CacheFlex result was not yet compared |
 | 512 | `cf_vctx_test` 11 of 11, `kern_bl` rc=0, `cf_dev_test` 13 of 13; `kern_cf` was about to start |
 
 The guest of the deployment bundle (`linux-rvv-guest-20261229-r12`, manifest `343d984bf41818b4...`) has the same Image, firmware and driver
@@ -131,15 +131,21 @@ as the guest of these boots, by SHA-256.  Its test programs, initramfs and devic
 
 Spike is an instruction-set simulator: it has no Ocelot vector unit, so it cannot show the stall, and nothing here is an `rtl_sim` or
 `u50_board` result.  It shows that the programs, their sizes and the order of the test lists are right before the card runs them.  Every
-console was judged with the rules of the board session (`fpga/u50/board/linux_console.py`), without a problem:
+console was judged with the rules of the board session (`fpga/u50/board/linux_console.py`) and none had a problem, except the three
+negative controls of `handoff`, which must fail.
+
+The guest was `linux-rvv-guest-20261229-r12`, except for `kernels`.  That list takes hours and ran with the guest of
+`u50-linux-20261229-r9` (`linux-rvv-guest-20261229`, manifest `2c52c56f...`).  Its kernel, driver and the programs of that list are the
+same files as in r12, by SHA-256.
 
 | Test list | Boot modes | VLEN | Result |
 |---|---|---|---|
 | short list of the RTL boots | BL, CF disabled, CF enabled | 128, 256, 512 | all programs rc=0 |
-| `kernels` (U50-LNX-04), W1 to W7 at the full size of BENCHMARK_PERF_SPEC | BL, CF enabled | 128, 256, 512 | every result within the tolerance of the oracle; nonzero SPM counts in every CF pass |
+| `kernels` (U50-LNX-04; guest of r9), W1 to W7 at the full size of BENCHMARK_PERF_SPEC | BL, CF enabled | 128, 256, 512 | every result within the tolerance of the oracle; nonzero SPM counts in every CF pass |
 | `context` (U50-LNX-05), with the card's firmware and device trees | BL, CF disabled, CF enabled | 128, 256, 512 | all programs rc=0 |
 | `scalar` and `panic`, with the card's firmware and device trees | BL, CF disabled | 128 | programs rc=0; the panic is recognised |
 | `hang` | BL, CF disabled | 128 | recognised as a guest that does not end |
 | `handoff` (LNX-T13), against a model of the host and of a cache that is not coherent with it | BL, CF disabled, CF enabled | 128, 256, 512 (not every pair) | every round's hashes agree; with the guest's clean or invalidate left out the exchange fails, as it must |
+| `handoff` on a core whose device tree names Zicbom | BL | 128 | the module refuses to load (`-ENODEV`), no flush reaches the L2 page and the test fails, as it must (decision log R16) |
 
 The CacheFlex instructions are a Spike extension of this task that models them in software.  These runs are not archived.
