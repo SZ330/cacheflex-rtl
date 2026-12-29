@@ -116,16 +116,16 @@ An earlier version of this page said that a resumed copy of the guest and four r
 **That is withdrawn.**  Those copies of the simulator shared one simulated DRAM, so their results are not valid.  The boots archived here
 were never copied, except `linux_vstart_kernel_vlen256`, whose copies had a DRAM of their own.
 
-Two more boots of this guest (manifest `93b2e8d5135cef4b...`; VLEN 256 and 512) were still running on 2026-12-29 at 06:30 PST.  Their
+Two more boots of this guest (manifest `93b2e8d5135cef4b...`; VLEN 256 and 512) were still running on 2026-12-29 at 08:35 PST.  Their
 logs come here with a receipt, whatever the verdict, when they end.  Until then:
 
 | VLEN | Console |
 |---|---|
-| 256 | `cf_vctx_test` 11 of 11, `kern_bl` rc=0, `cf_dev_test` 13 of 13; the GEMM checks of `kern_cf` PASS, its attention was running |
-| 512 | `cf_vctx_test` 11 of 11; `kern_bl` was running |
+| 256 | `cf_vctx_test` 11 of 11, `kern_bl` rc=0, `cf_dev_test` 13 of 13; `kern_cf`: GEMM and the first of two attention kernels PASS, CacheFlex equal to the baseline bit by bit; the second one was running |
+| 512 | `cf_vctx_test` 11 of 11, `kern_bl` rc=0, `cf_dev_test` 13 of 13; `kern_cf` was about to start |
 
-The guest of the deployment bundle (`linux-rvv-guest-20261229`, manifest `2c52c56f616b2d3b...`) has the same Image, firmware and driver as
-the guest of these boots, by SHA-256.  Its test programs, initramfs and device trees are newer.
+The guest of the deployment bundle (`linux-rvv-guest-20261229-r11`, manifest `2122df0f4cb3a485...`) has the same Image, firmware and driver
+as the guest of these boots, by SHA-256.  Its test programs, initramfs and device trees are newer.
 
 ## The guest of the bundle on Spike
 
@@ -140,5 +140,6 @@ console was judged with the rules of the board session (`fpga/u50/board/linux_co
 | `context` (U50-LNX-05), with the card's firmware and device trees | BL, CF disabled, CF enabled | 128, 256, 512 | all programs rc=0 |
 | `scalar` and `panic`, with the card's firmware and device trees | BL, CF disabled | 128 | programs rc=0; the panic is recognised |
 | `hang` | BL, CF disabled | 128 | recognised as a guest that does not end |
+| `handoff` (LNX-T13), against a model of the host and of a cache that is not coherent with it | BL, CF disabled, CF enabled | 128, 256, 512 (not every pair) | every round's hashes agree; with the guest's clean or invalidate left out the exchange fails, as it must |
 
 The CacheFlex instructions are a Spike extension of this task that models them in software.  These runs are not archived.
