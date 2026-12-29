@@ -41,7 +41,7 @@ under Sv39: two vector tasks and one scalar task, preempted by timer interrupts 
 | Run | Code | What it shows |
 |---|---|---|
 | `vctx_wrongpath_shipped_*` | the patch set of the published guest, phase `wrong` alone | **FAIL**: the core stops at the first restore, at each width |
-| `vctx_patched_*` | with all patches of `linux/rvv/patches` | PASS, all phases, `wrong` first |
+| `vctx_patched_*` | with all patches of `linux/rvv/patches` | PASS, all phases, `wrong` first: 4904925 cycles at VLEN 128, 7554066 at 256, 12815067 at 512, no RTL assertion, no wrong register or CSR |
 | `vctx_program_vs_on_vlen256` | with all patches | **FAIL**, a defect of an earlier test program: its own S-mode code ran with VS on, and a mispredicted return met the planted word.  Kept because it shows the exposure of code with branches |
 | `vctx_shipped_*` | the patch set of the published guest | without the phase `wrong` there is no stall and no lost state at any width; this build of the program did not compare `vstart` after a save |
 | `vctx_shipped_jitter_vlen128` | same | same, with random DRAM latency |
