@@ -124,7 +124,7 @@ logs come here with a receipt, whatever the verdict, when they end.  Until then:
 | 256 | `cf_vctx_test` 11 of 11, `kern_bl` rc=0, `cf_dev_test` 13 of 13; `kern_cf`: GEMM and the first of two attention kernels PASS, CacheFlex equal to the baseline bit by bit; the second one was running |
 | 512 | `cf_vctx_test` 11 of 11, `kern_bl` rc=0, `cf_dev_test` 13 of 13; `kern_cf` was about to start |
 
-The guest of the deployment bundle (`linux-rvv-guest-20261229-r11`, manifest `2122df0f4cb3a485...`) has the same Image, firmware and driver
+The guest of the deployment bundle (`linux-rvv-guest-20261229-r12`, manifest `343d984bf41818b4...`) has the same Image, firmware and driver
 as the guest of these boots, by SHA-256.  Its test programs, initramfs and device trees are newer.
 
 ## The guest of the bundle on Spike

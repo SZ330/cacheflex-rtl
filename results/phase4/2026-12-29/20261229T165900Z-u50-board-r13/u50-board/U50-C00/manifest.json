@@ -1,0 +1,181 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "20261229T165900Z-u50-board-r13",
+  "test_id": "U50-C00",
+  "cell_id": "u50-board/U50-C00",
+  "timestamp_utc": "2026-12-29T16:59:43Z",
+  "environment": "u50_board",
+  "runtime_mode": "bare_metal",
+  "status": "BLOCKED",
+  "classification": "DIAGNOSTIC_BRINGUP",
+  "architecture": "riscv64",
+  "backend_id": "none",
+  "build_profile": "none",
+  "variant": "U50-BOARD",
+  "source_revisions": {
+    "parent": "cccea3e002832197fc53930bbbf44a29c21c63c2",
+    "chipyard": "b3186e4a70f01d57d0adfa413661369541add63b",
+    "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
+    "patch_hash": null
+  },
+  "spec_revisions": {
+    "interface_registry_version": "1.0.0",
+    "interface_registry_sha256": "52962ad2bf18af50c1bb876b098c299e1ed27cb7762e9e4883d3490c71d3105e",
+    "specs_sha256": "6517a40027cb818a03a570c089fad1382bd2fed995cf54a906896abe511099f5"
+  },
+  "tools": {
+    "compiler": null,
+    "simulator": null,
+    "vivado_xrt": "Vivado 2025.1",
+    "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64"
+  },
+  "vector": {
+    "VLEN_bits": 0,
+    "vlenb": 0,
+    "SEW": null,
+    "LMUL": null,
+    "vl": null,
+    "fp16": null,
+    "isa_flags": null,
+    "physical_lanes": null,
+    "bus_width_bits": null
+  },
+  "config": {
+    "l2_ways": 8,
+    "spm_ways": null,
+    "clock_hz": null,
+    "memory_map": "MEM-MAP-1",
+    "tiling": null,
+    "board": {
+      "probe": {
+        "hostname": "build-host.local",
+        "lspci_xilinx": "",
+        "xbutil": null,
+        "xrt_installed": false,
+        "u50_platforms": [],
+        "card_detected": false
+      },
+      "profiles_not_run": [
+        "OcelotReference128",
+        "U50CacheFlexVLEN128",
+        "OcelotReference256",
+        "U50CacheFlexVLEN256"
+      ],
+      "bundle": {
+        "bundle_id": "u50-linux-20261229-r12",
+        "index_sha256": "0f64664e4155933a7d1638c65f5e36b451dd2911dba6bbc138378be61d335597",
+        "link_cattrip_sha256": "2efb1e8b81c4ad089c9d6f9bcc60fdec52d4dabe3a58aac5323add841fce5421",
+        "xclbin_sha256": {
+          "OcelotReference128": "11fc9d18b37071b73f4e35737be202249834a4dc4f1dc11992bd1e2b06ac875b",
+          "U50CacheFlexVLEN128": "339ac81280a43fbbf8fec88a29abcb5c848b84df2379b9a9522abf1cc1d83590",
+          "OcelotReference256": "4d6e738350e6f899cb09aa56e8b073fb18f691707f6f2bc9479496527a740ab9",
+          "U50CacheFlexVLEN256": "2445d5b7a81619df6c87387459ab68c6554f28a5555aae13f478d559122e2c8c",
+          "U50CacheBaselineVLEN512": "0d71ec84f0febd4862d94af99fd30a4a4bf3bb564274a9180e9fd2ec2f742fdf",
+          "U50CacheFlexVLEN512": "d9727fb363dc39adb3eef040c224d42f827e42e29adc53caf1074881b33004bd"
+        }
+      },
+      "commands": [
+        "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle vector_registers,vector_ops,vstart_store --param CF_ACCEPT_TESTS=0x2c --no-spm"
+      ],
+      "note": "vstart_store leaves out restarts in a register after the first one of its 64-byte store beat (possible at VLEN 128 and 256), on which tt_store_buffer.sv hung before Ocelot feb6947c: a PASS certifies neither those restarts (U50-V09b does) nor RVV demand paging",
+      "errata": [
+        {
+          "id": "OCELOT-RESERVED-OPV",
+          "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
+          "what": "While mstatus.VS / sstatus.VS is not Off, an instruction word with a reserved OP-V encoding (0xc70330d7 for one) goes to the vector unit even when it is only fetched on a mispredicted path.  The load queue entry it takes there is never released, and a later vsetvl, vector CSR access or vector restore, of any privilege, waits for ever: the core stops, without a trap.",
+          "where": "tt_id.sv, tt_lq.sv and tt_vec_illegal.sv of the Ocelot vector unit",
+          "exposed": "code that runs with VS on: user programs with RVV under Linux, and bare-metal vector programs.  The guest's Linux and OpenSBI keep VS Off outside their vector save and restore and do not leak an entry, but the kernel's next restore stops when a user program did.  Ordinary compiled code has such words across two instructions (0x069300d7 in the C library).  Both boots of the fixed guest that ended on the RTL, at VLEN 128, stopped: expect it on the card",
+          "rule": "a guest that stops is FAIL; this erratum is named as a possible cause, the run is not repeated and not excused",
+          "bitstreams": "every current U50 bitstream: the six .xclbin of this bundle, both BL and CF at VLEN 128, 256 and 512",
+          "fix": "RTL: decode reserved OP-V words as illegal instructions before issue, release the load queue entries of killed ones (ISA_ABI_SPEC.md ISA-DEC-01, MICROARCH_HW_SPEC.md HW-SAFE-01), then new bitstreams.  The work item Phase2-Ocelot-OPV-Fix has the RTL change; it is not in this bundle",
+          "evidence": [
+            "results/phase4/u50-linux-rvv/rtl_sim/vctx_wrongpath_shipped_vlen128/receipt.json",
+            "results/phase4/u50-linux-rvv/rtl_sim/vctx_wrongpath_shipped_vlen256/receipt.json",
+            "results/phase4/u50-linux-rvv/rtl_sim/vctx_wrongpath_shipped_vlen512/receipt.json",
+            "results/phase4/u50-linux-rvv/rtl_sim/vctx_user_reserved_word_vlen128/receipt.json",
+            "results/phase4/u50-linux-rvv/rtl_sim/vctx_user_reserved_word_vlen256/receipt.json",
+            "results/phase4/u50-linux-rvv/rtl_sim/vctx_user_reserved_word_vlen512/receipt.json"
+          ],
+          "this_test": "exposed: bare-metal programs run with VS on from the start"
+        }
+      ],
+      "runner": "python3 board_session.py run --device $U50_BDF --mgmt $U50_MGMT_BDF --out $OUT --tests U50-C00"
+    },
+    "supersedes_run_id": "20261229T163300Z-u50-board-r12"
+  },
+  "workload": {
+    "shape": null,
+    "layout": null,
+    "precision": null,
+    "seed": null,
+    "input_sha256": null,
+    "output_sha256": null,
+    "binary_sha256": null
+  },
+  "execution": {
+    "argv": [
+      "fpga/u50/scripts/board_receipts.py",
+      "blocked",
+      "--bundle",
+      "results/phase4/2026-12-29/20261229T165900Z-u50-bundle-r12/INDEX.json",
+      "--run-id",
+      "20261229T165900Z-u50-board-r13",
+      "--supersedes",
+      "20261229T163300Z-u50-board-r12",
+      "--out-root",
+      "results/phase4"
+    ],
+    "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-27",
+    "timeout_s": null,
+    "exit_code": 2,
+    "start_utc": "2026-12-29T16:59:43Z",
+    "end_utc": "2026-12-29T16:59:43Z"
+  },
+  "correctness": {
+    "oracle": null,
+    "tolerances": null,
+    "atol": null,
+    "rtol": null,
+    "norm_error": null,
+    "checksums": null,
+    "verdict": "NOT_RUN"
+  },
+  "measurements": {
+    "cycles": null,
+    "duration_s": null,
+    "clock_hz": null,
+    "gflops": null,
+    "bandwidth_gbps": null,
+    "counters": null,
+    "repetition_index": null,
+    "roi": null
+  },
+  "artifacts": [
+    {
+      "path": "results/phase4/2026-12-29/20261229T165900Z-u50-bundle-r12/INDEX.json",
+      "sha256": "0f64664e4155933a7d1638c65f5e36b451dd2911dba6bbc138378be61d335597",
+      "kind": "deployment_bundle_index",
+      "description": "SHA-256 index of the bundle this test runs from"
+    }
+  ],
+  "blockers": [
+    {
+      "reason": "U50-C00 (supplied-fork RVV bring-up at VLEN 128, then 256) was not run: no Alveo U50 is attached to build-host.local, and this session may not open a remote shell on the board host",
+      "prerequisite": "an authorized session on the board host (user@u50-board-host.local, U50 and XRT installed), started there",
+      "evidence": "local read-only probes: lspci -d 10ee: -> '', xbutil not installed, U50 platforms none",
+      "next_action": "copy bundle u50-linux-20261229-r12 to the board host and run board_session.py check, build, run (README.md of the bundle): preflight U50-B01..B08 first, then ascending VLEN 128 -> 2048, BL before CF"
+    },
+    {
+      "reason": "no U50-B03 attestation for this card: a person compares pin J18 of every .xclbin, named by its SHA-256 (6 in this bundle), with the UG1371 master XDC of the installed card: bank 68, LVCMOS18, pull NONE or PULLDOWN, driven by the static shell only.  The audit of the linked designs on the build host does not replace that",
+      "prerequisite": "a person at the board host with the master XDC of the installed card",
+      "evidence": "evidence/link_cattrip.json of the bundle (SHA-256 2efb1e8b81c4ad089c9d6f9bcc60fdec52d4dabe3a58aac5323add841fce5421); board_session.py loads no .xclbin whose digest is not in both the audit and the attestation; receipt U50-B03 of the preflight",
+      "next_action": "board_session.py attest --out b03.json, fill it in, then board_session.py run ... --attest U50-B03=b03.json"
+    },
+    {
+      "reason": "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048",
+      "prerequisite": "v++ --link against the U50 Vitis platform xilinx_u50_gen3x16_xdma_5_202210_1 on the build host, with a complete Vitis 2025.1 (scripts/xsd/k2f.xsl), of a kernel that fits its base_5 region",
+      "evidence": "the BUILD-06 / BUILD-07a / BUILD-07b receipts of these profiles; `blocked` in the bundle index",
+      "next_action": "link the kernels that fit (link_u50.py), sign off timing inside the shell, make a bundle with their .xclbin files; the tests of the other profiles do not wait for them"
+    }
+  ]
+}
