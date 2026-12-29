@@ -99,12 +99,16 @@ def info(**kw):
     return tool("u50-info", "--device", "{dev}", "--program", "{xclbin}", "--require-telemetry", **kw)
 
 
+# the test lists that linux/rvv/build_rvv_guest.py (U50_LISTS) boots with cacheflex.rvv=on
+USER_RVV = ("context", "kernels")
+
+
 def linux(mode, tests, programs, reached, timeout_s):
     """One boot of the LINUX_RVV guest (linux/rvv) in `mode` with the test list `tests` of its /init."""
     cmd = ["u50-run", "--device", "{dev}", "--program", "{xclbin}", "--manifest", "{linux}.%s.%s.manifest.json" % (mode, tests),
            "--require-telemetry", "--timeout-ms", str(timeout_s * 1000), "--console-out", "{out}/console.txt"]
     return dict(cmd=cmd, expect="linux", only="bl" if mode == "linux_bl" else "cf", timeout_s=patience(timeout_s), boot_mode=mode,
-                programs=programs, reached=reached)
+                programs=programs, reached=reached, user_rvv=tests in USER_RVV)
 
 
 def stopped(mode, how, timeout_s):
@@ -132,6 +136,23 @@ PER_WIDTH = "every profile"
 ONCE = "first profile"
 CF = "cf"
 BASIC = (128, 256)
+
+# Known fault of the vector unit in every U50 bitstream so far (contracts/decision_log.md R14, item 6).  Nothing here hides it: a
+# guest that it stops is a FAIL, and board_session.py names it as a possible cause.
+ERRATUM = OrderedDict([
+    ("id", "OCELOT-RESERVED-OPV"),
+    ("ocelot", "feb6947c2b3c05e0663e6b1f49a90380cff483c6"),
+    ("what", "While mstatus.VS / sstatus.VS is not Off, an instruction word with a reserved OP-V encoding (0xc70330d7 for one) goes to "
+             "the vector unit even when it is only fetched on a mispredicted path.  The load queue entry it takes there is never "
+             "released, and the next vsetvl or vector CSR write waits for ever: the core stops, without a trap."),
+    ("where", "tt_id.sv, tt_lq.sv and tt_vec_illegal.sv of the Ocelot vector unit"),
+    ("exposed", "code that runs with VS on: user programs with RVV under Linux, and bare-metal vector programs.  The guest's Linux "
+                "and OpenSBI keep VS Off outside their vector save and restore, so they are not"),
+    ("rule", "a guest that stops is FAIL; this erratum is named as a possible cause, the run is not repeated and not excused"),
+    ("fix", "RTL: decode reserved OP-V words as illegal instructions before issue, release the load queue entries of killed ones "
+            "(ISA_ABI_SPEC.md ISA-DEC-01), then new bitstreams.  Not in this bundle"),
+    ("evidence", ["results/phase4/u50-linux-rvv/rtl_sim/vctx_wrongpath_shipped_vlen%d/receipt.json" % n for n in (128, 256, 512)]),
+])
 
 T = OrderedDict()
 

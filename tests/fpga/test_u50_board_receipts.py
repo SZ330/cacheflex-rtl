@@ -117,6 +117,20 @@ def test_the_store_buffer_hang_blocks_rvv_demand_paging_only(blocked):
     assert noted == {"FPGA-HW-06", "U50-C00", "U50-V05", "U50-V09", "HOST-T12"}
 
 
+def test_the_reserved_vector_word_erratum_is_in_the_receipts_and_the_matrix(tmp_path, monkeypatch, blocked):
+    """contracts/decision_log.md R14 item 6: the bitstreams have it, and guest Linux tests with vector code in user mode are exposed"""
+    exposed = {"U50-LNX-03", "U50-LNX-04", "U50-LNX-05"}
+    for r in map(h.load, blocked):
+        assert r["config"]["board"]["errata"] == ([plan.ERRATUM] if r["test_id"] in exposed else []), r["test_id"]
+    for path in plan.ERRATUM["evidence"]:                            # FAIL runs of the same Ocelot revision as the bitstreams
+        r = h.load(h.REPO_ROOT / path)
+        assert r["status"] == "FAIL" and r["environment"] == "rtl_sim" and plan.ERRATUM["ocelot"] == r["source_revisions"]["ocelot"]
+    index = h.load(h.REPO_ROOT / "fpga/u50/bundle/INDEX.json")
+    assert index["source_revisions"]["ocelot"] == plan.ERRATUM["ocelot"]
+    _run(monkeypatch, "matrix", tmp_path / "out", "--out", tmp_path / "m.json")
+    assert h.load(tmp_path / "m.json")["errata"] == [dict(plan.ERRATUM, linux_tests=sorted(exposed))]
+
+
 def test_fpga_hw_pass_is_never_credited_to_another_gate(tmp_path, monkeypatch, blocked):
     """a PASS of all of FPGA-HW-01..12 leaves the preflight (U50-B) and the SPM gates (U50-S) as their own receipts say"""
     monkeypatch.setattr(br.flow, "validate_file", lambda *_: [])      # the edited receipts only have to reach the matrix

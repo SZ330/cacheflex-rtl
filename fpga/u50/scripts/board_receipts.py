@@ -74,6 +74,7 @@ def cmd_blocked(a, reg: dict) -> int:
             ("bundle", OrderedDict([("bundle_id", index["bundle_id"]), ("index_sha256", flow.sha256_file(a.bundle)),
                                     ("link_cattrip_sha256", audit), ("xclbin_sha256", linked)])),
             ("commands", commands), ("note", t["note"]),
+            ("errata", [plan.ERRATUM] if any(s.get("user_rvv") for s in t["steps"]) else []),
             ("runner", f"python3 board_session.py run --device $U50_BDF --mgmt $U50_MGMT_BDF --out $OUT --tests {tid}")])
         r["artifacts"] = [OrderedDict([("path", str(where)),
                                        ("sha256", flow.sha256_file(a.bundle)), ("kind", "deployment_bundle_index"),
@@ -213,6 +214,7 @@ def cmd_matrix(a, reg: dict) -> int:
         ("builds", OrderedDict((p["id"], OrderedDict((t, entry(t, p["id"])) for t in BUILD_TESTS)) for p in profiles)),
         ("per_width_gates", OrderedDict((p["id"], OrderedDict((t, per_width(t, p["id"])) for t in PER_WIDTH)) for p in profiles)),
         ("board", OrderedDict((t, entry(t, "none")) for t in [*flow.BOARD_CHECKS, *TESTS])),
+        ("errata", [OrderedDict(plan.ERRATUM, linux_tests=[t for t in TESTS if any(s.get("user_rvv") for s in TESTS[t]["steps"])])]),
     ])
     state = {t: (e or {}).get("status") for t, e in m["board"].items()}
     m["unmet"] = [f"{t} is PASS and {n}, which it needs, is {state[n]}" for t in TESTS if state[t] == "PASS"

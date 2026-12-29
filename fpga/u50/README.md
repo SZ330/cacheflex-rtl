@@ -245,6 +245,12 @@ earlier kernels were already too large: their receipts are BLOCKED and name the 
 * Guest code must not use `vlseg` / `vlsseg` at VLEN 512 and above, nor indexed loads and stores whose index is narrower than
   the data with more than one index register (HW-SAFE-01, upstream errata).  The guest images here do neither;
   `tests/sw/test_sw_compiler.py` checks the ones that `sw/` builds.
+* **Erratum `OCELOT-RESERVED-OPV`** of every U50 bitstream so far: while `VS` is not Off, an instruction word with a reserved OP-V
+  encoding stops the vector unit for good, even when it is only fetched on a mispredicted path; such a word should be an illegal
+  instruction (ISA-DEC-01).  The guest's Linux and OpenSBI keep `VS` Off outside their vector save and restore.  User programs with
+  RVV under Linux (U50-LNX-03 to 05) and bare-metal vector programs are still exposed.  A run that stops is a `FAIL`; the
+  session names the erratum as a possible cause and does not repeat the run.  Only new RTL and new bitstreams remove it.  The full
+  entry is `ERRATUM` in `board/board_plan.py`, the RTL runs that show it are in `results/phase4/u50-linux-rvv/README.md`.
 * The other known gaps of the Ocelot vector unit are listed in `results/phase1/bl_qualification_report.md`.
 
 ### On-card tests

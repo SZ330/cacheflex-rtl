@@ -284,6 +284,9 @@ class Session:
             elif want == "linux":
                 bad += linux_console.problems(self.console(out), step["boot_mode"], vlen, step["programs"], step["reached"])
                 ok = st != "FAIL" and h.get("outcome") == "OK" and mb.get("exit_code") == 0
+                if step["user_rvv"] and run.get("timed_out") in ("device_watchdog", "host_wall_clock"):
+                    bad.append("the guest stopped while user programs may use RVV: erratum %s of this bitstream may be the cause "
+                               "(board_plan.py)" % plan.ERRATUM["id"])
             elif want in ("linux_panic", "linux_hang"):
                 bad += linux_console.stopped_problems(self.console(out), want[6:])
                 panic, late = (run.get("console") or {}).get("panic_seen"), run.get("timed_out") in ("device_watchdog", "host_wall_clock")

@@ -13,6 +13,7 @@ RVV = ROOT / "linux/rvv"
 VCTX = ROOT / "experiments/phase4_u50_linux/vctx"
 for p in (RVV, ROOT / "tests/fpga", ROOT / "fpga/u50/board", ROOT / "experiments/phase4_u50_linux/scripts"):
     sys.path.insert(0, str(p))
+import board_plan  # noqa: E402
 import build_rvv_guest as guest  # noqa: E402
 import linux_boot_console as boots  # noqa: E402
 import linux_console  # noqa: E402
@@ -61,7 +62,7 @@ def test_init_runs_the_programs_that_the_board_session_judges(tmp_path, mode, te
 
 
 def test_only_the_boot_argument_turns_user_rvv_on():
-    assert {t for t in guest.U50_LISTS if arguments(t)[1]} == {"context", "kernels"}
+    assert {t for t in guest.U50_LISTS if arguments(t)[1]} == {"context", "kernels"} == set(board_plan.USER_RVV)
     assert set(guest.U50_BOOTS) == set(guest.BOOT_MODES) == set(linux_console.MODES)
     for f in (RVV / "dts").glob("*.dtsi"):
         assert "riscv,isa" not in f.read_text(), f          # no tree tells the kernel or a program about V

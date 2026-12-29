@@ -682,6 +682,16 @@ def test_a_linux_boot_that_falls_short_fails(card, tid, mode, rules, why):
     assert e["status"] == "FAIL" and any(why in r for r in e["reasons"]), e["reasons"]
 
 
+@pytest.mark.parametrize("tid, boot, exposed", [("U50-LNX-05", "linux_bl.context", True), ("U50-LNX-01", "linux_bl.scalar", False)])
+def test_a_guest_that_stops_fails_and_the_known_erratum_is_named(card, tid, boot, exposed):
+    """contracts/decision_log.md R14 item 6: FAIL with the known cause named, no second try, and no excuse for a guest without user RVV"""
+    card.rules(change={boot: {"status": "FAIL", "host.outcome": "TIMEOUT", "host.run.timed_out": "device_watchdog"}})
+    card.run("--modes", "bl,cf" if exposed else "bl", "--continue-after-fail", tests=",".join((tid,) + plan.T[tid]["needs"]))
+    e = next(t for t in card.data["tests"] if (t["test_id"], t["mode"]) == (tid, "bl"))
+    assert e["status"] == "FAIL" and len(e["steps"]) == 1
+    assert any(plan.ERRATUM["id"] in r and "may be" in r for r in e["reasons"]) == exposed, e["reasons"]
+
+
 def test_a_failure_that_another_test_owns_is_recorded(card):
     card.rules(fail="uapi")
     assert card.run("--modes", "bl", tests="U50-LNX-02") == 0
