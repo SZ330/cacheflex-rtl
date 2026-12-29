@@ -4,6 +4,7 @@ The mock guest plays the guest's half, right or with one fault; the host has to 
 nothing about caches: linux/rvv/hostshm and experiments/phase4_u50_linux test the guest's half."""
 
 import re
+import sys
 
 import pytest
 
@@ -85,3 +86,30 @@ def test_a_run_without_the_option_has_no_exchange(tmp_path):
 def test_bad_options_are_usage_errors(tmp_path, extra):
     g = h.make_guest(tmp_path)
     h.run("run", *(["--device", "mock"] + g.args() + extra), tmp_path=tmp_path, expect=64)
+
+
+@pytest.mark.parametrize("fault,rounds,why", [
+    (0, 8, None),
+    (0, 7, "the host's side of the exchange: PASS, 7 of 8 rounds"),
+    (STALE, 8, "the host's side of the exchange: FAIL, 1 of 8 rounds: round 2: the guest hashed other data than the host wrote"),
+    (EARLY, 8, "the host's side of the exchange: FAIL, 1 of 8 rounds: the guest stopped after 1 of 8 rounds"),
+])
+def test_the_board_session_judges_the_receipt_of_this_tool(tmp_path, fault, rounds, why):
+    """tests/fpga gives the judge a stand-in's receipts; here u50-run itself writes them"""
+    for d in ("fpga/u50/board", "tests/fpga"):
+        if str(h.REPO_ROOT / d) not in sys.path:
+            sys.path.append(str(h.REPO_ROOT / d))
+    import board_plan as plan
+    import board_session
+    import linux_boot_console
+
+    step = plan.T["LNX-T13"]["steps"][0]
+    mode = step["boot_mode"]
+    receipt = run(tmp_path, rounds=rounds, fault=fault)
+    (tmp_path / "stdout.txt").write_text("")
+    (tmp_path / "console.txt").write_text(linux_boot_console.console(mode, "handoff", 128))
+    session = object.__new__(board_session.Session)                 # judge() needs no bundle and no device
+    code = h.EXIT[receipt["status"]]
+    bad = session.judge(step, step["only"], 128, code, False, [receipt], tmp_path)
+    assert bad == [] if why is None else any(why in b for b in bad), bad
+    assert session.judge(step, step["only"], 128, code, False, [dict(receipt, host=dict(receipt["host"], handoff=None))], tmp_path)
