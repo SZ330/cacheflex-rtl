@@ -23,8 +23,9 @@ that every test passed.
 | `u50-g5-oncard-all6/20261227T101800Z-u50-linux-all6/` | **real Alveo U50 live RV64 Linux 6.2 boot & `/dev/cacheflex` suite** across all 6 bitstreams (9 boot configs: `linux_bl`, `linux_cf_disabled`, `linux_cf_enabled`): **9/9 PASS** |
 | `u50-g5-oncard-all6/INDEX.json`, `link_cattrip.json`, `b03.json` | 6-bitstream deployment bundle index, pin `J18` (`HBM_CATTRIP_LS`) audit (6/6 PASS), and signed `U50-B03` attestation |
 | `u50-linux-rvv/rtl_sim/<run>` | the LINUX_RVV guest and its vector save and restore code on the RTL: no on-card result ([README](u50-linux-rvv/README.md)) |
-| `2026-12-28/20261228T163000Z-u50-bundle-r7/INDEX.json` | index of the deployment bundle `u50-linux-20261228-r7`: the six `.xclbin` files of the on-card runs, the LINUX_RVV guest, the bare-metal images, the board programs; SHA-256 per file |
-| `2026-12-28/20261228T163000Z-u50-board-r8/u50-board/<test>` | the on-card tests of that bundle: BLOCKED, nothing of it has run on a card yet |
+| `2026-12-28/20261229T002100Z-u50-bundle-r8/INDEX.json` | index of the deployment bundle `u50-linux-20261228-r8`: the six `.xclbin` files of the on-card runs, the LINUX_RVV guest, the bare-metal images, the board programs; SHA-256 per file |
+| `2026-12-29/20261229T002100Z-u50-board-r9/u50-board/<test>` | the on-card tests of that bundle: BLOCKED, nothing of it has run on a card yet |
+| `2026-12-28/20261228T163000Z-u50-bundle-r7/`, `2026-12-28/20261228T163000Z-u50-board-r8/` | the same for the bundle `u50-linux-20261228-r7`; superseded: its guest kernel still has the stall in `cf_vsave`/`cf_vrestore` ([README](u50-linux-rvv/README.md)), do not run it on a card |
 
 ## Kernels linked into the platform (Vitis 2025.1, `xcu50-fsvh2104-2-e`, stated clock 50 MHz)
 
@@ -122,9 +123,9 @@ the filled-in form ([fpga/u50/board/README.md](../../fpga/u50/board/README.md)),
 telemetry is lost.  Guest Linux with RVV (U50-LNX-04 and -05) waits for a PASS of U50-V09b on BL and on CF at every width up to its own.  `collect` writes to
 `results/phase4/<bundle id>/<session>/`.
 
-### Guest Linux with RVV: bundle `u50-linux-20261228-r7`
+### Guest Linux with RVV: bundle `u50-linux-20261228-r8`
 
-The same steps with `--bundle out/t27/bundle/u50-linux-20261228-r7`.  Its `.xclbin` files and its audit of pin J18 are those that
+The same steps with `--bundle out/t27/bundle/u50-linux-20261228-r8`.  Its `.xclbin` files and its audit of pin J18 are those that
 `u50-g5-oncard-all6/b03.json` was signed for, so on the board host that signed it the form can be used again; `board_session.py` checks
 it and refuses it if the master XDC it names has gone or changed.  On the board host, in the unpacked bundle:
 
