@@ -25,7 +25,9 @@ The model reports this as `BoomCore.sv:1642: Assertion failed`: the watchdog of 
 
 With VS off the decoder marks such a word as an exception and never issues it.  The fix turns the unit off in the kernel
 (`linux/rvv/patches/0006-riscv-vector-unit-off-in-kernel.patch`) and in the firmware
-(`linux/rvv/opensbi/0005-vector-unit-off-in-m-mode.patch`).  Only the save and restore code turns it on, and that code has no branch.
+(`linux/rvv/opensbi/0005-vector-unit-off-in-m-mode.patch`).  Only the save and restore code turns it on, and the trap return puts the
+value of the interrupted context back a few instructions before `sret` / `mret`; neither piece of code has a branch in that window
+(disassembly of the guest's Image and `fw_jump.elf`).
 
 What is left is an erratum of the RTL in the signed-off bitstreams: a **user** program runs with VS on, so its own mispredicted branches
 can still fetch such a word if one is within reach, and a program that executes one stops the core instead of getting SIGILL.  Only a
