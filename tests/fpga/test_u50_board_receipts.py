@@ -109,6 +109,9 @@ def test_the_store_buffer_hang_blocks_rvv_demand_paging_only(blocked):
         assert run == {(p, "PASS") for _, _, p in plan.order((128, 256))}
         for x in ("U50-V09b PASS on the card", "feb6947c or newer", "masked and unmasked", "at VLEN 128 and at VLEN 256", "vstart=32"):
             assert x in b["prerequisite"]
+    (b,) = [b for b in got["U50-LNX-03"]["blockers"] if "has to pass in the session" in b["reason"] or "have to pass in the session" in b["reason"]]
+    assert b["reason"].startswith("U50-LNX-01, U50-LNX-02 and U50-S01 have to pass in the session that runs this test")
+    assert "U50-V09b" not in json.dumps(b) and "decision_log.md R14" in b["evidence"]
     assert got["U50-V09b"]["config"]["board"]["profiles_not_run"] == [p for _, _, p in plan.order((128, 256))]
     noted = {t for t, r in got.items() if "neither those restarts (U50-V09b does) nor RVV demand paging" in (r["config"]["board"]["note"] or "")}
     assert noted == {"FPGA-HW-06", "U50-C00", "U50-V05", "U50-V09", "HOST-T12"}
@@ -133,9 +136,13 @@ def test_fpga_hw_pass_is_never_credited_to_another_gate(tmp_path, monkeypatch, b
 
 @pytest.mark.parametrize("passed,unmet", [
     ({"U50-LNX-04", "U50-LNX-05"}, {"U50-LNX-04", "U50-LNX-05"}), ({"U50-LNX-04", "U50-V09b"}, set()),
-    ({"FPGA-HW-%02d" % i for i in range(1, 13)} | {"U50-LNX-01", "U50-LNX-02"}, set())], ids=["rvv linux", "with V09b", "G5, scalar linux"])
-def test_the_matrix_wants_v09b_before_linux_with_rvv(tmp_path, monkeypatch, blocked, passed, unmet):
-    """VERIFICATION_SPEC section 5: U50-V09b is a prerequisite of U50-LNX-04 and 05, not of FPGA-HW-01..12, U50-LNX-01 or 02"""
+    ({"FPGA-HW-%02d" % i for i in range(1, 13)} | {"U50-LNX-01", "U50-LNX-02"}, set()),
+    ({"U50-LNX-01", "U50-LNX-03", "U50-V09b"}, {"U50-LNX-03"}),
+    ({"U50-LNX-01", "U50-LNX-02", "U50-LNX-03", "U50-S01"}, set())],
+    ids=["rvv linux", "with V09b", "G5, scalar linux", "driver checks", "driver checks with 01, 02 and S01"])
+def test_the_matrix_wants_what_a_linux_test_needs(tmp_path, monkeypatch, blocked, passed, unmet):
+    """VERIFICATION_SPEC section 5: U50-V09b is a prerequisite of U50-LNX-04 and 05, not of FPGA-HW-01..12 or
+    U50-LNX-01..03; U50-LNX-03 needs U50-LNX-01, U50-LNX-02 and U50-S01 (contracts/decision_log.md R14)"""
     monkeypatch.setattr(br.flow, "validate_file", lambda *_: [])
     for p in blocked:
         r = h.load(p)
@@ -145,7 +152,7 @@ def test_the_matrix_wants_v09b_before_linux_with_rvv(tmp_path, monkeypatch, bloc
     rc = _run(monkeypatch, "matrix", tmp_path / "out", "--out", out)
     m = json.loads(out.read_text())
     assert {x.split()[0] for x in m["unmet"]} == unmet and not (unmet and (rc == 0 or m["complete"]))
-    assert all("U50-V09b" in x and "BLOCKED" in x for x in m["unmet"])
+    assert sorted(m["unmet"]) == sorted(f"{t} is PASS and {n}, which it needs, is BLOCKED" for t in unmet for n in plan.T[t]["needs"] if n not in passed)
 
 
 def test_receipts_of_a_run_are_never_replaced(tmp_path, monkeypatch, blocked, bundle):

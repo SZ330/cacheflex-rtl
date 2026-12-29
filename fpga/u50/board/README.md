@@ -60,6 +60,7 @@ completion categories one by one: `kernel_banner`, `PID1`, `LINUX_SCALAR_ONLY`, 
 same boot is in the record of the step.  The card's SPM counters must be zero in every mode but `linux_cf_enabled`, and not zero there.
 
 * U50-LNX-04 and 05 run RVV user code under demand paging: U50-V09b has to pass first, in the same session.
+* U50-LNX-03 needs U50-LNX-01, U50-LNX-02 and U50-S01 in the same session, and not U50-V09b.
 * U50-LNX-02 boots, resets the guest and boots again, warm and cold.  A reboot that the guest asks for ends in OpenSBI with exit code 2
   and is not covered.
 * `python3 linux_console.py --mode linux_cf_enabled console.txt` judges a stored console again.

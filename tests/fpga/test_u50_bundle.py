@@ -266,7 +266,7 @@ def test_a_whole_width(card):
         assert set(st) == want
         for t in want:
             assert st[t] == ("BLOCKED" if plan.T[t]["missing"] and t != "U50-B03" else "PASS"), t
-    for late in (False, True):                                   # BL before CF, and U50-LNX-04 and 05 after the other tests of both
+    for late in (False, True):                                   # BL before CF, and U50-LNX-03..05 after the other tests of both
         order = [t["profile"] for t in card.data["tests"] if bool(plan.T[t["test_id"]]["needs"]) == late]
         assert set(order) == {"OcelotReference128", "U50CacheFlexVLEN128"}
         assert order == sorted(order, key=lambda p: p != "OcelotReference128")
@@ -416,7 +416,7 @@ def test_attest_takes_a_file(card, capsys):
 
 def test_linux_with_rvv_needs_the_restarts_within_a_beat(card):
     """VERIFICATION_SPEC section 5: U50-V09b comes before U50-LNX-04 and 05; Gate G5 and scalar Linux do not need it"""
-    assert {t for t, v in plan.T.items() if v["needs"]} == {"U50-LNX-04", "U50-LNX-05"}
+    assert {t for t, v in plan.T.items() if "U50-V09b" in v["needs"]} == {"U50-LNX-04", "U50-LNX-05"}
     assert all(plan.T[t]["needs"] == ("U50-V09b",) for t in ("U50-LNX-04", "U50-LNX-05"))
     assert {(v, m) for v, m, _ in plan.order() if plan.applies("U50-V09b", v, m)} == {(v, m) for v in (128, 256) for m in ("bl", "cf")}
     assert card.run(tests="U50-LNX-01,U50-LNX-04") == 2
@@ -434,6 +434,24 @@ def test_linux_with_rvv_needs_the_restarts_within_a_beat(card):
         got = [t for t in card.data["tests"] if t["test_id"] == "U50-LNX-04"]
         assert len(got) == 4 and {t["status"] for t in got} == {"BLOCKED"}
         assert all(t["reasons"] == [f"U50-V09b has not passed on {bad} in this session"] for t in got)
+
+
+def test_the_driver_checks_need_a_booted_guest_and_the_csr_path_and_not_the_restarts(card):
+    """contracts/decision_log.md R14: U50-LNX-03 needs U50-LNX-01, U50-LNX-02 and U50-S01 (U50-B01..B08 hold for every test)"""
+    first = "U50-LNX-01,U50-LNX-02,U50-S01"
+    assert {t for t, v in plan.T.items() if v["needs"]} == {"U50-LNX-03", "U50-LNX-04", "U50-LNX-05"}
+    assert plan.T["U50-LNX-03"]["needs"] == tuple(first.split(","))
+    assert not [n for v in plan.T.values() for n in v["needs"] if plan.T[n]["needs"]]          # session.jobs() has two rounds in a width
+    bl, cf = [p for _, _, p in plan.order((128,))]
+    assert plan.needed("U50-LNX-03", 128) == [("U50-LNX-01", bl), ("U50-LNX-01", cf), ("U50-LNX-02", bl), ("U50-LNX-02", cf), ("U50-S01", cf)]
+    assert card.run(tests="U50-LNX-03," + first) == 0
+    ran = [(t["test_id"], t["profile"]) for t in card.data["tests"] if t["test_id"] not in plan.PREFLIGHT]
+    assert ran[-2:] == [("U50-LNX-03", bl), ("U50-LNX-03", cf)] and "U50-V09b" not in {t for t, _ in ran}
+    for i, left_out in enumerate(first.split(",")):
+        card.out = card.out.with_name("without_%d" % i)
+        assert card.run(tests="U50-LNX-03," + ",".join(t for t in first.split(",") if t != left_out)) == 2
+        got = [t for t in card.data["tests"] if t["test_id"] == "U50-LNX-03"]
+        assert [t["status"] for t in got] == ["BLOCKED"] * 2 and all(left_out + " has not passed on" in t["reasons"][0] for t in got)
 
 
 def test_the_restarts_are_needed_on_both_variants_of_every_width_up_to_the_own(monkeypatch):
@@ -527,7 +545,7 @@ def test_each_linux_test_asks_for_its_own_completion_category():
     assert not any("LINUX_CF" in c for t in asked for m, c in asked[t] if m != "linux_cf_enabled")
 
 
-LINUX = "U50-V09b,U50-LNX-01,U50-LNX-02,U50-LNX-03,U50-LNX-04,U50-LNX-05"
+LINUX = "U50-V09b,U50-S01,U50-LNX-01,U50-LNX-02,U50-LNX-03,U50-LNX-04,U50-LNX-05"
 
 
 def test_linux_boots_record_every_category_by_itself(card):
@@ -566,11 +584,12 @@ def test_linux_boots_record_every_category_by_itself(card):
     ("U50-LNX-05", "bl", {"console": {"hw_vlenb=16": "hw_vlenb=32"}}, "vlenb"),
 ])
 def test_a_linux_boot_that_falls_short_fails(card, tid, mode, rules, why):
+    tests = ",".join((tid,) + plan.T[tid]["needs"])
     if plan.T[tid]["needs"]:
-        assert card.run(tests=tid + ",U50-V09b") == 0            # the same boot without the fault
+        assert card.run(tests=tests) == 0                        # the same boot without the fault
         card.out = card.out.with_name("again")
     card.rules(**rules)
-    card.run("--modes", "bl,cf" if plan.T[tid]["needs"] else mode, "--continue-after-fail", tests=tid + ",U50-V09b")
+    card.run("--modes", "bl,cf" if plan.T[tid]["needs"] else mode, "--continue-after-fail", tests=tests)
     e = next(t for t in card.data["tests"] if (t["test_id"], t["mode"]) == (tid, mode))
     assert e["status"] == "FAIL" and any(why in r for r in e["reasons"]), e["reasons"]
 

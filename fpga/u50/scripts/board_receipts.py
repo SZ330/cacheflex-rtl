@@ -112,7 +112,15 @@ def cmd_blocked(a, reg: dict) -> int:
             r["blockers"].append(flow.blocker(
                 "the bundle has no guest Linux images (guest/linux)", "a guest bundle of linux/rvv/build_rvv_guest.py",
                 "linux_guest of the bundle index is null", "make the bundle with make_bundle.py --linux"))
-        if t["needs"]:
+        if t["needs"] and "U50-V09b" not in t["needs"]:
+            names = " and ".join([", ".join(t["needs"][:-1]), t["needs"][-1]])
+            r["blockers"].append(flow.blocker(
+                f"{names} have to pass in the session that runs this test, before it: the driver, UAPI and privilege checks stand on a "
+                "guest that boots and restarts, and on the SPM instructions and CSRs of the same card",
+                f"{names}: PASS on every profile they apply to, at every VLEN up to the one of this test",
+                "contracts/decision_log.md R14 (the owner's answer); `needs` in fpga/u50/board/board_plan.py",
+                f"run {names} of the bundle on the card, then this test, in one session"))
+        if "U50-V09b" in t["needs"]:
             r["blockers"].append(flow.blocker(
                 f"{', '.join(t['needs'])} has to pass in the session that runs this test, before it: RVV user code under demand paging.  After "
                 "a page fault a store restarts at vstart != 0, and at VLEN 128 and 256 tt_store_buffer.sv before Ocelot feb6947c then waited "

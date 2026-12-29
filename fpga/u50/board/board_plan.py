@@ -125,8 +125,9 @@ T = OrderedDict()
 
 def test(tid, what, *steps, **kw):
     """`scope`: PER_WIDTH or ONCE; `mode`: runtime_mode of its receipts; `missing`: why nothing can be run yet;
-    `needs`: tests that must have passed before this one, on BL and on CF, at every width up to its own.  U50-V09b for the tests that
-    run RVV code on demand-paged memory, where any store can be restarted at any vstart (VERIFICATION_SPEC.md section 5)."""
+    `needs`: tests that must have passed before this one, on BL and on CF, at every width up to its own; a needed test
+    has no needs itself.  U50-V09b for the tests that run RVV code on demand-paged memory, where any store can be restarted at any
+    vstart (VERIFICATION_SPEC.md section 5); a booted guest and the SPM instructions for the driver checks (decision_log.md R14)."""
     T[tid] = dict(what=what, steps=list(steps), scope=kw.pop("scope", PER_WIDTH), mode=kw.pop("mode", "bare_metal"),
                   vlens=kw.pop("vlens", VLENS), variant=kw.pop("variant", None), missing=kw.pop("missing", None),
                   note=kw.pop("note", None), needs=kw.pop("needs", ()))
@@ -255,7 +256,8 @@ test("U50-LNX-02", "VM, timers, scheduler, fork / exec, reboot", *(
           "in the same place, the mailbox firmware, which cannot load the images again")
 test("U50-LNX-03", "CacheFlex driver, UAPI, privilege", *(
     scalar(("uapi",), ()) + [linux("linux_cf_enabled", "context", ("module_load", "dev", "module_unload"), SYSTEM_BOOT, 600)]),
-     mode="linux_guest")
+     mode="linux_guest", needs=("U50-LNX-01", "U50-LNX-02", "U50-S01"),
+     note="U50-V09b is not needed: the owner's answer in contracts/decision_log.md R14")
 # RVV user code on demand-paged memory
 test("U50-LNX-04", "guest Linux BL / CF GEMM and attention", kernels("linux_bl", ()), kernels("linux_cf_enabled", ("LINUX_CF_SINGLE_TASK",)),
      mode="linux_guest", needs=("U50-V09b",),
