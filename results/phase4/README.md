@@ -8,7 +8,11 @@ that every test passed.
 
 | Directory | What |
 |---|---|
-| `2026-12-25/20261225T180000Z-u50-soc-r6/<profile>/BUILD-06`, `BUILD-07a` | Vivado synthesis, and placement and routing, of shell and SoC out of context |
+| `2026-12-30/20261230T060000Z-u50-soc-r7/<profile>/BUILD-06`, `BUILD-07a`, `BUILD-07b` | the six profiles built again from Ocelot `abf2db00`, which has the fix of `OCELOT-RESERVED-OPV`: out of context, and linked into `xilinx_u50_gen3x16_xdma_5_202210_1` |
+| `2026-12-30/20261230T060000Z-u50-soc-r7/link_cattrip.json` | the audit of pin J18 (`HBM_CATTRIP_LS`) of those six links, per `.xclbin` SHA-256; the bundle r14 carries it |
+| `2026-12-30/20261230T100300Z-u50-bundle-r14/INDEX.json` | index of the deployment bundle `u50-linux-20261230-r14`: those six `.xclbin` files, the LINUX_RVV guest of r13, the bare-metal images, the board programs; SHA-256 per file |
+| `2026-12-30/20261230T100300Z-u50-board-r15/u50-board/<test>` | the on-card tests of that bundle: BLOCKED, nothing of it has run on a card yet |
+| `2026-12-25/20261225T180000Z-u50-soc-r6/<profile>/BUILD-06`, `BUILD-07a` | the run before it, Ocelot `feb6947c`: Vivado synthesis, and placement and routing, of shell and SoC out of context |
 | `2026-12-25/20261225T180000Z-u50-soc-r6/<profile>/BUILD-07b` | `v++ --link` into `xilinx_u50_gen3x16_xdma_5_202210_1` and its sign-off inside the shell |
 | `2026-12-25/20261225T180000Z-u50-soc-r6/link_cattrip.json` | what drives pin J18 (`HBM_CATTRIP_LS`) in each linked design; the first, diagnostic record |
 | `2026-12-25/20261225T180000Z-u50-soc-r6/cosim.json` | RTL co-simulation with the guest images of the earlier bundle |
@@ -23,8 +27,8 @@ that every test passed.
 | `u50-g5-oncard-all6/20261227T101800Z-u50-linux-all6/` | **real Alveo U50 live RV64 Linux 6.2 boot & `/dev/cacheflex` suite** across all 6 bitstreams (9 boot configs: `linux_bl`, `linux_cf_disabled`, `linux_cf_enabled`): **9/9 PASS** |
 | `u50-g5-oncard-all6/INDEX.json`, `link_cattrip.json`, `b03.json` | 6-bitstream deployment bundle index, pin `J18` (`HBM_CATTRIP_LS`) audit (6/6 PASS), and signed `U50-B03` attestation |
 | `u50-linux-rvv/rtl_sim/<run>` | the LINUX_RVV guest and its vector save and restore code on the RTL: no on-card result ([README](u50-linux-rvv/README.md)) |
-| `2026-12-30/20261230T015500Z-u50-bundle-r13/INDEX.json` | index of the deployment bundle `u50-linux-20261229-r13`: the six `.xclbin` files of the on-card runs, the LINUX_RVV guest, the bare-metal images, the board programs; SHA-256 per file |
-| `2026-12-30/20261230T015500Z-u50-board-r14/u50-board/<test>` | the on-card tests of that bundle: BLOCKED, nothing of it has run on a card yet |
+| `2026-12-30/20261230T015500Z-u50-bundle-r13/INDEX.json` | index of the deployment bundle `u50-linux-20261229-r13`: the six `.xclbin` files of the on-card runs, the LINUX_RVV guest, the bare-metal images, the board programs; SHA-256 per file; superseded: its `.xclbin` files have `OCELOT-RESERVED-OPV` |
+| `2026-12-30/20261230T015500Z-u50-board-r14/u50-board/<test>` | the on-card tests of that bundle: BLOCKED |
 | `2026-12-29/20261229T165900Z-u50-bundle-r12/`, `2026-12-29/20261229T165900Z-u50-board-r13/` | the same for the bundle `u50-linux-20261229-r12`; superseded: same `.xclbin` files, kernel, firmware and driver; its `cf_handoff_test` did not verify SPM activation during LNX-T13, and its host runtime/CLI did not have the stalled-heartbeat hang detector or host boot-mode checks |
 | `2026-12-29/20261229T163300Z-u50-bundle-r11/`, `2026-12-29/20261229T163300Z-u50-board-r12/` | the same for the bundle `u50-linux-20261229-r11`; superseded: same `.xclbin` files, kernel, firmware, driver and programs; its module for LNX-T13 did not ask whether the core has Zicbom (decision log R16) |
 | `2026-12-29/20261229T152000Z-u50-bundle-r10/`, `2026-12-29/20261229T152000Z-u50-board-r11/` | the same for the bundle `u50-linux-20261229-r10`; superseded: same `.xclbin` files, kernel, firmware and driver; its guest has no module and program for LNX-T13, its `u50-run` no `--handoff`, and its receipts do not say for every test how the erratum of reserved OP-V words can show |
@@ -34,19 +38,21 @@ that every test passed.
 
 ## Kernels linked into the platform (Vitis 2025.1, `xcu50-fsvh2104-2-e`, stated clock 50 MHz)
 
-| Profile | WNS / WHS ns, whole design | WNS ns, kernel | kernel LUT (SLR0 / SLR1) | FF | BRAM | DSP | `ap_clk` MHz | BUILD-07b | SHA-256 of the lost `.xclbin` |
+| Profile | WNS / WHS ns, whole design | WNS ns, kernel | kernel LUT (SLR0 / SLR1) | FF | BRAM | DSP | `ap_clk` MHz | BUILD-07b | SHA-256 of the `.xclbin` |
 |---|---|---|---|---|---|---|---|---|---|
-| BL 128 | +0.055 / +0.009 | +1.183 | 238,220 (115,237 / 122,983) | 93,290 | 133 | 171 | 50 | BLOCKED | `029d1bbab6516dd6` |
-| CF 128 | +0.055 / +0.009 | +2.110 | 247,395 (143,398 / 103,997) | 97,599 | 139 | 171 | 50 | BLOCKED | `0a4a153f66ded73e` |
-| BL 256 | +0.037 / +0.009 | +0.456 | 322,302 (125,540 / 196,762) | 107,115 | 133 | 277 | 50 | BLOCKED | `dbb51c0b9b03dce5` |
-| CF 256 | +0.055 / +0.009 | +0.924 | 333,832 (183,378 / 150,454) | 111,631 | 139 | 277 | 50 | BLOCKED | `63d9c584f8e064ce` |
-| BL 512 | +0.055 / +0.009 | +0.862 | 491,370 (222,083 / 269,287) | 134,656 | 133 | 489 | 50 | BLOCKED | `c0541170ea1d5e16` |
-| CF 512 | +0.033 / +0.009 | +0.586 | 499,254 (233,042 / 266,212) | 139,510 | 139 | 489 | 50 | BLOCKED | `f0b6fb5fbafb1f28` |
+| BL 128 | +0.028 / +0.009 | +1.632 | 240,272 (114,420 / 125,852) | 93,293 | 133 | 171 | 50 | PASS | `60a0415f4c0a4dcd` |
+| CF 128 | +0.055 / +0.009 | +1.741 | 249,826 (144,315 / 105,511) | 97,814 | 139 | 171 | 50 | PASS | `437bc721512bf397` |
+| BL 256 | +0.049 / +0.009 | +0.094 | 325,366 (125,512 / 199,854) | 107,195 | 133 | 277 | 50 | PASS | `b637f526aa5b3421` |
+| CF 256 | +0.055 / +0.009 | +1.319 | 334,373 (185,020 / 149,353) | 111,595 | 139 | 277 | 50 | PASS | `189765a9e662707a` |
+| BL 512 | +0.018 / +0.009 | +0.326 | 490,330 (222,692 / 267,638) | 134,603 | 133 | 489 | 50 | PASS | `e8121a98b7665432` |
+| CF 512 | +0.017 / +0.009 | +0.418 | 501,271 (233,979 / 267,292) | 140,302 | 139 | 489 | 50 | PASS | `c1dab0b0cd1e54cf` |
 
-* The numbers are from the sign-off reports, which are kept.  The receipts landed as PASS (`manifest_as_landed.json`) and are BLOCKED
-  since 2026-12-28: the `.xo` and `.xclbin` files were only in the work tree that linked them, which was removed, and VERIFICATION_SPEC
+* From the receipts of `20261230T060000Z-u50-soc-r7`; the sign-off reports are beside them.
+* The links of the run before it, `20261225T180000Z-u50-soc-r6`, landed as PASS (`manifest_as_landed.json`) and are BLOCKED since
+  2026-12-28: the `.xo` and `.xclbin` files were only in the work tree that linked them, which was removed, and VERIFICATION_SPEC
   section 6 rejects a PASS with a missing artifact.  `config.withdrawn` names the lost files.  A later link of the same kernels, with
-  other digests, is kept in `/workspace/cacheflex_u50_artifacts/u50_link_r6/`; it has no BUILD-07b receipt.
+  other digests, is kept in `/workspace/cacheflex_u50_artifacts/u50_link_r6/`; it has no BUILD-07b receipt.  Those files ran on the
+  card on 2026-12-27.
 * Whole design means the routed design with the platform.  Its worst paths are the platform's own; the kernel's is in the next column.
   The clocks listed in every `.xclbin` are `hbm_aclk` 450, `KERNEL_CLK` 500 and `DATA_CLK` 50 MHz; `DATA_CLK` is the kernel's `ap_clk`.
 * `report_cdc` of the kernel has no finding.  `report_cdc` of the whole design is archived beside it; what it finds inside the
@@ -59,8 +65,12 @@ that every test passed.
 `.xo` and `.xclbin` files are too large for git.  Each receipt names them with their SHA-256.  They are in `/workspace/cacheflex_u50_artifacts/` on
 the build host, outside every work tree:
 
-* `u50-linux-20261229-r13/`: the deployment bundle whose index is `fpga/u50/bundle/INDEX.json`; `make_bundle.py check --all <dir>`
-  compares every file with the index.  The bundle was made at commit `4424e18`.
+* `u50-linux-20261230-r14/`: the deployment bundle whose index is `fpga/u50/bundle/INDEX.json`; `make_bundle.py check --all <dir>`
+  compares every file with the index.  `u50-linux-20261230-r14-vlen128/` and `-vlen128-256/` are subsets with the same files, made
+  while the wider links were still running.
+* `u50_link_opv_r7/`: its six `.xclbin` files with link summary, reports and routed checkpoint, and `STATUS.md`, the log of these links;
+  `kernels_opv_r7/<profile>/`: their `.xo`; `staged_opv_r7/`: the RTL exports; `guest_images_opv_r7/`: the bare-metal images.
+* `u50-linux-20261229-r13/`: the bundle before it, made at commit `4424e18`.
 * `linux-rvv-guest-20261229-r13/`: the LINUX_RVV guest of that bundle as `linux/rvv/build_rvv_guest.py` made it, with its
   `manifest.json`.
 * `u50-linux-20261229-r9/`, `-r10/`, `-r11/`, `-r12/`, `linux-rvv-guest-20261229/`, `linux-rvv-guest-20261229-r11/`,
@@ -69,7 +79,7 @@ the build host, outside every work tree:
   ([README](u50-linux-rvv/README.md)).
 * `kernels/<profile>/` and `u50_link_r6/`: the `.xo` and `.xclbin` files of the on-card runs of 2026-12-27.
 
-The `.xo` and `.xclbin` files of `20261225T180000Z-u50-soc-r6` are the exception: they are lost (see the table above).
+The `.xo` and `.xclbin` files of `20261225T180000Z-u50-soc-r6` are the exception: they are lost (see above).
 
 The on-card receipts of `u50-g5-oncard-128-256/` and `u50-g5-oncard-all6/` name their files by the paths of the board host.
 [u50-g5-oncard-artifacts.json](u50-g5-oncard-artifacts.json) gives, for every SHA-256 in them, the file in this tree or below that
@@ -142,14 +152,14 @@ Using the exact same 6 signed-off `.xclbin` bitstreams (no FPGA rebuild) plus th
 The earlier `2026-12-26/*-u50-board-r*` directories record the pre-board BLOCKED receipts generated before a card host was attached.  To repeat an on-card run from a bundle:
 
 ```sh
-python3 fpga/u50/scripts/board_remote.py push    --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261229-r13 --execute --authorized-by "<who, when>"
-python3 fpga/u50/scripts/board_remote.py build   --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261229-r13 --execute --authorized-by "<who, when>"
-# on the board host, in cacheflex_u50_runs/u50-linux-20261229-r13: write the form of U50-B03, which a person then fills in
+python3 fpga/u50/scripts/board_remote.py push    --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261230-r14 --execute --authorized-by "<who, when>"
+python3 fpga/u50/scripts/board_remote.py build   --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261230-r14 --execute --authorized-by "<who, when>"
+# on the board host, in cacheflex_u50_runs/u50-linux-20261230-r14: write the form of U50-B03, which a person then fills in
 python3 board_session.py attest --out b03.json
 # again on the build host
-python3 fpga/u50/scripts/board_remote.py run     --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261229-r13 --session g5-1 --execute --authorized-by "<who, when>" \
+python3 fpga/u50/scripts/board_remote.py run     --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261230-r14 --session g5-1 --execute --authorized-by "<who, when>" \
     --device 0000:01:00.1 --mgmt 0000:01:00.0 -- --attest U50-B03=b03.json
-python3 fpga/u50/scripts/board_remote.py collect --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261229-r13 --session g5-1 --execute --authorized-by "<who, when>"
+python3 fpga/u50/scripts/board_remote.py collect --bundle /workspace/cacheflex_u50_artifacts/u50-linux-20261230-r14 --session g5-1 --execute --authorized-by "<who, when>"
 ```
 
 Without `--execute` each line only prints its commands.  `run` loads only `.xclbin` files whose SHA-256 is in the audit record and in
@@ -158,11 +168,10 @@ telemetry is lost.  Guest Linux with the CacheFlex driver (U50-LNX-03) waits for
 U50-LNX-01, U50-LNX-02 and U50-S01, guest Linux with RVV (U50-LNX-04 and -05) for a PASS of U50-V09b on BL and on CF at every width up to its own.  `collect` writes to
 `results/phase4/<bundle id>/<session>/`.
 
-### Guest Linux with RVV: bundle `u50-linux-20261229-r13`
+### Guest Linux with RVV: bundle `u50-linux-20261230-r14`
 
-The same steps with this bundle.  Its `.xclbin` files and its audit of pin J18 are those that
-`u50-g5-oncard-all6/b03.json` was signed for, so on the board host that signed it the form can be used again; `board_session.py` checks
-it and refuses it if the master XDC it names has gone or changed.  On the board host, in the unpacked bundle:
+The same steps with this bundle.  Its `.xclbin` files are new, so no signed form of U50-B03 covers them: a person fills in a new one
+(`board_session.py attest`) first, and `board_session.py` loads nothing without it.  On the board host, in the unpacked bundle:
 
 ```sh
 python3 board_session.py check
@@ -176,5 +185,6 @@ The bundle files are not in git.  They are made again from the images of `sw` an
 
 ```sh
 python3 fpga/u50/scripts/make_bundle.py make --bundle-id <id> --images <dir> --linux <guest bundle> --xclbin <dir> \
-    --cattrip results/phase4/u50-g5-oncard-all6/link_cattrip.json --index <INDEX.json> --out <dir>
+    --staged <staged RTL exports> --cattrip results/phase4/2026-12-30/20261230T060000Z-u50-soc-r7/link_cattrip.json \
+    --index <INDEX.json> --out <dir>
 ```
