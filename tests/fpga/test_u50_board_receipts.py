@@ -152,8 +152,6 @@ def test_the_reserved_vector_word_erratum_is_in_the_receipts_and_the_matrix(tmp_
     for path in plan.ERRATUM["evidence"]:                            # FAIL runs of the same Ocelot revision as the bitstreams
         r = h.load(h.REPO_ROOT / path)
         assert r["status"] == "FAIL" and r["environment"] == "rtl_sim" and plan.ERRATUM["ocelot"] == r["source_revisions"]["ocelot"]
-    index = h.load(h.REPO_ROOT / "fpga/u50/bundle/INDEX.json")
-    assert index["source_revisions"]["ocelot"] == plan.ERRATUM["ocelot"]
     _run(monkeypatch, "matrix", tmp_path / "out", "--out", tmp_path / "m.json")
     assert h.load(tmp_path / "m.json")["errata"] == [dict(plan.ERRATUM, linux_tests=sorted(exposed))]
 
@@ -168,6 +166,17 @@ def test_bitstreams_of_the_fixed_rtl_do_not_carry_the_erratum(tmp_path, monkeypa
         assert r["config"]["board"]["errata"] == [] and not [b for b in r["blockers"] if plan.ERRATUM["id"] in b["reason"]]
     _run(monkeypatch, "matrix", tmp_path / "out", "--out", tmp_path / "m.json")
     assert h.load(tmp_path / "m.json")["errata"] == []
+
+
+def test_the_committed_index_says_truly_whether_its_bitstreams_have_the_erratum():
+    """without it only when every .xclbin was traced to a revision with the fix, and its receipts then name no erratum either"""
+    index = h.load(h.REPO_ROOT / "fpga/u50/bundle/INDEX.json")
+    rtl = index.get("xclbin_ocelot") or index["source_revisions"]["ocelot"]
+    assert (rtl in plan.FIXED_IN) != (rtl == plan.ERRATUM["ocelot"]) and plan.has_erratum(index) == (rtl == plan.ERRATUM["ocelot"])
+    for p in h.newest_run("u50-board-r").rglob("manifest.json"):
+        r = h.load(p)
+        assert bool(r["config"]["board"]["errata"]) == plan.has_erratum(index), p
+        assert r["source_revisions"]["ocelot"] == index["source_revisions"]["ocelot"], p
 
 
 def test_fpga_hw_pass_is_never_credited_to_another_gate(tmp_path, monkeypatch, blocked):
