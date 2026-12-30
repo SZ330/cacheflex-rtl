@@ -22,7 +22,7 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 | R12 | Manager / owner answers to the TASK-22 (Gate G5) spec questions 4 and 5, 2026-12-24 | Run-parameter block `CFPB` frozen: page `RUN_PARAMS` `[0x8FEFF000, 0x8FF00000)`, magic `0x42504643`, `memory_map.run_param_layout`; `HOST_SHARED` ends at `0x8FEFF000`; `START` rejects an image or result over the page (`0x02`, after the state check). Completion rules (`host_registers.completion_rules`): quiescence is `BUSY == 0`; cache-flush deadline `0x05`; AXI drain deadline `0x03` or early `FAULT` with `BUSY == 1`; bounded `SOFT_RESET` response. `registry_version` stays `1.0.0` by an authorized compatibility exception. Details, evidence and the state of the RTL in R12 below |
 | R13 | Manager, Phase-3 Linux cross-spec clarifications; spec edits landed 2026-12-25 (SPEC §§4, 6, MICROARCH_HW §4 `MEM-LNX-02`, ISA_ABI §5 `ABI-LNX-04`, BUILD_REPRO §4; commits `a346c7b`..`a6d23e7`, refined by `c2ec0e2` and `aef9f78`) | (1) `G5L-RTL` receipts stay bound to the Phase-1 BL simulator SHA-256; a BL change that alters behaviour only while an RVV vector memory operation is in flight needs no `G5L-RTL` rerun. (2) `Phase3-Linux-CF-RTL` owns `scripts/flows/rtl_linux.sh` and the `G5C-RTL` runs. (3) One `no-map` DTB node may reserve `HOST_SHARED` + `RUN_PARAMS`, exactly `[0x8F000000, 0x8FF00000)`. (4) `/dev/cacheflex` error precedence: fd ownership, version word, absent hardware, privilege, payload. (5) Guest Linux toolchain pinned: `ucb-bar` conda package `riscv-tools` 1.0.3 with its `mpfr`, `gmp`, `mpc` and `flex` runtime packages. The registry is unchanged. Details in R13 below |
 | R14 | Owner answers to the six TASK-27 (Phase-4 U50 Linux) spec questions, 2026-12-28 | (1) a landed `PASS` whose artifacts are lost is withdrawn by a `BLOCKED` receipt that keeps the landed manifest byte for byte; (2) artifacts too large for git live in a durable directory outside every task worktree; (3) a `PASS` with a missing artifact file is rejected, and the registry says so (`registry_version` stays `1.0.0`); (4) `U50-V09b` gates `U50-LNX-04`/`05`, not `U50-LNX-03`; (5) the tests behind `LINUX_CF_SINGLE_TASK` and `LINUX_CF_PREEMPTIVE`, `reboot` in `U50-LNX-02`, and where `LNX-T14` belongs; (6) kernel and firmware keep `VS` = Off, and reserved OP-V encodings are an RTL erratum |
-| R14, addendum | Owner answers to the three TASK-28 (reserved OP-V erratum) questions, 2026-12-29 | (1) manager sign-off: the `LINUX_SCALAR_ONLY` `G5L-RTL` receipts stay valid without a rerun after boom `abf2db00`; its stated reason, `mstatus.VS` = Off, holds in user mode but not in that guest's firmware and early kernel, see the addendum; (2) R14 item 6 is binding without a spec edit; (3) `mtval`/`stval` = 0 on `illegal_instruction` is compliant |
+| R14, addendum | Owner answers to the three TASK-28 (reserved OP-V erratum) questions, 2026-12-29 | (1) manager sign-off: the `LINUX_SCALAR_ONLY` `G5L-RTL` receipts stay valid without a rerun after boom `abf2db00`, because that guest completes no vector instruction and the commit changes only the decoding of OP-V words and their handling in the VPU; OpenSBI enters S-mode with `VS` = 3, not Off; (2) R14 item 6 is binding without a spec edit; (3) `mtval`/`stval` = 0 on `illegal_instruction` is compliant |
 | R15 | Owner answers to three further TASK-27 (Phase-4 U50 Linux) questions, 2026-12-29 | (1) `LNX-T07b` is mandatory for `LINUX_CF_PREEMPTIVE`; (2) the guest side of `LNX-T13` is a separate, test-only kernel module for `HOST_SHARED`; (3) the reserved OP-V erratum is recorded for every current bitstream, and the RTL change belongs to the work item Phase2-Ocelot-OPV-Fix |
 | R17 | RTL fix of the work item Phase2-Ocelot-OPV-Fix (TASK-28), 2026-12-29; no spec edit | The reserved OP-V erratum is fixed in `generators/boom` (chipyard `80a7bec5`): reserved OP-V words raise `illegal_instruction` in the decoder and never reach the VPU, killed vector instructions leave no load-queue entry, and element-serial operations handle groups of more than 256 elements. Every bitstream made before has the erratum |
 
@@ -324,28 +324,32 @@ Off in S and M mode does not protect Linux from user code (`results/phase4/u50-l
 Three answers from the owner to the questions of the work item Phase2-Ocelot-OPV-Fix (TASK-28), whose RTL fix is R17. The text of R14
 stays as it is. No spec file changes. If this entry and a spec ever differ, the spec wins.
 
-**1. `G5L-RTL` receipts and boom commit `abf2db00`** (`SPEC.md` §2, §4 "Simulator-Revision Binding"). **Signed off by the manager:** the
-passing `LINUX_SCALAR_ONLY` `G5L-RTL` receipts (`results/phase3`) stay valid, and no rerun is required for boom
+**1. `G5L-RTL` receipts and boom commit `abf2db00`** (`SPEC.md` §2, §4 "Simulator-Revision Binding"). **Signed off by the manager,
+2026-12-29:** the passing `LINUX_SCALAR_ONLY` `G5L-RTL` receipts (`results/phase3`) stay valid, and no `G5L-RTL` rerun is required for boom
 `abf2db00c5a40e3665d24084922e62d2a2e57fd1` (with its parents `680e095b` and `89bfeba5`; chipyard
-`80a7bec5dcdc7fa19e9a80b63852cf01565d5533`). The reason given: like boom `5ae92d94`, the commit is inert under `LINUX_SCALAR_ONLY`,
-because it acts only on the decoding of OP-V words with `mstatus.VS` != Off and on the kill and load-queue release of vector
-instructions in flight, and `mstatus.VS` is Off there.
+`80a7bec5dcdc7fa19e9a80b63852cf01565d5533`). The ground of the sign-off:
 
-*Check of that reason by TASK-28, after the answer. It holds only in part, and the error came from TASK-28's own question.*
-`mstatus.VS` is Off in user mode of that guest, but not in its firmware and not everywhere in its kernel:
+* **`VS` is on, not Off, when the guest's S-mode starts.** Stock OpenSBI sets `mstatus.VS` = 3 because `misa` has V.
+* **The guest completes no vector instruction.** What the commits change can meet only OP-V words that it fetches on a wrong path.
+* **The commits change only two things.** (a) The decoding of OP-V words (`0x57`): a reserved one raises `illegal_instruction` before it is
+  issued to the VPU, and every instruction with another opcode is decoded as before. (b) What the VPU does with OP-V words: a killed one
+  releases its load-queue entry.
+* **The manager's conclusion:** this makes the handling of wrong-path OP-V words strictly safer and can't regress a scalar boot that
+  already completed cleanly.
+
+Added by TASK-28 for completeness: the same commits also widen the step counter of element-serial operations and add the
+`vtype`-dependent checks at VPU issue (R17, fix 2 and 4). Both act only on OP-V words inside the VPU, so the same ground covers them.
 
 | Fact | Evidence |
 |---|---|
 | S-mode is entered with `VS` = 3 (Dirty) at all five widths | `sstatus=0x8000000200000600` in the line `cacheflex: boot handoff` of `results/phase3/vlen_*/run/kernel_log.txt` |
 | OpenSBI turns `VS` on because `misa` has V. The kernel clears `FS` at boot and at trap entry, not `VS` | `mstatus_init()` in OpenSBI's `sbi_hart.c`; `Boot HART Base ISA : rv64imafdcv` in `console.log`; the kernel's `head.S` and `entry.S` |
 | The two patches that keep `VS` Off (R14 item 6) are in the `linux/rvv` guest only, not in the bundle `90034efb2d39` that Phase 3 booted | `guest_sources_sha256` in `results/phase3/vlen_*/run/bundle_manifest.json` |
-| The guest completes no OP-V instruction. Its firmware contains none. The kernel's only one is the `vsetvl` of `cf_vrestore`, behind `cacheflex_rvv_key`, which is off. In user mode `vsetvli` raises `SIGILL` | code sections of the booted `fw_payload.elf` and `vmlinux`; `T10_DIAG` in `console.log` |
+| No vector instruction completes. The firmware contains none. The kernel's only OP-V instruction is the `vsetvl` of `cf_vrestore`, behind `cacheflex_rvv_key`, which is off. In user mode `VS` is Off and `vsetvli` raises `SIGILL` | code sections of the booted `fw_payload.elf` and `vmlinux`; `T10_DIAG` in `console.log` |
 
-So the commit is inert for every instruction that this guest completes. It is not shown to be inert cycle by cycle: with `VS` on, the
-core can send a word that only looks like OP-V, fetched on a mispredicted path, to the VPU, and the fix changes what happens to it.
-Whether that happened in those boots was not measured, and no `G5L-RTL` run was made on the fixed RTL. The receipts name the simulator
-that produced them, so what they say about that simulator is not affected. Whether the sign-off stands on this narrower ground is for
-the manager to confirm; until then it stands as given.
+Not measured: whether those boots fetched such words on a wrong path, and whether a boot on the fixed RTL takes the same number of
+cycles. The receipts stay bound to the simulator that they name. The manager's first answer of the same day gave `mstatus.VS` = Off as
+the reason; it followed a wrong statement in TASK-28's question, and this entry replaces it.
 
 **2. Reserved OP-V words and killed vector instructions** (`ISA_ABI_SPEC.md` §1 `ISA-DEC-01`, §3; `SPEC.md` §2, §6 `SYS-11`). Item 6 of R14
 is binding as a ratified decision; no spec edit is awaited. Under RVV 1.0 with Zvfh a reserved OP-V (`0x57`) encoding must raise
@@ -471,9 +475,9 @@ vector restart fix; an earlier and slightly smaller case table):
 | 2048 | the same 602 | 13 stop the core |
 
 **Receipts of earlier RTL.** `results/phase1`, `results/phase2/vlen_*` and `results/phase3` stay bound to the simulators they name. By
-manager sign-off the `LINUX_SCALAR_ONLY` receipts of `results/phase3` need no rerun (addendum to R14 item 6, answer 1). An earlier version
-of this paragraph said that such a boot runs the same cycles before and after the fix because `mstatus.VS` is Off. That was wrong: its
-firmware and part of its kernel run with `VS` on. The addendum says what does hold. No equivalence proof and no `G5L-RTL` rerun was made.
+manager sign-off the `LINUX_SCALAR_ONLY` receipts of `results/phase3` need no rerun: that guest runs with `VS` on in its firmware and
+part of its kernel but completes no vector instruction (addendum to R14 item 6, answer 1). No equivalence proof and no `G5L-RTL` rerun was
+made.
 
 **U50.** Every bitstream made so far has the erratum (`OCELOT-RESERVED-OPV` in `fpga/u50/board/board_plan.py`). `U50-LNX-03`,
 `U50-LNX-04` and `U50-LNX-05` need new ones, built from these pins or later ones. `G5C-RTL` has to run on simulators of these pins.

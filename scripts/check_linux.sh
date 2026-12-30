@@ -2,7 +2,7 @@
 # fresh-check: Phase4-U50-Xclbin-OnCard (TASK-24): comment only, no behavior change.
 # fresh-check: Spec-Phase3-Linux-Align (TASK-25): comment only, no behavior change.
 # fresh-check: Phase4-U50-Linux-RVV-OnCard (TASK-27): comment only, no behavior change.
-# fresh-check: Phase2-Ocelot-OPV-Fix (TASK-28): comment only, no behavior change.
+# fresh-check: Phase2-Ocelot-OPV-Fix (TASK-28) r2: comment only, no behavior change.
 # cache-refresh: Spec-SYS22-G5L-Parallel (TASK-21): comment only, no behavior change.
 # V4 linux-os check: UAPI header for the RISC-V guest, frozen cause-24 kernel contract, pinned
 # FireMarshal Linux/OpenSBI sources and fail-closed rtl-linux targets; then the tests/linux domain
