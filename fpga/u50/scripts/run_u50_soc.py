@@ -410,7 +410,9 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
         reasons.append("steps were run with different clocks or SoC exports")
     sources = shell_sources()
     adapter = {Path(e["path"]).name: e["sha256"] for e in man["adapter_files"]}
-    if any(x.get("shell_rtl", sources) != sources or x["adapter"] != adapter or x.get("fixups", fixups(man)) != fixups(man)
+    # the build may have run from another checkout: its adapter files are named by their place in this one, so they must be the same
+    here = {n: flow.sha256_file(p) if (p := soc_filelist.RTL_SOC / n).is_file() else None for n in adapter}
+    if here != adapter or any(x.get("shell_rtl", sources) != sources or x["adapter"] != adapter or x.get("fixups", fixups(man)) != fixups(man)
            for x in last.values()):
         reasons.append("the RTL changed between the steps or since the build")
     if stage == "synth":
@@ -547,8 +549,7 @@ def soc_receipt(args, reg: dict, man: dict, wd: Path, test_id: str) -> tuple[dic
         ("netlist_sha256", flow.netlist_sha256(net) if net.is_file() and not placed_only else None),
         ("netlist_sha256_rule", flow.NETLIST_RULE),
         ("rtl_files", [OrderedDict([("path", p), ("sha256", v)]) for p, v in sources.items()]
-         + [OrderedDict([("path", str(Path(e["path"]).relative_to(flow.ROOT))), ("sha256", e["sha256"])])
-            for e in man["adapter_files"]]),
+         + [OrderedDict([("path", str((soc_filelist.RTL_SOC / n).relative_to(flow.ROOT))), ("sha256", v)]) for n, v in adapter.items()]),
         ("vivado", facts.get("vivado_version")),
         ("steps", [OrderedDict((k, x[k]) for k in ("step", "ok", "exit_code", "start_utc", "end_utc", "period_ns",
                                                    "span_slrs", "tcl_sha256", "output")) for x in steps]),
