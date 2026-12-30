@@ -114,7 +114,7 @@ class Queue:
         p = self.root / "state" / f"{pid}.{kind}.json"
         return json.loads(p.read_text()) if p.is_file() else {}
 
-    def save(self, pid: str, kind: str, **kv) -> None:
+    def save(self, pid: str, kind: str, /, **kv) -> None:
         p = self.root / "state" / f"{pid}.{kind}.json"
         tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps({**self.load(pid, kind), **kv}, indent=1) + "\n")
