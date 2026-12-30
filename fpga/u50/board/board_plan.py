@@ -101,12 +101,14 @@ def info(**kw):
 
 # the test lists that linux/rvv/build_rvv_guest.py (U50_LISTS) boots with cacheflex.rvv=on
 USER_RVV = ("context", "kernels")
+DEFAULT_LINUX_HEARTBEAT_STALL_MS = 120000
 
 
-def linux(mode, tests, programs, reached, timeout_s):
+def linux(mode, tests, programs, reached, timeout_s, stall_ms=DEFAULT_LINUX_HEARTBEAT_STALL_MS):
     """One boot of the LINUX_RVV guest (linux/rvv) in `mode` with the test list `tests` of its /init."""
     cmd = ["u50-run", "--device", "{dev}", "--program", "{xclbin}", "--manifest", "{linux}.%s.%s.manifest.json" % (mode, tests),
-           "--require-telemetry", "--timeout-ms", str(timeout_s * 1000), "--console-out", "{out}/console.txt"]
+           "--require-telemetry", "--timeout-ms", str(timeout_s * 1000), "--heartbeat-stall-ms", str(stall_ms),
+           "--console-out", "{out}/console.txt"]
     return dict(cmd=cmd, expect="linux", only="bl" if mode == "linux_bl" else "cf", timeout_s=patience(timeout_s), boot_mode=mode,
                 programs=programs, reached=reached, user_rvv=tests in USER_RVV,
                 uses_spm=mode == "linux_cf_enabled")

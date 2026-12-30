@@ -347,12 +347,88 @@ def test_t08_completion_deadlines(tmp_path, op, sel, outcome, err, recovery):
     assert bool(status & h.C["CF_HREG_STATUS_BUSY"]) == (recovery == "not_quiesced")
 
 
-def test_t08_heartbeat_stall(tmp_path):
+@pytest.mark.parametrize("flag", ["--heartbeat-stall-ms", "--stall-ms"])
+def test_t08_heartbeat_stall(tmp_path, flag):
+    state = tmp_path / "stall.state"
+    dev = f"mock:ignore_watchdog=1,state={state}"
     g = h.make_guest(tmp_path, text=h.cfmg("HANG"))
-    r = h.run("run", "--device", "mock", *g.args(), "--timeout-ms", "10000", "--stall-ms", "40", tmp_path=tmp_path,
-              expect=1).r
+    r = h.run("run", "--device", dev, *g.args(), "--timeout-ms", "10000", flag, "40",
+              tmp_path=tmp_path, expect=1).r
+    assert r["status"] == "FAIL"
     assert r["host"]["outcome"] == "HANG" and r["host"]["run"]["launched"]
-    assert r["host"]["run"]["counters"]["duration_s"] < 5
+    run = r["host"]["run"]
+    assert run["timed_out"] == "heartbeat_stall"
+    assert run["recovery"] == "soft_reset_ok"
+    assert run["heartbeat_stall_window_ms"] == 40
+    assert "heartbeat stalled" in run["detail"].lower()
+    stall = run["heartbeat_stall"]
+    assert stall["stall_ms"] >= 40
+    assert stall["stall_window_ms"] == 40
+    assert stall["heartbeat_delta"] == 0
+    assert int(stall["status_at_stall"], 16) & h.C["CF_HREG_STATUS_BUSY"]
+    assert "frozen_heartbeat" in stall and "fault_pc" in stall
+    assert run["counters"]["duration_s"] < 5
+
+    # Soft-reset recovery leaves the device usable for a follow-up run.
+    ok_g = h.make_guest(tmp_path, text=h.cfmg("NOP", work=100))
+    ok = h.run("run", "--device", dev, *ok_g.args(), "--timeout-ms", "1000",
+               tmp_path=tmp_path, expect=2).r
+    assert ok["host"]["outcome"] == "OK" and ok["host"]["run"]["timed_out"] == "no"
+
+
+def test_t08_heartbeat_progressing_does_not_abort(tmp_path):
+    g = h.make_guest(tmp_path, text=h.cfmg("NOP", work=120000))
+    r = h.run("run", "--device", "mock:clock_mhz=1", *g.args(),
+              "--timeout-ms", "5000", "--heartbeat-stall-ms", "40",
+              tmp_path=tmp_path, expect=2).r
+    assert r["host"]["outcome"] == "OK"
+    run = r["host"]["run"]
+    assert run["timed_out"] == "no"
+    assert run["counters"]["heartbeat"] > 0
+    assert run["heartbeat_stall_window_ms"] == 40
+    assert "heartbeat_stall" not in run
+
+
+def test_t08_heartbeat_stall_disable_and_env(tmp_path):
+    g = h.make_guest(tmp_path, text=h.cfmg("HANG"))
+    dev = "mock:ignore_watchdog=1"
+
+    # Explicit CLI disable (0) bypasses stall detector and hits wall timeout.
+    r_dis = h.run("run", "--device", dev, *g.args(), "--timeout-ms", "60",
+                  "--heartbeat-stall-ms", "0", tmp_path=tmp_path, expect=1).r
+    assert r_dis["host"]["outcome"] == "TIMEOUT"
+    assert r_dis["host"]["run"]["timed_out"] == "host_wall_clock"
+    assert r_dis["host"]["run"]["heartbeat_stall_window_ms"] == 0
+    assert "heartbeat_stall" not in r_dis["host"]["run"]
+
+    # Env var configures stall window when CLI flag is omitted.
+    r_env = h.run("run", "--device", dev, *g.args(), "--timeout-ms", "10000",
+                  tmp_path=tmp_path, expect=1,
+                  env={"CF_U50_HEARTBEAT_STALL_MS": "40"}).r
+    assert r_env["host"]["outcome"] == "HANG"
+    assert r_env["host"]["run"]["timed_out"] == "heartbeat_stall"
+    assert r_env["host"]["run"]["heartbeat_stall_window_ms"] == 40
+
+    # CLI flag overrides env var (CLI 0 disables even when env is 40).
+    r_ovr = h.run("run", "--device", dev, *g.args(), "--timeout-ms", "60",
+                  "--heartbeat-stall-ms", "0", tmp_path=tmp_path, expect=1,
+                  env={"CF_U50_HEARTBEAT_STALL_MS": "40"}).r
+    assert r_ovr["host"]["outcome"] == "TIMEOUT"
+    assert r_ovr["host"]["run"]["timed_out"] == "host_wall_clock"
+    assert r_ovr["host"]["run"]["heartbeat_stall_window_ms"] == 0
+
+    # Env var = 0 disables stall detector.
+    r_env0 = h.run("run", "--device", dev, *g.args(), "--timeout-ms", "60",
+                   tmp_path=tmp_path, expect=1,
+                   env={"CF_U50_HEARTBEAT_STALL_MS": "0"}).r
+    assert r_env0["host"]["outcome"] == "TIMEOUT"
+    assert r_env0["host"]["run"]["timed_out"] == "host_wall_clock"
+    assert r_env0["host"]["run"]["heartbeat_stall_window_ms"] == 0
+
+    # Invalid env var value fails cleanly with usage error (64).
+    h.run("run", "--device", dev, *g.args(), "--timeout-ms", "60",
+          tmp_path=tmp_path, expect=64, validate=False,
+          env={"CF_U50_HEARTBEAT_STALL_MS": "abc"})
 
 
 def test_t08_debug_no_watchdog(tmp_path):

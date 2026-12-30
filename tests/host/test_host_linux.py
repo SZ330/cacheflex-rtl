@@ -233,3 +233,36 @@ def test_lnx_run_gets_no_run_parameter_block(tmp_path, mode, sel, variant, spm):
     r = h.run("run", "--device", card, *b.args(), "--result-gpa", h.hx(h.MM["RUN_PARAMS_BASE"]), "--result-size", "4096",
               tmp_path=tmp_path, expect=1).r
     assert r["host"]["outcome"] == "OVERLAP" and "run-parameter page" in r["host"]["error"] and not r["host"]["run"]["launched"]
+
+
+def test_lnx_heartbeat_stall_recovers(tmp_path):
+    """Frozen heartbeat during a Linux run aborts promptly and leaves the card ready via SOFT_RESET."""
+    state = tmp_path / "lnx_stall.state"
+    card = f"mock:vlen=512,mode=cf,ignore_watchdog=1,state={state}"
+    con = h.boot_console().split(h.PID1_MARKER.encode())[0]
+    stall_b = h.make_linux_bundle(tmp_path / "stall", console=con, flags=h.MG_THEN_HANG)
+    r1_dir = tmp_path / "r1"
+    r1_dir.mkdir()
+    r = h.run("run", "--device", card, *stall_b.args(), "--timeout-ms", "10000", "--heartbeat-stall-ms", "40",
+              tmp_path=r1_dir, expect=1).r
+    assert r["status"] == "FAIL"
+    assert r["host"]["outcome"] == "HANG"
+    run = r["host"]["run"]
+    assert run["launched"]
+    assert run["timed_out"] == "heartbeat_stall"
+    assert run["recovery"] == "soft_reset_ok"
+    assert run["heartbeat_stall_window_ms"] == 40
+    hs = run["heartbeat_stall"]
+    assert hs["stall_window_ms"] == 40 and hs["stall_ms"] >= 40
+    assert int(hs["status_at_stall"], 16) & h.C["CF_HREG_STATUS_BUSY"]
+    assert run["counters"]["duration_s"] < 5
+    assert run["console"]["kernel_banner_seen"]
+    assert not run["console"]["pid1_seen"]
+
+    ok_b = h.make_linux_bundle(tmp_path / "ok", flags=h.MG_ENABLE_SPM)
+    r2_dir = tmp_path / "r2"
+    r2_dir.mkdir()
+    r2 = h.run("run", "--device", card, *ok_b.args(), "--timeout-ms", "5000", "--heartbeat-stall-ms", "1000",
+               tmp_path=r2_dir, expect=2).r
+    assert r2["host"]["outcome"] == "OK" and r2["host"]["run"]["console"]["pid1_seen"]
+

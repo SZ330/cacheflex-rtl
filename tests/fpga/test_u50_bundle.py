@@ -700,13 +700,45 @@ def test_a_linux_boot_that_falls_short_fails(card, tid, mode, rules, why):
 
 
 @pytest.mark.parametrize("tid, boot, exposed", [("U50-LNX-05", "linux_bl.context", True), ("U50-LNX-01", "linux_bl.scalar", False)])
-def test_a_guest_that_stops_fails_and_the_known_erratum_is_named(card, tid, boot, exposed):
+@pytest.mark.parametrize("timed_out, outcome", [("device_watchdog", "TIMEOUT"), ("heartbeat_stall", "HANG")])
+def test_a_guest_that_stops_fails_and_the_known_erratum_is_named(card, tid, boot, exposed, timed_out, outcome):
     """contracts/decision_log.md R14 item 6: FAIL with the known cause named, no second try, and no excuse for a guest without user RVV"""
-    card.rules(change={boot: {"status": "FAIL", "host.outcome": "TIMEOUT", "host.run.timed_out": "device_watchdog"}})
+    card.rules(change={boot: {"status": "FAIL", "host.outcome": outcome, "host.run.timed_out": timed_out}})
     card.run("--modes", "bl,cf" if exposed else "bl", "--continue-after-fail", tests=",".join((tid,) + plan.T[tid]["needs"]))
     e = next(t for t in card.data["tests"] if (t["test_id"], t["mode"]) == (tid, "bl"))
     assert e["status"] == "FAIL" and len(e["steps"]) == 1
     assert any(plan.ERRATUM["id"] in r and "may be" in r for r in e["reasons"]) == exposed, e["reasons"]
+
+
+def test_linux_plan_wires_heartbeat_stall_and_lnx_t14_accepts_stall(card):
+    """Every Linux board step enables --heartbeat-stall-ms (including U50-LNX-04), and LNX-T14 accepts heartbeat_stall + soft_reset_ok."""
+    stall_str = str(plan.DEFAULT_LINUX_HEARTBEAT_STALL_MS)
+    assert plan.DEFAULT_LINUX_HEARTBEAT_STALL_MS == 120000
+    for tid in plan.T:
+        for mode in ("bl", "cf"):
+            if not any(plan.applies(tid, v, mode) for v in plan.VLENS):
+                continue
+            for step in plan.steps(tid, mode):
+                if step.get("expect") in {"linux", "linux_hang"}:
+                    cmd = step["cmd"]
+                    assert "--heartbeat-stall-ms" in cmd, (tid, mode, step)
+                    idx = cmd.index("--heartbeat-stall-ms")
+                    assert cmd[idx + 1] == stall_str, (tid, mode, cmd)
+                    if tid == "U50-LNX-04":
+                        assert "--timeout-ms" in cmd and cmd[cmd.index("--timeout-ms") + 1] == "14400000"
+
+    card.rules(change={
+        "linux_bl.hang": {
+            "status": "FAIL",
+            "host.outcome": "HANG",
+            "host.run.timed_out": "heartbeat_stall",
+            "host.run.recovery": "soft_reset_ok",
+        },
+    })
+    assert card.run("--modes", "bl", tests="LNX-T14") == 0
+    e = next(t for t in card.data["tests"] if (t["test_id"], t["mode"]) == ("LNX-T14", "bl"))
+    assert e["status"] == "PASS", e
+
 
 
 def test_a_failure_that_another_test_owns_is_recorded(card):

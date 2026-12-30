@@ -285,7 +285,7 @@ class Session:
                 console = self.console(out)
                 bad += linux_console.problems(console, step["boot_mode"], vlen, step["programs"], step["reached"])
                 ok = st != "FAIL" and h.get("outcome") == "OK" and mb.get("exit_code") == 0
-                if step["user_rvv"] and run.get("timed_out") in ("device_watchdog", "host_wall_clock"):
+                if step["user_rvv"] and run.get("timed_out") in ("device_watchdog", "host_wall_clock", "heartbeat_stall"):
                     bad.append("the guest stopped while user programs may use RVV: erratum %s of this bitstream may be the cause "
                                "(board_plan.py)" % plan.ERRATUM["id"])
                 if step.get("handoff"):                     # LNX-T13: what the host saw of the exchange
@@ -299,7 +299,7 @@ class Session:
                             bad.append("handoff requires an SPM pattern check before DMA and after every round")
             elif want in ("linux_panic", "linux_hang"):
                 bad += linux_console.stopped_problems(self.console(out), want[6:])
-                panic, late = (run.get("console") or {}).get("panic_seen"), run.get("timed_out") in ("device_watchdog", "host_wall_clock")
+                panic, late = (run.get("console") or {}).get("panic_seen"), run.get("timed_out") in ("device_watchdog", "host_wall_clock", "heartbeat_stall")
                 ok = st == "FAIL" and (panic, late) == (want == "linux_panic", want == "linux_hang") and (
                     run.get("recovery") == "soft_reset_ok")
             else:
