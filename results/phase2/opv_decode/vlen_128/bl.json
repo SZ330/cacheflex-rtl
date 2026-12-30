@@ -1,0 +1,568 @@
+{
+ "schema_version": "1.0.0",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "architecture": "riscv64",
+ "backend_id": "riscv_rvv_baseline",
+ "build_profile": "OcelotReference128",
+ "variant": "BL",
+ "source_revisions": {
+  "parent": "69566fa2d6f3d077be4ebf5d5b3fa8c26dc3b340",
+  "chipyard": "80a7bec5dcdc7fa19e9a80b63852cf01565d5533",
+  "ocelot": "abf2db00c5a40e3665d24084922e62d2a2e57fd1",
+  "patch_hash": null,
+  "ocelot_direct_gitlink": "419cb9491079f2362eb6d404791c2f588dc84243",
+  "rocket_chip": "25230cf0477ed7ad8e91642fc109dc4f87dc1c79",
+  "sifive_cache": "02e002b324c0e6316234045fa739fdb9d716170d",
+  "rtl_built_at_parent": null,
+  "phase2_inputs_dirty_at_run": false,
+  "receipts_generated_at_parent": "4287763fb57fa9e5a17e364501e7a9a772f5cf0c",
+  "patch_note": "BL RTL of the pinned 3rdparty/chipyard, with the OP-V decode and vector kill fix of generators/boom"
+ },
+ "spec_revisions": {
+  "interface_registry_version": "1.0.0",
+  "interface_registry_sha256": "52962ad2bf18af50c1bb876b098c299e1ed27cb7762e9e4883d3490c71d3105e",
+  "specs_sha256": "6517a40027cb818a03a570c089fad1382bd2fed995cf54a906896abe511099f5"
+ },
+ "tools": {
+  "compiler": "riscv64-unknown-elf-gcc (g) 13.2.0",
+  "simulator": "Verilator 5.026 2024-06-15 rev v5.026-43-g065f36a",
+  "vivado_xrt": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "firtool": "CIRCT firtool-1.99.1",
+  "chisel": "3.5.6 (3rdparty/chipyard/build.sbt)",
+  "host_cxx": "g++ (GCC) 14.2.1 20250110 (Red Hat 14.2.1-7)"
+ },
+ "vector": {
+  "VLEN_bits": 128,
+  "vlenb": 16,
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "LMUL": [
+   "mf8",
+   "mf4",
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "vl": "VLMAX of each case's vtype",
+  "fp16": {
+   "vector_fp16": "SEW=16 V encodings (vfwmacc/vfwcvt/vfncvt and the FP16 kernels' ops), probed at start-up by every workload image",
+   "zvfh_advertised": false,
+   "scalar_zfhmin": false
+  },
+  "isa_flags": "-march=rv64imafdv_zifencei -mabi=lp64d",
+  "physical_lanes": null,
+  "bus_width_bits": null,
+  "dts_isa": "rv64imafdcvZicsr_Zifencei_Zihpm"
+ },
+ "config": {
+  "l2_ways": 8,
+  "spm_ways": 0,
+  "clock_hz": null,
+  "memory_map": "MEM-MAP-1",
+  "tiling": null,
+  "chipyard_config": "SmallBobcatV128Config",
+  "supplied_reference_config": "SmallBobcatV128Config",
+  "l2": {
+   "kind": "InclusiveCache (sifive-cache, Chipyard default)",
+   "ways": 8,
+   "sets": 1024,
+   "line_bytes": 64,
+   "bytes": 524288
+  },
+  "dram": "0x80000000 + 256 MiB (testchipip SimDRAM)"
+ },
+ "run_id": "p2-opv-decode-bl-vlen128-20261229175045",
+ "test_id": "V-023-OPV",
+ "cell_id": "OcelotReference128/BL/opv-decode/all",
+ "timestamp_utc": "2026-12-29T18:01:26Z",
+ "environment": "rtl_sim",
+ "runtime_mode": "bare_metal",
+ "status": "PASS",
+ "gates": [],
+ "rtl_assertions_enabled": true,
+ "workload": {
+  "shape": {
+   "op": "data_movement",
+   "dims": {
+    "cases": 9700
+   }
+  },
+  "layout": "one OP-V word per case, executed at M / S / U or killed on a wrong path, then vsetvl, vector CSR accesses, a register group restore or vector loads and stores",
+  "precision": "traps, CSRs and registers (bit-exact)",
+  "seed": 2459584641779389781,
+  "input_sha256": "267e77a6671e78160a72281156308b9456744227ae941e7c02a14943ce03019f",
+  "output_sha256": "d74f0dc756e3062cc21dd575db8ff14276a1a8350eba8c40c866303c058bef27",
+  "binary_sha256": "aec0a9ce7ccca6c186551e845b8b2e0b0e64c22c4b5742064281a98b7f52c84e",
+  "simulator_sha256": "67a1ae100ae392b8d3786fb4ca03ef1bbbcd7648189b953bf21d9bef16ae68f2",
+  "sources": [
+   "experiments/phase2_cf_rtl/tests/cf_opv.c"
+  ]
+ },
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-28/out/t28/p1/vlen_128/simulator-SmallBobcatV128Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-28/out/t28/p2/opv_decode/vlen_128/image/cf_opv.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=800001c0",
+   "+fromhost=80000240",
+   "+progress=80000200",
+   "+stall=60000",
+   "+max-cycles=200000000",
+   "+dump=8002ad40:0:/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-28/out/t28/p2/opv_decode/vlen_128/runs/BL/s00000_00161.out.bin",
+   "+cf_counters=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-28/out/t28/p2/opv_decode/vlen_128/runs/BL/s00000_00161.counters.json",
+   "+poke=8002a6c0:0",
+   "+poke=8002a6c8:a1"
+  ],
+  "cwd": "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-28/out/t28/p2/opv_decode/vlen_128/runs/BL",
+  "timeout_s": 14400,
+  "exit_code": 0,
+  "start_utc": "2026-12-29T17:50:45Z",
+  "end_utc": "2026-12-29T18:01:26Z",
+  "timeout_cycles": 200000000,
+  "stall_cycles": 60000,
+  "launches": [
+   {
+    "name": "s00000_00161",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:55:07Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s00161_00323",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:36Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s00323_00485",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:41Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s00485_00646",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:42Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s00646_00808",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:45Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s00808_00970",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:36Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s00970_01131",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:59Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s01131_01293",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:36Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s01293_01455",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:40Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s01455_01616",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:39Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s01616_01778",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:43Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s01778_01940",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:37Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s01940_02101",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:54:19Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s02101_02263",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:46Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s02263_02425",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:42Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s02425_02586",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:38Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s02586_02748",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:42Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s02748_02910",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:39Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s02910_03071",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:35Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s03071_03233",
+    "start_utc": "2026-12-29T17:50:45Z",
+    "end_utc": "2026-12-29T17:53:45Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s03233_03395",
+    "start_utc": "2026-12-29T17:53:35Z",
+    "end_utc": "2026-12-29T17:56:25Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s03395_03556",
+    "start_utc": "2026-12-29T17:53:36Z",
+    "end_utc": "2026-12-29T17:56:45Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s03556_03718",
+    "start_utc": "2026-12-29T17:53:36Z",
+    "end_utc": "2026-12-29T17:56:31Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s03718_03880",
+    "start_utc": "2026-12-29T17:53:36Z",
+    "end_utc": "2026-12-29T17:56:36Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s03880_04041",
+    "start_utc": "2026-12-29T17:53:37Z",
+    "end_utc": "2026-12-29T17:56:50Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s04041_04203",
+    "start_utc": "2026-12-29T17:53:38Z",
+    "end_utc": "2026-12-29T17:56:43Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s04203_04365",
+    "start_utc": "2026-12-29T17:53:39Z",
+    "end_utc": "2026-12-29T17:56:50Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s04365_04526",
+    "start_utc": "2026-12-29T17:53:40Z",
+    "end_utc": "2026-12-29T17:56:34Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s04526_04688",
+    "start_utc": "2026-12-29T17:53:40Z",
+    "end_utc": "2026-12-29T17:56:32Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s04688_04850",
+    "start_utc": "2026-12-29T17:53:41Z",
+    "end_utc": "2026-12-29T17:56:47Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s04850_05011",
+    "start_utc": "2026-12-29T17:53:42Z",
+    "end_utc": "2026-12-29T17:56:44Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s05011_05173",
+    "start_utc": "2026-12-29T17:53:42Z",
+    "end_utc": "2026-12-29T17:56:57Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s05173_05335",
+    "start_utc": "2026-12-29T17:53:42Z",
+    "end_utc": "2026-12-29T17:56:40Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s05335_05496",
+    "start_utc": "2026-12-29T17:53:43Z",
+    "end_utc": "2026-12-29T17:56:36Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s05496_05658",
+    "start_utc": "2026-12-29T17:53:45Z",
+    "end_utc": "2026-12-29T17:56:35Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s05658_05820",
+    "start_utc": "2026-12-29T17:53:45Z",
+    "end_utc": "2026-12-29T17:56:34Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s05820_05981",
+    "start_utc": "2026-12-29T17:53:46Z",
+    "end_utc": "2026-12-29T17:56:47Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s05981_06143",
+    "start_utc": "2026-12-29T17:53:59Z",
+    "end_utc": "2026-12-29T17:56:50Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s06143_06305",
+    "start_utc": "2026-12-29T17:54:19Z",
+    "end_utc": "2026-12-29T17:57:31Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s06305_06466",
+    "start_utc": "2026-12-29T17:55:07Z",
+    "end_utc": "2026-12-29T17:57:59Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s06466_06628",
+    "start_utc": "2026-12-29T17:56:25Z",
+    "end_utc": "2026-12-29T17:59:16Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s06628_06790",
+    "start_utc": "2026-12-29T17:56:31Z",
+    "end_utc": "2026-12-29T17:59:20Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s06790_06951",
+    "start_utc": "2026-12-29T17:56:32Z",
+    "end_utc": "2026-12-29T17:59:22Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s06951_07113",
+    "start_utc": "2026-12-29T17:56:34Z",
+    "end_utc": "2026-12-29T17:59:35Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s07113_07275",
+    "start_utc": "2026-12-29T17:56:34Z",
+    "end_utc": "2026-12-29T17:59:21Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s07275_07436",
+    "start_utc": "2026-12-29T17:56:35Z",
+    "end_utc": "2026-12-29T17:59:36Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s07436_07598",
+    "start_utc": "2026-12-29T17:56:36Z",
+    "end_utc": "2026-12-29T17:59:30Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s07598_07760",
+    "start_utc": "2026-12-29T17:56:36Z",
+    "end_utc": "2026-12-29T17:59:25Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s07760_07921",
+    "start_utc": "2026-12-29T17:56:40Z",
+    "end_utc": "2026-12-29T17:59:35Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s07921_08083",
+    "start_utc": "2026-12-29T17:56:43Z",
+    "end_utc": "2026-12-29T17:59:46Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s08083_08245",
+    "start_utc": "2026-12-29T17:56:44Z",
+    "end_utc": "2026-12-29T18:00:01Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s08245_08406",
+    "start_utc": "2026-12-29T17:56:45Z",
+    "end_utc": "2026-12-29T17:59:36Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s08406_08568",
+    "start_utc": "2026-12-29T17:56:47Z",
+    "end_utc": "2026-12-29T17:59:35Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s08568_08730",
+    "start_utc": "2026-12-29T17:56:47Z",
+    "end_utc": "2026-12-29T17:59:51Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s08730_08891",
+    "start_utc": "2026-12-29T17:56:50Z",
+    "end_utc": "2026-12-29T17:59:46Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s08891_09053",
+    "start_utc": "2026-12-29T17:56:50Z",
+    "end_utc": "2026-12-29T17:59:42Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s09053_09215",
+    "start_utc": "2026-12-29T17:56:50Z",
+    "end_utc": "2026-12-29T17:59:54Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s09215_09376",
+    "start_utc": "2026-12-29T17:56:57Z",
+    "end_utc": "2026-12-29T17:59:49Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s09376_09538",
+    "start_utc": "2026-12-29T17:57:31Z",
+    "end_utc": "2026-12-29T18:00:15Z",
+    "exit_code": 0
+   },
+   {
+    "name": "s09538_09700",
+    "start_utc": "2026-12-29T17:57:59Z",
+    "end_utc": "2026-12-29T18:01:26Z",
+    "exit_code": 0
+   }
+  ],
+  "sim_verdict": "PASS",
+  "git": {
+   "inputs_dirty": false,
+   "parent": "69566fa2d6f3d077be4ebf5d5b3fa8c26dc3b340"
+  }
+ },
+ "correctness": {
+  "oracle": "scripts/opv_decode.py judge() with the legality model scripts/rvv_opv.py (checked against the pinned binutils)",
+  "tolerances": "exact_bitwise",
+  "atol": 0.0,
+  "rtol": 0.0,
+  "norm_error": 0.0,
+  "nan_inf_count": 0,
+  "failing_elements": 0,
+  "verdict": "PASS",
+  "outcomes": {
+   "OK": 9700
+  },
+  "checksums": {
+   "dump_sha256": "d74f0dc756e3062cc21dd575db8ff14276a1a8350eba8c40c866303c058bef27",
+   "log_sha256": "2664a3c31d69c71009a36073b4cd1661f3673d8fbf5d18e2b6a5066c4c0fb579"
+  },
+  "vlenb_check": {
+   "expected": 16,
+   "observed": 16
+  },
+  "rtl_assertions": []
+ },
+ "measurements": {
+  "cycles": 30484120,
+  "duration_s": 10773.7,
+  "clock_hz": null,
+  "gflops": null,
+  "bandwidth_gbps": null,
+  "counters": {
+   "spm_reads": 0,
+   "spm_writes": 0,
+   "spm_bridge_ops": 0,
+   "spm_lsq_ops": 0
+  },
+  "repetition_index": 0,
+  "roi": "whole program, summed over the launches"
+ },
+ "artifacts": [
+  {
+   "path": "bl.assertions.log",
+   "sha256": "c415c3993cf23eb275ac43d85189eaf1be5ba92261a3326e625c66c60247534b",
+   "kind": "assertion_log",
+   "description": "RTL assertion summary"
+  },
+  {
+   "path": "bl.coverage.txt",
+   "sha256": "ba396c595ef9d929a675172a18ce0d73ae5079cc058f3c0593df8e1d1922c737",
+   "kind": "coverage_log",
+   "description": "outcomes per kind of word, kill and privilege"
+  },
+  {
+   "path": "bl.log",
+   "sha256": "2664a3c31d69c71009a36073b4cd1661f3673d8fbf5d18e2b6a5066c4c0fb579",
+   "kind": "sim_log",
+   "description": "simulator stdout/stderr of every launch"
+  },
+  {
+   "path": "bl.verdict.json",
+   "sha256": "445699b8f62bc09376b0fcd3a5a1b2446a3d73a40369084e79e809c2b3221fdb",
+   "kind": "oracle_verdict",
+   "description": "host verdict and every case that is not OK"
+  },
+  {
+   "path": "bl.dumps.gz",
+   "sha256": "d74f0dc756e3062cc21dd575db8ff14276a1a8350eba8c40c866303c058bef27",
+   "kind": "result_dump",
+   "description": "result buffers of every launch, back to back, gzip"
+  }
+ ],
+ "blockers": []
+}

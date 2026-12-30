@@ -219,6 +219,8 @@ class OviWrapperWrapper(implicit p: Parameters) extends BoomModule // Yeah...
   io.req.ready := req_queue.io.count <= (req_queue.num_entries - 3).U
   assert(!(req_queue.io.enq.valid && !req_queue.io.enq.ready),
          "OviReqQueue overflow")
+  assert(!(io.req.valid && (io.req.bits.uop.exception || RvvOpvLegal.reserved(io.req.bits.uop.inst))),
+         "a reserved or excepting instruction was issued to the vector unit")
 
   req_queue.io.rob_pnr_idx  := io.core.rob_pnr_idx
   req_queue.io.rob_head_idx := io.core.rob_head_idx

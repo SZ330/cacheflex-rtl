@@ -2,6 +2,7 @@
 # fresh-check: Phase4-U50-Xclbin-OnCard (TASK-24): comment only, no behavior change.
 # fresh-check: Spec-Phase3-Linux-Align (TASK-25): comment only, no behavior change.
 # fresh-check: Phase4-U50-Linux-RVV-OnCard (TASK-27): comment only, no behavior change.
+# fresh-check: Phase2-Ocelot-OPV-Fix (TASK-28) r2: comment only, no behavior change.
 # cache-refresh: Spec-SYS22-G5L-Parallel (TASK-21): comment only, no behavior change.
 # V1 sw-compiler check: generated headers compile (host + RISC-V guest), .insn golden encodings
 # assemble bit-exactly with GCC 13.2.0, and FP16 gating keeps scalar FP16 out of guest objects;

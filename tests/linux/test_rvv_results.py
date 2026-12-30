@@ -16,6 +16,7 @@ RESULTS = ROOT / "results/phase4/u50-linux-rvv/rtl_sim"
 RECEIPTS = sorted(RESULTS.glob("*/receipt.json"))
 REG = json.loads((ROOT / "contracts/interface_registry.json").read_text())
 SCHEMA = json.loads((ROOT / "contracts/generated/result_receipt.schema.json").read_text())
+FIXED_RTL = ROOT / "results/phase2"
 CORE = "linux/patches/linux/0001-riscv-cacheflex-core.patch"
 # assert(!idle_cycles(13), "Pipeline has hung.") of BOOM's core.scala: 8192 cycles without a commit; the log has only the place
 WATCHDOG = "%Error: BoomCore.sv:1642: Assertion failed"
@@ -55,8 +56,9 @@ def test_context_switch_run_is_of_this_kernel(path):
 
 @pytest.mark.parametrize("vlen", [128, 256, 512])
 def test_a_user_program_can_still_stall_the_core(vlen):
-    """The erratum that is left with the fixed kernel: the same program with a legal vector word at the same place passes.
-    When the RTL decodes reserved OP-V words as illegal, the red run has to become a pass and this test has to change"""
+    """The erratum that is left with the fixed kernel on the RTL of every U50 bitstream so far: the same program with a legal
+    vector word at the same place passes.  On RTL that decodes reserved OP-V words as illegal the red run passes too: see
+    test_the_fixed_rtl_restores_the_vector_state_after_a_wrong_path"""
     def run(name):
         path = RESULTS / ("vctx_%s_vlen%d" % (name, vlen)) / "receipt.json"
         return load(path), (path.parent / "vctx.log").read_text(errors="replace")
@@ -67,6 +69,25 @@ def test_a_user_program_can_still_stall_the_core(vlen):
     assert (red["workload"]["user_wrong_path_word"], control["workload"]["user_wrong_path_word"]) == ("0x069300d7", "0x02840457")
     assert red["status"] == "FAIL" and WATCHDOG in red_log
     assert control["status"] == "PASS" and "Assertion failed" not in control_log
+
+
+@pytest.mark.parametrize("vlen", [128, 256, 512, 1024, 2048])
+@pytest.mark.parametrize("name", ["user_reserved_word", "user_legal_word", "wrongpath_shipped"])
+def test_the_fixed_rtl_restores_the_vector_state_after_a_wrong_path(name, vlen):
+    """The same programs on the RTL of decision log R17, the unpatched kernel included: no stall, no wrong register or CSR"""
+    path = FIXED_RTL / ("opv_kernel_restore/vctx_%s_vlen%d" % (name, vlen)) / "receipt.json"
+    rec, log = load(path), (path.parent / "vctx.log").read_text(errors="replace")
+    assert not minischema.errors(SCHEMA, rec)
+    assert not validate_receipt(rec, REG, base_dir=str(path.parent), expected_environment="rtl_sim")
+    assert rec["status"] == "PASS" and rec["execution"]["rtl_errors"] == 0 and "Assertion failed" not in log
+    assert rec["vector"]["VLEN_bits"] == vlen
+    simulator = load(FIXED_RTL / ("opv_decode/vlen_%d" % vlen) / "cf_off.json")["workload"]["simulator_sha256"]
+    assert rec["tools"]["simulator_sha256"] == simulator, "not the simulator of the OP-V decode regression"
+    if vlen <= 512:
+        old = load(RESULTS / ("vctx_%s_vlen%d" % (name, vlen)) / "receipt.json")
+        assert old["source_revisions"]["ocelot"] != rec["source_revisions"]["ocelot"]
+        same = ("kernel_code_sha256", "trap_entry_clears", "phases", "user_wrong_path_word")
+        assert {k: old["workload"].get(k) for k in same} == {k: rec["workload"].get(k) for k in same}
 
 
 @pytest.mark.parametrize("vlen", [128, 256, 512])

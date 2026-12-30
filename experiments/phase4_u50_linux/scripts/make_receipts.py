@@ -8,9 +8,9 @@
 vctx: a run of vctx/run.py, the kernel's cf_vsave/cf_vrestore in a bare-metal S-mode scheduler.
 rvvops: a run of rvvops/build.sh's image by vctx/run.py --name rvvops, the vector operations of LNX-T10 without Linux.
 boot: a boot by run_rvv_boot.py of an image of linux/rvv/build_rvv_guest.py.
-All go to results/phase4/u50-linux-rvv/rtl_sim/KIND_NAME_vlenN/ (receipt.json, run.json, logs).  They are simulations: they say
-nothing about the card, whose tests U50-LNX-01..05 have receipts of their own.  Exit status 0: the receipt is valid, whatever
-its status; the status is printed.
+All go to results/phase4/u50-linux-rvv/rtl_sim/KIND_NAME_vlenN/ (receipt.json, run.json, logs), or to the same directory below
+--out DIR.  They are simulations: they say nothing about the card, whose tests U50-LNX-01..05 have receipts of their own.  Exit
+status 0: the receipt is valid, whatever its status; the status is printed.
 """
 import argparse
 import datetime
@@ -90,8 +90,8 @@ def add_rtl_logs(arc, text, res, counters, cases):
 
 
 class Archive:
-    def __init__(self, name):
-        self.dir, self.artifacts = OUT / name, []
+    def __init__(self, out, name):
+        self.dir, self.artifacts = out / name, []
         if self.dir.exists():
             shutil.rmtree(self.dir)
         self.dir.mkdir(parents=True)
@@ -189,7 +189,7 @@ def bare_metal(a, kind, about, oracle, description, more):
     res, counters = harness(text)
     prov = simulator(a.sims, a.vlen, run["simulator_sha256"])
     extra = more(run, text)
-    arc = Archive("%s_%s_vlen%d" % (kind, a.name, a.vlen))
+    arc = Archive(a.out, "%s_%s_vlen%d" % (kind, a.name, a.vlen))
     arc.add(kind + ".log", log, "sim_log", "output of the program and of the simulator")
     arc.add("run.json", (a.run / "run.json").read_bytes(), "run_record", "command line, hashes and verdict")
     add_rtl_logs(arc, text, res, counters, re.findall(r"^\[%s\][^\n]*|^\[p1\] %s:[^\n]*" % (kind, kind), text, re.M))
@@ -275,7 +275,7 @@ def boot(a):
         problems.append("mailbox: state %s, exit code %s" % (mailbox["state"], mailbox["exit_code"]))
     if (how == "rtl" and not ended) or res["rtl_errors"] != "0":
         problems.append("simulator: verdict %s, %s RTL assertions" % (res["verdict"], res["rtl_errors"]))
-    arc = Archive("linux_%s_vlen%d" % (a.name, a.vlen))
+    arc = Archive(a.out, "linux_%s_vlen%d" % (a.name, a.vlen))
     arc.add("console.log.gz", console, "boot_log", "the whole console")
     if how == "mailbox":
         arc.add("mailbox.bin.gz", dump, "mailbox_dump", "the start of the mailbox at the end of the run")
@@ -323,8 +323,9 @@ def boot(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sims", required=True)
-    ap.add_argument("--vlen", type=int, required=True, choices=(128, 256, 512))
+    ap.add_argument("--vlen", type=int, required=True, choices=sorted(PROFILE))
     ap.add_argument("--name", required=True)
+    ap.add_argument("--out", type=lambda p: pathlib.Path(p).resolve(), default=OUT, help="directory of the receipts, in this tree")
     ap.add_argument("--note", help="what a reader has to know about this run")
     sub = ap.add_subparsers(dest="what", required=True)
     sub.add_parser("vctx").add_argument("run", type=pathlib.Path)
