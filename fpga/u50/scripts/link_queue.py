@@ -19,6 +19,8 @@ ROOT/header.md, notes.md: text above and below the table of OUT/STATUS.md; ROOT/
 
 FPGA jobs of this user that the queue did not start count toward max_jobs, are never killed, and a profile that one of them builds
 is not started.  A failed job is recorded with its reason and is not repeated.  Nothing is deleted here.
+Every stage starts in the order of the queue (VERIFICATION_SPEC section 1: 128 -> 256 -> 512, BL before CF in each stage), so an
+out-of-context build waits until the one before it is through synthesis: the faster one would else be placed first.
 """
 import fcntl
 import json
@@ -260,6 +262,12 @@ class Queue:
         return rc
 
     # ------------------------------------------------------------------------------------------ driver
+    def synthesized(self, pid: str) -> bool:
+        """has the out-of-context build of this profile left synthesis, or ended"""
+        steps = self.root / "work" / pid / "cf_u50_soc" / "{}{}".format(*PROFILES[pid]) / "steps.json"
+        return self.load(pid, "ooc").get("state") in ENDED or (
+            steps.is_file() and any(x["step"] == "synth" for x in json.loads(steps.read_text())))
+
     def foreign(self) -> dict:
         ours = {self.load(p, k).get("pid") for p in PROFILES for k in ("link", "adopt", "ooc")} - {None}
         return foreign_jobs(processes(), ours, (self.root, self.out / "links"))
@@ -319,9 +327,11 @@ class Queue:
                     tell(pid, f"FOREIGN-ENDED {pid}: pid {other} is gone")
                     queue.insert(0, ["adopt", pid])
             busy = len(kids) + len(ext)
-            for kind, pid in queue:
+            for i, (kind, pid) in enumerate(queue):
                 if self.load(pid, kind):
                     continue            # running or ended; an ended job is never repeated here
+                if kind == "ooc" and not all(self.synthesized(p) for k, p in queue[:i] if k == "ooc"):
+                    continue
                 if other := [k for k, c in ext.items() if builds(c, pid)]:
                     tell((kind, pid), f"FOREIGN {pid}: pid {other} builds this profile, not started")
                     continue

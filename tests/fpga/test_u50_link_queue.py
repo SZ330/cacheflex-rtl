@@ -153,6 +153,22 @@ def test_jobs_of_others_count_and_their_profile_is_left_to_them(queue, monkeypat
     assert f"FOREIGN {BL}: pid [4711]" in (queue.root / "events.log").read_text()
 
 
+def test_an_out_of_context_build_is_not_placed_before_the_one_ahead_of_it(queue, monkeypatch):
+    """each stage starts in the order of the queue: the next synthesis waits for the end of the one before, whichever is faster"""
+    jobs = [["ooc", BL], ["ooc", CF], ["link", CF]]
+    assert _drive(queue, monkeypatch, jobs, {}) == [("ooc", BL), ("link", CF)]
+    queue.save(BL, "ooc", state="building")
+    steps = queue.root / "work" / BL / "cf_u50_soc/bl128/steps.json"
+    steps.parent.mkdir(parents=True)
+    steps.write_text("[]")
+    assert _drive(queue, monkeypatch, jobs, {}) == [("link", CF)]
+    steps.write_text(json.dumps([{"step": "synth", "ok": True}]))
+    assert _drive(queue, monkeypatch, jobs, {}) == [("ooc", CF), ("link", CF)]
+    steps.unlink()
+    queue.save(BL, "ooc", state="failed")
+    assert _drive(queue, monkeypatch, jobs, {}) == [("ooc", CF), ("link", CF)]
+
+
 def test_nothing_starts_when_the_disk_or_a_hold_forbids_it(queue, monkeypatch):
     (queue.root / "HOLD").write_text("")
     assert _drive(queue, monkeypatch, ALL, {}) == []
