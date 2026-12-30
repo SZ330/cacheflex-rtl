@@ -862,13 +862,17 @@ int u50_reset(u50_device_t *d, unsigned mode) {
 }
 
 /* ---------------- console capture (HREG-12, HOST-LNX-01) ---------------- */
-static void console_line(u50_device_t *d, u50_run_info_t *ri, const char *line) {
-    if (strstr(line, U50_KERNEL_BANNER)) ri->kernel_banner_seen = 1;
-    if (d->guest.pid1_marker[0] && strstr(line, d->guest.pid1_marker)) {
-        if (!ri->pid1_seen) u50_logf(d, "{\"ev\":\"pid1_ready\"}");
+static void console_scan_line(u50_device_t *d, u50_run_info_t *ri) {
+    const u50_console_t *c = &d->con;
+    if (!ri->kernel_banner_seen && memmem(c->line, c->line_len, U50_KERNEL_BANNER, sizeof(U50_KERNEL_BANNER) - 1))
+        ri->kernel_banner_seen = 1;
+    const char *marker = d->guest.pid1_marker;
+    if (!ri->pid1_seen && marker[0] && memmem(c->line, c->line_len, marker, strlen(marker))) {
+        u50_logf(d, "{\"ev\":\"pid1_ready\"}");
         ri->pid1_seen = 1;
     }
-    if (strstr(line, U50_PANIC_MARKER)) ri->panic_seen = 1;
+    if (!ri->panic_seen && memmem(c->line, c->line_len, U50_PANIC_MARKER, sizeof(U50_PANIC_MARKER) - 1))
+        ri->panic_seen = 1;
 }
 
 static void console_append(u50_device_t *d, u50_run_info_t *ri, const char *s, size_t n) {
@@ -891,14 +895,21 @@ static void console_append(u50_device_t *d, u50_run_info_t *ri, const char *s, s
         }
     }
     for (size_t i = 0; i < n; i++) {
-        if (s[i] == '\n' || c->line_len == sizeof(c->line) - 1) {
-            c->line[c->line_len] = 0;
-            console_line(d, ri, c->line);
+        if (s[i] == '\n') {
+            console_scan_line(d, ri);
             c->line_len = 0;
-            if (s[i] == '\n') continue;
+            continue;
+        }
+        if (c->line_len == sizeof(c->line)) {
+            console_scan_line(d, ri);
+            /* Keep enough bytes to match any marker straddling the buffer boundary. */
+            size_t keep = sizeof(d->guest.pid1_marker) - 1;
+            memmove(c->line, c->line + c->line_len - keep, keep);
+            c->line_len = keep;
         }
         c->line[c->line_len++] = s[i];
     }
+    if (c->line_len) console_scan_line(d, ri);
     ri->console_bytes += n;
 }
 
@@ -914,10 +925,14 @@ static int console_poll(u50_device_t *d, u50_run_info_t *ri) {
     int guest_uses_tail = (d->backend != U50_BACKEND_MOCK) && (tail > head);
     uint64_t produced = guest_uses_tail ? tail : head;
     u50_console_t *c = &d->con;
-    if (produced < c->cursor) c->cursor = produced; /* ring reset by the guest */
+    if (produced < c->cursor) { /* ring reset by the guest */
+        c->cursor = produced;
+        c->line_len = 0;
+    }
     if (produced - c->cursor > U50_LOG_RING_BYTES) {
         ri->console_dropped += produced - c->cursor - U50_LOG_RING_BYTES;
         c->cursor = produced - U50_LOG_RING_BYTES;
+        c->line_len = 0;
     }
     if (produced == c->cursor) return U50_OK;
     while (c->cursor < produced) {
@@ -1322,7 +1337,10 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
         }
         d->ops->wait_us(d->ctx, o.poll_us);
     }
-    if (!d->lost) console_poll(d, &ri);
+    if (!d->lost) {
+        console_poll(d, &ri);
+        if (d->con.line_len) console_scan_line(d, &ri);
+    }
     if (o.handoff) u50_handoff_finish(o.handoff, &ho_io);
     ri.duration_s = (double)(u50_now_ns() - t0) / 1e9;
     if (d->lost) {

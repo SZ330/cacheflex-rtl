@@ -1065,6 +1065,64 @@ static void t_receipt_policy(void) {
     }
 }
 
+static void t_console_nul_bytes(void) {
+    static const char ready[] = "\0Linux version mock\ninit:\0CACHEFLEX_PID1_READY\r\n";
+    static const char interrupted[] = "CACHEFLEX_PID1_\0READY\n";
+    static const char panic_nul[] = "\0Linux version mock\n\0Kernel panic";
+    static const char marker[] = "CACHEFLEX_PID1_READY";
+    char long_line[1020 + sizeof(marker) - 1];
+    memset(long_line, 'x', sizeof(long_line));
+    /* Place the marker across the 1024-byte line buffer boundary, without a final newline. */
+    long_line[1019] = '\0';
+    memcpy(long_line + 1020, marker, sizeof(marker) - 1);
+    const struct {
+        const char *bytes;
+        size_t len;
+        int banner, pid1, panic, halt, then_hang;
+        int want_rc;
+        const char *want_rec;
+    } cases[] = {
+        {ready, sizeof(ready) - 1, 1, 1, 0, 1, 1, U50_OK, "halt_quiesced"},
+        {interrupted, sizeof(interrupted) - 1, 0, 0, 0, 0, 0, U50_OK, ""},
+        {long_line, sizeof(long_line), 0, 1, 0, 1, 1, U50_OK, "halt_quiesced"},
+        {panic_nul, sizeof(panic_nul) - 1, 1, 0, 1, 0, 1, U50_E_PANIC, "halt_quiesced"},
+    };
+    u50_device_t *d = open_dev("mock:clock_mhz=1");
+    if (!d) return;
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/console-bytes", g_tmp);
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        uint8_t img[U50_PAGE_BYTES];
+        mg_image(img, U50_MG_OP_CONSOLE, cases[i].then_hang ? U50_MG_F_THEN_HANG : 0,
+                 0, 0, 0, 0, 0, 0, cases[i].len);
+        u50_wr32le(img + 56, U50_MG_HEADER_BYTES);
+        memcpy(img + U50_MG_HEADER_BYTES, cases[i].bytes, cases[i].len);
+        CHECK_RC(u50_load_raw(d, IMG_GPA, img, sizeof(img), IMG_GPA), U50_OK);
+
+        u50_run_opts_t o;
+        u50_run_opts_init(&o);
+        o.timeout_ms = 500;
+        o.poll_us = 400; /* The mock publishes eight console bytes per poll at 1 MHz. */
+        o.halt_after_pid1 = cases[i].halt;
+        o.console_path = path;
+        CHECK_RC(u50_run_ex(d, &o), cases[i].want_rc);
+        const u50_run_info_t *ri = u50_last_run(d);
+        CHECK(ri->kernel_banner_seen == cases[i].banner);
+        CHECK(ri->pid1_seen == cases[i].pid1);
+        CHECK(ri->panic_seen == cases[i].panic);
+        CHECK(strcmp(ri->recovery, cases[i].want_rec) == 0);
+        CHECK(ri->console_bytes == cases[i].len && ri->console_dropped == 0);
+
+        uint8_t *actual = NULL;
+        size_t len = 0;
+        CHECK_RC(u50_read_file(path, &actual, &len), U50_OK);
+        CHECK(actual && len == cases[i].len && memcmp(actual, cases[i].bytes, len) == 0);
+        free(actual);
+    }
+    u50_close(d);
+}
+
 static void t_heartbeat_stall(void) {
     /* (a) Default stall window is U50_DEFAULT_HEARTBEAT_STALL_MS (120000 ms). */
     u50_run_opts_t o;
@@ -1155,6 +1213,7 @@ static const test_t g_tests[] = {
     {"json_sha_crc", t_json_sha_crc},
     {"manifest", t_manifest},
     {"receipt_policy", t_receipt_policy},
+    {"console_nul_bytes", t_console_nul_bytes},
     {"heartbeat_stall", t_heartbeat_stall},
 };
 

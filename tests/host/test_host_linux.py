@@ -266,3 +266,83 @@ def test_lnx_heartbeat_stall_recovers(tmp_path):
                tmp_path=r2_dir, expect=2).r
     assert r2["host"]["outcome"] == "OK" and r2["host"]["run"]["console"]["pid1_seen"]
 
+
+def test_lnx_console_embedded_nul_markers_and_raw_fidelity(tmp_path):
+    """HOST-LNX-01..02 / HREG-12: embedded NULs never truncate marker scan and preserve raw bytes."""
+    sel = "mock:vlen=512,mode=cf,clock_mhz=1"
+
+    cases = [
+        (
+            "nul_ready",
+            b"\0Linux version mock\ninit:\0" + h.PID1_MARKER.encode() + b"\r\n",
+            h.MG_ENABLE_SPM | h.MG_THEN_HANG,
+            ("--halt-after-pid1",),
+            2,
+            "OK",
+            True,
+            True,
+            False,
+            "halt_quiesced",
+        ),
+        (
+            "nul_inside_marker",
+            b"\0Linux version mock\nCACHEFLEX_PID1_\0READY\n",
+            h.MG_ENABLE_SPM,
+            (),
+            1,
+            "HANG",
+            True,
+            False,
+            False,
+            None,
+        ),
+        (
+            "nul_long_unterminated",
+            b"x" * 1019 + b"\0" + h.PID1_MARKER.encode(),
+            h.MG_ENABLE_SPM | h.MG_THEN_HANG,
+            ("--halt-after-pid1",),
+            2,
+            "OK",
+            False,
+            True,
+            False,
+            "halt_quiesced",
+        ),
+        (
+            "nul_panic_unterminated",
+            b"\0Linux version mock\n\0Kernel panic",
+            h.MG_THEN_HANG,
+            (),
+            1,
+            "PANIC",
+            True,
+            False,
+            True,
+            "soft_reset_ok",
+        ),
+    ]
+
+    for (name, raw, flags, extra, expect, outcome,
+         banner_seen, pid1_seen, panic_seen, recovery) in cases:
+        sub = tmp_path / name
+        sub.mkdir()
+        b = h.make_linux_bundle(sub / name, console=raw, flags=flags)
+        r, con = run_linux(sub, b, sel, *extra, expect=expect)
+        run = r["host"]["run"]
+        con_info = run["console"]
+        assert r["host"]["outcome"] == outcome, (name, r["host"])
+        assert con_info["kernel_banner_seen"] is banner_seen, (name, con_info)
+        assert con_info["pid1_seen"] is pid1_seen, (name, con_info)
+        assert con_info["panic_seen"] is panic_seen, (name, con_info)
+        assert con_info["dropped"] == 0, (name, con_info)
+        assert con.read_bytes() == raw, (name, con.read_bytes())
+        assert con_info["bytes"] == len(raw), (name, con_info)
+        assert any(a["kind"] == "boot_log" and a["sha256"] == h.sha256(raw)
+                   for a in r["artifacts"]), (name, r["artifacts"])
+        if recovery is not None:
+            assert run["recovery"] == recovery, (name, run)
+        if name == "nul_inside_marker":
+            assert "PID-1" in r["host"]["error"], r["host"]
+        if name == "nul_panic_unterminated":
+            assert r["status"] == "FAIL" and r["correctness"]["verdict"] == "FAIL"
+
