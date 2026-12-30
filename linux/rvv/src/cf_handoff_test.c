@@ -2,10 +2,11 @@
  * LNX-T13 - host <-> Linux guest handoff through the reserved HOST_SHARED region (OS_LINUX_SPEC.md section 3,
  * ISA_ABI_SPEC.md section 5).  The host's side is `u50-run --handoff N`; layout and protocol: host/include/u50_handoff.h.
  *
- *   cf_handoff_test [--wait SECONDS] [--skip N]
+ *   cf_handoff_test [--wait SECONDS] [--skip N] [--spm]
  *
  * --wait  how long to wait for each step of the host (default 120)
  * --skip  negative control: the module leaves out the discard (1) or the clean (2) of the data; the exchange must then fail
+ * --spm   keep a /dev/cacheflex allocation across the exchange and verify its contents after each DMA round
  *
  * The program needs no vector unit.  It loads the test-only module cf_hostshm.ko itself and removes it at the end.
  */
@@ -23,6 +24,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "cacheflex.h"
 #include "cacheflex_memmap.h"
 #include "cf_hostshm_uapi.h"
 #include "cf_lnx.h"
@@ -293,11 +295,22 @@ static int exchange(uint32_t round, uint32_t rounds, uint8_t *old, uint8_t *buf)
 	return r ? r : r2;
 }
 
-static void test_exchange(void)
+static int check_spm_pattern(cf_spm_handle_t spm, const uint8_t pattern[U50_HO_LINE], uint32_t round)
+{
+	_Alignas(U50_HO_LINE) uint8_t actual[U50_HO_LINE] = { 0 };
+	int r = cf_spm_copy_out(actual, spm, 0, sizeof(actual));
+
+	return cfl_check(T, "spm_pattern", !r && !memcmp(actual, pattern, sizeof(actual)), "round=%u rc=%d", round, r)
+		? 0 : -EIO;
+}
+
+static void test_exchange(int use_spm)
 {
 	uint8_t before[U50_HO_GUARDS][32] = { { 0 } }, after[U50_HO_GUARDS][32] = { { 1 } };
 	uint8_t *old = malloc(U50_HO_WINDOW), *buf = malloc(U50_HO_WINDOW);
-	uint32_t round = 0, rounds = 0;
+	_Alignas(U50_HO_LINE) uint8_t pattern[U50_HO_LINE];
+	cf_spm_handle_t spm = CF_SPM_HANDLE_INVALID;
+	uint32_t round, done = 0, rounds = 0;
 	u50_ho_block_t b;
 	int r = old && buf ? await(U50_HO_READY, 0, &b) : -ENOMEM, g0, g1;
 
@@ -307,17 +320,43 @@ static void test_exchange(void)
 			r = -EPROTO;
 	}
 	if (!cfl_check(T, "host_ready", !r, "rc=%d rounds=%u waited_at_most_s=%u", r, rounds, wait_s))
-		return;
+		goto out;
+	if (use_spm) {
+		for (size_t i = 0; i < sizeof(pattern); i++)
+			pattern[i] = (uint8_t)(0xa5 ^ i);
+		r = cf_spm_alloc(sizeof(pattern), 0, &spm);
+		cfl_check(T, "spm_alloc", !r, "rc=%d", r);
+		if (!r) {
+			r = cf_spm_copy_in(spm, 0, pattern, sizeof(pattern));
+			cfl_check(T, "spm_write", !r, "rc=%d", r);
+		}
+		if (!r)
+			r = check_spm_pattern(spm, pattern, 0);
+	}
 	g0 = guards(before);
-	for (round = 1; !r && round <= rounds; round++)
+	for (round = 1; !r && round <= rounds; round++) {
 		r = exchange(round, rounds, old, buf);
+		if (!r && use_spm)
+			r = check_spm_pattern(spm, pattern, round);
+		if (!r)
+			done = round;
+	}
 	g1 = guards(after);
 	cfl_check(T, "guard_pages", !g0 && !g1 && !memcmp(before, after, sizeof(before)), "pages=%u rc=%d/%d", U50_HO_GUARDS, g0,
 		  g1);
-	round--;
+	if (spm != CF_SPM_HANDLE_INVALID) {
+		int release = cf_spm_release(spm, 0);
+
+		cfl_check(T, "spm_release", !release, "rc=%d", release);
+		if (!r)
+			r = release;
+	}
+	if (use_spm)
+		cf_dev_close();
 	/* the host stops waiting at once in both cases */
-	g0 = publish(r ? U50_HO_GUEST_FAIL : U50_HO_BYE, round, rounds, 0, NULL, NULL);
-	cfl_check(T, "rounds", !r && !g0 && round == rounds, "done=%u of %u rc=%d bye=%d", r ? round - 1 : round, rounds, r, g0);
+	g0 = publish(r ? U50_HO_GUEST_FAIL : U50_HO_BYE, done < rounds ? done + 1 : done, rounds, 0, NULL, NULL);
+	cfl_check(T, "rounds", !r && !g0 && done == rounds, "done=%u of %u rc=%d bye=%d", done, rounds, r, g0);
+out:
 	free(old);
 	free(buf);
 }
@@ -336,23 +375,27 @@ static void test_unload(void)
 int main(int argc, char **argv)
 {
 	unsigned skip = 0;
-	int i;
+	int i, use_spm = 0;
 
-	for (i = 1; i + 1 < argc; i += 2) {
-		if (!strcmp(argv[i], "--wait"))
-			wait_s = strtoul(argv[i + 1], NULL, 0);
+	for (i = 1; i < argc; i++) {
+		if (!strcmp(argv[i], "--spm"))
+			use_spm = 1;
+		else if (i + 1 == argc)
+			break;
+		else if (!strcmp(argv[i], "--wait"))
+			wait_s = strtoul(argv[++i], NULL, 0);
 		else if (!strcmp(argv[i], "--skip"))
-			skip = strtoul(argv[i + 1], NULL, 0);
+			skip = strtoul(argv[++i], NULL, 0);
 		else
 			break;
 	}
 	if (i != argc) {
-		fprintf(stderr, "usage: %s [--wait SECONDS] [--skip 1|2|3]\n", argv[0]);
+		fprintf(stderr, "usage: %s [--wait SECONDS] [--skip 1|2|3] [--spm]\n", argv[0]);
 		return 64;
 	}
 	if (test_module(skip)) {
 		test_isolation();
-		test_exchange();
+		test_exchange(use_spm);
 		test_unload();
 	}
 	return cfl_result(T);

@@ -112,12 +112,14 @@ elif "/linux/" in opt("--manifest"):          # no host oracle: BLOCKED even whe
     sys.path.insert(0, %r)
     import linux_boot_console as boots
     prof, mode, tests = os.path.basename(opt("--manifest")).split(".")[:3]
-    text = boots.console(mode, tests, next(v for v in (2048, 1024, 512, 256, 128) if prof.endswith(str(v))), rules.get("fail"))
+    vlen = next(v for v in (2048, 1024, 512, 256, 128) if prof.endswith(str(v)))
+    text = boots.console(mode, tests, vlen, fail=rules.get("fail"), without=rules.get("without", ()))
     for old, new in rules.get("console", {}).items():
         text = text.replace(old, new)
     open(opt("--console-out"), "w").write(text)
     r["status"], code = "BLOCKED", 2
-    r["measurements"]["counters"]["spm_reads"] = 510 if mode == "linux_cf_enabled" and tests != "handoff" else 0
+    r["measurements"]["counters"]["spm_reads"] = 510 if mode == "linux_cf_enabled" else 0
+    r["measurements"]["counters"]["spm_writes"] = 1 if mode == "linux_cf_enabled" else 0
     if "--handoff" in a:
         r["host"]["handoff"] = {"verdict": "PASS", "detail": "", "rounds_done": int(opt("--handoff"))}
     if tests in ("panic", "hang"):            # u50-run stops such a guest, keeps the evidence and resets it (CARD-LNX-01)
@@ -658,7 +660,8 @@ def test_lnx_t14_boots_cold_warm_and_after_a_panic_and_a_hang(card):
     ("U50-LNX-02", "bl", {"fail": "lnx_sys"}, "lnx_sys"),
     ("U50-LNX-03", "bl", {"fail": "uapi"}, "uapi"),
     ("U50-LNX-03", "cf", {"fail": "dev"}, "dev"),
-    ("U50-LNX-03", "cf", {"change": {"linux_cf_enabled": {"measurements.counters.spm_reads": 0}}}, "counted 0"),
+    ("U50-LNX-03", "cf", {"change": {"linux_cf_enabled": {
+        "measurements.counters.spm_reads": 0, "measurements.counters.spm_writes": 0}}}, "counted 0"),
     ("U50-LNX-04", "bl", {"fail": "kern_bl"}, "kern_bl"),
     ("U50-LNX-04", "cf", {"fail": "kern_cf"}, "kern_cf"),
     ("U50-LNX-04", "cf", {"fail": "spm_ctx"}, "spm_ctx"),
@@ -680,7 +683,10 @@ def test_lnx_t14_boots_cold_warm_and_after_a_panic_and_a_hang(card):
     ("LNX-T13", "bl", {"change": {"--handoff": {"host.handoff": None}}}, "host's side of the exchange: None"),
     ("LNX-T13", "bl", {"change": {"--handoff": {"host.handoff.verdict": "FAIL"}}}, "host's side of the exchange: FAIL"),
     ("LNX-T13", "cf", {"change": {"linux_cf_disabled.handoff": {"host.handoff.rounds_done": 7}}}, "PASS, 7 of 8 rounds"),
-    ("LNX-T13", "cf", {"change": {"linux_cf_enabled.handoff": {"measurements.counters.spm_reads": 1}}}, "linux_cf_enabled run counted 1"),
+    ("LNX-T13", "cf", {"change": {"linux_cf_disabled.handoff": {"measurements.counters.spm_reads": 1}}}, "linux_cf_disabled run counted 1"),
+    ("LNX-T13", "cf", {"change": {"linux_cf_enabled.handoff": {"measurements.counters.spm_writes": 0}}}, "requires SPM reads and writes"),
+    ("LNX-T13", "cf", {"without": ["spm_pattern"]}, "SPM pattern check before DMA and after every round"),
+    ("LNX-T13", "cf", {"without": ["handoff_unload"]}, "handoff_unload did not run"),
 ])
 def test_a_linux_boot_that_falls_short_fails(card, tid, mode, rules, why):
     tests = ",".join((tid,) + plan.T[tid]["needs"])
@@ -717,7 +723,9 @@ def test_lnx_t13_exchanges_data_in_every_boot_mode_without_user_rvv(card):
     for mode, s in steps.items():
         assert s["command"][s["command"].index("--handoff") + 1] == "8" and s["linux"]["programs"]["handoff"] == "passed", mode
         assert [c for c, on in s["linux"]["categories"].items() if on] == ["kernel_banner", "PID1", "LINUX_SCALAR_ONLY"], mode
-    assert all(not s["user_rvv"] and not s["uses_spm"] for s in plan.T["LNX-T13"]["steps"])
+    for s in plan.T["LNX-T13"]["steps"]:
+        assert not s["user_rvv"]
+        assert s["uses_spm"] == (s["boot_mode"] == "linux_cf_enabled")
     assert {c for c, on in card.data["linux"]["128"]["categories"].items() if on} == {"kernel_banner", "PID1", "LINUX_SCALAR_ONLY"}
 
 

@@ -873,7 +873,10 @@ static void console_line(u50_device_t *d, u50_run_info_t *ri, const char *line) 
 
 static void console_append(u50_device_t *d, u50_run_info_t *ri, const char *s, size_t n) {
     u50_console_t *c = &d->con;
-    if (c->out) fwrite(s, 1, n, c->out);
+    if (c->out) {
+        fwrite(s, 1, n, c->out);
+        fflush(c->out);
+    }
     if (c->len + n <= U50_CONSOLE_MAX) {
         if (c->len + n + 1 > c->cap) {
             size_t cap = c->cap ? c->cap : 4096;
@@ -1217,7 +1220,7 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
     cf_counter_snapshot_t cnt_before;
     int have_cnt_before = 0;
     memset(&cnt_before, 0, sizeof(cnt_before));
-    if (d->backend != U50_BACKEND_MOCK && (d->caps.capabilities & CF_HREG_CAP_COUNTERS) &&
+    if ((d->backend != U50_BACKEND_MOCK || is_linux(d)) && (d->caps.capabilities & CF_HREG_CAP_COUNTERS) &&
         u50_get_counters(d, &cnt_before) == U50_OK)
         have_cnt_before = 1;
     if ((rc = u50_reg_wr(d, CF_HREG_CONTROL, CF_HREG_CONTROL_START)) || (rc = read_status(d, &st)) ||
@@ -1230,6 +1233,7 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
         return finish(d, &ri, U50_E_START_REJECTED);
     }
     ri.launched = 1;
+    ri.spm_enabled_seen = !!(st & CF_HREG_STATUS_SPM_ENABLED);
     u50_logf(d, "{\"ev\":\"launched\",\"run_token\":%u,\"entry\":\"0x%llx\",\"timeout_cycles\":%u}", ri.run_token,
              (unsigned long long)entry, ri.timeout_cycles);
 
@@ -1314,13 +1318,16 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
     }
     /* Preserve the complete error state before any recovery (HREG-06). */
     read_status(d, &ri.status);
+    if (ri.status & CF_HREG_STATUS_SPM_ENABLED) ri.spm_enabled_seen = 1;
     u50_reg_rd(d, CF_HREG_ERROR_CODE, &ri.device_error);
     u50_reg_rd(d, CF_HREG_IRQ_STATUS, &ri.irq_status);
     rd64(d, CF_HREG_FAULT_PC_LO, &ri.fault_pc);
     u50_reg_rd(d, CF_HREG_RUN_ID, &ri.run_token_echo);
     u50_reg_rd(d, CF_HREG_RESULT_CHECKSUM, &ri.result_checksum);
-    if (d->caps.capabilities & CF_HREG_CAP_COUNTERS) {
-        u50_get_counters(d, &ri.counters);
+    int have_cnt_after = 0;
+    if ((d->caps.capabilities & CF_HREG_CAP_COUNTERS) && u50_get_counters(d, &ri.counters) == U50_OK) {
+        have_cnt_after = 1;
+        if (ri.counters.status & CF_HREG_STATUS_SPM_ENABLED) ri.spm_enabled_seen = 1;
         if (have_cnt_before) {
             if (ri.counters.cycle >= cnt_before.cycle) ri.counters.cycle -= cnt_before.cycle;
             if (ri.counters.spm_reads >= cnt_before.spm_reads) ri.counters.spm_reads -= cnt_before.spm_reads;
@@ -1364,13 +1371,19 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
     }
     if (rc == U50_OK && is_linux(d)) {
         int want_spm = d->guest.boot_mode == (int)CF_BOOT_MODE_LINUX_CF_ENABLED;
+        int have_spm_counts = have_cnt_before && cnt_before.consistent && have_cnt_after && ri.counters.consistent;
+        /* The status bit is live. Per-run counters retain evidence after the guest releases its ways. */
+        int used_spm = ri.spm_enabled_seen || (have_spm_counts && (ri.counters.spm_reads > 0 || ri.counters.spm_writes > 0));
         if (!ri.pid1_seen) {
             rc = U50_E_HANG;
             u50_strlcpy(ri.detail, "Linux finished without the PID-1 readiness marker", sizeof(ri.detail));
-        } else if (want_spm != ri.spm_enabled_seen) {
+        } else if (want_spm != used_spm) {
             rc = U50_E_MODE_MISMATCH;
-            snprintf(ri.detail, sizeof(ri.detail), "%s but STATUS.SPM_ENABLED was %s", d->guest.boot_mode_name,
-                     ri.spm_enabled_seen ? "set" : "never set");
+            snprintf(ri.detail, sizeof(ri.detail), "%s: %s", d->guest.boot_mode_name,
+                     want_spm ? "no SPM activation observed" : "unexpected SPM activation");
+        } else if (d->guest.boot_mode == (int)CF_BOOT_MODE_LINUX_CF_DISABLED && !have_spm_counts) {
+            rc = U50_E_MODE_MISMATCH;
+            u50_strlcpy(ri.detail, "linux_cf_disabled: cannot verify zero SPM accesses", sizeof(ri.detail));
         }
     }
     /* Linux panic / hang / watchdog recovery (CARD-LNX-01): soft reset once the evidence is captured. */

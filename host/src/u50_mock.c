@@ -298,8 +298,9 @@ static void do_start(mock_dev_t *m) {
         return;
     }
     uint32_t boot_mode = mb_r32(m, CF_MB_BOOT_MODE_OFFSET);
-    int spm = (g->flags & (U50_MG_F_USE_SPM | U50_MG_F_ENABLE_SPM)) != 0 || boot_mode == CF_BOOT_MODE_LINUX_CF_ENABLED;
-    if (spm && !(r->caps & CF_HREG_CAP_CACHEFLEX_SPM)) {
+    int spm = (g->flags & (U50_MG_F_USE_SPM | U50_MG_F_ENABLE_SPM)) != 0;
+    int transient_spm = g->op == U50_MG_OP_CONSOLE && (g->flags & U50_MG_F_TRANSIENT_SPM);
+    if ((spm || transient_spm || boot_mode == CF_BOOT_MODE_LINUX_CF_ENABLED) && !(r->caps & CF_HREG_CAP_CACHEFLEX_SPM)) {
         if (boot_mode == CF_BOOT_MODE_LINUX_CF_ENABLED)
             guest_fault(m, CF_HREG_ERR_ABI_VLEN_MISMATCH, r->latched_entry, CF_MB_STATE_MISMATCH, 0);
         else /* SPM custom instruction on a BL core: illegal instruction */
@@ -479,6 +480,14 @@ static void advance(mock_dev_t *m, uint64_t n) {
         if (!g->active || !(r->status & CF_HREG_STATUS_BUSY)) return;
     }
     if (g->op == U50_MG_OP_CONSOLE && !g->hang) {
+        if (!before && (g->flags & U50_MG_F_TRANSIENT_SPM)) {
+            uint32_t status = r->status;
+            r->status |= CF_HREG_STATUS_SPM_ENABLED;
+            r->cnt[C_SPM_WRITES]++;
+            r->cnt[C_SPM_READS]++;
+            g->bridge_ops += 2;
+            r->status = status;
+        }
         uint64_t t = g->elapsed < limit ? g->elapsed : limit;
         uint64_t upto = t / 50; /* 50 cycles per console byte */
         if (upto > g->aux) upto = g->aux;

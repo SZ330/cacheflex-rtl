@@ -23,7 +23,7 @@ def run_linux(tmp_path, bundle, sel, *extra, expect):
 
 @pytest.mark.parametrize("mode,sel,variant,spm", CASES)
 def test_lnx_boot_to_pid1(tmp_path, mode, sel, variant, spm):
-    b = h.make_linux_bundle(tmp_path, boot_mode=mode)
+    b = h.make_linux_bundle(tmp_path, boot_mode=mode, flags=h.MG_ENABLE_SPM if spm else 0)
     r, con = run_linux(tmp_path, b, sel, expect=2)
     run = r["host"]["run"]
     assert r["host"]["runtime_mode_requested"] == "linux_guest" and r["test_id"] == "HOST-LNX-01"
@@ -54,7 +54,7 @@ def test_lnx_boot_to_pid1(tmp_path, mode, sel, variant, spm):
 
 
 def test_lnx_halt_after_pid1(tmp_path):
-    b = h.make_linux_bundle(tmp_path, flags=h.MG_THEN_HANG)  # "init" keeps running after readiness
+    b = h.make_linux_bundle(tmp_path, flags=h.MG_ENABLE_SPM | h.MG_THEN_HANG)  # "init" keeps running after readiness
     r, _ = run_linux(tmp_path, b, "mock", "--halt-after-pid1", expect=2)
     run = r["host"]["run"]
     assert r["host"]["outcome"] == "OK" and run["console"]["pid1_seen"] and run["recovery"] == "halt_quiesced"
@@ -62,7 +62,8 @@ def test_lnx_halt_after_pid1(tmp_path):
 
 def test_lnx_custom_pid1_marker(tmp_path):
     con = h.boot_console(marker="init: system ready")
-    b = h.make_linux_bundle(tmp_path, console=con, manifest_kw={"pid1_ready_marker": "init: system ready"})
+    b = h.make_linux_bundle(tmp_path, console=con, flags=h.MG_ENABLE_SPM,
+                            manifest_kw={"pid1_ready_marker": "init: system ready"})
     r, _ = run_linux(tmp_path, b, "mock", expect=2)
     assert r["host"]["run"]["console"]["pid1_seen"] and r["config"]["linux"]["pid1_ready_marker"] == \
         "init: system ready"
@@ -95,17 +96,29 @@ def test_lnx_exit_without_pid1_is_fail(tmp_path):
     assert r["host"]["outcome"] == "HANG" and "PID-1" in r["host"]["error"]
 
 
-def test_lnx_cf_mode_must_match_spm_state(tmp_path):
-    # linux_cf_disabled kernel that nevertheless turns SPM on
-    b = h.make_linux_bundle(tmp_path, boot_mode="linux_cf_disabled", flags=h.MG_ENABLE_SPM)
-    r, _ = run_linux(tmp_path, b, "mock", expect=1)
-    assert r["host"]["outcome"] == "MODE_MISMATCH" and r["host"]["run"]["recovery"] == "soft_reset_ok"
+@pytest.mark.parametrize("mode,flags,outcome", [
+    ("linux_cf_enabled", 0, "MODE_MISMATCH"),
+    ("linux_cf_enabled", h.MG_ENABLE_SPM, "OK"),
+    ("linux_cf_enabled", h.MG_TRANSIENT_SPM, "OK"),
+    ("linux_cf_disabled", h.MG_ENABLE_SPM, "MODE_MISMATCH"),
+    ("linux_cf_disabled", h.MG_TRANSIENT_SPM, "MODE_MISMATCH"),
+])
+def test_lnx_cf_mode_must_match_spm_state(tmp_path, mode, flags, outcome):
+    b = h.make_linux_bundle(tmp_path, boot_mode=mode, flags=flags)
+    r, _ = run_linux(tmp_path, b, "mock", expect=2 if outcome == "OK" else 1)
+    run = r["host"]["run"]
+    assert run["console"]["pid1_seen"]
+    assert r["host"]["outcome"] == outcome
+    if outcome == "MODE_MISMATCH":
+        assert r["status"] == "FAIL" and run["recovery"] == "soft_reset_ok"
+    assert run["console"]["spm_enabled_seen"] is (flags == h.MG_ENABLE_SPM)
+    assert run["counters"]["spm_reads"] == run["counters"]["spm_writes"] == int(flags == h.MG_TRANSIENT_SPM)
 
 
 def test_lnx_console_wraps_log_ring_without_loss(tmp_path):
     big = b"".join(b"[%12.6f] filler line %d\n" % (i / 1000, i) for i in range(40000)) + h.boot_console()
     assert len(big) > h.MM["MAILBOX_SIZE"]  # more text than the HBM log ring holds
-    b = h.make_linux_bundle(tmp_path, console=big)
+    b = h.make_linux_bundle(tmp_path, console=big, flags=h.MG_ENABLE_SPM)
     r, con = run_linux(tmp_path, b, "mock", "--timeout-ms", "20000", expect=2)
     run = r["host"]["run"]
     assert run["console"]["pid1_seen"] and run["console"]["dropped"] == 0
@@ -158,7 +171,7 @@ def test_lnx_load_only_publishes_addresses(tmp_path):
 
 def test_lnx_artifacts_record_every_boot_file(tmp_path):
     # image_sha256 covers the kernel Image; artifacts[] hashes OpenSBI, Image, DTB, initramfs and the manifest
-    b = h.make_linux_bundle(tmp_path)
+    b = h.make_linux_bundle(tmp_path, flags=h.MG_ENABLE_SPM)
     r, _ = run_linux(tmp_path, b, "mock", expect=2)
     arts = {a["kind"]: a for a in r["artifacts"]}
     for kind, seg in (("opensbi", "opensbi"), ("linux_image", "kernel"), ("dtb", "dtb"), ("initramfs", "initramfs")):
@@ -172,7 +185,7 @@ def test_lnx_handoff_block_published_in_mailbox(tmp_path):
     # Linux addresses travel in the reserved-tail handoff block; frozen mailbox offsets are unchanged
     state = tmp_path / "card.state"
     sel = "mock:vlen=512,mode=cf,state=%s" % state
-    b = h.make_linux_bundle(tmp_path)
+    b = h.make_linux_bundle(tmp_path, flags=h.MG_ENABLE_SPM)
     r, _ = run_linux(tmp_path, b, sel, expect=2)
     assert r["host"]["run"]["linux_handoff_published"] is True
     d = h.run("dump", "--device", sel, "--mailbox", tmp_path=tmp_path, expect=2).r["host"]["dump"]
@@ -208,7 +221,7 @@ def test_lnx_segment_file_must_stay_in_manifest_dir(tmp_path, how):
 def test_lnx_run_gets_no_run_parameter_block(tmp_path, mode, sel, variant, spm):
     """CFPB is for bare-metal runs only (run_param_layout.boot_modes): a Linux run neither writes nor accepts one.  The page is
     reserved in every boot mode, so a result buffer over it is refused here too"""
-    b = h.make_linux_bundle(tmp_path, boot_mode=mode)
+    b = h.make_linux_bundle(tmp_path, boot_mode=mode, flags=h.MG_ENABLE_SPM if spm else 0)
     card = "%s,state=%s" % (sel, tmp_path / "card.state")
     r, con = run_linux(tmp_path, b, card, expect=2)
     assert r["host"]["outcome"] == "OK"
