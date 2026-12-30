@@ -74,7 +74,7 @@ def cmd_blocked(a, reg: dict) -> int:
             ("bundle", OrderedDict([("bundle_id", index["bundle_id"]), ("index_sha256", flow.sha256_file(a.bundle)),
                                     ("link_cattrip_sha256", audit), ("xclbin_sha256", linked)])),
             ("commands", commands), ("note", t["note"]),
-            ("errata", [OrderedDict(plan.ERRATUM, this_test=plan.exposure(tid))]),
+            ("errata", [OrderedDict(plan.ERRATUM, this_test=plan.exposure(tid))] if plan.has_erratum(index) else []),
             ("runner", f"python3 board_session.py run --device $U50_BDF --mgmt $U50_MGMT_BDF --out $OUT --tests {tid}")])
         r["artifacts"] = [OrderedDict([("path", str(where)),
                                        ("sha256", flow.sha256_file(a.bundle)), ("kind", "deployment_bundle_index"),
@@ -132,7 +132,7 @@ def cmd_blocked(a, reg: dict) -> int:
                 "sw/apps/u50_accept.c leaves these restarts out, so a PASS of FPGA-HW-06 does not cover them; its section vstart_in_beat "
                 "(U50-V09b) runs them",
                 "run U50-V09b of the bundle on the card, BL and CF, at VLEN 128 and 256, then this test, in one session"))
-        if any(s.get("user_rvv") for s in t["steps"]):
+        if plan.has_erratum(index) and any(s.get("user_rvv") for s in t["steps"]):
             r["blockers"].append(flow.blocker(
                 f"erratum {plan.ERRATUM['id']} of every current U50 bitstream: a reserved OP-V word on a wrong path of a user program "
                 "with RVV stops the core at the kernel's next vector restore.  Kernel and firmware cannot prevent it.  The test may still be "
@@ -223,7 +223,8 @@ def cmd_matrix(a, reg: dict) -> int:
         ("builds", OrderedDict((p["id"], OrderedDict((t, entry(t, p["id"])) for t in BUILD_TESTS)) for p in profiles)),
         ("per_width_gates", OrderedDict((p["id"], OrderedDict((t, per_width(t, p["id"])) for t in PER_WIDTH)) for p in profiles)),
         ("board", OrderedDict((t, entry(t, "none")) for t in [*flow.BOARD_CHECKS, *TESTS])),
-        ("errata", [OrderedDict(plan.ERRATUM, linux_tests=[t for t in TESTS if any(s.get("user_rvv") for s in TESTS[t]["steps"])])]),
+        ("errata", [OrderedDict(plan.ERRATUM, linux_tests=[t for t in TESTS if any(s.get("user_rvv") for s in TESTS[t]["steps"])])]
+         if any((best[k][0]["config"].get("board") or {}).get("errata", [1]) for k in best if k[0] in TESTS) else []),
     ])
     state = {t: (e or {}).get("status") for t, e in m["board"].items()}
     m["unmet"] = [f"{t} is PASS and {n}, which it needs, is {state[n]}" for t in TESTS if state[t] == "PASS"

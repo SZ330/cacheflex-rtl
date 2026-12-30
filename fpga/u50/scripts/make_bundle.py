@@ -2,7 +2,7 @@
 """Self-contained, SHA-256-indexed deployment bundle for the on-card part of Gate G5.
 
   make_bundle.py make  --images DIR --out DIR --bundle-id ID [--linux DIR] [--soc-work DIR]
-                       [--xclbin DIR --cattrip FILE] [--index FILE]
+                       [--xclbin DIR --cattrip FILE [--vlens 128,256] [--staged DIR]] [--index FILE]
   make_bundle.py check BUNDLE [--all]
 
   --images    build directory of `make -C sw ENV=u50_board` (elf/<mode>-<vlen>/O3) and then of
@@ -13,6 +13,10 @@
   --xclbin    --out directory of link_u50.py; an .xclbin whose link is not signed off is refused
   --cattrip   record of audit_link_cattrip.py about pin J18; an .xclbin whose SHA-256 has no passing entry in it is refused, and the
               record goes into the bundle, where board_session.py judges it again before U50-B03
+  --vlens     take the .xclbin files of these widths only: a bundle for the widths that are linked while others still are not
+  --staged    directory of the staged SoC exports (soc_filelist.py stage, <mode>_<vlen>).  Every .xclbin is traced to the Ocelot commit of
+              its RTL: .xo of the link -> its xo.json -> soc.json.  One that cannot be traced, or is not from the pinned commit, is
+              refused.  Without --staged, or for a commit without the fix, the index lists the erratum of board_plan.py
   --index     copy of INDEX.json to commit; the bundle itself never goes into git
 
 Layout (`transfer`: goes to the board host; the rest stays on the build host):
@@ -22,6 +26,7 @@ Layout (`transfer`: goes to the board host; the rest stays on the build host):
   guest/linux/<profile id>.<boot mode>.<test list>.manifest.json               transfer, with --linux
   src/{host,contracts} src/SOURCE_REVISIONS.json            transfer: sources of the host tools, built there against XRT
   xclbin/<profile id>.xclbin evidence/link_cattrip.json     transfer, when linked
+  evidence/link/<profile id>/{*.xclbin.link_summary,*.xclbin.info,link.json,signoff.json,timing, utilization and CDC reports}   transfer
   kernels/<profile id>/{cacheflex_top.xo,link.cfg,routed.dcp,*_routed.rpt}     build host only
 """
 from __future__ import annotations
@@ -51,6 +56,9 @@ DIRECTED = ("cf_vec", "cf_bridge")     # CacheFlex profiles only; built by exper
 HOST = ("Makefile", "README.md", "cli/*", "include/*", "src/*", "tools/*")
 CONTRACTS = ("interface_registry.json", "generated/*.h")
 REPORTS = ("facts_routed.json", "timing_summary_routed.rpt", "utilization_slr_routed.rpt", "cdc_routed.rpt")
+LINK_EVIDENCE = ("link.json", *("signoff/" + n for n in (
+    "signoff.json", "facts_routed.json", "timing_summary_routed.rpt", "timing_summary_kernel_routed.rpt", "utilization_routed.rpt",
+    "utilization_kernel_routed.rpt", "utilization_slr_routed.rpt", "cdc_routed.rpt")))
 REPLAY = ("experiments/u50_rvv/replay.py", "experiments/phase2_cf_rtl/scripts/cfcheck.py",
           "experiments/phase2_cf_rtl/scripts/p2lib.py",
           *(f"tests/oracle/cforacle/{m}.py" for m in ("__init__", "archmodel", "isa", "registry")))
@@ -112,6 +120,24 @@ def put(src: Path, dst: Path) -> None:
     shutil.copy2(src, dst)
 
 
+def ocelot_of(link: Path, soc: Path) -> str:
+    """the Ocelot commit that the kernel of this link was built from; SystemExit when a step from the .xclbin to the export is missing"""
+    try:
+        rec = json.loads((link / "link.json").read_text())
+        xo = json.loads((Path(rec["input_paths"]["cacheflex_top.xo"]).parent / "xo.json").read_text())
+        man = json.loads((soc / "soc.json").read_text())
+        same = xo["sha256"] == rec["inputs"]["cacheflex_top.xo"] and xo["export_sha256"] == man["export_sha256"]
+    except (OSError, KeyError, ValueError) as err:
+        raise SystemExit(f"make_bundle: the RTL of {link.name} cannot be traced: {err!r}") from None
+    if not same:
+        raise SystemExit(f"make_bundle: the kernel of {link.name} was not packaged from the staged export {soc}")
+    try:
+        soc_filelist.require_pinned(man, f"the kernel of {link.name}")
+    except soc_filelist.ExportError as err:
+        raise SystemExit(f"make_bundle: {err}") from None
+    return man["ocelot"]
+
+
 def make(a) -> int:
     out = a.out.resolve()
     if out.exists():
@@ -133,7 +159,8 @@ def make(a) -> int:
         put(flow.ROOT / f, out / "src" / f)
     (out / "src" / "SOURCE_REVISIONS.json").write_text(json.dumps(rev, indent=1) + "\n")
     (out / "xclbin").mkdir()
-    profiles, sources = [], set()
+    profiles, sources, rtl = [], set(), []
+    widths = [int(v) for v in a.vlens.split(",")] if a.vlens else [v for v, _, _ in plan.order()]
     for vlen, mode, pid in plan.order():
         elf = a.images / "elf" / f"{mode}-{vlen}"
         for sub, prog in [("O3", p) for p in PROGRAMS] + [("directed", p) for p in DIRECTED if mode == "cf"]:
@@ -144,13 +171,17 @@ def make(a) -> int:
                 raise SystemExit(f"make_bundle: {elf / prog} is for {m['hardware_profile_id']}, not {pid}")
             sources.add(m["source_sha"])
         e = OrderedDict([("id", pid), ("vlen_bits", vlen), ("mode", mode), ("xclbin", None), ("xclbin_sha256", None), ("kernel", None)])
-        x = a.xclbin / f"{pid}.xclbin" if a.xclbin else None
+        x = a.xclbin / f"{pid}.xclbin" if a.xclbin and vlen in widths else None
         if x and x.is_file():
             if why := link_signoff.judge(a.xclbin / f"{pid}.link")["reasons"]:      # what is in the bundle gets onto a card
                 raise SystemExit(f"make_bundle: {x} is not signed off: {'; '.join(why)}")
             sha = flow.sha256_file(x)
             if covered.get(sha, {}).get("profile") != pid:
                 raise SystemExit(f"make_bundle: {x} ({sha}) has no passing audit of pin J18 in --cattrip (audit_link_cattrip.py)")
+            rtl.append(ocelot_of(a.xclbin / f"{pid}.link", a.staged / f"{mode}_{vlen}") if a.staged else None)
+            for p in (a.xclbin / f"{x.name}.link_summary", a.xclbin / f"{x.name}.info", *(a.xclbin / f"{pid}.link" / n for n in LINK_EVIDENCE)):
+                if p.is_file():
+                    put(p, out / "evidence/link" / pid / p.name)
             put(x, out / "xclbin" / x.name)
             e["xclbin"], e["xclbin_sha256"] = f"xclbin/{x.name}", sha
         wd = a.soc_work / f"{mode}{vlen}" if a.soc_work else None
@@ -180,8 +211,10 @@ def make(a) -> int:
         ("platform", plan.SHELL), ("profiles", profiles), ("linux_guest", linux),
         ("blocked", [] if all(p["xclbin"] for p in profiles) else [
             "no .xclbin for " + ", ".join(p["id"] for p in profiles if not p["xclbin"]) + ": the BUILD-07b receipt of each says why "
-            "(not linked with v++ --link, link_u50.py, a failed sign-off, or a kernel that does not fit the card or its shell)"]),
-        ("errata", [plan.ERRATUM]),
+            "(not linked with v++ --link, link_u50.py, a failed sign-off, or a kernel that does not fit the card or its shell)"
+            + (f"; this bundle was made for VLEN {a.vlens} only" if a.vlens else "")]),
+        ("errata", [] if rtl and set(rtl) <= set(plan.FIXED_IN) else [plan.ERRATUM]),
+        ("xclbin_ocelot", rtl[0] if rtl and a.staged else None),
         ("on_card_tests", on_card_tests()),
         ("files", files)])
     text = json.dumps(index, indent=1) + "\n"
@@ -213,9 +246,10 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("make")
     for name, need in (("--images", True), ("--out", True), ("--linux", False), ("--soc-work", False), ("--xclbin", False), ("--cattrip", False),
-                       ("--index", False)):
+                       ("--staged", False), ("--index", False)):
         m.add_argument(name, type=Path, required=need)
     m.add_argument("--bundle-id", required=True)
+    m.add_argument("--vlens")
     c = sub.add_parser("check")
     c.add_argument("bundle", type=Path)
     c.add_argument("--all", action="store_true", help="also the files that stay on the build host")

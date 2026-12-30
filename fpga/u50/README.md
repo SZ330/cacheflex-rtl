@@ -68,6 +68,7 @@ scripts/soc_cosim.py        directed co-simulation cases judged by the host orac
 scripts/board_receipts.py   BLOCKED receipts of the on-card tests; evidence/readiness_matrix.json (every gate, every profile)
 scripts/run_u50_soc.py      resumable Vivado build of the shell with the staged SoC + BUILD-06 / 07a / 07b receipts
 scripts/link_u50.py         v++ --link of the packaged kernels, one at a time
+scripts/link_queue.py       detached queue: several packages, links and out-of-context builds at a time, audited and saved, with a STATUS.md
 scripts/link_signoff.py     judges a finished link: timing, routing, CDC, clocks and digests
 scripts/audit_link_cattrip.py
                             pin J18 in the linked designs, per .xclbin digest: who drives it, how the pad is set up (diagnostic, no receipt)
@@ -169,6 +170,10 @@ shell, which takes hours.
 
 No number of the out-of-context build is used.
 
+Never start two `link_u50.py` with one `--out` at the same time: each removes kernel netlists from `<out>/ip_cache` when it starts.
+`link_queue.py driver <control directory>` runs links side by side, each with an `--out`, an IP cache and a `TMPDIR` of its own; it counts
+FPGA jobs that it did not start toward its limit, never touches them, and holds jobs back when the disk is short.
+
 `audit_link_cattrip.py --links out/link --out <file>` checks pin J18 (`HBM_CATTRIP_LS`) in every linked design against section 1 of
 the specification, per `.xclbin` digest.  All six pass: one output port with LVCMOS18 in bank 68 (SLR1) and no pull set; an `OBUF`,
 which has no tristate, driven by one register of the static shell that samples the CATTRIP output of the HBM; no cell of the kernel
@@ -245,13 +250,16 @@ earlier kernels were already too large: their receipts are BLOCKED and name the 
 * Guest code must not use `vlseg` / `vlsseg` at VLEN 512 and above, nor indexed loads and stores whose index is narrower than
   the data with more than one index register (HW-SAFE-01, upstream errata).  The guest images here do neither;
   `tests/sw/test_sw_compiler.py` checks the ones that `sw/` builds.
-* **Erratum `OCELOT-RESERVED-OPV`** of every U50 bitstream so far: while `VS` is not Off, an instruction word with a reserved OP-V
+* **Erratum `OCELOT-RESERVED-OPV`** of every U50 bitstream made before Ocelot `abf2db00`: while `VS` is not Off, an instruction word with a reserved OP-V
   encoding stops the vector unit for good, even when it is only fetched on a mispredicted path; such a word should be an illegal
   instruction (ISA-DEC-01).  The guest's Linux and OpenSBI keep `VS` Off outside their vector save and restore.  User programs with
   RVV under Linux (U50-LNX-03 to 05) and bare-metal vector programs are still exposed, and a user program that hit such a word stops the
   kernel's next vector restore as well.  Both RTL boots of this guest at VLEN 128 stopped, so expect it on the card.  A run that stops is a `FAIL`; the
   session names the erratum as a possible cause and does not repeat the run.  Only new RTL and new bitstreams remove it; the work item
-  Phase2-Ocelot-OPV-Fix has the RTL change.  Every on-card receipt says how its test is exposed (`config.board.errata`).  The full
+  Phase2-Ocelot-OPV-Fix has the RTL change.  `make_bundle.py --staged <staged exports>` traces every
+  `.xclbin` to the Ocelot commit of its RTL and leaves the erratum out of the index only when all of them have the change
+  (`FIXED_IN` in `board/board_plan.py`); then the session does not name it when a guest stops.  Of a bundle that has it, every
+  on-card receipt says how its test is exposed (`config.board.errata`).  The full
   entry is `ERRATUM` in `board/board_plan.py`, the RTL runs that show it are in `results/phase4/u50-linux-rvv/README.md`.
 * The other known gaps of the Ocelot vector unit are listed in `results/phase1/bl_qualification_report.md`.
 

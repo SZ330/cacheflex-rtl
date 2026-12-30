@@ -236,6 +236,9 @@ class Queue:
                 if f.is_file():
                     (self.out / f.name).unlink(missing_ok=True)
                     os.link(f, self.out / f.name)
+            there = self.out / d.name           # make_bundle.py --xclbin and audit_link_cattrip.py --links look for it beside the .xclbin
+            there.unlink(missing_ok=True)
+            there.symlink_to(d)
         sha = rec["xclbin"]["sha256"]
         (self.out / f"{pid}.xclbin.sha256").write_text(f"{sha}  {pid}.xclbin\n")
         pin_ok = bool(pin.get("pass")) and pin.get("xclbin_sha256") == sha
@@ -329,7 +332,8 @@ class Queue:
                 kids[kind, pid] = self.launch(pid, kind, busy)
                 busy += 1
             self.status(ext)
-            if not kids and all(self.load(p, k).get("state") in ENDED for k, p in queue) and not any(alive(x) for x in self.adopt.values()):
+            waiting = [p for p in self.adopt if not any(self.load(p, k).get("state") in ENDED for k in ("adopt", "link"))]
+            if not kids and not waiting and all(self.load(p, k).get("state") in ENDED for k, p in queue):
                 self.event("QUEUE-EMPTY")
                 return 0
             time.sleep(30)

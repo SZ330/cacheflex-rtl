@@ -158,6 +158,18 @@ def test_the_reserved_vector_word_erratum_is_in_the_receipts_and_the_matrix(tmp_
     assert h.load(tmp_path / "m.json")["errata"] == [dict(plan.ERRATUM, linux_tests=sorted(exposed))]
 
 
+def test_bitstreams_of_the_fixed_rtl_do_not_carry_the_erratum(tmp_path, monkeypatch, bundle):
+    """an index with an empty list says so (make_bundle.py --staged); one without the key does not"""
+    index = json.loads(bundle.read_text())
+    assert plan.has_erratum(index) and plan.has_erratum(dict(index, errata=[plan.ERRATUM])) and not plan.has_erratum(dict(index, errata=[]))
+    bundle.write_text(json.dumps(dict(index, errata=[])))
+    assert _run(monkeypatch, "blocked", "--run-id", "t", "--out-root", tmp_path / "out", "--bundle", bundle) == 0
+    for r in map(h.load, (tmp_path / "out").rglob("manifest.json")):
+        assert r["config"]["board"]["errata"] == [] and not [b for b in r["blockers"] if plan.ERRATUM["id"] in b["reason"]]
+    _run(monkeypatch, "matrix", tmp_path / "out", "--out", tmp_path / "m.json")
+    assert h.load(tmp_path / "m.json")["errata"] == []
+
+
 def test_fpga_hw_pass_is_never_credited_to_another_gate(tmp_path, monkeypatch, blocked):
     """a PASS of all of FPGA-HW-01..12 leaves the preflight (U50-B) and the SPM gates (U50-S) as their own receipts say"""
     monkeypatch.setattr(br.flow, "validate_file", lambda *_: [])      # the edited receipts only have to reach the matrix
