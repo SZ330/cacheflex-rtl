@@ -1,0 +1,2166 @@
+{
+ "schema": "u50-deployment-bundle/1",
+ "bundle_id": "u50-linux-20261229-r13",
+ "created_utc": "2026-12-30T01:54:01Z",
+ "source_revisions": {
+  "parent": "4424e1876e2b091e1592fa5fe6372c75483efbb8",
+  "chipyard": "b3186e4a70f01d57d0adfa413661369541add63b",
+  "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
+  "specs_sha256": "d3a2ca6773586ad3563911e54e86c54c38d2dbb396f81d90c1d2799a8a357a48",
+  "worktree_clean": true
+ },
+ "guest_environment": "u50_board",
+ "guest_source_sha": "4424e1876e2b091e1592fa5fe6372c75483efbb8",
+ "memory": "256 MiB of guest DRAM at 0x80000000 (HBM PC0), result buffer 0x8F000000",
+ "platform": "xilinx_u50_gen3x16_xdma_5_202210_1",
+ "profiles": [
+  {
+   "id": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "xclbin": "xclbin/OcelotReference128.xclbin",
+   "xclbin_sha256": "11fc9d18b37071b73f4e35737be202249834a4dc4f1dc11992bd1e2b06ac875b",
+   "kernel": null
+  },
+  {
+   "id": "U50CacheFlexVLEN128",
+   "vlen_bits": 128,
+   "mode": "cf",
+   "xclbin": "xclbin/U50CacheFlexVLEN128.xclbin",
+   "xclbin_sha256": "339ac81280a43fbbf8fec88a29abcb5c848b84df2379b9a9522abf1cc1d83590",
+   "kernel": null
+  },
+  {
+   "id": "OcelotReference256",
+   "vlen_bits": 256,
+   "mode": "bl",
+   "xclbin": "xclbin/OcelotReference256.xclbin",
+   "xclbin_sha256": "4d6e738350e6f899cb09aa56e8b073fb18f691707f6f2bc9479496527a740ab9",
+   "kernel": null
+  },
+  {
+   "id": "U50CacheFlexVLEN256",
+   "vlen_bits": 256,
+   "mode": "cf",
+   "xclbin": "xclbin/U50CacheFlexVLEN256.xclbin",
+   "xclbin_sha256": "2445d5b7a81619df6c87387459ab68c6554f28a5555aae13f478d559122e2c8c",
+   "kernel": null
+  },
+  {
+   "id": "U50CacheBaselineVLEN512",
+   "vlen_bits": 512,
+   "mode": "bl",
+   "xclbin": "xclbin/U50CacheBaselineVLEN512.xclbin",
+   "xclbin_sha256": "0d71ec84f0febd4862d94af99fd30a4a4bf3bb564274a9180e9fd2ec2f742fdf",
+   "kernel": null
+  },
+  {
+   "id": "U50CacheFlexVLEN512",
+   "vlen_bits": 512,
+   "mode": "cf",
+   "xclbin": "xclbin/U50CacheFlexVLEN512.xclbin",
+   "xclbin_sha256": "d9727fb363dc39adb3eef040c224d42f827e42e29adc53caf1074881b33004bd",
+   "kernel": null
+  },
+  {
+   "id": "U50CacheBaselineVLEN1024",
+   "vlen_bits": 1024,
+   "mode": "bl",
+   "xclbin": null,
+   "xclbin_sha256": null,
+   "kernel": null
+  },
+  {
+   "id": "U50CacheFlexVLEN1024",
+   "vlen_bits": 1024,
+   "mode": "cf",
+   "xclbin": null,
+   "xclbin_sha256": null,
+   "kernel": null
+  },
+  {
+   "id": "U50CacheBaselineVLEN2048",
+   "vlen_bits": 2048,
+   "mode": "bl",
+   "xclbin": null,
+   "xclbin_sha256": null,
+   "kernel": null
+  },
+  {
+   "id": "U50CacheFlexVLEN2048",
+   "vlen_bits": 2048,
+   "mode": "cf",
+   "xclbin": null,
+   "xclbin_sha256": null,
+   "kernel": null
+  }
+ ],
+ "linux_guest": {
+  "bundle": "guest/linux/linux_rvv_bundle.json",
+  "bundle_sha256": "dd6d8f80203b6a6dc4856371cb970a0204b0b625c632403a6b87e02622efc9b3",
+  "kernel_release": "6.2.0-cacheflex",
+  "user_state": "LINUX_RVV",
+  "opensbi_sha256": "ac1b1da3ebd1e026fe0d852fc2a4a891a30530dea19123a084175b1368a79e93",
+  "kernel_sha256": "db3d56c8290163cb368e93f1c2533c22f78c1199f3bd53a38f28953c0f568b7d",
+  "initramfs_sha256": "a00800af480ab1d0180880323de20508dc55f10c53f9be955bf11679318b746a"
+ },
+ "blocked": [
+  "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048: the BUILD-07b receipt of each says why (not linked with v++ --link, link_u50.py, a failed sign-off, or a kernel that does not fit the card or its shell)"
+ ],
+ "errata": [
+  {
+   "id": "OCELOT-RESERVED-OPV",
+   "ocelot": "feb6947c2b3c05e0663e6b1f49a90380cff483c6",
+   "what": "While mstatus.VS / sstatus.VS is not Off, an instruction word with a reserved OP-V encoding (0xc70330d7 for one) goes to the vector unit even when it is only fetched on a mispredicted path.  The load queue entry it takes there is never released, and a later vsetvl, vector CSR access or vector restore, of any privilege, waits for ever: the core stops, without a trap.",
+   "where": "tt_id.sv, tt_lq.sv and tt_vec_illegal.sv of the Ocelot vector unit",
+   "exposed": "code that runs with VS on: user programs with RVV under Linux, and bare-metal vector programs.  The guest's Linux and OpenSBI keep VS Off outside their vector save and restore and do not leak an entry, but the kernel's next restore stops when a user program did.  Ordinary compiled code has such words across two instructions (0x069300d7 in the C library).  Both boots of the fixed guest that ended on the RTL, at VLEN 128, stopped: expect it on the card",
+   "rule": "a guest that stops is FAIL; this erratum is named as a possible cause, the run is not repeated and not excused",
+   "bitstreams": "every current U50 bitstream: the six .xclbin of this bundle, both BL and CF at VLEN 128, 256 and 512",
+   "fix": "RTL: decode reserved OP-V words as illegal instructions before issue, release the load queue entries of killed ones (ISA_ABI_SPEC.md ISA-DEC-01, MICROARCH_HW_SPEC.md HW-SAFE-01), then new bitstreams.  The work item Phase2-Ocelot-OPV-Fix has the RTL change; it is not in this bundle",
+   "evidence": [
+    "results/phase4/u50-linux-rvv/rtl_sim/vctx_wrongpath_shipped_vlen128/receipt.json",
+    "results/phase4/u50-linux-rvv/rtl_sim/vctx_wrongpath_shipped_vlen256/receipt.json",
+    "results/phase4/u50-linux-rvv/rtl_sim/vctx_wrongpath_shipped_vlen512/receipt.json",
+    "results/phase4/u50-linux-rvv/rtl_sim/vctx_user_reserved_word_vlen128/receipt.json",
+    "results/phase4/u50-linux-rvv/rtl_sim/vctx_user_reserved_word_vlen256/receipt.json",
+    "results/phase4/u50-linux-rvv/rtl_sim/vctx_user_reserved_word_vlen512/receipt.json"
+   ]
+  }
+ ],
+ "on_card_tests": {
+  "U50-B01": {
+   "what": "SKU, serial number and PCIe ID",
+   "commands": [
+    "xbutil examine --device $U50_BDF --report platform",
+    "u50-info --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --require-telemetry"
+   ],
+   "missing": null
+  },
+  "U50-B02": {
+   "what": "installed shell is the platform the .xclbin was linked for",
+   "commands": [
+    "xbutil examine --device $U50_BDF --report platform"
+   ],
+   "missing": null
+  },
+  "U50-B03": {
+   "what": "HBM_CATTRIP_LS is owned by the static shell (Flow A)",
+   "commands": [],
+   "missing": "a person compares pin J18 of every .xclbin, by its SHA-256 in evidence/link_cattrip.json, with the UG1371 master XDC installed on this host and fills in the form of `board_session.py attest` (--attest U50-B03=FILE)"
+  },
+  "U50-B04": {
+   "what": "airflow, power limit and telemetry",
+   "commands": [
+    "xbutil examine --device $U50_BDF --report electrical thermal mechanical",
+    "u50-info --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --require-telemetry"
+   ],
+   "missing": null
+  },
+  "U50-B05": {
+   "what": "PCIe / XRT link",
+   "commands": [
+    "xbutil examine --device $U50_BDF --report pcie-info",
+    "xbutil validate --device $U50_BDF --run pcie-link --run sc-version"
+   ],
+   "missing": null
+  },
+  "U50-B06": {
+   "what": "volatile, golden-safe load",
+   "commands": [
+    "xbmgmt examine",
+    "u50-load --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json",
+    "xbmgmt examine"
+   ],
+   "missing": null
+  },
+  "U50-B07": {
+   "what": "HBM calibration and 4 KiB AXI stress",
+   "commands": [
+    "u50-info --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --require-telemetry",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle load_store_stream --param CF_ACCEPT_TESTS=0x10 --param CF_ACCEPT_COPY_N=1048576 --result-gpa 0x8f000000 --result-size 0x900000 --repeat 8 --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-B08": {
+   "what": "host reset and recovery",
+   "commands": [
+    "u50-reset --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --mode halt",
+    "u50-reset --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --mode soft",
+    "u50-reset --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --mode clear",
+    "u50-reset --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --mode full",
+    "u50-info --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --require-telemetry",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar --param CF_ACCEPT_TESTS=0x1 --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-C00": {
+   "what": "supplied-fork RVV bring-up at VLEN 128, then 256",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle vector_registers,vector_ops,vstart_store --param CF_ACCEPT_TESTS=0x2c --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-C01": {
+   "what": "scalar SoC, clock, HBM and host ABI",
+   "commands": [
+    "u50-info --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --require-telemetry",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar --param CF_ACCEPT_TESTS=0x1 --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-C02": {
+   "what": "PCIe-loaded scalar run against the host oracle",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar --param CF_ACCEPT_TESTS=0x1 --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-C03": {
+   "what": "warm-cache HBM host / guest handoff",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar,load_store_stream --param CF_ACCEPT_TESTS=0x11 --repeat 5 --no-spm",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar --param CF_ACCEPT_TESTS=0x1 --param CF_ACCEPT_N=333 --no-spm",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar,load_store_stream --param CF_ACCEPT_TESTS=0x11 --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-C04": {
+   "what": "trap and privilege receipts",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --param CF_ACCEPT_TESTS=0x1 --param CF_ACCEPT_FAULT=1 --no-spm",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --param CF_ACCEPT_TESTS=0x1 --param CF_ACCEPT_FAULT=2 --no-spm",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --param CF_ACCEPT_TESTS=0x1 --param CF_ACCEPT_FAULT=3 --no-spm",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar --param CF_ACCEPT_TESTS=0x1 --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-V02": {
+   "what": "runtime vlenb",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle vector_registers --param CF_ACCEPT_TESTS=0x4 --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-V03": {
+   "what": "full-register roundtrip",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle vector_registers --param CF_ACCEPT_TESTS=0x4 --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-V04": {
+   "what": "FP16 FMA against the host oracle",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle fp16_fma --param CF_ACCEPT_TESTS=0x2 --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-V05": {
+   "what": "mask, tail, LMUL and stripmining",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle vector_ops,vstart_store --param CF_ACCEPT_TESTS=0x28 --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-V06": {
+   "what": "vector load / store backpressure",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle load_store_stream --param CF_ACCEPT_TESTS=0x10 --param CF_ACCEPT_COPY_N=1048576 --result-gpa 0x8f000000 --result-size 0x900000 --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-V09": {
+   "what": "V02..V06 in one run",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar,fp16_fma,vector_registers,vector_ops,load_store_stream,vstart_store --param CF_ACCEPT_TESTS=0x3f --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-V09b": {
+   "what": "stores that restart in a register after the first one of its 64-byte beat",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle vstart_in_beat --param CF_ACCEPT_TESTS=0x80 --no-spm"
+   ],
+   "missing": null
+  },
+  "FPGA-HW-01": {
+   "what": "directed on-board check: scalar",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar --param CF_ACCEPT_TESTS=0x1 --no-spm"
+   ],
+   "missing": null
+  },
+  "FPGA-HW-02": {
+   "what": "directed on-board check: full registers and vlenb",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle vector_registers --param CF_ACCEPT_TESTS=0x4 --no-spm"
+   ],
+   "missing": null
+  },
+  "FPGA-HW-03": {
+   "what": "directed on-board check: FP16 FMA",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle fp16_fma --param CF_ACCEPT_TESTS=0x2 --no-spm"
+   ],
+   "missing": null
+  },
+  "FPGA-HW-04": {
+   "what": "directed on-board check: masks, tails, LMUL, strides, indices",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle vector_ops --param CF_ACCEPT_TESTS=0x8 --no-spm"
+   ],
+   "missing": null
+  },
+  "FPGA-HW-05": {
+   "what": "directed on-board check: load / store stream",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle load_store_stream --param CF_ACCEPT_TESTS=0x10 --param CF_ACCEPT_COPY_N=1048576 --result-gpa 0x8f000000 --result-size 0x900000 --no-spm"
+   ],
+   "missing": null
+  },
+  "FPGA-HW-06": {
+   "what": "directed on-board check: stores that start at vstart != 0",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle vstart_store --param CF_ACCEPT_TESTS=0x20 --no-spm"
+   ],
+   "missing": null
+  },
+  "FPGA-HW-07": {
+   "what": "directed on-board check: GEMM W1..W3",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W1,gemm_W2,gemm_W3 --param CF_GEMM_CASES=0x7"
+   ],
+   "missing": null
+  },
+  "FPGA-HW-08": {
+   "what": "directed on-board check: GEMM W4 and W5",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W4,gemm_W5 --param CF_GEMM_CASES=0x18"
+   ],
+   "missing": null
+  },
+  "FPGA-HW-09": {
+   "what": "directed on-board check: GEMM W6 and W7",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W6,gemm_W7 --param CF_GEMM_CASES=0x60"
+   ],
+   "missing": null
+  },
+  "FPGA-HW-10": {
+   "what": "directed on-board check: odd-edge GEMM",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json --require-telemetry --timeout-ms 1800000 --console-out $OUT/console.txt --oracle gemm_E-M1,gemm_E-N1,gemm_E-K1,gemm_E-odd,gemm_E-ntail,gemm_E-ktail,gemm_E-stride,gemm_E-1x1x1,gemm_E-misalign --param CF_GEMM_CASES=0xff80"
+   ],
+   "missing": null
+  },
+  "FPGA-HW-11": {
+   "what": "directed on-board check: unfused and fused attention",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/attn_bench.elf --manifest guest/OcelotReference128/attn_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle attn"
+   ],
+   "missing": null
+  },
+  "FPGA-HW-12": {
+   "what": "directed on-board check: attention followed by a dense layer",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle layer --param CF_ACCEPT_TESTS=0x40"
+   ],
+   "missing": null
+  },
+  "U50-S01": {
+   "what": "way allocation and release",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/cf_selftest.elf --manifest guest/U50CacheFlexVLEN128/cf_selftest.manifest.json --require-telemetry --timeout-ms 900000 --console-out $OUT/console.txt"
+   ],
+   "missing": null
+  },
+  "U50-S02": {
+   "what": "clean 64 B conversion",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/cf_vec.elf --manifest guest/U50CacheFlexVLEN128/cf_vec.manifest.json --require-telemetry --timeout-ms 900000 --console-out $OUT/console.txt --result-gpa 0x8f000000 --result-size 0x80000 --output $OUT/ops.bin --output-size 0x80000",
+    "python3 src/experiments/u50_rvv/replay.py --program cf_vec --vlen 128 --ops $OUT/ops.bin --console $OUT/console.txt --cases V-005/ --json $OUT/replay.json"
+   ],
+   "missing": null
+  },
+  "U50-S03": {
+   "what": "dirty 64 B conversion",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/cf_vec.elf --manifest guest/U50CacheFlexVLEN128/cf_vec.manifest.json --require-telemetry --timeout-ms 900000 --console-out $OUT/console.txt --result-gpa 0x8f000000 --result-size 0x80000 --output $OUT/ops.bin --output-size 0x80000",
+    "python3 src/experiments/u50_rvv/replay.py --program cf_vec --vlen 128 --ops $OUT/ops.bin --console $OUT/console.txt --cases V-006/ --json $OUT/replay.json"
+   ],
+   "missing": null
+  },
+  "U50-S04": {
+   "what": "spm_st / spm_ld",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/cf_selftest.elf --manifest guest/U50CacheFlexVLEN128/cf_selftest.manifest.json --require-telemetry --timeout-ms 900000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/gemm_bench.elf --manifest guest/U50CacheFlexVLEN128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W4 --param CF_GEMM_CASES=0x8"
+   ],
+   "missing": null
+  },
+  "U50-S05": {
+   "what": "coherent spm_cp",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/gemm_bench.elf --manifest guest/U50CacheFlexVLEN128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W4 --param CF_GEMM_CASES=0x8"
+   ],
+   "missing": null
+  },
+  "U50-S06": {
+   "what": "coherent spm_wb",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/cf_bridge.elf --manifest guest/U50CacheFlexVLEN128/cf_bridge.manifest.json --require-telemetry --timeout-ms 900000 --console-out $OUT/console.txt --result-gpa 0x8f000000 --result-size 0x80000 --output $OUT/ops.bin --output-size 0x80000",
+    "python3 src/experiments/u50_rvv/replay.py --program cf_bridge --vlen 128 --ops $OUT/ops.bin --console $OUT/console.txt --cases V-009/ --json $OUT/replay.json"
+   ],
+   "missing": null
+  },
+  "U50-S07": {
+   "what": "concurrent normal and SPM accesses",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/gemm_bench.elf --manifest guest/U50CacheFlexVLEN128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W4 --param CF_GEMM_CASES=0x8"
+   ],
+   "missing": null
+  },
+  "U50-S08": {
+   "what": "branch squash",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/cf_bridge.elf --manifest guest/U50CacheFlexVLEN128/cf_bridge.manifest.json --require-telemetry --timeout-ms 900000 --console-out $OUT/console.txt --result-gpa 0x8f000000 --result-size 0x80000 --output $OUT/ops.bin --output-size 0x80000",
+    "python3 src/experiments/u50_rvv/replay.py --program cf_bridge --vlen 128 --ops $OUT/ops.bin --console $OUT/console.txt --cases V-012/ --json $OUT/replay.json"
+   ],
+   "missing": null
+  },
+  "U50-S09": {
+   "what": "faulting bridge",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/cf_bridge.elf --manifest guest/U50CacheFlexVLEN128/cf_bridge.manifest.json --require-telemetry --timeout-ms 900000 --console-out $OUT/console.txt --result-gpa 0x8f000000 --result-size 0x80000 --output $OUT/ops.bin --output-size 0x80000",
+    "python3 src/experiments/u50_rvv/replay.py --program cf_bridge --vlen 128 --ops $OUT/ops.bin --console $OUT/console.txt --cases V-011/,O-11/ --json $OUT/replay.json"
+   ],
+   "missing": null
+  },
+  "U50-S10": {
+   "what": "O-01..12 ordering hazards",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/cf_bridge.elf --manifest guest/U50CacheFlexVLEN128/cf_bridge.manifest.json --require-telemetry --timeout-ms 900000 --console-out $OUT/console.txt --result-gpa 0x8f000000 --result-size 0x80000 --output $OUT/ops.bin --output-size 0x80000",
+    "python3 src/experiments/u50_rvv/replay.py --program cf_bridge --vlen 128 --ops $OUT/ops.bin --console $OUT/console.txt --cases O-01/,O-02/,O-03/,O-04/,O-05/,O-06/,O-07/,O-08/,O-09/,O-10/,O-11/,O-12/ --json $OUT/replay.json"
+   ],
+   "missing": null
+  },
+  "U50-S11": {
+   "what": "HBM backpressure",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/gemm_bench.elf --manifest guest/U50CacheFlexVLEN128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W5 --param CF_GEMM_CASES=0x10"
+   ],
+   "missing": null
+  },
+  "U50-S12": {
+   "what": "owner reuse",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/cf_selftest.elf --manifest guest/U50CacheFlexVLEN128/cf_selftest.manifest.json --require-telemetry --timeout-ms 900000 --console-out $OUT/console.txt"
+   ],
+   "missing": null
+  },
+  "U50-S13": {
+   "what": "context switch with live SPM state",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/cf_selftest.elf --manifest guest/U50CacheFlexVLEN128/cf_selftest.manifest.json --require-telemetry --timeout-ms 900000 --console-out $OUT/console.txt"
+   ],
+   "missing": null
+  },
+  "U50-S14": {
+   "what": "reset in the middle of a bridge transfer",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/gemm_bench.elf --manifest guest/U50CacheFlexVLEN128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W4 --param CF_GEMM_CASES=0x8",
+    "u50-reset --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --mode soft",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --elf guest/U50CacheFlexVLEN128/cf_selftest.elf --manifest guest/U50CacheFlexVLEN128/cf_selftest.manifest.json --require-telemetry --timeout-ms 900000 --console-out $OUT/console.txt"
+   ],
+   "missing": null
+  },
+  "U50-S15": {
+   "what": "SPM counters: BL zero, CF non-zero",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W4 --param CF_GEMM_CASES=0x8"
+   ],
+   "missing": null
+  },
+  "U50-LNX-01": {
+   "what": "normal-L2 Linux to PID 1",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt"
+   ],
+   "missing": null
+  },
+  "U50-LNX-02": {
+   "what": "VM, timers, scheduler, fork / exec, reboot",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-reset --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --mode soft",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-reset --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --mode full",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-reset --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --mode soft",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-reset --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --mode full",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt"
+   ],
+   "missing": null
+  },
+  "U50-LNX-03": {
+   "what": "CacheFlex driver, UAPI, privilege",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_enabled.context.manifest.json --require-telemetry --timeout-ms 600000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt"
+   ],
+   "missing": null
+  },
+  "U50-LNX-04": {
+   "what": "guest Linux BL / CF GEMM and attention",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.kernels.manifest.json --require-telemetry --timeout-ms 14400000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_enabled.kernels.manifest.json --require-telemetry --timeout-ms 14400000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt"
+   ],
+   "missing": null
+  },
+  "U50-LNX-05": {
+   "what": "forced preemption and exit in the middle of a bridge transfer",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.context.manifest.json --require-telemetry --timeout-ms 600000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.context.manifest.json --require-telemetry --timeout-ms 600000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_enabled.context.manifest.json --require-telemetry --timeout-ms 600000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt"
+   ],
+   "missing": null
+  },
+  "LNX-T13": {
+   "what": "guest Linux and host DMA: fence, flush, invalidate, isolation, hashes",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.handoff.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt --handoff 8",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.handoff.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt --handoff 8",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_enabled.handoff.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt --handoff 8"
+   ],
+   "missing": null
+  },
+  "LNX-T14": {
+   "what": "guest Linux cold boot, warm boot, panic and watchdog recovery",
+   "commands": [
+    "u50-info --device xrt:$U50_BDF --program xclbin/OcelotReference256.xclbin --require-telemetry",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-reset --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --mode soft",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.panic.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.hang.manifest.json --require-telemetry --timeout-ms 60000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-info --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN256.xclbin --require-telemetry",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-reset --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --mode soft",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.panic.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.hang.manifest.json --require-telemetry --timeout-ms 60000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+    "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt"
+   ],
+   "missing": null
+  },
+  "U50-W01": {
+   "what": "scalar and FP16",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar,fp16_fma --param CF_ACCEPT_TESTS=0x3 --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-W02": {
+   "what": "GEMM W1..W7, BL and CF",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W1 --param CF_GEMM_CASES=0x1",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W2 --param CF_GEMM_CASES=0x2",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W3 --param CF_GEMM_CASES=0x4",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W4 --param CF_GEMM_CASES=0x8",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W5 --param CF_GEMM_CASES=0x10",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W6 --param CF_GEMM_CASES=0x20",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W7 --param CF_GEMM_CASES=0x40"
+   ],
+   "missing": null
+  },
+  "U50-W03": {
+   "what": "odd-edge GEMM",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json --require-telemetry --timeout-ms 1800000 --console-out $OUT/console.txt --oracle gemm_E-M1,gemm_E-N1,gemm_E-K1,gemm_E-odd,gemm_E-ntail,gemm_E-ktail,gemm_E-stride,gemm_E-1x1x1,gemm_E-misalign --param CF_GEMM_CASES=0xff80"
+   ],
+   "missing": null
+  },
+  "U50-W04": {
+   "what": "FlashAttention",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/attn_bench.elf --manifest guest/OcelotReference128/attn_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle attn"
+   ],
+   "missing": null
+  },
+  "U50-W05": {
+   "what": "layer composition",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle layer --param CF_ACCEPT_TESTS=0x40"
+   ],
+   "missing": null
+  },
+  "U50-W06": {
+   "what": "optional port sweeps",
+   "commands": [],
+   "missing": "optional: every profile has one 64-bit HBM port, a sweep needs other builds"
+  },
+  "U50-P05": {
+   "what": "temperature and power <= 75 W",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json --require-telemetry --timeout-ms 7200000 --console-out $OUT/console.txt --oracle gemm_W5 --param CF_GEMM_CASES=0x10",
+    "u50-info --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --require-telemetry"
+   ],
+   "missing": null
+  },
+  "U50-P06": {
+   "what": "stress and recovery",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 1200000 --console-out $OUT/console.txt --oracle scalar,fp16_fma,vector_registers,vector_ops,load_store_stream --param CF_ACCEPT_TESTS=0x1f --repeat 50 --no-spm",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --param CF_ACCEPT_TESTS=0x1 --param CF_ACCEPT_FAULT=1 --no-spm",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 20000 --console-out $OUT/console.txt --param CF_ACCEPT_TESTS=0x1 --param CF_ACCEPT_FAULT=4 --no-spm",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar,fp16_fma --param CF_ACCEPT_TESTS=0x3 --no-spm"
+   ],
+   "missing": null
+  },
+  "U50-P07": {
+   "what": "golden QSPI image protection",
+   "commands": [
+    "xbmgmt examine",
+    "u50-load --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json",
+    "xbmgmt examine"
+   ],
+   "missing": null
+  },
+  "HOST-T01": {
+   "what": "board and shell enumeration",
+   "commands": [
+    "u50-info --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --require-telemetry"
+   ],
+   "missing": null
+  },
+  "HOST-T02": {
+   "what": "wrong image rejection",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference256.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt"
+   ],
+   "missing": null
+  },
+  "HOST-T03": {
+   "what": "HBM buffer alignment, upload, download",
+   "commands": [
+    "u50-load --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/gemm_bench.elf --manifest guest/OcelotReference128/gemm_bench.manifest.json",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle load_store_stream --param CF_ACCEPT_TESTS=0x10 --param CF_ACCEPT_COPY_N=1048576 --result-gpa 0x8f000000 --result-size 0x900000 --no-spm"
+   ],
+   "missing": null
+  },
+  "HOST-T04": {
+   "what": "scalar boot, run, readback",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar --param CF_ACCEPT_TESTS=0x1 --no-spm"
+   ],
+   "missing": null
+  },
+  "HOST-T05": {
+   "what": "guest ABI / vlenb mismatch rejection",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference256/u50_accept.elf --manifest guest/OcelotReference256/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt"
+   ],
+   "missing": null
+  },
+  "HOST-T06": {
+   "what": "warm-cache DMA handoff",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar,load_store_stream --param CF_ACCEPT_TESTS=0x11 --repeat 5 --no-spm",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar --param CF_ACCEPT_TESTS=0x1 --param CF_ACCEPT_N=333 --no-spm",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar,load_store_stream --param CF_ACCEPT_TESTS=0x11 --no-spm"
+   ],
+   "missing": null
+  },
+  "HOST-T07": {
+   "what": "repeated launch and reset",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar --param CF_ACCEPT_TESTS=0x1 --repeat 20 --no-spm",
+    "u50-reset --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --mode soft",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar --param CF_ACCEPT_TESTS=0x1 --no-spm",
+    "u50-reset --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --mode full",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar --param CF_ACCEPT_TESTS=0x1 --no-spm"
+   ],
+   "missing": null
+  },
+  "HOST-T08": {
+   "what": "trap and timeout receipts",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --param CF_ACCEPT_TESTS=0x1 --param CF_ACCEPT_FAULT=1 --no-spm",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --param CF_ACCEPT_TESTS=0x1 --param CF_ACCEPT_FAULT=5 --no-spm",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 20000 --console-out $OUT/console.txt --param CF_ACCEPT_TESTS=0x1 --param CF_ACCEPT_FAULT=4 --no-spm",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar --param CF_ACCEPT_TESTS=0x1 --no-spm"
+   ],
+   "missing": null
+  },
+  "HOST-T09": {
+   "what": "host SIGINT gives no false PASS",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 120000 --console-out $OUT/console.txt --param CF_ACCEPT_TESTS=0x1 --param CF_ACCEPT_FAULT=4 --no-spm",
+    "u50-reset --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --mode soft",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar --param CF_ACCEPT_TESTS=0x1 --no-spm"
+   ],
+   "missing": null
+  },
+  "HOST-T10": {
+   "what": "bad address rejection",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --result-gpa 0x90000000 --result-size 0x1000",
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --result-gpa 0x80000000 --result-size 0x1000"
+   ],
+   "missing": null
+  },
+  "HOST-T11": {
+   "what": "power and thermal telemetry",
+   "commands": [
+    "u50-info --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --require-telemetry"
+   ],
+   "missing": null
+  },
+  "HOST-T12": {
+   "what": "BL / CF receipts of every width",
+   "commands": [
+    "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle scalar,fp16_fma,vector_registers,vector_ops,load_store_stream,vstart_store,layer --param CF_ACCEPT_TESTS=0x7f"
+   ],
+   "missing": null
+  }
+ },
+ "files": [
+  {
+   "path": "README.md",
+   "bytes": 9099,
+   "sha256": "a9c7f450f9e0482f93d7d8dec6903a275aefa28a777fad6f0df0eaa4f531a257",
+   "transfer": true
+  },
+  {
+   "path": "board_plan.py",
+   "bytes": 28970,
+   "sha256": "bf5c34f5d9fc8a26a7f8c8d782e144b98b79e5b01376dc8efbfc2593002e099b",
+   "transfer": true
+  },
+  {
+   "path": "board_session.py",
+   "bytes": 28341,
+   "sha256": "7082c847ee4ec3a1d5cf25f6ed692ee874f3006ed1718a21c62bd3eae8ae1cb1",
+   "transfer": true
+  },
+  {
+   "path": "cattrip_gate.py",
+   "bytes": 10431,
+   "sha256": "a186e5e5bdf63f85162db85657c515d7d416bd06448eef57db1eb6f862612391",
+   "transfer": true
+  },
+  {
+   "path": "evidence/link_cattrip.json",
+   "bytes": 14679,
+   "sha256": "2efb1e8b81c4ad089c9d6f9bcc60fdec52d4dabe3a58aac5323add841fce5421",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference128/attn_bench.elf",
+   "bytes": 245704,
+   "sha256": "f327bd69799fe1b58f6c14be8296d05a11c0994f89caa22ef1e6ebb58dd86b7f",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference128/attn_bench.manifest.json",
+   "bytes": 1068,
+   "sha256": "04f475b25df63ecde930c23fd3b0c0b36d8502659a3a64ffe02b3632768f469d",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference128/cf_selftest.elf",
+   "bytes": 252504,
+   "sha256": "01f0e06eb3a78d29af93bf0e609350c276aece028812ffbbe0c33b1397b27a15",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference128/cf_selftest.manifest.json",
+   "bytes": 1068,
+   "sha256": "eb871758b78a40efa17313d60c4e6cc59244e5b37f57605a5d9a99caf0edcf7d",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference128/gemm_bench.elf",
+   "bytes": 260824,
+   "sha256": "15432922cf9fd9e3ef63507c38fcb3c55db3d77018bfd8e5d6c14007d4c3b9c1",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference128/gemm_bench.manifest.json",
+   "bytes": 1068,
+   "sha256": "d097d06e74adf49c4b57c80cce200430f8cff5da2fbd11e461644297a4a1d70d",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference128/u50_accept.elf",
+   "bytes": 268608,
+   "sha256": "25ddf339e480a078cfd4c4777ab70caaae9a884a850f182e64783a399dfafd73",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference128/u50_accept.manifest.json",
+   "bytes": 1068,
+   "sha256": "4900c1a0637dfd2e8714cdb684c7499bc7767a2e1613e8611f19516b158ffad1",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference256/attn_bench.elf",
+   "bytes": 245704,
+   "sha256": "182776ffa3374b97142bf9c2d80c1d1e4a7646190cbadbd368ea24f635f73046",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference256/attn_bench.manifest.json",
+   "bytes": 1068,
+   "sha256": "27aafb90d0dfd103e368e462437dc9ec1034768d95680f3e245fa32c5eb22245",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference256/cf_selftest.elf",
+   "bytes": 252504,
+   "sha256": "3e403d589b209beedcdeebe5f70212e0014b60e55855c87113bfc951fd1bf772",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference256/cf_selftest.manifest.json",
+   "bytes": 1068,
+   "sha256": "cb07b604b6da460c70414953e79585bfcc296886ac2cfad4fb3c5ae8d524e755",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference256/gemm_bench.elf",
+   "bytes": 260824,
+   "sha256": "91aa4df389bcfc659b6b8cba0028e188e509a6354ddf54875af3f6e4f0b15ba1",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference256/gemm_bench.manifest.json",
+   "bytes": 1068,
+   "sha256": "1883a47d801f10b9f237662714e2ac0b416c8235d965e8e58301aaba60ab6dff",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference256/u50_accept.elf",
+   "bytes": 268608,
+   "sha256": "9d09a2340eb312c184c9e85dd2069c92730884064d15ef5bee5d15fd18fe49b6",
+   "transfer": true
+  },
+  {
+   "path": "guest/OcelotReference256/u50_accept.manifest.json",
+   "bytes": 1068,
+   "sha256": "254c21027fef7271fcafb5202a3ae71af15d96fb2d4c585ff2e0cdaa2b796093",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN1024/attn_bench.elf",
+   "bytes": 245704,
+   "sha256": "f0365a0a346f13758e6c141a71e1c6eb3af788cb43660f46ee70a5fc1b013439",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN1024/attn_bench.manifest.json",
+   "bytes": 1075,
+   "sha256": "c50c65c91aa1e505fac9ce36e9131ee44c832a36c8726a72579f6e9e39094140",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN1024/cf_selftest.elf",
+   "bytes": 252504,
+   "sha256": "348396fe08fcc94940a12d0865601220d9b55f27cad1e605d80d3b50f4fb8c2c",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN1024/cf_selftest.manifest.json",
+   "bytes": 1075,
+   "sha256": "09510895946a53c99a994420e6dd38873a1d50c7fa3c8fc391665803f09fb834",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN1024/gemm_bench.elf",
+   "bytes": 260824,
+   "sha256": "8225fac14a88332c459c81fee00a73f430e9c3b6509fa369cd1bdb20cf5d8a5c",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN1024/gemm_bench.manifest.json",
+   "bytes": 1075,
+   "sha256": "7e4f797b72caefe05df6099b91f0a2eb9eab0ce4f05129619f646dbba1d05a62",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN1024/u50_accept.elf",
+   "bytes": 268608,
+   "sha256": "132e9819eefb7f579acaa4fc70899cfc5298f5590ecaed8ea9e463d5137b176e",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN1024/u50_accept.manifest.json",
+   "bytes": 1075,
+   "sha256": "cc429e07c8bb101794115944f051cecf54420587753292bdd354e4b3ac9f9252",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN2048/attn_bench.elf",
+   "bytes": 245704,
+   "sha256": "6f235228543a1463e0986e4f02756a0dbf1c83daf4c745105b0330114843815f",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN2048/attn_bench.manifest.json",
+   "bytes": 1075,
+   "sha256": "e7ec725e939d307695f86bfd5905bddfe4fc787ff00b1ab5c3751c8f4eb5ff1a",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN2048/cf_selftest.elf",
+   "bytes": 252504,
+   "sha256": "e69bd135e180918cf08c2f847a6f2933c28a2812a5e2a65560fda2fd0b264f65",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN2048/cf_selftest.manifest.json",
+   "bytes": 1075,
+   "sha256": "cf675e70e97be82aa47b59c58ec4c1b05c34fd0fb31be9d370aebe3c8e149c38",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN2048/gemm_bench.elf",
+   "bytes": 260824,
+   "sha256": "545495d04b0c81503663d688d08c21bcba28a3c51b222698c32ca1ed411d3e70",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN2048/gemm_bench.manifest.json",
+   "bytes": 1075,
+   "sha256": "a0a87cb432651a12e06bae86470b1ca6f213f4b83ba6c92cdd2f4d94934eedef",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN2048/u50_accept.elf",
+   "bytes": 268608,
+   "sha256": "58deaebc335a9931b4ec582801e262250a35f0a6af38f1442a35ab8332504b1c",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN2048/u50_accept.manifest.json",
+   "bytes": 1075,
+   "sha256": "6de86de37725e09e83f286f73b7ac2b78506a46d10a86b09aa1689a40ce5a297",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN512/attn_bench.elf",
+   "bytes": 245704,
+   "sha256": "ca187644d557ab2e743dc57d47011807f0c69f025f612d4d2179f95ef079c604",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN512/attn_bench.manifest.json",
+   "bytes": 1073,
+   "sha256": "cbd5b2f22c44c265a2d4e3c3e58ef2b3a70a1ab052154158166f26f345d9e73c",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN512/cf_selftest.elf",
+   "bytes": 252504,
+   "sha256": "018bafbc52f9b3ce7c83f62d2c941b58bf1840d5e70b1c8a504a75bc49404967",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN512/cf_selftest.manifest.json",
+   "bytes": 1073,
+   "sha256": "073108873d43a5781a5067b1f40d1e551cf692d35005083aa3cd119ace7665ec",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN512/gemm_bench.elf",
+   "bytes": 260824,
+   "sha256": "f9b48603779f98ffc2e9da25d572cb685ea93333dbd52ef4a252b6a297932b95",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN512/gemm_bench.manifest.json",
+   "bytes": 1073,
+   "sha256": "8bcc3cdcf8fc4fbb8b657b66fcc4962ac0c2e040cdf28637008bf700e9ea4599",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN512/u50_accept.elf",
+   "bytes": 268608,
+   "sha256": "fdc6c21980f77a47b08c1d4cb36f5ded20ff284fb3fd3724e6c4789a9a57c100",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheBaselineVLEN512/u50_accept.manifest.json",
+   "bytes": 1073,
+   "sha256": "c0d24b2c3734289e533456945b67b7215c34fea7dd35a75f06c7f2e068b2863a",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN1024/attn_bench.elf",
+   "bytes": 333728,
+   "sha256": "e3235a93ba816df1e7f2214ca93fa2269db3024c552ba53dbbe1221a5e538591",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN1024/attn_bench.manifest.json",
+   "bytes": 1071,
+   "sha256": "ecbb20d429eeb1b7b637643b9f6153623f61feef3545d62b0f20da4d7ca697c7",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN1024/cf_bridge.elf",
+   "bytes": 174824,
+   "sha256": "82a663f7978dc5f8be0ab7072b5fb8d4e2784db005afe7b96610c9c1527097d8",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN1024/cf_bridge.manifest.json",
+   "bytes": 1071,
+   "sha256": "9a90e5325f6a135b7197eaf1ae5b1ea5c94f82bcf265ef887ebdf4dbb00c42ab",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN1024/cf_selftest.elf",
+   "bytes": 385704,
+   "sha256": "f143bc03b511fe7c782d066280ec9bfbf23d7fda485f3e4f3af5afd1fefb3c00",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN1024/cf_selftest.manifest.json",
+   "bytes": 1072,
+   "sha256": "5670f7ab69c68aaf8fb587266adb8f7863ba4a55a384f4bf4bcb30c795fb721a",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN1024/cf_vec.elf",
+   "bytes": 172040,
+   "sha256": "cf7a2b242fdd27bb397ea88469b179ce41c7526b8d108a6fe56eec8593af1b83",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN1024/cf_vec.manifest.json",
+   "bytes": 1071,
+   "sha256": "0b9c0c2ad041edb62145c67ba56f880db985a4d81a3f2607ff5ea3d58f5c3922",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN1024/gemm_bench.elf",
+   "bytes": 349056,
+   "sha256": "7ae4058d250b1e16afb6643ccec17c373f0df4db319a11e90a1ab9f3b32ae035",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN1024/gemm_bench.manifest.json",
+   "bytes": 1071,
+   "sha256": "f5ccc4f583512d41f7a45b3f0d4fc93f02cb2e8d783425d134ef94df18c197c9",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN1024/u50_accept.elf",
+   "bytes": 356672,
+   "sha256": "c546fba45993a09be2458fd114af67913e30d3bf27299ed5deb54410dc159845",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN1024/u50_accept.manifest.json",
+   "bytes": 1071,
+   "sha256": "a97dbf97d351c353a94ec15f41d7c49ef555bee4a28d39a88d55016ba2009d91",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN128/attn_bench.elf",
+   "bytes": 333728,
+   "sha256": "c2022cb9483d67977dad99019a187e9f1104b07e3f042a1fd832137df602c590",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN128/attn_bench.manifest.json",
+   "bytes": 1069,
+   "sha256": "7a76ce65f156af18b04b04627c93f243180bfe5f1c13038314e9f1322b618345",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN128/cf_bridge.elf",
+   "bytes": 174824,
+   "sha256": "df8caf31c12b298460a569dd56da81c5622ca2be3a8302b9b2ff455aea690ff7",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN128/cf_bridge.manifest.json",
+   "bytes": 1069,
+   "sha256": "09320b81167540c875567d0461e17cdafb6b1711af689415d02dab203d2ad656",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN128/cf_selftest.elf",
+   "bytes": 385704,
+   "sha256": "28bc2edd6af7a206cb72583b6e28e9bf0b775f76f030688355af9d2aa8f50b91",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN128/cf_selftest.manifest.json",
+   "bytes": 1070,
+   "sha256": "6853dc4fbbaf72810b2f9b475353d4ef06f178b5ffd7c420e94de3497f866984",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN128/cf_vec.elf",
+   "bytes": 172040,
+   "sha256": "c6d7d028e357d40a2ed50c5e55b39b1fbf7a581f5ba1533529c56183396f7d16",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN128/cf_vec.manifest.json",
+   "bytes": 1069,
+   "sha256": "09ebf21bb1b8b1e209db51b4747ef67adf50b383973752b756095fd89ba09963",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN128/gemm_bench.elf",
+   "bytes": 349056,
+   "sha256": "1395a12b271253da228309331e6df7248e990b676020abf8eb4b3b898d8f10aa",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN128/gemm_bench.manifest.json",
+   "bytes": 1069,
+   "sha256": "8e6e25cf1b5b67002f52233055cb7b880c0f27c61920943a88ef38dec98c826b",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN128/u50_accept.elf",
+   "bytes": 356672,
+   "sha256": "25c99355487e04aaab84e47ebba257635de0095fb1413557337ec297c37c8f54",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN128/u50_accept.manifest.json",
+   "bytes": 1069,
+   "sha256": "f15b1188da5654b888b92c5665b3a5d608af50bb848763e1f5f9fab0b8fa149d",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN2048/attn_bench.elf",
+   "bytes": 333728,
+   "sha256": "9ab40a2314de7088ce7c59378ebfcf7eda25f337f5e037b0555e21fbc40fe1d3",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN2048/attn_bench.manifest.json",
+   "bytes": 1071,
+   "sha256": "ffdc51e00b14d1d96e17dd731c4e7802e0d0365d54d08da533bbe89be5e2b21c",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN2048/cf_bridge.elf",
+   "bytes": 174824,
+   "sha256": "667eba93c8a19caaad1494b4a517530659baaa471a48caf2d800ccc9600f4e6f",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN2048/cf_bridge.manifest.json",
+   "bytes": 1071,
+   "sha256": "1d5b72c1003425012ba865cd9e30ac1d14c35e42bbbfcb8373f6c2153559f995",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN2048/cf_selftest.elf",
+   "bytes": 385704,
+   "sha256": "8749175ef5a8459d0cad8bb51099fb384ced489550f33a5478293a2533ef0147",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN2048/cf_selftest.manifest.json",
+   "bytes": 1072,
+   "sha256": "bfa510fb8eaa792ee0cadd082bb6045e3825954391220e2f9cb18ed9d45dd79c",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN2048/cf_vec.elf",
+   "bytes": 172056,
+   "sha256": "82f519e7567eef2942566f9dacf88f7066bec388615de8adde4fa04d79fb7a05",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN2048/cf_vec.manifest.json",
+   "bytes": 1071,
+   "sha256": "42000388d7d4220c98ccf1b088c2e37f5811e05f32423d5133d345aee9c07506",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN2048/gemm_bench.elf",
+   "bytes": 349056,
+   "sha256": "d706984af8eaa14afe0406d682fffab3294d29529b42d33d3c6141c2cffe07b7",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN2048/gemm_bench.manifest.json",
+   "bytes": 1071,
+   "sha256": "e107cdc1c8c95d194933c1a5f814f18301a9e0ba73a8f93e556ba6d3bba54018",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN2048/u50_accept.elf",
+   "bytes": 356672,
+   "sha256": "a8dd959e7938bbef317516081a5aba084176113de91daf8c65a0b8f2dfbc924a",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN2048/u50_accept.manifest.json",
+   "bytes": 1071,
+   "sha256": "d06a2e2d5f0df953c959e5ec2f1acc79f9ece52db7888902e1b650e42286f73c",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN256/attn_bench.elf",
+   "bytes": 333728,
+   "sha256": "4695a74894c24988bae76d68856338ce44bcc6243aa5da5ccbc97ded72d3e870",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN256/attn_bench.manifest.json",
+   "bytes": 1069,
+   "sha256": "10918e0e2724db408d5c27ce334f786b6cd25d07066cd775261c1a52c045fca4",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN256/cf_bridge.elf",
+   "bytes": 174824,
+   "sha256": "83c0e4d84a800980d0be5045bdb14929fb2a3d80831ffff0beb62ba58351eff8",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN256/cf_bridge.manifest.json",
+   "bytes": 1069,
+   "sha256": "3053129f792afbb58a02e8cc3b862310ca3672a0330a98804a9be71421dca3e9",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN256/cf_selftest.elf",
+   "bytes": 385704,
+   "sha256": "42114b6a7a5e595e86be0d6b7af07e59d2d2f88ba57ac2f6324edbff349626f5",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN256/cf_selftest.manifest.json",
+   "bytes": 1070,
+   "sha256": "78ad3a679b1576fa48721b6116c7ca384cc257db7e62704c055cbacef7424956",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN256/cf_vec.elf",
+   "bytes": 172040,
+   "sha256": "d6848f59d29e1d5a18169f9cf3adc4fc06dea91fc6d2301bc9cfef80522f9674",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN256/cf_vec.manifest.json",
+   "bytes": 1069,
+   "sha256": "b7ab3062f4ad49d685aee4c0317c6829b32ce75e9c10e262b4f436a19a372852",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN256/gemm_bench.elf",
+   "bytes": 349056,
+   "sha256": "fc24288963b6ee05cfaf22ac6d2fb1ca5a3345fddf747db887f2f28f09b9371a",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN256/gemm_bench.manifest.json",
+   "bytes": 1069,
+   "sha256": "c5f20531caba75d8f07e34908ebdc84bdb54c8dc70400bf1ee2812d32c3a0037",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN256/u50_accept.elf",
+   "bytes": 356672,
+   "sha256": "c5c83e09a0c14a374acead506658b0dfe0acea8e647fe4220f1afa48d6631ae3",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN256/u50_accept.manifest.json",
+   "bytes": 1069,
+   "sha256": "e17c339775adce19bc916aef4dc69bdba141a05a10bd5fad5dce4e1e27ea5a80",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN512/attn_bench.elf",
+   "bytes": 333728,
+   "sha256": "06e8714ca6c67e6737d1d2eb62475949559311fa2b24282d414c60dd31ac497c",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN512/attn_bench.manifest.json",
+   "bytes": 1069,
+   "sha256": "8f4220f5c07d9c47e18d1272b606cdefcba2ac6d19ac6705cdc4f255d97d5574",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN512/cf_bridge.elf",
+   "bytes": 174824,
+   "sha256": "eaa183dce331f6eb22931684240bc541af9ef8e0c7871fd85435d83f9dbb2766",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN512/cf_bridge.manifest.json",
+   "bytes": 1069,
+   "sha256": "1c7b6c8c3ed42bec9d3223a4886f6156f8c25d9be58104ccea3c9e1b271ae4b6",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN512/cf_selftest.elf",
+   "bytes": 385704,
+   "sha256": "cf7164ac39e394a34f1a80ab6e3075f7c1448bc30df5c245c86f7943e41e1bb6",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN512/cf_selftest.manifest.json",
+   "bytes": 1070,
+   "sha256": "5bbeb478f08bba38e351338e3e9daba9e03f38e0435997e6e085b4f1bab47ece",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN512/cf_vec.elf",
+   "bytes": 172040,
+   "sha256": "2b82e406f243dc34471c6db126272f8e31a597ad5e9859eb3dba0d2ee37bd791",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN512/cf_vec.manifest.json",
+   "bytes": 1069,
+   "sha256": "09fac55dff43ef0a0ab5aabc343c487d30ab6df6f8dbfe9c7a085dabab6dd41b",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN512/gemm_bench.elf",
+   "bytes": 349056,
+   "sha256": "a436d117c812339b1f7b6f6bcd2ec2258f935eebb6201304ffcb7eb9fbffd7a5",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN512/gemm_bench.manifest.json",
+   "bytes": 1069,
+   "sha256": "ed05b189b46be91160d9ab9814ae54d56ccc40fa7ba440cf57b32b27ff6fca70",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN512/u50_accept.elf",
+   "bytes": 356672,
+   "sha256": "1ad093ecb38612c8a499af954880636de5389c7ee7f85c76f5f3e0c7572cbaae",
+   "transfer": true
+  },
+  {
+   "path": "guest/U50CacheFlexVLEN512/u50_accept.manifest.json",
+   "bytes": 1069,
+   "sha256": "a7c8181a8c8ead5ce135c39f8189b81eed68c998b95df8d5e29d58594c53b7e5",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/Image",
+   "bytes": 11069248,
+   "sha256": "db3d56c8290163cb368e93f1c2533c22f78c1199f3bd53a38f28953c0f568b7d",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/OcelotReference128.linux_bl.context.manifest.json",
+   "bytes": 1956,
+   "sha256": "70ec4c2762012995438aa6f7c098491607c30740bf7da84669dd15acadb83d7c",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/OcelotReference128.linux_bl.handoff.manifest.json",
+   "bytes": 1956,
+   "sha256": "f8b708764c30f808657ac2178aef62d50a89a75dfdf95df200f0c1e0038427a0",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/OcelotReference128.linux_bl.hang.manifest.json",
+   "bytes": 1950,
+   "sha256": "5dc8659f6ef04697b08856c0159ac9f1f5a9668f44c636ee13713a94d7e55491",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/OcelotReference128.linux_bl.kernels.manifest.json",
+   "bytes": 1956,
+   "sha256": "c17ee7ea1af0ecd0e004903b7fde40970339fbf1a5e7a6b414a8a5c1b360c130",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/OcelotReference128.linux_bl.panic.manifest.json",
+   "bytes": 1952,
+   "sha256": "0d3e92a9ed20665c7dad61ac2e1374b177173828cd7a9e6d0d7cd295201deacb",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/OcelotReference128.linux_bl.scalar.manifest.json",
+   "bytes": 1954,
+   "sha256": "612d784599212b04ded5c86568a99c8e0535212d0a13e96b9f1c2df927cb7c53",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/OcelotReference256.linux_bl.context.manifest.json",
+   "bytes": 1956,
+   "sha256": "b58fdcbe7adf3a0401ea8db34a4cd79f3a7273cc0c6bb726d0aca1f09d77e19f",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/OcelotReference256.linux_bl.handoff.manifest.json",
+   "bytes": 1956,
+   "sha256": "d0d5ce5961403543b5930287f01d1f1f9f458f61deb56e0a3a62135adffb8b1e",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/OcelotReference256.linux_bl.hang.manifest.json",
+   "bytes": 1950,
+   "sha256": "d9d67a2a1d7908c2cda94ec6c5c117306df0509cd3e00b6cff44bd81bbd5146e",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/OcelotReference256.linux_bl.kernels.manifest.json",
+   "bytes": 1956,
+   "sha256": "92881b5b737d7a9750a192524b2ad04bb5018f15be84559890f13e247a597a1d",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/OcelotReference256.linux_bl.panic.manifest.json",
+   "bytes": 1952,
+   "sha256": "c1e263a402316bf0afa4307e6a901ee42d53feeea68011d257e4c8b2cc37bf99",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/OcelotReference256.linux_bl.scalar.manifest.json",
+   "bytes": 1954,
+   "sha256": "ebf449e59da8c8d6d86f15afc992976c3e9d9d8e4e31d7d64de4c48b4155210e",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN1024.linux_bl.context.manifest.json",
+   "bytes": 1969,
+   "sha256": "8ab169bb2aacc7ffd17953788368c28f1138d959ad5cde365af4f4cc492e7183",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN1024.linux_bl.handoff.manifest.json",
+   "bytes": 1969,
+   "sha256": "58cdb4a2450e9cecf73271ed9068e3edfa43f7443e84ac501af3d642f57bf4e0",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN1024.linux_bl.hang.manifest.json",
+   "bytes": 1963,
+   "sha256": "b56ec009dc2949f276838273cdfaea65ca20f7736dfda969b26eadc70b6e8ebc",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN1024.linux_bl.kernels.manifest.json",
+   "bytes": 1969,
+   "sha256": "cefbd84f797c9a12b5b2319260601ecb75db440e25153b9abf3551f4d87a501c",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN1024.linux_bl.panic.manifest.json",
+   "bytes": 1965,
+   "sha256": "71d775d7920cb4860eaad0d43429f1041c8ae8fa4e065668a34c5463bf73db64",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN1024.linux_bl.scalar.manifest.json",
+   "bytes": 1967,
+   "sha256": "30699554c1201bd8b0cb742a5e4e96aced653774ed0b001a4090cc5c0a3f1200",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN2048.linux_bl.context.manifest.json",
+   "bytes": 1969,
+   "sha256": "ddb28ae95e0a49310c10f91b971944b753802e640a78463addabfd8f857c06cc",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN2048.linux_bl.handoff.manifest.json",
+   "bytes": 1969,
+   "sha256": "a9247b31a36cc1029af1202c9b984a04ef3b0d2ecadeb9b1aa061dd60b9d1eb1",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN2048.linux_bl.hang.manifest.json",
+   "bytes": 1963,
+   "sha256": "8696cae3a5f15c7b5ed0257fb1d2054d939a96bb021a6d0d40664965cae17112",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN2048.linux_bl.kernels.manifest.json",
+   "bytes": 1969,
+   "sha256": "9efe3b3b027adaae641ec95005b7b50259cf09d80db5ed8cb658d518ebbd13e1",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN2048.linux_bl.panic.manifest.json",
+   "bytes": 1965,
+   "sha256": "806f9401defc49820e0403f980df7969e4245bd7d91edf374092936f82b24ad5",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN2048.linux_bl.scalar.manifest.json",
+   "bytes": 1967,
+   "sha256": "97980e746ca2c2014c7ccba6d8a3a29117d32995e39ebb6b796c853918a44801",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN512.linux_bl.context.manifest.json",
+   "bytes": 1966,
+   "sha256": "5c84d7ea041764c7ac56fe06828495cea644f4e9a3439cf0d969c060d55f0b30",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN512.linux_bl.handoff.manifest.json",
+   "bytes": 1966,
+   "sha256": "27e07dd26c7ae63afeaccd89601ef734e544929dbd9d7cf13ff4112d726f15f5",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN512.linux_bl.hang.manifest.json",
+   "bytes": 1960,
+   "sha256": "681514c96debe8f27a3c87d4a0c42c080b7afea2a4b427f2af01fb66a2ad3f96",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN512.linux_bl.kernels.manifest.json",
+   "bytes": 1966,
+   "sha256": "f8cf9367cdb456fb8c47b44b61d0f321b106d70af51448a3a0d8eb74ec626eae",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN512.linux_bl.panic.manifest.json",
+   "bytes": 1962,
+   "sha256": "69093b13b168107b2f74563c025aeaf8d99b74d843c14857f159c928fdb7a836",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheBaselineVLEN512.linux_bl.scalar.manifest.json",
+   "bytes": 1964,
+   "sha256": "71ace9c2c34eb81f3432aaa80ce18084b34a7c208b3b31070f1106da763d65a6",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN1024.linux_cf_disabled.context.manifest.json",
+   "bytes": 1988,
+   "sha256": "5b8866f815538f332b7df953ffb5526e90cd7ad0447784ec4fa59b40dc621a36",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN1024.linux_cf_disabled.handoff.manifest.json",
+   "bytes": 1988,
+   "sha256": "8757ccb8111c91b83c92f708e7f0108b72a1d102375d282bb18454c9f6630700",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN1024.linux_cf_disabled.hang.manifest.json",
+   "bytes": 1982,
+   "sha256": "23f84263fa77b794549ffb4fd880fe1ea1478bd052a9d6a03aba04aecc4216ba",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN1024.linux_cf_disabled.panic.manifest.json",
+   "bytes": 1984,
+   "sha256": "7b74b0aadf125b67c89cf7ebcfac0694dd17bccdff3db27002f044827a4aaea9",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN1024.linux_cf_disabled.scalar.manifest.json",
+   "bytes": 1986,
+   "sha256": "01a4d5c7c1629f1fedd3ab8506f0edc6a16cd55d321eae1b2cfa4db7b9339226",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN1024.linux_cf_enabled.context.manifest.json",
+   "bytes": 1985,
+   "sha256": "7a71550f6f97b63b6d351b363ea93d14aea1d2ba1a654da1d0a7b32af3edae90",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN1024.linux_cf_enabled.handoff.manifest.json",
+   "bytes": 1985,
+   "sha256": "393dc5f79400e688baf0066074f4e983cdc97076fcc915fcac0fa110bf700c9a",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN1024.linux_cf_enabled.kernels.manifest.json",
+   "bytes": 1985,
+   "sha256": "8f9cbb89ec025b7ba3be3e53d0bfb51436cbed66397b417c9c36665b1212fa3e",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.context.manifest.json",
+   "bytes": 1985,
+   "sha256": "b4e0559d38746fea0e5954f86771ba4d03263bf26aa8dcd6d8bedfa07bedad62",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.handoff.manifest.json",
+   "bytes": 1985,
+   "sha256": "e283859e6ec622940901e25af078de30dc6143dc579b541a5b8380941e65e63d",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.hang.manifest.json",
+   "bytes": 1979,
+   "sha256": "274f90109536ed2beb0d22fd78ab01b70e91dd2926edb08adb28fa4718f8ed0b",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.panic.manifest.json",
+   "bytes": 1981,
+   "sha256": "108a4eedc17cf2aadcda18f96de16cc7a9c8ce2e100171bd815d4e2005feef03",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json",
+   "bytes": 1983,
+   "sha256": "36839648322dbfdcbf85b9b77ffac5b8c22c46658180d69f9a12ec1434920805",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN128.linux_cf_enabled.context.manifest.json",
+   "bytes": 1982,
+   "sha256": "e4bfc6b501973c6b7b49023e288ee8d5e5d2579285fa758de92a7448b64fc743",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN128.linux_cf_enabled.handoff.manifest.json",
+   "bytes": 1982,
+   "sha256": "b594a3d23ee0a7ffe3d48d0a23cd97f0d145f095f2d4f1b8410d334fef63768d",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN128.linux_cf_enabled.kernels.manifest.json",
+   "bytes": 1982,
+   "sha256": "da3cacdc85662e54bef9561f52b9e8fd2fe51c6abc073e1d808af5846f12fa32",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN2048.linux_cf_disabled.context.manifest.json",
+   "bytes": 1988,
+   "sha256": "5d7adace3def0ce6f440ef707f8483a6eb524370bdf1065ca22d73f02f502aa8",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN2048.linux_cf_disabled.handoff.manifest.json",
+   "bytes": 1988,
+   "sha256": "9b357893caf852e6e4a2376102bf84bab665a4585999e18e296c4284088c5115",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN2048.linux_cf_disabled.hang.manifest.json",
+   "bytes": 1982,
+   "sha256": "fa93595bf3bd89e21135b11972e782c5ccdd051203a194672226ab31dfbc6a23",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN2048.linux_cf_disabled.panic.manifest.json",
+   "bytes": 1984,
+   "sha256": "802cf60a034059c448c22e50fcfaf343756d095d8e192ba4a5d521c519d76679",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN2048.linux_cf_disabled.scalar.manifest.json",
+   "bytes": 1986,
+   "sha256": "f36877974c952663325cf752b672f0f1ca7eed8e9d2ebb752b3b5b68847e3cec",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN2048.linux_cf_enabled.context.manifest.json",
+   "bytes": 1985,
+   "sha256": "78f5f6f411ecf25bbf03aa162641dbb6a590a8db4b99cb632f01c599aea0e7fc",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN2048.linux_cf_enabled.handoff.manifest.json",
+   "bytes": 1985,
+   "sha256": "d180a143a5d775ed9560a97708389de3d7f7be83a0af0ecb8763c0899c6ff0e3",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN2048.linux_cf_enabled.kernels.manifest.json",
+   "bytes": 1985,
+   "sha256": "632594ec6e9c097c2edde8c3a0cc54afb69f32415d21245b7d8776c4dce61e84",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.context.manifest.json",
+   "bytes": 1985,
+   "sha256": "fe5009d4f98cb7b660db55491ef68598b85b3a0cc5dbcf95723e46572c1a1a6d",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.handoff.manifest.json",
+   "bytes": 1985,
+   "sha256": "8604913b23fd18b1afc170721cc37ff452170a649dfa42017cfcca4ac9370159",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.hang.manifest.json",
+   "bytes": 1979,
+   "sha256": "4e0647b75c9c1c3fdebc8e7f149649e0f9b1f27bd5220c905e6bba4ae090bfae",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.panic.manifest.json",
+   "bytes": 1981,
+   "sha256": "975ca2b30a42a964c56f09ba5266735cd4b08c23ecac65a5020fe9d77caafd1e",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.scalar.manifest.json",
+   "bytes": 1983,
+   "sha256": "0fb418a6d9d14954f35a5ea56d7e344e2b3ec61e389c2917d26ce626bab84479",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN256.linux_cf_enabled.context.manifest.json",
+   "bytes": 1982,
+   "sha256": "127d13f813e140ffb8e3409309264c21d7bc5d3b2248eef85783a0b2a805be90",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN256.linux_cf_enabled.handoff.manifest.json",
+   "bytes": 1982,
+   "sha256": "108ce8077185d43598bdd5a57b0b7734224b63dddb339f13840b96b0ba85028d",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN256.linux_cf_enabled.kernels.manifest.json",
+   "bytes": 1982,
+   "sha256": "931a76bd5a605e7ad812345b7402c84c72a1b83a5feec17556e65811189bacd6",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN512.linux_cf_disabled.context.manifest.json",
+   "bytes": 1985,
+   "sha256": "5b3be34378a0648b8daf8dd2992f13e9e7387014dabd7973beea9ee289107ead",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN512.linux_cf_disabled.handoff.manifest.json",
+   "bytes": 1985,
+   "sha256": "9e5d845a568cb05887ee0f6092a70672de9f88a1e77da9815e1914efd95b14bf",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN512.linux_cf_disabled.hang.manifest.json",
+   "bytes": 1979,
+   "sha256": "d8c2d31d45d299b0f3a19a519fced122cff9b780f77b210822dc5ad51cd98978",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN512.linux_cf_disabled.panic.manifest.json",
+   "bytes": 1981,
+   "sha256": "3e464456ab1595907a39e2fec173ddde117f1a4da9ed2a27555a3c910e7bc8bb",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN512.linux_cf_disabled.scalar.manifest.json",
+   "bytes": 1983,
+   "sha256": "8dbe78a8acd1710316694f22eb35a4d1c246b4d3d40f965ce0dd0d7aac978831",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN512.linux_cf_enabled.context.manifest.json",
+   "bytes": 1982,
+   "sha256": "b92ad6a97259c38679c546f87a1c9b635e3ff7a3dee8803965f5c1fe0a1c45b7",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN512.linux_cf_enabled.handoff.manifest.json",
+   "bytes": 1982,
+   "sha256": "285093998e918d7fab69e3560470c4b8e2890a7109d8c910309dee19f3da6fbf",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/U50CacheFlexVLEN512.linux_cf_enabled.kernels.manifest.json",
+   "bytes": 1982,
+   "sha256": "d65140cc4290ec70cc8f6f87f508fb6d38190ebecb26bf08f91186f1f40f1cf2",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/initramfs.cpio",
+   "bytes": 3166720,
+   "sha256": "a00800af480ab1d0180880323de20508dc55f10c53f9be955bf11679318b746a",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_bl.context.dtb",
+   "bytes": 3881,
+   "sha256": "1c9799854b8a7185021366166045a78284287c5fc62b9dda022be586946e4f55",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_bl.handoff.dtb",
+   "bytes": 3865,
+   "sha256": "33ad06498eafae46a368367d4e96c6b567338a78ef05cbb1df04f0219d398737",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_bl.hang.dtb",
+   "bytes": 3877,
+   "sha256": "14c7cbb47a08fa3c6a0eb81de5596d97a837f32e56858b80b73f73d51ca92b3d",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_bl.kernels.dtb",
+   "bytes": 3881,
+   "sha256": "31cb631a38c7e7b254c9fa337afa144008f709b30dd95297560f5c2f56199b85",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_bl.panic.dtb",
+   "bytes": 3869,
+   "sha256": "b8681c6c4e98342d94d4c674ac901b12c60da62bfdd912b0f7b1376096c2c458",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_bl.scalar.dtb",
+   "bytes": 3849,
+   "sha256": "b307d123414c0e91e53f5ac36f1f88cc7ec3e7bc69d55934772c9cfdbf70cb1a",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_cf_disabled.context.dtb",
+   "bytes": 3937,
+   "sha256": "6c566cd09cbd6425a5e25e70ef409edfac65ebbcc1450c7b67c304e4aa436781",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_cf_disabled.handoff.dtb",
+   "bytes": 3921,
+   "sha256": "1a531758737f2d6fb6a11b9befe2743db36ca44f451e654f8b131a36191d68e0",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_cf_disabled.hang.dtb",
+   "bytes": 3933,
+   "sha256": "14200a5a4cb9b093a8f63ab1a4b29ef3453f0b49ce6b10fff0fce5a81a4a8c29",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_cf_disabled.panic.dtb",
+   "bytes": 3925,
+   "sha256": "0e9bc839af95d714b9a2a36d10233afe9e766e24cf64d9cbce598ac514a9aab8",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_cf_disabled.scalar.dtb",
+   "bytes": 3905,
+   "sha256": "4bc7826fee83db66ab5fc836c9685f39dd67f8bee154cfe10a9ae932487544cd",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_cf_enabled.context.dtb",
+   "bytes": 3937,
+   "sha256": "3fc825ff203328d53d0f8f9341cfa3ea4d90b0fae410927f2f42035e3e4b1fcd",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_cf_enabled.handoff.dtb",
+   "bytes": 3921,
+   "sha256": "30ea27fdac8be961e37d7fbf7bbadeff92b8ebf5f630ef72f56b762c3188bb00",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_cf_enabled.kernels.dtb",
+   "bytes": 3937,
+   "sha256": "6b020e6ef0a7b242c240aa18bbbdc87dece0357e0f0592c7e3c044627b68b704",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/linux_rvv_bundle.json",
+   "bytes": 39327,
+   "sha256": "dd6d8f80203b6a6dc4856371cb970a0204b0b625c632403a6b87e02622efc9b3",
+   "transfer": true
+  },
+  {
+   "path": "guest/linux/opensbi.bin",
+   "bytes": 134024,
+   "sha256": "ac1b1da3ebd1e026fe0d852fc2a4a891a30530dea19123a084175b1368a79e93",
+   "transfer": true
+  },
+  {
+   "path": "linux_console.py",
+   "bytes": 19429,
+   "sha256": "ff438d3f8181ed344e4ebe5900f2fbf042de4e7bd76198a07a94bd90a6ca2fa7",
+   "transfer": true
+  },
+  {
+   "path": "src/SOURCE_REVISIONS.json",
+   "bytes": 280,
+   "sha256": "743526bff4bf809738969ba9504f3e51fe88a1e0e4c80c66ff0071377f5c29a1",
+   "transfer": true
+  },
+  {
+   "path": "src/contracts/generated/cacheflex_host_regs.h",
+   "bytes": 4820,
+   "sha256": "3f5c18aaede13ad8094e8660725845eb4d6cd4d15714d166bb7b441fe6e7599d",
+   "transfer": true
+  },
+  {
+   "path": "src/contracts/generated/cacheflex_isa.h",
+   "bytes": 9720,
+   "sha256": "d2af4fc25b9e17cb60e2cf3652365e1141770dffe7854066ef88946b7e4caf3a",
+   "transfer": true
+  },
+  {
+   "path": "src/contracts/generated/cacheflex_memmap.h",
+   "bytes": 4729,
+   "sha256": "e513c20e5196603eb2aece971410df47abfde941b7f7b59b76893e3ab5b63d80",
+   "transfer": true
+  },
+  {
+   "path": "src/contracts/generated/cacheflex_profiles.h",
+   "bytes": 2965,
+   "sha256": "2841a25e595dd15399ba910828bc3bd09df7198a6fd4d115a1b64b2de621c6b7",
+   "transfer": true
+  },
+  {
+   "path": "src/contracts/generated/cacheflex_runtime.h",
+   "bytes": 3330,
+   "sha256": "86a197d68a8f3dde5e09ce691b150d836acd4f9d1fc30b44f2d3a4362c12e4be",
+   "transfer": true
+  },
+  {
+   "path": "src/contracts/generated/cacheflex_uapi.h",
+   "bytes": 7694,
+   "sha256": "50544a1d7df4f58eae698963f425336d986af5f5f87fc69785d90719e30a1415",
+   "transfer": true
+  },
+  {
+   "path": "src/contracts/interface_registry.json",
+   "bytes": 120756,
+   "sha256": "52962ad2bf18af50c1bb876b098c299e1ed27cb7762e9e4883d3490c71d3105e",
+   "transfer": true
+  },
+  {
+   "path": "src/experiments/phase2_cf_rtl/scripts/cfcheck.py",
+   "bytes": 14681,
+   "sha256": "fb11761673200400f166a78badc088a1b1383c3b7b100ef328338251c572a882",
+   "transfer": true
+  },
+  {
+   "path": "src/experiments/phase2_cf_rtl/scripts/p2lib.py",
+   "bytes": 7643,
+   "sha256": "580e3a1e9e82e1e6771ef1233e3f0eb9b4a2e3d263b4abdfede5385ff2ead00c",
+   "transfer": true
+  },
+  {
+   "path": "src/experiments/u50_rvv/replay.py",
+   "bytes": 5590,
+   "sha256": "9410f0f87a97892c355a3d88fc6e007c90b1ca6904dc9ce7f004088f0eeaba81",
+   "transfer": true
+  },
+  {
+   "path": "src/host/Makefile",
+   "bytes": 3846,
+   "sha256": "c3e22d86422784425426b6d7b721f410d6f6ed9acb1a42a28a23f2f73eaff439",
+   "transfer": true
+  },
+  {
+   "path": "src/host/README.md",
+   "bytes": 10946,
+   "sha256": "9ad2ef2cc7c6a6337b7c490040e231f4f9c5222f78c639b07cfd16e60cfdbd8f",
+   "transfer": true
+  },
+  {
+   "path": "src/host/cli/u50_cli.c",
+   "bytes": 48584,
+   "sha256": "f5a6f106f61658ca3c97d4c36da50c1da950165908e2e5625b68a7e328c09827",
+   "transfer": true
+  },
+  {
+   "path": "src/host/include/u50_handoff.h",
+   "bytes": 3848,
+   "sha256": "69040aaa9e6593d744693cf443c52b3dcfb7df04004141be459af8c619c9891f",
+   "transfer": true
+  },
+  {
+   "path": "src/host/include/u50_handoff_host.h",
+   "bytes": 1937,
+   "sha256": "d184437aeec5831a0214d82c14764f84df6b113889431f655f7ccf4d4052498a",
+   "transfer": true
+  },
+  {
+   "path": "src/host/include/u50_host.h",
+   "bytes": 15209,
+   "sha256": "a0abd48cac7809daf02a680dc011d9084ba454a1cc5c881aa60eb254997f1890",
+   "transfer": true
+  },
+  {
+   "path": "src/host/include/u50_mailbox_ext.h",
+   "bytes": 2193,
+   "sha256": "bfd800b1fbb2cf1ed2e67c3291e705e77d635901d2a39de040794a1594998ab3",
+   "transfer": true
+  },
+  {
+   "path": "src/host/include/u50_mock_guest.h",
+   "bytes": 3646,
+   "sha256": "e0a6dc5e78e3d0182366a478a5b94b228ab7e6d4c50dc3f238cb28bbffad5fa6",
+   "transfer": true
+  },
+  {
+   "path": "src/host/include/u50_result_fmt.h",
+   "bytes": 10722,
+   "sha256": "ca07e094ee7d3a8b4d9d06de4363aabf63a1609d0674c4e6b09a4b10f142013b",
+   "transfer": true
+  },
+  {
+   "path": "src/host/src/u50_handoff.c",
+   "bytes": 8568,
+   "sha256": "2543a4dc54d5af4564e5addb4569b7e468b886ba5a7edec1f5a1678f4e521d72",
+   "transfer": true
+  },
+  {
+   "path": "src/host/src/u50_host.c",
+   "bytes": 64468,
+   "sha256": "83c58b2d11c37acc6e38630086f14aa867cf11c44ae31e17bd8005f62ede6ff9",
+   "transfer": true
+  },
+  {
+   "path": "src/host/src/u50_internal.h",
+   "bytes": 10425,
+   "sha256": "6da445e2984b4818b3829c52e6f7e7417f177b2adc3fb210d01fa7ae5d536e62",
+   "transfer": true
+  },
+  {
+   "path": "src/host/src/u50_json.c",
+   "bytes": 14574,
+   "sha256": "3cdd8e1d9e60d23d2ee519c526d9e9877a5722d9d72501dccd1eb26ed8d01548",
+   "transfer": true
+  },
+  {
+   "path": "src/host/src/u50_load.c",
+   "bytes": 32297,
+   "sha256": "ec92819131e93b211920f41379f322f387e57d994145b1271fb26abb6831abc0",
+   "transfer": true
+  },
+  {
+   "path": "src/host/src/u50_mock.c",
+   "bytes": 37925,
+   "sha256": "173aec581ad77a31610f25fe0659b88566be384474ecea4d0706319952918fba",
+   "transfer": true
+  },
+  {
+   "path": "src/host/src/u50_oracle.c",
+   "bytes": 27981,
+   "sha256": "31611981148537f0f7dbcb12f05b2b7e03ddb08366a6995606dfc5ad743551c5",
+   "transfer": true
+  },
+  {
+   "path": "src/host/src/u50_oracle.h",
+   "bytes": 1602,
+   "sha256": "5556e6cf4eaa0ab4cc4ceca9682c8077c661d094a1b140c52323ca826ac52586",
+   "transfer": true
+  },
+  {
+   "path": "src/host/src/u50_receipt.c",
+   "bytes": 43206,
+   "sha256": "89d4ee0100f4f1e6933d01168d072dbb1529bfc8070c406da6b2bb6fb822b3d9",
+   "transfer": true
+  },
+  {
+   "path": "src/host/src/u50_receipt.h",
+   "bytes": 2935,
+   "sha256": "bc3a67c6bd68aac6e99266e672e031317f7e7ed1027269c6fd1fea24d1cedf8b",
+   "transfer": true
+  },
+  {
+   "path": "src/host/src/u50_util.c",
+   "bytes": 13638,
+   "sha256": "b320df421992d457c04d50ff0ad341563ae43f07e3d5c8cf4953bb963441b405",
+   "transfer": true
+  },
+  {
+   "path": "src/host/src/u50_xrt.c",
+   "bytes": 2424,
+   "sha256": "1d6cc80a9fe57dd8948b600a34c2777ca9cc853453f0a97be3b4c487fc145a30",
+   "transfer": true
+  },
+  {
+   "path": "src/host/src/u50_xrt_impl.cpp",
+   "bytes": 11568,
+   "sha256": "40d1d778b87d339a2139e2cd0aa14184a4796c2fec4b663c2bbd0752f1dbfe86",
+   "transfer": true
+  },
+  {
+   "path": "src/host/tools/gen_u50_registry.py",
+   "bytes": 5285,
+   "sha256": "05bbfd3394c54ad8a582a5b4bd6325eb281d97cfc9daddc1c57f19355f06574e",
+   "transfer": true
+  },
+  {
+   "path": "src/tests/oracle/cforacle/__init__.py",
+   "bytes": 1212,
+   "sha256": "287cc82b9e815bd082b0a34e7293f1ad4f9340a1c3524afda1eaf4ed9a0dcc79",
+   "transfer": true
+  },
+  {
+   "path": "src/tests/oracle/cforacle/archmodel.py",
+   "bytes": 43156,
+   "sha256": "fa663d4a49ee46358676c85bc600a9864396d559cd9ee53c9680ffb497ead370",
+   "transfer": true
+  },
+  {
+   "path": "src/tests/oracle/cforacle/isa.py",
+   "bytes": 6029,
+   "sha256": "6e2cbf85a14acf1217354590e36a4db48751d1a9a4e27cf8d334508382b26817",
+   "transfer": true
+  },
+  {
+   "path": "src/tests/oracle/cforacle/registry.py",
+   "bytes": 4591,
+   "sha256": "9263d8caeccada9a577722a53f13b877106101f4bbe854fe00ff7821f97c679c",
+   "transfer": true
+  },
+  {
+   "path": "xclbin/OcelotReference128.xclbin",
+   "bytes": 45535360,
+   "sha256": "11fc9d18b37071b73f4e35737be202249834a4dc4f1dc11992bd1e2b06ac875b",
+   "transfer": true
+  },
+  {
+   "path": "xclbin/OcelotReference256.xclbin",
+   "bytes": 49966048,
+   "sha256": "4d6e738350e6f899cb09aa56e8b073fb18f691707f6f2bc9479496527a740ab9",
+   "transfer": true
+  },
+  {
+   "path": "xclbin/U50CacheBaselineVLEN512.xclbin",
+   "bytes": 51022683,
+   "sha256": "0d71ec84f0febd4862d94af99fd30a4a4bf3bb564274a9180e9fd2ec2f742fdf",
+   "transfer": true
+  },
+  {
+   "path": "xclbin/U50CacheFlexVLEN128.xclbin",
+   "bytes": 46027983,
+   "sha256": "339ac81280a43fbbf8fec88a29abcb5c848b84df2379b9a9522abf1cc1d83590",
+   "transfer": true
+  },
+  {
+   "path": "xclbin/U50CacheFlexVLEN256.xclbin",
+   "bytes": 46817143,
+   "sha256": "2445d5b7a81619df6c87387459ab68c6554f28a5555aae13f478d559122e2c8c",
+   "transfer": true
+  },
+  {
+   "path": "xclbin/U50CacheFlexVLEN512.xclbin",
+   "bytes": 50977959,
+   "sha256": "d9727fb363dc39adb3eef040c224d42f827e42e29adc53caf1074881b33004bd",
+   "transfer": true
+  }
+ ]
+}
