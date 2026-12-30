@@ -48,14 +48,14 @@ def now() -> str:
 
 # ---------------------------------------------------------------------------------------------- processes of this user
 def processes() -> dict:
-    """{pid: (parent pid, argv)}"""
+    """{pid: (parent pid, argv, working directory)}"""
     out = {}
     for d in Path("/proc").iterdir():
         if d.name.isdigit():
             try:
                 if d.stat().st_uid == os.getuid():
                     argv = (d / "cmdline").read_bytes().decode(errors="replace").split("\0")
-                    out[int(d.name)] = (int((d / "stat").read_text().rsplit(")", 1)[1].split()[1]), argv)
+                    out[int(d.name)] = (int((d / "stat").read_text().rsplit(")", 1)[1].split()[1]), argv, os.readlink(d / "cwd"))
             except (OSError, IndexError, ValueError):
                 pass        # it ended meanwhile
     return out
@@ -68,11 +68,12 @@ def is_fpga_job(argv: list) -> bool:
     return "/unwrapped/" in argv[0] and exe in ("v++", "vivado", "vpl", "vrs")
 
 
-def foreign_jobs(table: dict, ours: set) -> dict:
-    """{topmost pid: command line} of every FPGA job that is not below one of our pids"""
+def foreign_jobs(table: dict, ours: set, dirs: tuple = ()) -> dict:
+    """{topmost pid: command line} of every FPGA job that is neither below one of our pids nor works in one of our directories: the
+    Vivado of a link outlives its v++ for some seconds, without a parent"""
     roots = {}
-    for pid, (_, argv) in table.items():
-        if not is_fpga_job(argv):
+    for pid, (_, argv, cwd) in table.items():
+        if not is_fpga_job(argv) or any(Path(cwd).is_relative_to(d) for d in dirs):
             continue
         root, at, mine = pid, pid, False
         while at in table and not mine:
@@ -261,7 +262,7 @@ class Queue:
     # ------------------------------------------------------------------------------------------ driver
     def foreign(self) -> dict:
         ours = {self.load(p, k).get("pid") for p in PROFILES for k in ("link", "adopt", "ooc")} - {None}
-        return foreign_jobs(processes(), ours)
+        return foreign_jobs(processes(), ours, (self.root, self.out / "links"))
 
     def status(self, ext: dict) -> None:
         text = lambda n: (self.root / n).read_text().rstrip() if (self.root / n).is_file() else ""  # noqa: E731

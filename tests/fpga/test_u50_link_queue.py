@@ -174,8 +174,10 @@ def test_which_processes_are_fpga_jobs_of_others():
     table = {1: (0, ["init"]), 10: (1, ["python3", "a/link_u50.py", "--vlens", "128", "--modes", "bl"]), 11: (10, ["/bin/bash", "v++"]),
              12: (11, [tool, "--link"]), 20: (1, ["python3", "link_queue.py", "link"]), 21: (20, ["python3", "run_u50_soc.py"]),
              22: (21, ["/x/Vivado/bin/unwrapped/lnx64.o/vivado"]), 30: (1, [tool, "--link", "-o", "/o/U50CacheFlexVLEN256.xclbin"]),
-             40: (1, ["bash", "-c", "python3 link_u50.py"]), 50: (1, [""])}
-    ext = link_queue.foreign_jobs(table, {20})
+             40: (1, ["bash", "-c", "python3 link_u50.py"]), 50: (1, [""]), 60: (1, ["/x/Vivado/bin/unwrapped/lnx64.o/vivado"])}
+    table = {p: (*x, "/o/links/P/P.link/tmp" if p == 60 else "/w") for p, x in table.items()}
+    assert set(link_queue.foreign_jobs(table, {20})) == {10, 30, 60}
+    ext = link_queue.foreign_jobs(table, {20}, ("/ctl", "/o/links"))      # 60: what is left of a link of ours that just ended
     assert set(ext) == {10, 30}
     assert [p for p in link_queue.PROFILES if link_queue.builds(ext[10], p)] == [BL]
     assert [p for p in link_queue.PROFILES if link_queue.builds(ext[30], p)] == ["U50CacheFlexVLEN256"]
