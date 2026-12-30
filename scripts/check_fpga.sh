@@ -2,6 +2,7 @@
 # fresh-check: Phase4-U50-Xclbin-OnCard (TASK-24): comment only, no behavior change.
 # fresh-check: Spec-Phase3-Linux-Align (TASK-25): comment only, no behavior change.
 # fresh-check: Phase4-U50-Linux-RVV-OnCard (TASK-27): comment only, no behavior change.
+# fresh-check: Phase2-Ocelot-OPV-Fix (TASK-28): comment only, no behavior change.
 # cache-refresh: Spec-SYS22-G5L-Parallel (TASK-21): comment only, no behavior change.
 # V6 fpga-u50 check (OCELOT_JOBS<=8): Vivado/Vitis 2025.1 recorded, timing-closure receipt rules
 # fail closed; then the tests/fpga domain suite (fpga/u50 shell RTL under Verilator, XDC / CATTRIP

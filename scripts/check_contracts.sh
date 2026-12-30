@@ -2,6 +2,7 @@
 # fresh-check: Phase4-U50-Xclbin-OnCard (TASK-24): comment only, no behavior change.
 # fresh-check: Spec-Phase3-Linux-Align (TASK-25): comment only, no behavior change.
 # fresh-check: Phase4-U50-Linux-RVV-OnCard (TASK-27): comment only, no behavior change.
+# fresh-check: Phase2-Ocelot-OPV-Fix (TASK-28): comment only, no behavior change.
 # V0 contracts gate: registry JSON validity, zero generator drift, ISA/CSR/cause conflict audit,
 # and the contract + receipt-schema pytest suites.  Runs without submodules checked out.
 set -uo pipefail
