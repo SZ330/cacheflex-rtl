@@ -58,7 +58,11 @@ Three copies with other seeds passed that place or were still short of it.
 
 `vctx_user_reserved_word_*` shows the same without Linux, in about 270000 cycles: three user tasks with the word behind mispredicted branches,
 switched by the code of the fixed kernel.  It stalls at 128, 256 and 512.  `vctx_user_legal_word_*` is the same program with `vadd.vv` in
-place of the word, and it passes at all three.  The pair is the test for a corrected RTL, which the work item Phase2-Ocelot-OPV-Fix has.
+place of the word, and it passes at all three.  The pair is the test for a corrected RTL.
+
+The RTL was corrected after these runs (chipyard `80a7bec5`, `contracts/decision_log.md` R17).  There `vctx_user_reserved_word`,
+`vctx_user_legal_word` and `vctx_wrongpath_shipped` pass at 128, 256, 512, 1024 and 2048: `results/phase2/opv_kernel_restore`.  The
+bitstreams this directory is about don't have the correction.
 
 ## `vctx_*`: `cf_vsave` / `cf_vrestore` in S-mode
 

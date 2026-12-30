@@ -64,6 +64,8 @@ int main(int argc, char **argv) {
     if (strcmp(argv[i], "+p1-assert-fatal") == 0) assert_fatal = true;
   if (!assert_fatal) Verilated::threadContextp()->errorLimit(1000000);
   Verilated::commandArgs(argc, argv);
+  // the model is built with --threads 1; the default context starts one idle thread per host CPU
+  Verilated::threadContextp()->threads(1);
   TEST_HARNESS *top = new TEST_HARNESS;
 
   struct timespec t0, t1;

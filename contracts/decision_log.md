@@ -22,7 +22,9 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 | R12 | Manager / owner answers to the TASK-22 (Gate G5) spec questions 4 and 5, 2026-12-24 | Run-parameter block `CFPB` frozen: page `RUN_PARAMS` `[0x8FEFF000, 0x8FF00000)`, magic `0x42504643`, `memory_map.run_param_layout`; `HOST_SHARED` ends at `0x8FEFF000`; `START` rejects an image or result over the page (`0x02`, after the state check). Completion rules (`host_registers.completion_rules`): quiescence is `BUSY == 0`; cache-flush deadline `0x05`; AXI drain deadline `0x03` or early `FAULT` with `BUSY == 1`; bounded `SOFT_RESET` response. `registry_version` stays `1.0.0` by an authorized compatibility exception. Details, evidence and the state of the RTL in R12 below |
 | R13 | Manager, Phase-3 Linux cross-spec clarifications; spec edits landed 2026-12-25 (SPEC §§4, 6, MICROARCH_HW §4 `MEM-LNX-02`, ISA_ABI §5 `ABI-LNX-04`, BUILD_REPRO §4; commits `a346c7b`..`a6d23e7`, refined by `c2ec0e2` and `aef9f78`) | (1) `G5L-RTL` receipts stay bound to the Phase-1 BL simulator SHA-256; a BL change that alters behaviour only while an RVV vector memory operation is in flight needs no `G5L-RTL` rerun. (2) `Phase3-Linux-CF-RTL` owns `scripts/flows/rtl_linux.sh` and the `G5C-RTL` runs. (3) One `no-map` DTB node may reserve `HOST_SHARED` + `RUN_PARAMS`, exactly `[0x8F000000, 0x8FF00000)`. (4) `/dev/cacheflex` error precedence: fd ownership, version word, absent hardware, privilege, payload. (5) Guest Linux toolchain pinned: `ucb-bar` conda package `riscv-tools` 1.0.3 with its `mpfr`, `gmp`, `mpc` and `flex` runtime packages. The registry is unchanged. Details in R13 below |
 | R14 | Owner answers to the six TASK-27 (Phase-4 U50 Linux) spec questions, 2026-12-28 | (1) a landed `PASS` whose artifacts are lost is withdrawn by a `BLOCKED` receipt that keeps the landed manifest byte for byte; (2) artifacts too large for git live in a durable directory outside every task worktree; (3) a `PASS` with a missing artifact file is rejected, and the registry says so (`registry_version` stays `1.0.0`); (4) `U50-V09b` gates `U50-LNX-04`/`05`, not `U50-LNX-03`; (5) the tests behind `LINUX_CF_SINGLE_TASK` and `LINUX_CF_PREEMPTIVE`, `reboot` in `U50-LNX-02`, and where `LNX-T14` belongs; (6) kernel and firmware keep `VS` = Off, and reserved OP-V encodings are an RTL erratum |
+| R14, addendum | Owner answers to the three TASK-28 (reserved OP-V erratum) questions, 2026-12-29 | (1) manager sign-off: the `LINUX_SCALAR_ONLY` `G5L-RTL` receipts stay valid without a rerun after boom `abf2db00`, because that guest completes no vector instruction and the commit changes only the decoding of OP-V words and their handling in the VPU; OpenSBI enters S-mode with `VS` = 3, not Off; (2) R14 item 6 is binding without a spec edit; (3) `mtval`/`stval` = 0 on `illegal_instruction` is compliant |
 | R15 | Owner answers to three further TASK-27 (Phase-4 U50 Linux) questions, 2026-12-29 | (1) `LNX-T07b` is mandatory for `LINUX_CF_PREEMPTIVE`; (2) the guest side of `LNX-T13` is a separate, test-only kernel module for `HOST_SHARED`; (3) the reserved OP-V erratum is recorded for every current bitstream, and the RTL change belongs to the work item Phase2-Ocelot-OPV-Fix |
+| R17 | RTL fix of the work item Phase2-Ocelot-OPV-Fix (TASK-28), 2026-12-29; no spec edit | The reserved OP-V erratum is fixed in `generators/boom` (chipyard `80a7bec5`): reserved OP-V words raise `illegal_instruction` in the decoder and never reach the VPU, killed vector instructions leave no load-queue entry, and element-serial operations handle groups of more than 256 elements. Every bitstream made before has the erratum |
 
 ## R11 - DEC-SYS22-G5L-PARALLEL-2026-12-22: parallel G5L-RTL research widths
 
@@ -317,6 +319,47 @@ user-mode failure that it causes on those bitstreams is reported as `FAIL` or `B
 Measured later on the RTL: a reserved word on a wrong path of a *user* program also stops the kernel's next vector restore, so `VS`
 Off in S and M mode does not protect Linux from user code (`results/phase4/u50-linux-rvv/rtl_sim/vctx_user_reserved_word_vlen*`).
 
+## Addendum to R14 item 6 (2026-12-29): `OCELOT-RESERVED-OPV`, owner answers to TASK-28
+
+Three answers from the owner to the questions of the work item Phase2-Ocelot-OPV-Fix (TASK-28), whose RTL fix is R17. The text of R14
+stays as it is. No spec file changes. If this entry and a spec ever differ, the spec wins.
+
+**1. `G5L-RTL` receipts and boom commit `abf2db00`** (`SPEC.md` §2, §4 "Simulator-Revision Binding"). **Signed off by the manager,
+2026-12-29:** the passing `LINUX_SCALAR_ONLY` `G5L-RTL` receipts (`results/phase3`) stay valid, and no `G5L-RTL` rerun is required for boom
+`abf2db00c5a40e3665d24084922e62d2a2e57fd1` (with its parents `680e095b` and `89bfeba5`; chipyard
+`80a7bec5dcdc7fa19e9a80b63852cf01565d5533`). The ground of the sign-off:
+
+* **`VS` is on, not Off, when the guest's S-mode starts.** Stock OpenSBI sets `mstatus.VS` = 3 because `misa` has V.
+* **The guest completes no vector instruction.** What the commits change can meet only OP-V words that it fetches on a wrong path.
+* **The commits change only two things.** (a) The decoding of OP-V words (`0x57`): a reserved one raises `illegal_instruction` before it is
+  issued to the VPU, and every instruction with another opcode is decoded as before. (b) What the VPU does with OP-V words: a killed one
+  releases its load-queue entry.
+* **The manager's conclusion:** this makes the handling of wrong-path OP-V words strictly safer and can't regress a scalar boot that
+  already completed cleanly.
+
+Added by TASK-28 for completeness: the same commits also widen the step counter of element-serial operations and add the
+`vtype`-dependent checks at VPU issue (R17, fix 2 and 4). Both act only on OP-V words inside the VPU, so the same ground covers them.
+
+| Fact | Evidence |
+|---|---|
+| S-mode is entered with `VS` = 3 (Dirty) at all five widths | `sstatus=0x8000000200000600` in the line `cacheflex: boot handoff` of `results/phase3/vlen_*/run/kernel_log.txt` |
+| OpenSBI turns `VS` on because `misa` has V. The kernel clears `FS` at boot and at trap entry, not `VS` | `mstatus_init()` in OpenSBI's `sbi_hart.c`; `Boot HART Base ISA : rv64imafdcv` in `console.log`; the kernel's `head.S` and `entry.S` |
+| The two patches that keep `VS` Off (R14 item 6) are in the `linux/rvv` guest only, not in the bundle `90034efb2d39` that Phase 3 booted | `guest_sources_sha256` in `results/phase3/vlen_*/run/bundle_manifest.json` |
+| No vector instruction completes. The firmware contains none. The kernel's only OP-V instruction is the `vsetvl` of `cf_vrestore`, behind `cacheflex_rvv_key`, which is off. In user mode `VS` is Off and `vsetvli` raises `SIGILL` | code sections of the booted `fw_payload.elf` and `vmlinux`; `T10_DIAG` in `console.log` |
+
+Not measured: whether those boots fetched such words on a wrong path, and whether a boot on the fixed RTL takes the same number of
+cycles. The receipts stay bound to the simulator that they name. The manager's first answer of the same day gave `mstatus.VS` = Off as
+the reason; it followed a wrong statement in TASK-28's question, and this entry replaces it.
+
+**2. Reserved OP-V words and killed vector instructions** (`ISA_ABI_SPEC.md` §1 `ISA-DEC-01`, §3; `SPEC.md` §2, §6 `SYS-11`). Item 6 of R14
+is binding as a ratified decision; no spec edit is awaited. Under RVV 1.0 with Zvfh a reserved OP-V (`0x57`) encoding must raise
+`illegal_instruction` before it is issued to the vector unit, with no change of architectural state, and a killed vector instruction
+must release its load-queue entry. R17 implements this and `opv_decode` tests it.
+
+**3. `mtval` / `stval` of `illegal_instruction`** (`ISA_ABI_SPEC.md` §3, §4 `ISA-CSR-01`). The full 64-bit value of `ISA-CSR-01` is for the
+synchronous `spm_fault` trap. For `illegal_instruction` the RISC-V privileged architecture allows 0, and software reads the word from
+memory at `mepc`/`sepc`. BOOM writes 0; that is compliant, and the tests that expect 0 are correct.
+
 ## R15 - Phase-4 U50 Linux, second round of clarifications (TASK-27)
 
 Three answers from the owner to questions that R14 left open. No spec file changes. If this entry and a spec ever differ, the spec
@@ -363,6 +406,81 @@ on every boot, and `spike_mailbox.py --zicbom` shows the refusal.
 (`results/phase4/u50-g5-oncard-*`) stay an archive: unchanged, with a map from SHA-256 to the files that exist
 (`results/phase4/u50-g5-oncard-artifacts.json`), and counted by no gate. A gate counts only receipts that the `RESULT_SCHEMA`
 validator accepts. A check that has only a raw receipt is not counted until a receipt of that kind is published for it.
+
+## R17 - Ocelot reserved OP-V erratum, fixed (TASK-28)
+
+The erratum of R14 item 6 and R15 item 3 (branch of TASK-27) and its RTL fix. No spec file changes; if this entry and a spec ever
+differ, the spec wins. Rules: `ISA_ABI_SPEC.md` §1 `ISA-DEC-01` and §3, `MICROARCH_HW_SPEC.md` §3 `HW-011`, `HW-018`,
+`HW-SAFE-01`.
+
+**Erratum.** On every Ocelot revision before chipyard `80a7bec5` a reserved OP-V word (major opcode `0x57`) stops the core. The next
+`vsetvl`, vector CSR access, vector load, store or register restore waits for ever, whichever privilege mode issued the word. A
+word on a mispredicted path that is never retired does the same.
+
+**Root cause.** Three independent faults in `3rdparty/chipyard/generators/boom`:
+
+| Fault | Where | Effect |
+|---|---|---|
+| BOOM's `VDecode` matches OP-V words by format only, so every `funct6` / `vm` / `vs1` value was a legal vector instruction to it. The VPU's own check called every word legal that it did not know. | `exu/decode.scala`, `vsrc/vpu/tt_vec_illegal.sv` | The word takes an entry of the VPU's 8-entry vector load queue, and no unit ever returns a result for it. The queue drains in order, so everything after it waits. |
+| Arithmetic vector instructions go to the VPU speculatively. One that was killed while it waited in the issue FIFO was still handed to the decoder. | `vsrc/vpu/tt_vpu_ovi.sv`, `tt_vec_div_unit.sv` | A killed instruction takes a load-queue entry and runs to completion: a reserved one never, a long divide after thousands of cycles. |
+| The step counter of element-serial operations (`vec_autogen_s.replay_cnt`) was sized with a package constant `VLEN = 256`, whatever the width of the core. | `vsrc/vpu/tt_briscv_pkg.svh` | Above 512 steps the loop is cut short. `vslide*` and `vrgather*` (two steps per element) leave the elements from 256 on unwritten (`VLEN >= 512`). `vred*`, `vwredsum*` and `vcompress` with 1024 elements or more never finish and hang the core, executed or killed (`VLEN >= 1024`). |
+
+**Fix.** boom `89bfeba5`, `680e095b`, `abf2db00`; chipyard `80a7bec5dcdc7fa19e9a80b63852cf01565d5533`. The CacheFlex overlay copies of
+`decode.scala` and `execution-units/ovi.scala` carry the same change.
+
+1. `RvvOpvLegal` (`exu/rvv_opv_legal.scala`) is the exact set of OP-V words that RVV 1.0 with Zvfh defines. Every other OP-V word
+   raises `illegal_instruction` in BOOM's decoder: no issue slot, no OVI request, no load-queue entry. An assertion at the OVI
+   request port guards it. The CacheFlex encodings use other opcodes and are untouched.
+2. `tt_vec_illegal` rejects the same words again at issue, and with them the cases that depend on `vtype` or `vstart`, which the
+   decoder can't see: floating point at `SEW = 8` (except the int8 <-> FP16 conversions), `vwredsum[u]` with `vstart != 0`, and masked
+   `vmerge` / `vfmerge` into `v0`. These trap precisely as well.
+3. A killed word leaves the issue FIFO without being handed over, so it takes no load-queue entry. A divide that was already under
+   way when it was killed ends with the element in progress.
+4. The step counter covers a register group of the largest supported `VLEN`.
+
+`mtval` / `stval` of these traps is 0, as for every `illegal_instruction` that this BOOM raises. That is compliant (addendum to R14
+item 6, answer 3).
+
+**What it closes.** `BL-GAP-FP-SEW8` (floating point at `SEW = 8` did not trap) and `BL-GAP-SEW8-PERMUTE` (elements from 256 on of
+`SEW = 8` permutations) of the Phase-1 report, which stays as it was signed off, about the RTL it names. The other gaps of that report
+are unchanged, `BL-GAP-VDIV` included: signed 8-bit divides are still wrong, and an executed divide of more than 64 elements still
+outlasts BOOM's 8192-cycle watchdog assertion, because Ocelot divides one element after the other. `opv_decode` leaves such executed
+divides out; killed ones are in it.
+
+**Left as it is.** A killed element-serial operation that has already left the FIFO runs to its end, at most about 4100 cycles at
+`VLEN = 2048`. That is a delay, not a stall. `vmv<nr>r.v` with `vtype.vill` set raises no exception, as before.
+
+**Evidence** (`results/phase2/`, Verilator, ascending widths, BL before CF, all on simulators built from the pins above):
+
+| Suite | Result at 128, 256, 512, 1024 and 2048 |
+|---|---|
+| `opv_decode/`: every reserved and every legal class, executed and killed on a wrong path, with M, S and U mode in turn, `vtype`-dependent words, element-serial results against a scalar model; each followed at once by `vsetvl`, vector CSR accesses, a register group restore or loads and stores | PASS on BL and CF: 9700 cases per simulator at 128 and 256, 4074 from 512 on; `mepc`/`sepc`, cause and `mtval`/`stval` exact, no RTL assertion |
+| `opv_kernel_restore/`: the programs of `results/phase4/u50-linux-rvv` that stop the core on the RTL of the U50 bitstreams, the unpatched kernel's code included | PASS on CF |
+| `vstart_rvv/`: the restart regression of the previous fix, repeated | PASS on BL and CF: 1272 cases at 128, 1333 from 256 on |
+| `opv_decode/regression.json`: the Phase-1 RVV suite and the CacheFlex qualification images against their published verdicts, case by case | PASS: no case that passed before fails now. RVV suite: all of it at every width, and only `arith_div` still fails (`BL-GAP-VDIV`, the same cases as before). Newly passing are the `BL-GAP-FP-SEW8` trap case at every width, the four `BL-GAP-SEW8-PERMUTE` cases at 2048, and the `vstart` probes that the previous fix repaired. CacheFlex images: program cycles within 0.5 % of the published ones. **Not run**, because a run was limited to two hours: unfused attention at 128 and all attention images at 2048. At 2048 `cf_vm` was run as two programs that share the work (`split_image.py`), not whole; both pass |
+
+`tests/rtl` checks the two legality predicates against each other for every OP-V word class and against the assembler's own table, and
+judges the published result buffers again.
+
+**The same tests before the fix** (`opv_decode/before_fix.json`; the Phase-1 BL simulators, boom `419cb949`, which also predate the
+vector restart fix; an earlier and slightly smaller case table):
+
+| VLEN | Cases | Result |
+|---|---|---|
+| 128 | 3076, all but 3 of them reserved words | 2535 stop the core, 84 raise no exception, 457 pass (words on a wrong path that never reached the VPU among them) |
+| 128 | 6481, legal words and illegal operands | 156 illegal operands raise no exception; 16 cases with a divide or square root at `SEW = 8` floating point stop the core; so do 2 legal divides of 128 elements (`BL-GAP-VDIV`, see above) |
+| 512 | 143, element-serial results | 18 wrong, from element 256 on |
+| 512 | 602, legal words killed | all pass |
+| 1024 | the same 602 | 7 stop the core |
+| 2048 | the same 602 | 13 stop the core |
+
+**Receipts of earlier RTL.** `results/phase1`, `results/phase2/vlen_*` and `results/phase3` stay bound to the simulators they name. By
+manager sign-off the `LINUX_SCALAR_ONLY` receipts of `results/phase3` need no rerun: that guest runs with `VS` on in its firmware and
+part of its kernel but completes no vector instruction (addendum to R14 item 6, answer 1). No equivalence proof and no `G5L-RTL` rerun was
+made.
+
+**U50.** Every bitstream made so far has the erratum (`OCELOT-RESERVED-OPV` in `fpga/u50/board/board_plan.py`). `U50-LNX-03`,
+`U50-LNX-04` and `U50-LNX-05` need new ones, built from these pins or later ones. `G5C-RTL` has to run on simulators of these pins.
 
 ## Worker-level choices (needing confirmation where noted)
 

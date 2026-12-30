@@ -1,0 +1,191 @@
+{
+ "architecture": "riscv64",
+ "artifacts": [
+  {
+   "description": "output of the program and of the simulator",
+   "kind": "sim_log",
+   "path": "vctx.log",
+   "sha256": "91032b3a3071913990960b23f52401b7b3dc7a00c2357e855b1184e64c488c9c"
+  },
+  {
+   "description": "command line, hashes and verdict",
+   "kind": "run_record",
+   "path": "run.json",
+   "sha256": "60fb8f4053ea1c288321b8adbe46518b123551bba38570d41d97e2f8a73293d1"
+  },
+  {
+   "description": "RTL assertions of the run",
+   "kind": "assertion_log",
+   "path": "assertions.log",
+   "sha256": "c0a21d87182f4f1aeaac061973b0a577ca4879c0cfdf04008cb2900c2a4e238c"
+  },
+  {
+   "description": "functional coverage of the run; no RTL code coverage",
+   "kind": "coverage_log",
+   "path": "coverage.log",
+   "sha256": "82be090a0464e30d6d64eb9d7316d668ddebbb7b0dc1d27ac0afeb769ed5d00d"
+  }
+ ],
+ "backend_id": "riscv_rvv_baseline",
+ "blockers": [],
+ "build_profile": "U50CacheFlexVLEN512",
+ "cell_id": "U50CacheFlexVLEN512/CF-OFF/user_legal_word",
+ "classification": "DIAGNOSTIC_BRINGUP",
+ "config": {
+  "chipyard_config": "U50CacheFlexVLEN512Config",
+  "clock_hz": null,
+  "l2_ways": 8,
+  "memory_map": "MEM-MAP-1",
+  "spm_ways": 0,
+  "tiling": null
+ },
+ "correctness": {
+  "atol": 0.0,
+  "checksums": {
+   "log_sha256": "91032b3a3071913990960b23f52401b7b3dc7a00c2357e855b1184e64c488c9c"
+  },
+  "failing_elements": 0,
+  "failures": [],
+  "nan_inf_count": 0,
+  "norm_error": 0.0,
+  "oracle": "the program's own copy of all 32 registers and 7 CSRs",
+  "rtol": 0.0,
+  "scope": "registers and CSRs, compared bit by bit",
+  "tolerances": "exact_bitwise",
+  "verdict": "PASS"
+ },
+ "environment": "rtl_sim",
+ "execution": {
+  "argv": [
+   "/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-28/out/t28/p2/vlen_512/simulator-U50CacheFlexVLEN512Config",
+   "+loadmem=/workspace/tmp/cacheflex-rtl/coordination/worktrees/prj_deb18e118fbe/TASK-28/out/t28/vctx/512/user_legal_word/img/vctx.hex",
+   "+loadmem_addr=80000000",
+   "+tohost=00000000800001c0",
+   "+fromhost=0000000080000240",
+   "+progress=0000000080000200",
+   "+stall=1000000",
+   "+max-cycles=60000000"
+  ],
+  "cwd": "out/t28/vctx/512/user_legal_word/run",
+  "end_utc": "2026-12-29T17:55:47Z",
+  "exit_code": 0,
+  "harness_verdict": "PASS",
+  "rtl_errors": 0,
+  "start_utc": "2026-12-29T17:52:20Z",
+  "timeout_s": null
+ },
+ "measurements": {
+  "bandwidth_gbps": null,
+  "clock_hz": null,
+  "counters": {
+   "bridge_tlb_flushes": 29,
+   "bridge_tlb_misses": 0,
+   "l2_bank_stalls": 0,
+   "l2_bus_faults": 0,
+   "l2_bypass_gets": 0,
+   "l2_bypass_puts": 0,
+   "l2_conv_dirty_wb": 0,
+   "l2_conversions": 0,
+   "l2_hit_invals": 0,
+   "l2_hit_reads": 0,
+   "l2_sideband_ops": 0,
+   "l2_spill_lines": 0,
+   "l2_spm_line_reads": 0,
+   "l2_spm_line_writes": 0,
+   "rtl_counter_registers": 26,
+   "spm_alloc": 0,
+   "spm_bridge_ops": 0,
+   "spm_config": 0,
+   "spm_dealloc": 0,
+   "spm_faults": 0,
+   "spm_lsq_ops": 0,
+   "spm_reads": 0,
+   "spm_writes": 0
+  },
+  "counters_note": "read from the RTL's own counters at the end",
+  "cycles": 329645,
+  "duration_s": 206.71,
+  "gflops": null,
+  "repetition_index": 0,
+  "roi": "whole program",
+  "sim_khz": 1.595
+ },
+ "run_id": "p4-vctx-user_legal_word-512-20261229T175547Z",
+ "runtime_mode": "bare_metal",
+ "schema_version": "1.0.0",
+ "source_revisions": {
+  "chipyard": "80a7bec5dcdc7fa19e9a80b63852cf01565d5533",
+  "ocelot": "abf2db00c5a40e3665d24084922e62d2a2e57fd1",
+  "parent": "0885883bf78c96a0be50906d4cc1c14a1d1a77c2",
+  "patch_hash": "c918f71922141071a0fab4b0fe56df54c317ad90f4951672d94e56d4cbd2e346",
+  "patch_note": "patch_hash is the RTL overlay hw/cacheflex/overlay; 3rdparty is unmodified",
+  "rtl_built_at_parent": "5945401024b47910094f1495be019bc55e62b4e6"
+ },
+ "spec_revisions": {
+  "interface_registry_sha256": "52962ad2bf18af50c1bb876b098c299e1ed27cb7762e9e4883d3490c71d3105e",
+  "interface_registry_version": "1.0.0",
+  "specs_sha256": "6517a40027cb818a03a570c089fad1382bd2fed995cf54a906896abe511099f5"
+ },
+ "status": "PASS",
+ "test_id": "P4-LNX-VCTX",
+ "timestamp_utc": "2026-12-29T17:55:47Z",
+ "tools": {
+  "compiler": null,
+  "host_os": "Linux 4.18.0-553.50.1.el8_10.x86_64 x86_64",
+  "simulator": "Verilator 5.026 2024-06-15",
+  "simulator_sha256": "fe9add7ab9873b9f62a04a4aa28036530ebb51132220d9d0f612537570f8217a",
+  "vivado_xrt": null
+ },
+ "variant": "CF-OFF",
+ "vector": {
+  "LMUL": [
+   "mf2",
+   "m1",
+   "m2",
+   "m4",
+   "m8"
+  ],
+  "SEW": [
+   8,
+   16,
+   32,
+   64
+  ],
+  "VLEN_bits": 512,
+  "bus_width_bits": null,
+  "fp16": {
+   "scalar_zfhmin": false,
+   "zvfh_advertised": false
+  },
+  "isa_flags": null,
+  "physical_lanes": null,
+  "vl": null,
+  "vlenb": 64
+ },
+ "workload": {
+  "binary_sha256": "c3df25e7c870b44f7d1816ba98996cafc48773e0804ac9ef51f374169f2ac090",
+  "description": "three user tasks with live vector state, each with 16 mispredicted branches whose wrong side holds the word, and a system call that switches the task (cf_vsave, cf_vrestore of the kernel) after every second one",
+  "input_sha256": "c3df25e7c870b44f7d1816ba98996cafc48773e0804ac9ef51f374169f2ac090",
+  "kernel_code_sha256": "fac626a8771745a0ab6c0690977925342bccdd6c4c2e0513ed81da750575ad1c",
+  "kernel_patches_sha256": {
+   "linux/patches/linux/0001-riscv-cacheflex-core.patch": "94c3fad2417addade6bbf21d1979870cbd8a29442f23df26e97b9cb1aa6273dd",
+   "linux/rvv/patches/0005-riscv-cacheflex-vector-vstart.patch": "3d443b892213f77d1c6c209ba39d16543a6e246be38f1f1d596e4de7d9a311d9",
+   "linux/rvv/patches/0006-riscv-vector-unit-off-in-kernel.patch": "c4f4e1e32f7ec7cfefc191bc51b04f9c0f2b4fea74480afb13b8b120340023cf"
+  },
+  "layout": null,
+  "output_sha256": "91032b3a3071913990960b23f52401b7b3dc7a00c2357e855b1184e64c488c9c",
+  "phases": [
+   "user_wrong"
+  ],
+  "precision": "raw register and CSR bits",
+  "seed": null,
+  "shape": {
+   "dims": {
+    "checks": 3
+   },
+   "op": "data_movement"
+  },
+  "trap_entry_clears": "0x46600",
+  "user_wrong_path_word": "0x02840457"
+ }
+}

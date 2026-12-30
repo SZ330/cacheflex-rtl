@@ -16,7 +16,10 @@
   NOT_RUN rows, workload receipts claim scoped credit only, and G3 is PASS only when every row is;
 * the shared kernels keep every strided / indexed vector access within 256 elements (HW-SAFE-01 item 5);
 * V-022 / HW-SAFE-01 item 3 on regular RVV stores (scripts/vstart_rvv.py): the judge tells every kind of wrong restart
-  apart and insists on restarts after the first register of a 64 B beat; the published runs pass on both simulators.
+  apart and insists on restarts after the first register of a 64 B beat; the published runs pass on both simulators;
+* HW-011 / ISA_ABI_SPEC section 3 on OP-V words (scripts/opv_decode.py): the legality model agrees with the pinned
+  binutils on every encoding class and with the VPU's issue check (tt_vec_illegal.sv under Verilator) on every class,
+  vtype and register choice; the judge tells every kind of wrong trap or leftover apart; the published runs pass.
 """
 import glob
 import json
@@ -633,6 +636,209 @@ def test_vstart_rvv_receipts(monkeypatch):
                 for kind in ("restart", "paged"):
                     assert again["groups"]["vse/%s/%s/mid-beat" % (vm, kind)]["OK"] > 0
     assert seen == {(v, s) for v in p2lib.VLENS for s in ("BL", "CF-OFF")}
+
+
+# ---- HW-011: reserved OP-V words trap at decode, killed vector instructions release what they hold ---------------
+@pytest.fixture(scope="module")
+def p2env():
+    """experiments/phase2_cf_rtl/env.sh: the pinned GCC / binutils and Verilator."""
+    out = subprocess.run(["bash", "-c", 'source "$1" >/dev/null 2>&1 && env -0', "-", str(P2 / "env.sh")], check=True,
+                         capture_output=True, text=True).stdout
+    return dict(x.split("=", 1) for x in out.split("\0") if "=" in x)
+
+
+def test_opv_model_agrees_with_binutils(p2env):
+    """rvv_opv.static_name on every funct3 / funct6 / vm / vs1 class of opcode 0x57, reserved and defined alike."""
+    import rvv_opv as R
+    words = R.static_words()
+    names = R.objdump_names(words, "rv64gcv_zvfh", dict(gcc=p2env["RV_GCC"], objdump=p2env["RV_OBJDUMP"]))
+    differ = [(hex(w), R.static_name(w), n) for w, n in zip(words, names) if (n is None) != (R.static_name(w) is None)]
+    assert differ == [] and len(words) > 1500 and 500 < names.count(None) < 1000
+
+
+def test_opv_issue_check_equals_the_model(p2env, tmp_path, monkeypatch):
+    """The pinned tt_vec_illegal.sv: every class with several register choices under every vtype; an edit is noticed."""
+    import opv_decode as D
+    monkeypatch.setenv("PATH", p2env["PATH"])
+    monkeypatch.setenv("CXX", p2env["CXX"])
+    inputs, differ = D.unit_check(str(tmp_path / "pinned"))
+    assert differ == [] and len(inputs) > 400_000
+    src = (REPO_ROOT / "3rdparty/chipyard/generators/boom/src/main/resources/vsrc/vpu/tt_vec_illegal.sv").read_text()
+    check = "if (!opv_defined(i_inst)) il = 1'b1;"
+    assert src.count(check) == 1
+    (tmp_path / "vpu").mkdir()
+    (tmp_path / "vpu" / "tt_vec_illegal.sv").write_text(src.replace(check, ""))
+    assert D.unit_check(str(tmp_path / "edited"), str(tmp_path / "vpu"))[1]
+
+
+def _opv_meta(D, i, c, **edit):
+    """The record tests/cf_opv.c writes for a case that went as the specification says, then edited."""
+    why, vl = D.expected_reason(c), 64
+    xcpt = c.how == D.XCPT
+    trap = xcpt or c.how == D.EXEC and why is not None
+    f = dict(word=c.word, traps=int(trap), cause=(4 if xcpt else 2) if trap else 0,
+             to=(1 if c.priv in (0, 1) else 3) if trap else 0, where=(2 if xcpt else 1) if trap else 0, mem_ok=1, x8=0, f8=0,
+             csr_bad=0, priv=c.priv & 3, tval=int(xcpt), regs=0, vs=D.VS_CLEAN if trap else 0, fcsr=0, vcsr=0, vl0=vl,
+             vl_trap=vl if trap else 0, vl_after=vl, vstart_trap=c.vstart if trap else 0, vtype0=c.vtype, vtype_diff=0)
+    f.update(edit)
+    return [i | f["word"] << 32, f["traps"] | f["cause"] << 8 | f["to"] << 16 | f["where"] << 24 | f["mem_ok"] << 32 |
+            f["x8"] << 33 | f["f8"] << 34 | f["csr_bad"] << 35 | f["priv"] << 40, f["tval"],
+            f["regs"] | f["vs"] << 32 | f["fcsr"] << 40 | f["vcsr"] << 48,
+            f["vl0"] | f["vl_trap"] << 16 | f["vl_after"] << 32 | f["vstart_trap"] << 48, f["vtype0"], f["vtype_diff"]]
+
+
+def _opv_record(D, i, c, **edit):
+    if c.how != D.DATA:
+        return struct.pack("<II7Q", D.REC_CASE, 0, *_opv_meta(D, i, c, **edit))
+    f = dict(word=c.word, wrong=0, first=0, traps=0, vl=64, vl0=64, rid=D.REC_DATA)
+    f.update(edit)
+    return struct.pack("<II7Q", f["rid"], 0, i | f["word"] << 32, f["wrong"], f["first"], f["traps"],
+                       f["vl"] | f["vl0"] << 16, 0, 0)
+
+
+def _opv_verdict(tmp_path, D, cs, edits=None, drop=(), hung=(), total=None):
+    recs = [_opv_record(D, i, c, **(edits or {}).get(i, {}))
+            for i, c in enumerate(cs) if i not in drop and i not in hung]
+    body = b"".join(recs) + struct.pack("<II7Q", D.REC_END, 0, len(cs) if total is None else total, *[0] * 6)
+    f = tmp_path / "slice.out.bin"
+    f.write_bytes(struct.pack("<5Q", p2lib.OUT_MAGIC, 64 + len(body), len(recs) + 1, 128 // 8, D.TEST_ID) + bytes(24) +
+                  body)
+    return D.judge([str(f)], set(hung), 128, cs)
+
+
+def test_opv_judge_finds_every_kind_of_wrong_outcome(tmp_path):
+    import opv_decode as D
+    add, bad = D.R.encode(0, D.R.OPIVV), D.REPORTED[0]                             # vadd.vv v8,v16,v24; reserved
+    assert D.R.static_name(add) == "vadd.vv" and D.R.static_name(bad) is None
+    mk = lambda w, how, priv: D.Case(w, 2 << 3, how, priv, 0, 0, 1, 0, 0)          # noqa: E731
+    cs = [mk(bad, D.EXEC, 3), mk(bad, D.EXEC, 1), mk(bad, D.EXEC, 16), mk(bad, D.RET, 0), mk(bad, D.XCPT, 0),
+          mk(add, D.EXEC, 3), mk(add, D.BR, 1), D.data_cases()[0]]
+    v = _opv_verdict(tmp_path, D, cs)
+    assert (v["verdict"], v["counts"], v["problems"]) == ("PASS", {"OK": len(cs)}, [])
+    for i, edit, want in ((0, dict(traps=0), "NO_TRAP"), (0, dict(cause=4), "WRONG_TRAP"), (0, dict(where=0), "WRONG_TRAP"),
+                          (0, dict(tval=bad), "WRONG_TRAP"), (1, dict(to=3), "WRONG_TRAP"), (2, dict(to=1), "WRONG_TRAP"),
+                          (0, dict(vs=3), "STATE"), (1, dict(vl_trap=0), "STATE"), (0, dict(vtype_diff=1), "STATE"),
+                          (0, dict(fcsr=1), "STATE"), (0, dict(regs=1 << 8), "STATE"), (3, dict(traps=1), "FALSE_TRAP"),
+                          (4, dict(traps=2), "FALSE_TRAP"), (4, dict(cause=2, tval=0), "WRONG_TRAP"),
+                          (5, dict(traps=1), "FALSE_TRAP"), (5, dict(regs=1 << 9), "STATE"), (5, dict(x8=1), "STATE"),
+                          (6, dict(regs=1 << 8), "STATE"), (6, dict(mem_ok=0), "FOLLOW_ON"),
+                          (3, dict(csr_bad=1), "FOLLOW_ON"), (1, dict(vl_after=1), "FOLLOW_ON"),
+                          (2, dict(priv=3), "STATE"), (7, dict(wrong=1), "WRONG_DATA"), (7, dict(vl=32), "WRONG_DATA"),
+                          (7, dict(vl=0, vl0=0), "WRONG_DATA"), (7, dict(traps=1), "FALSE_TRAP"),
+                          (7, dict(word=add), "STATE"), (7, dict(rid=D.REC_CASE), "STATE")):
+        v = _opv_verdict(tmp_path, D, cs, {i: edit})
+        assert v["verdict"] == "FAIL" and [(f["idx"], f["outcome"]) for f in v["failures"]] == [(i, want)], (i, edit)
+    assert _opv_verdict(tmp_path, D, cs, {5: dict(regs=1 << 8)})["verdict"] == "PASS"                # vadd's own vd
+    v = _opv_verdict(tmp_path, D, cs, hung=(3,))
+    assert v["verdict"] == "FAIL" and v["counts"] == {"OK": len(cs) - 1, "HANG": 1}
+    for kw in (dict(drop=(2,)), dict(total=len(cs) - 1)):                                        # lost case, other table
+        v = _opv_verdict(tmp_path, D, cs, **kw)
+        assert v["verdict"] == "FAIL" and set(v["counts"]) == {"OK"} and v["problems"]
+
+
+@pytest.mark.parametrize("vlen", p2lib.VLENS)
+def test_opv_case_table_covers_every_class(vlen):
+    """Each reserved class executed and killed, each defined class executed and killed, at M, S and U, with every
+    follow-on; the two words that stopped guest Linux run in every way."""
+    import opv_decode as D
+    cs, R = [c for c in D.cases(vlen) if c.how != D.DATA], D.R
+    data = [c for c in D.cases(vlen) if c.how == D.DATA]                             # element loops of 16 .. VLEN steps
+    assert data == D.data_cases() and {R.static_name(c.word).split(".")[0] for c in data} == {
+        "vredsum", "vredminu", "vredmax", "vwredsumu", "vcompress", "vrgather", "vrgatherei16", "vslideup", "vslidedown",
+        "vslide1up", "vslide1down"} and all(R.illegal_reason(c.word, c.vtype) is None and c.follow != 2 for c in data)
+    assert {(R.static_name(c.word), c.vtype) for c in data if c.vlsel == 0} >= {
+        (n, 3) for n in ("vredsum.vv", "vcompress.vv", "vslideup.vi", "vslidedown.vi")}
+    cls = lambda w: (w >> 26, w >> 12 & 7, w >> 25 & 1) + (                                    # noqa: E731
+        (w >> 15 & 31,) if (w >> 12 & 7, w >> 26) in R.UNARY or (w >> 12 & 7, w >> 26) == (R.OPIVI, 0x27) else ())
+    for reserved in (True, False):
+        words = {cls(w) for w in R.static_words() if w >> 12 & 7 != R.OPCFG and (R.static_name(w) is None) == reserved}
+        ran = [c for c in cs if c.word >> 12 & 7 != R.OPCFG and (R.static_name(c.word) is None) == reserved]
+        for killed in (False, True):
+            assert words == {cls(c.word) for c in ran if (c.how != D.EXEC) == killed}, (reserved, killed)
+        assert {(c.how, c.priv, c.follow) for c in ran} == {(h, p, f) for h in range(4) for p in D.PRIVS for f in range(4)}
+    assert {(c.word, c.how) for c in cs} >= {(w, h) for w in D.REPORTED for h in range(4)}
+
+
+def test_opv_decode_receipts():
+    """The published HW-011 regression: every case of both simulators OK at every width, repeated here from the published
+    result buffers."""
+    import opv_decode as D
+    d = RES / "opv_decode"
+    agg = _load(d / "opv_decode.json")
+    assert CR.validate_aggregate_file(str(d / "opv_decode.json")) == []
+    seen = set()
+    for e in agg["entries"]:
+        path = d / e["receipt"]["path"]
+        r = _load(path)
+        assert CR.validate_receipt_file(str(path)) == []
+        vlen, stem = r["vector"]["VLEN_bits"], str(path)[:-len(".json")]
+        seen.add((vlen, r["variant"]))
+        v = _load(stem + ".verdict.json")
+        assert (r["status"], v["verdict"], v["problems"], v["hung_cases"]) == ("PASS", "PASS", [], []), path
+        assert v["range"] == [0, len(D.cases(vlen))] and v["only"] is None and set(v["counts"]) == {"OK"}
+        assert not v["git"]["inputs_dirty"] and r["rtl_assertions_enabled"] and not v["rtl_asserts"]
+        again = D.rejudge(stem + ".dumps.gz", [], vlen)
+        assert (again["verdict"], again["groups"]) == ("PASS", v["groups"]), path
+    assert seen == {(v, s) for v in p2lib.VLENS for s in ("BL", "CF-OFF")}
+
+
+def test_opv_fix_breaks_no_published_image():
+    """Every image and case of the Phase-1 RVV suite and of the CacheFlex qualification that passed on the simulators
+    before the fix passes on the simulators of the receipts above, for as many cycles.  Images that take hours may be listed as
+    not run: attention, but at no width all variants except at 2048; and at 2048 others whose halves (split_image.py) pass
+    every case that the image passed between them."""
+    d = RES / "opv_decode"
+    reg = _load(d / "regression.json")
+    assert (reg["verdict"], reg["broken"], reg["errors"]) == ("PASS", 0, [])
+    assert set(reg["widths"]) == {str(v) for v in p2lib.VLENS}
+    skipped = {(str(x["vlen"]), x["image"]) for x in reg["not_run"]}
+    assert all(x["reason"] for x in reg["not_run"])
+    for x in reg["not_run"]:
+        if not x["image"].startswith("attn_"):
+            h, old = x["halves"], _load(RES / "vlen_2048" / "verdicts" / (x["image"] + ".json"))
+            assert x["vlen"] == 2048 and set(h["programs"]) == {x["image"] + "_a", x["image"] + "_b"}, x["image"]
+            assert (h["published"], h["now"], h["broken"]) == (old["verdict"], "PASS", []), x["image"]
+            assert all((p["now"], p["simulator"]) == ("PASS", "PASS") for p in h["programs"].values()), x["image"]
+            assert {c for p in h["programs"].values() for c in p["cases"]} >= set(old["cases"]) - {"(prologue)"}, x["image"]
+    assert all(any(t.startswith("attn_") for t in w["suites"]["cacheflex"]) for v, w in reg["widths"].items() if v != "2048")
+    for v, w in reg["widths"].items():
+        for name, sim in (("bl", "BL"), ("cf_off", "CF")):
+            assert _load(d / ("vlen_" + v) / (name + ".json"))["workload"]["simulator_sha256"] == w["simulators"][sim]
+        for suite, res in (("rvv", REPO_ROOT / "results" / "phase1"), ("cacheflex", RES)):
+            published = {f.stem for f in (res / ("vlen_" + v) / "verdicts").glob("*.json")}
+            gone = {t for n, t in skipped if n == v and suite == "cacheflex"}
+            assert set(w["suites"][suite]) == published - gone and gone <= published, (v, suite)
+            for t, r in w["suites"][suite].items():
+                old = _load(res / ("vlen_" + v) / "verdicts" / (t + ".json"))
+                assert r["published"] == old.get("verdict", old.get("status")) and r["broken"] == [], (v, t)
+                assert r["passing"]["now"] >= r["passing"]["published"] and r["now"] in (r["published"], "PASS"), (v, t)
+                if suite == "cacheflex":
+                    assert abs(r["cycles"] / r["cycles_published"] - 1) < 0.01, (v, t)
+
+
+def test_the_halves_of_a_long_image_share_its_work():
+    """split_image.py: the edits apply to the sources as they are, and together the halves do what the image does."""
+    import split_image as S
+    for image, src, var, bounds in (("cf_vm", "cf_vm.c", "i", (("0", "256"), ("0", "128"), ("128", "256"))),
+                                    ("cf_fuzz", "cf_fuzz.c", "s", (("0", "CF_FUZZ_NSEEDS"), ("0", "1"), ("1", "CF_FUZZ_NSEEDS"))),
+                                    ("cf_fuzz_bp", "cf_fuzz.c", "s", (("0", "CF_FUZZ_NSEEDS"), ("0", "1"), ("1", "CF_FUZZ_NSEEDS")))):
+        whole = (P2 / "tests" / src).read_text().splitlines()
+        a, b = (S.source(image, h).splitlines() for h in "ab")
+        changed = [(w.strip(), x.strip(), y.strip()) for w, x, y in zip(whole, a, b, strict=True) if not w == x == y]
+        assert changed == [tuple("for (int {0} = {1}; {0} < {2}; {0}++) {{".format(var, *r) for r in bounds)], image
+    assert "#define CF_FUZZ_NSEEDS 2" in whole
+
+
+def test_the_halves_are_compared_as_one_program():
+    import opv_regression as O
+
+    def v(image="PASS", **cases):
+        return dict(verdict=image, cases={k: dict(verdict=x) for k, x in cases.items()})
+    old = v(x="PASS", y="PASS", z="PASS")
+    assert O.compare(old, [v(x="PASS", y="PASS"), v(x="PASS", z="PASS")])["broken"] == []
+    assert O.compare(old, [v(x="PASS"), v(x="PASS", z="PASS")])["broken"] == ["y"]
+    for a, b in ((v(x="PASS", y="PASS"), v("FAIL", x="FAIL", z="PASS")), (v("FAIL", x="FAIL", y="PASS"), v(x="PASS", z="PASS"))):
+        assert O.compare(old, [a, b])["broken"] == ["x", "the image"]
 
 
 def test_widths_published_in_ascending_order():
