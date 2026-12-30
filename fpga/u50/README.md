@@ -312,8 +312,9 @@ The device has 871,680 LUTs.  The base_5 dynamic region, where the kernel must f
 `evidence/2026-12-24/20261224T132052Z-u50-soc-r5/`, which those receipts cite.
 
 **Linked into the platform (BUILD-07b).**  The numbers are from the sign-off reports of the links of 2026-12-29 and 30, which are kept
-in the receipts' directories.  The `.xo` and `.xclbin` files are outside every work tree, in
-`/workspace/cacheflex_u50_artifacts/kernels_opv_r7/` and `u50_link_opv_r7/`.
+in the receipts' directories.  The `.xo` and `.xclbin` files are outside every work tree, below `/workspace/cacheflex_u50_artifacts/`:
+`u50_link_opv_r7/`, `kernels_opv_r7/` (VLEN 128 and 256) and `t37_opv_r7/kernels/` (VLEN 512).  Keep all three: a receipt whose files
+are gone is no PASS any more.
 
 | Profile | WNS / WHS ns, whole design | WNS ns, kernel | kernel LUT (SLR0 / SLR1) | FF | BRAM | DSP | `ap_clk` MHz | BUILD-07b | SHA-256 of the `.xclbin` |
 |---|---|---|---|---|---|---|---|---|---|

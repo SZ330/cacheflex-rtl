@@ -68,8 +68,11 @@ the build host, outside every work tree:
 * `u50-linux-20261230-r14/`: the deployment bundle whose index is `fpga/u50/bundle/INDEX.json`; `make_bundle.py check --all <dir>`
   compares every file with the index.  `u50-linux-20261230-r14-vlen128/` and `-vlen128-256/` are subsets with the same files, made
   while the wider links were still running.
-* `u50_link_opv_r7/`: its six `.xclbin` files with link summary, reports and routed checkpoint, and `STATUS.md`, the log of these links;
-  `kernels_opv_r7/<profile>/`: their `.xo`; `staged_opv_r7/`: the RTL exports; `guest_images_opv_r7/`: the bare-metal images.
+* `u50_link_opv_r7/`: its six `.xclbin` files with link summary, reports and routed checkpoint (`links/<profile>/`), and `STATUS.md`, the
+  log of these links; `kernels_opv_r7/<profile>/` (VLEN 128 and 256) and `t37_opv_r7/kernels/<profile>/` (VLEN 512): their `.xo` and
+  `link.cfg`.  The receipts of `20261230T060000Z-u50-soc-r7` name files in all three directories; when one is deleted, its BUILD-07b is
+  no PASS any more.
+* `staged_opv_r7/`: the RTL exports of these kernels; `guest_images_opv_r7/`: the bare-metal images of the bundle.
 * `u50-linux-20261229-r13/`: the bundle before it, made at commit `4424e18`.
 * `linux-rvv-guest-20261229-r13/`: the LINUX_RVV guest of that bundle as `linux/rvv/build_rvv_guest.py` made it, with its
   `manifest.json`.
