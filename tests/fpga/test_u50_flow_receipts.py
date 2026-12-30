@@ -306,11 +306,13 @@ def test_soc_builds_ran_in_ascending_order():
         assert starts == sorted(starts), (tid, rows)
 
 
-# ---- DEPENDS ON A PROPOSED EXCEPTION, from here to test_overlapping_builds_need_the_exception ----
-# SPEC.md section 4 lets the next width start only after the one before it has passed.  The exception below would relax the start of
+# ---- DEPENDS ON AN EXCEPTION THAT HAD NOT LANDED WHEN THIS WAS WRITTEN, from here to test_overlapping_builds_need_the_exception ----
+# SPEC.md section 4 lets the next width start only after the one before it has passed.  The exception below relaxes the start of
 # off-card FPGA builds, not the order in which their receipts are accepted.  Ascending starts and the order of acceptance are necessary
 # under either rule, so those tests always run.  They are SUFFICIENT only with the exception: while SPEC.md does not have it, the last
-# test reports builds that overlapped as an expected failure.  If the exception is rejected or changed, change these tests with it.
+# test reports builds that overlapped as an expected failure.  If the text of the exception changes, change these tests with it.
+# One point is stricter here: the exception also lets a wider receipt count when the narrower width is recorded as infeasible.  A receipt
+# does not tell that from a build that is only missing, so a wider PASS needs the PASS of the narrower width.
 OVERLAP_EXCEPTION = "DEC-SYS22-FPGA-BUILD-OVERLAP-2026-12-30"
 RAN = ("PASS", "FAIL", "UNSUPPORTED")
 

@@ -6,7 +6,8 @@ each profile) are PASS.  They stay as they were written; this page adds what a r
 
 Nothing here says that the order of these builds complies with `SPEC.md` section 4.  As that section stands, the next width starts only
 after the one before it has passed, and four BUILD-07b runs (BL 256, CF 256, BL 512, CF 512) did not wait for that.  An exception,
-`DEC-SYS22-FPGA-BUILD-OVERLAP-2026-12-30`, is proposed and was not in force when this was written.
+`DEC-SYS22-FPGA-BUILD-OVERLAP-2026-12-30`, was approved on 2026-12-30 but was not yet in the `SPEC.md` of this tree when this was
+written.
 
 ## The order of the builds
 
