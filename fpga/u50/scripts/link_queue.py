@@ -19,8 +19,10 @@ ROOT/header.md, notes.md: text above and below the table of OUT/STATUS.md; ROOT/
 
 FPGA jobs of this user that the queue did not start count toward max_jobs, are never killed, and a profile that one of them builds
 is not started.  A failed job is recorded with its reason and is not repeated.  Nothing is deleted here.
-Every stage starts in the order of the queue (VERIFICATION_SPEC section 1: 128 -> 256 -> 512, BL before CF in each stage), so an
-out-of-context build waits until the one before it is through synthesis: the faster one would else be placed first.
+Every stage starts in the order of the queue, so an out-of-context build waits until the one before it is through synthesis: the
+faster one would else be placed first.  This is the order of the starts only.  SPEC.md section 4 also says to advance to the next
+width after the one before has passed the same stage; with max_jobs above 1 a wider link starts while a narrower one still runs, and
+with max_jobs 1 the queue goes on after a failed one.  Whether that is allowed for FPGA builds is not settled in the spec.
 """
 import fcntl
 import json

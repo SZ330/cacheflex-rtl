@@ -1,0 +1,381 @@
+{
+ "what": "start and end of the six builds of this run, taken from execution.start_utc / end_utc of their receipts; a record, not a receipt and no verdict",
+ "not_sequential": "The six v++ links (BUILD-07b) overlapped, up to three FPGA jobs at a time.  In BUILD-07b every wider link of a variant started before the narrower one of that variant had ended, so none of the four width advances waited for a PASS of the width before.  SPEC.md section 4 says to advance only after the preceding width passes the required checks for the same stage, environment and variant; its only exception is for G5L-RTL.  Whether these links satisfy it is an open question to the owner of the spec and is not decided here.",
+ "stage_order": "Five of the six links (all but bl128) started before BUILD-06 and BUILD-07a of the same profile: the out-of-context builds ran after the links.",
+ "restart": "The out-of-context build of cf512 was stopped by hand at 2026-12-30T11:29Z during placement, because its placement had begun before the one of bl512, and restarted from floorplan with its finished synthesis.  The interval of its BUILD-06 receipt therefore contains the stopped placement.",
+ "who": "bl128 was packaged and linked by TASK-35 and taken over after it had ended; the other five by TASK-37 (link_queue.py at 90e0c18).  source_revisions.parent of a receipt is the commit at which the receipt was written, not the one a link was started from.",
+ "stages": {
+  "BUILD-06": {
+   "builds": [
+    {
+     "profile": "OcelotReference128",
+     "mode": "bl",
+     "vlen": 128,
+     "status": "PASS",
+     "start_utc": "2026-12-30T02:19:51Z",
+     "end_utc": "2026-12-30T02:36:35Z",
+     "receipt": "OcelotReference128/BUILD-06/manifest.json",
+     "sha256": "b8a9db25192b65d130c691d697aafc90e956313d90c5b5dfcab64d9202263684"
+    },
+    {
+     "profile": "U50CacheFlexVLEN128",
+     "mode": "cf",
+     "vlen": 128,
+     "status": "PASS",
+     "start_utc": "2026-12-30T07:56:01Z",
+     "end_utc": "2026-12-30T08:12:26Z",
+     "receipt": "U50CacheFlexVLEN128/BUILD-06/manifest.json",
+     "sha256": "cbca4fc8aad2bbbf340d49253288ed9abebdd9daead5e11296184554d9e8d44f"
+    },
+    {
+     "profile": "OcelotReference256",
+     "mode": "bl",
+     "vlen": 256,
+     "status": "PASS",
+     "start_utc": "2026-12-30T08:45:36Z",
+     "end_utc": "2026-12-30T09:05:37Z",
+     "receipt": "OcelotReference256/BUILD-06/manifest.json",
+     "sha256": "14fe4e6b44e92a25aee1fbd9143d4ac5d2fcab249f9acf2bde3ad5c107e91249"
+    },
+    {
+     "profile": "U50CacheFlexVLEN256",
+     "mode": "cf",
+     "vlen": 256,
+     "status": "PASS",
+     "start_utc": "2026-12-30T09:29:11Z",
+     "end_utc": "2026-12-30T09:49:41Z",
+     "receipt": "U50CacheFlexVLEN256/BUILD-06/manifest.json",
+     "sha256": "cd2a46257552b0cfd08c8c9d6e32fdffc8f2ed7153eeb8c53f63382ea1dc9ec1"
+    },
+    {
+     "profile": "U50CacheBaselineVLEN512",
+     "mode": "bl",
+     "vlen": 512,
+     "status": "PASS",
+     "start_utc": "2026-12-30T09:46:13Z",
+     "end_utc": "2026-12-30T11:13:07Z",
+     "receipt": "U50CacheBaselineVLEN512/BUILD-06/manifest.json",
+     "sha256": "207641f2a062de712b6cb7a924cc03d4e4fb47bd6705f17a6b8abdaaba3f061b"
+    },
+    {
+     "profile": "U50CacheFlexVLEN512",
+     "mode": "cf",
+     "vlen": 512,
+     "status": "PASS",
+     "start_utc": "2026-12-30T10:26:53Z",
+     "end_utc": "2026-12-30T11:31:04Z",
+     "receipt": "U50CacheFlexVLEN512/BUILD-06/manifest.json",
+     "sha256": "ccb684689dc9eafda03eabd84b51b928ca9f85755d8f6ab618134e37c4fc510d"
+    }
+   ],
+   "starts_ascend_128_to_512_bl_before_cf": true,
+   "width_advances": [
+    {
+     "first": "bl128",
+     "first_end_utc": "2026-12-30T02:36:35Z",
+     "next": "bl256",
+     "next_start_utc": "2026-12-30T08:45:36Z",
+     "first_ended_before_next_started": true
+    },
+    {
+     "first": "bl256",
+     "first_end_utc": "2026-12-30T09:05:37Z",
+     "next": "bl512",
+     "next_start_utc": "2026-12-30T09:46:13Z",
+     "first_ended_before_next_started": true
+    },
+    {
+     "first": "cf128",
+     "first_end_utc": "2026-12-30T08:12:26Z",
+     "next": "cf256",
+     "next_start_utc": "2026-12-30T09:29:11Z",
+     "first_ended_before_next_started": true
+    },
+    {
+     "first": "cf256",
+     "first_end_utc": "2026-12-30T09:49:41Z",
+     "next": "cf512",
+     "next_start_utc": "2026-12-30T10:26:53Z",
+     "first_ended_before_next_started": true
+    }
+   ],
+   "bl_to_cf": [
+    {
+     "first": "bl128",
+     "first_end_utc": "2026-12-30T02:36:35Z",
+     "next": "cf128",
+     "next_start_utc": "2026-12-30T07:56:01Z",
+     "first_ended_before_next_started": true
+    },
+    {
+     "first": "bl256",
+     "first_end_utc": "2026-12-30T09:05:37Z",
+     "next": "cf256",
+     "next_start_utc": "2026-12-30T09:29:11Z",
+     "first_ended_before_next_started": true
+    },
+    {
+     "first": "bl512",
+     "first_end_utc": "2026-12-30T11:13:07Z",
+     "next": "cf512",
+     "next_start_utc": "2026-12-30T10:26:53Z",
+     "first_ended_before_next_started": false
+    }
+   ],
+   "overlapping": [
+    "cf256 with bl512",
+    "bl512 with cf512"
+   ]
+  },
+  "BUILD-07a": {
+   "builds": [
+    {
+     "profile": "OcelotReference128",
+     "mode": "bl",
+     "vlen": 128,
+     "status": "PASS",
+     "start_utc": "2026-12-30T02:36:35Z",
+     "end_utc": "2026-12-30T03:06:11Z",
+     "receipt": "OcelotReference128/BUILD-07a/manifest.json",
+     "sha256": "721ba0a86805185979c63086c1ebc326d550cbdc9bac63bf254c20cf6489f580"
+    },
+    {
+     "profile": "U50CacheFlexVLEN128",
+     "mode": "cf",
+     "vlen": 128,
+     "status": "PASS",
+     "start_utc": "2026-12-30T08:12:26Z",
+     "end_utc": "2026-12-30T08:45:28Z",
+     "receipt": "U50CacheFlexVLEN128/BUILD-07a/manifest.json",
+     "sha256": "e5ee3481dddb1c79654f9cd3ebf2b9d09c4cf3e5606e6fc58b69f272e94d47b4"
+    },
+    {
+     "profile": "OcelotReference256",
+     "mode": "bl",
+     "vlen": 256,
+     "status": "PASS",
+     "start_utc": "2026-12-30T09:05:37Z",
+     "end_utc": "2026-12-30T09:46:03Z",
+     "receipt": "OcelotReference256/BUILD-07a/manifest.json",
+     "sha256": "3e81ee1ce245aa285ab5cd5dfd7d92aee1c4ffda3bd2b1f3c94107d95e8edc7a"
+    },
+    {
+     "profile": "U50CacheFlexVLEN256",
+     "mode": "cf",
+     "vlen": 256,
+     "status": "PASS",
+     "start_utc": "2026-12-30T09:49:41Z",
+     "end_utc": "2026-12-30T10:37:34Z",
+     "receipt": "U50CacheFlexVLEN256/BUILD-07a/manifest.json",
+     "sha256": "aae7a7e26902bdea1820dadd3b76d8eb8215b30c92e19e9cb246c353232a9810"
+    },
+    {
+     "profile": "U50CacheBaselineVLEN512",
+     "mode": "bl",
+     "vlen": 512,
+     "status": "PASS",
+     "start_utc": "2026-12-30T11:13:07Z",
+     "end_utc": "2026-12-30T12:10:20Z",
+     "receipt": "U50CacheBaselineVLEN512/BUILD-07a/manifest.json",
+     "sha256": "4cb652da4783619baf00218ae2dbfbda2239de18716950bc00664e57ec8defe9"
+    },
+    {
+     "profile": "U50CacheFlexVLEN512",
+     "mode": "cf",
+     "vlen": 512,
+     "status": "PASS",
+     "start_utc": "2026-12-30T11:31:04Z",
+     "end_utc": "2026-12-30T12:33:43Z",
+     "receipt": "U50CacheFlexVLEN512/BUILD-07a/manifest.json",
+     "sha256": "a8ffb1f762249bbc9dade54fa0f019997f537d0ea636a0c06691ac37f301d022"
+    }
+   ],
+   "starts_ascend_128_to_512_bl_before_cf": true,
+   "width_advances": [
+    {
+     "first": "bl128",
+     "first_end_utc": "2026-12-30T03:06:11Z",
+     "next": "bl256",
+     "next_start_utc": "2026-12-30T09:05:37Z",
+     "first_ended_before_next_started": true
+    },
+    {
+     "first": "bl256",
+     "first_end_utc": "2026-12-30T09:46:03Z",
+     "next": "bl512",
+     "next_start_utc": "2026-12-30T11:13:07Z",
+     "first_ended_before_next_started": true
+    },
+    {
+     "first": "cf128",
+     "first_end_utc": "2026-12-30T08:45:28Z",
+     "next": "cf256",
+     "next_start_utc": "2026-12-30T09:49:41Z",
+     "first_ended_before_next_started": true
+    },
+    {
+     "first": "cf256",
+     "first_end_utc": "2026-12-30T10:37:34Z",
+     "next": "cf512",
+     "next_start_utc": "2026-12-30T11:31:04Z",
+     "first_ended_before_next_started": true
+    }
+   ],
+   "bl_to_cf": [
+    {
+     "first": "bl128",
+     "first_end_utc": "2026-12-30T03:06:11Z",
+     "next": "cf128",
+     "next_start_utc": "2026-12-30T08:12:26Z",
+     "first_ended_before_next_started": true
+    },
+    {
+     "first": "bl256",
+     "first_end_utc": "2026-12-30T09:46:03Z",
+     "next": "cf256",
+     "next_start_utc": "2026-12-30T09:49:41Z",
+     "first_ended_before_next_started": true
+    },
+    {
+     "first": "bl512",
+     "first_end_utc": "2026-12-30T12:10:20Z",
+     "next": "cf512",
+     "next_start_utc": "2026-12-30T11:31:04Z",
+     "first_ended_before_next_started": false
+    }
+   ],
+   "overlapping": [
+    "bl512 with cf512"
+   ]
+  },
+  "BUILD-07b": {
+   "builds": [
+    {
+     "profile": "OcelotReference128",
+     "mode": "bl",
+     "vlen": 128,
+     "status": "PASS",
+     "start_utc": "2026-12-30T03:07:42Z",
+     "end_utc": "2026-12-30T05:31:51Z",
+     "receipt": "OcelotReference128/BUILD-07b/manifest.json",
+     "sha256": "7321a2f9b1d2547d69050f48a06896b9057f2ae350da9f49b26192b96c92b971"
+    },
+    {
+     "profile": "U50CacheFlexVLEN128",
+     "mode": "cf",
+     "vlen": 128,
+     "status": "PASS",
+     "start_utc": "2026-12-30T04:08:41Z",
+     "end_utc": "2026-12-30T06:06:12Z",
+     "receipt": "U50CacheFlexVLEN128/BUILD-07b/manifest.json",
+     "sha256": "98c4456c412dc22c7c6deb8920797f7ac5e86a0dad5cb7859071d78242c2f38e"
+    },
+    {
+     "profile": "OcelotReference256",
+     "mode": "bl",
+     "vlen": 256,
+     "status": "PASS",
+     "start_utc": "2026-12-30T04:08:58Z",
+     "end_utc": "2026-12-30T06:34:32Z",
+     "receipt": "OcelotReference256/BUILD-07b/manifest.json",
+     "sha256": "49383a82d23053bd46dc4f9f489b560eb11932ccd5910d66edd3d4447a8d5f78"
+    },
+    {
+     "profile": "U50CacheFlexVLEN256",
+     "mode": "cf",
+     "vlen": 256,
+     "status": "PASS",
+     "start_utc": "2026-12-30T05:37:06Z",
+     "end_utc": "2026-12-30T07:52:12Z",
+     "receipt": "U50CacheFlexVLEN256/BUILD-07b/manifest.json",
+     "sha256": "e18ba88bd5024c07e625ea44e42ac315dbec07bc735ad8ac9557a179755a8aa2"
+    },
+    {
+     "profile": "U50CacheBaselineVLEN512",
+     "mode": "bl",
+     "vlen": 512,
+     "status": "PASS",
+     "start_utc": "2026-12-30T06:11:56Z",
+     "end_utc": "2026-12-30T09:24:55Z",
+     "receipt": "U50CacheBaselineVLEN512/BUILD-07b/manifest.json",
+     "sha256": "c9100d37f8e1185b762117e12ac345dedf7e2371f940cb9978a50af6c2a65cfd"
+    },
+    {
+     "profile": "U50CacheFlexVLEN512",
+     "mode": "cf",
+     "vlen": 512,
+     "status": "PASS",
+     "start_utc": "2026-12-30T06:40:36Z",
+     "end_utc": "2026-12-30T09:52:53Z",
+     "receipt": "U50CacheFlexVLEN512/BUILD-07b/manifest.json",
+     "sha256": "0c2c491ab2060178a1006941bdae0f7357bfcd963a615f210244434dad0ab8bf"
+    }
+   ],
+   "starts_ascend_128_to_512_bl_before_cf": true,
+   "width_advances": [
+    {
+     "first": "bl128",
+     "first_end_utc": "2026-12-30T05:31:51Z",
+     "next": "bl256",
+     "next_start_utc": "2026-12-30T04:08:58Z",
+     "first_ended_before_next_started": false
+    },
+    {
+     "first": "bl256",
+     "first_end_utc": "2026-12-30T06:34:32Z",
+     "next": "bl512",
+     "next_start_utc": "2026-12-30T06:11:56Z",
+     "first_ended_before_next_started": false
+    },
+    {
+     "first": "cf128",
+     "first_end_utc": "2026-12-30T06:06:12Z",
+     "next": "cf256",
+     "next_start_utc": "2026-12-30T05:37:06Z",
+     "first_ended_before_next_started": false
+    },
+    {
+     "first": "cf256",
+     "first_end_utc": "2026-12-30T07:52:12Z",
+     "next": "cf512",
+     "next_start_utc": "2026-12-30T06:40:36Z",
+     "first_ended_before_next_started": false
+    }
+   ],
+   "bl_to_cf": [
+    {
+     "first": "bl128",
+     "first_end_utc": "2026-12-30T05:31:51Z",
+     "next": "cf128",
+     "next_start_utc": "2026-12-30T04:08:41Z",
+     "first_ended_before_next_started": false
+    },
+    {
+     "first": "bl256",
+     "first_end_utc": "2026-12-30T06:34:32Z",
+     "next": "cf256",
+     "next_start_utc": "2026-12-30T05:37:06Z",
+     "first_ended_before_next_started": false
+    },
+    {
+     "first": "bl512",
+     "first_end_utc": "2026-12-30T09:24:55Z",
+     "next": "cf512",
+     "next_start_utc": "2026-12-30T06:40:36Z",
+     "first_ended_before_next_started": false
+    }
+   ],
+   "overlapping": [
+    "bl128 with cf128",
+    "bl128 with bl256",
+    "cf128 with bl256",
+    "cf128 with cf256",
+    "bl256 with cf256",
+    "bl256 with bl512",
+    "cf256 with bl512",
+    "cf256 with cf512",
+    "bl512 with cf512"
+   ]
+  }
+ }
+}

@@ -10,6 +10,7 @@ that every test passed.
 |---|---|
 | `2026-12-30/20261230T060000Z-u50-soc-r7/<profile>/BUILD-06`, `BUILD-07a`, `BUILD-07b` | the six profiles built again from Ocelot `abf2db00`, which has the fix of `OCELOT-RESERVED-OPV`: out of context, and linked into `xilinx_u50_gen3x16_xdma_5_202210_1` |
 | `2026-12-30/20261230T060000Z-u50-soc-r7/link_cattrip.json` | the audit of pin J18 (`HBM_CATTRIP_LS`) of those six links, per `.xclbin` SHA-256; the bundle r14 carries it |
+| `2026-12-30/20261230T060000Z-u50-soc-r7/build_order.json` | when each of its builds started and ended, and which overlapped |
 | `2026-12-30/20261230T100300Z-u50-bundle-r14/INDEX.json` | index of the deployment bundle `u50-linux-20261230-r14`: those six `.xclbin` files, the LINUX_RVV guest of r13, the bare-metal images, the board programs; SHA-256 per file |
 | `2026-12-30/20261230T100300Z-u50-board-r15/u50-board/<test>` | the on-card tests of that bundle: BLOCKED, nothing of it has run on a card yet |
 | `2026-12-25/20261225T180000Z-u50-soc-r6/<profile>/BUILD-06`, `BUILD-07a` | the run before it, Ocelot `feb6947c`: Vivado synthesis, and placement and routing, of shell and SoC out of context |
@@ -48,6 +49,21 @@ that every test passed.
 | CF 512 | +0.017 / +0.009 | +0.418 | 501,271 (233,979 / 267,292) | 140,302 | 139 | 489 | 50 | PASS | `c1dab0b0cd1e54cf` |
 
 * From the receipts of `20261230T060000Z-u50-soc-r7`; the sign-off reports are beside them.
+* **These links overlapped; they were not run one after another.**  Start of `v++` and end of the sign-off on 2026-12-30, UTC:
+
+  | Link | Start | End |
+  |---|---|---|
+  | BL 128 | 03:07:42 | 05:31:51 |
+  | CF 128 | 04:08:41 | 06:06:12 |
+  | BL 256 | 04:08:58 | 06:34:32 |
+  | CF 256 | 05:37:06 | 07:52:12 |
+  | BL 512 | 06:11:56 | 09:24:55 |
+  | CF 512 | 06:40:36 | 09:52:53 |
+
+  The starts ascend, BL before CF, but every wider link started before the narrower one of its variant had ended.  `SPEC.md` section 4
+  says to advance only after the preceding width has passed the same stage; whether these links satisfy it is an open spec question.
+  All but BL 128 also started before BUILD-06 and BUILD-07a of the same profile.  In BUILD-06 and BUILD-07a every width of a variant
+  ended before its next one started; CF 512 overlapped BL 512.  `build_order.json` of that run has all times.
 * The links of the run before it, `20261225T180000Z-u50-soc-r6`, landed as PASS (`manifest_as_landed.json`) and are BLOCKED since
   2026-12-28: the `.xo` and `.xclbin` files were only in the work tree that linked them, which was removed, and VERIFICATION_SPEC
   section 6 rejects a PASS with a missing artifact.  `config.withdrawn` names the lost files.  A later link of the same kernels, with

@@ -172,7 +172,8 @@ No number of the out-of-context build is used.
 
 Never start two `link_u50.py` with one `--out` at the same time: each removes kernel netlists from `<out>/ip_cache` when it starts.
 `link_queue.py driver <control directory>` runs links side by side, each with an `--out`, an IP cache and a `TMPDIR` of its own; it counts
-FPGA jobs that it did not start toward its limit, never touches them, and holds jobs back when the disk is short.
+FPGA jobs that it did not start toward its limit, never touches them, and holds jobs back when the disk is short.  It keeps the order
+of the starts, but does not wait for a PASS of the narrower width, which `SPEC.md` section 4 asks for.
 
 `audit_link_cattrip.py --links out/link --out <file>` checks pin J18 (`HBM_CATTRIP_LS`) in every linked design against section 1 of
 the specification, per `.xclbin` digest.  All six pass: one output port with LVCMOS18 in bank 68 (SLR1) and no pull set; an `OBUF`,
@@ -314,7 +315,8 @@ The device has 871,680 LUTs.  The base_5 dynamic region, where the kernel must f
 **Linked into the platform (BUILD-07b).**  The numbers are from the sign-off reports of the links of 2026-12-29 and 30, which are kept
 in the receipts' directories.  The `.xo` and `.xclbin` files are outside every work tree, below `/workspace/cacheflex_u50_artifacts/`:
 `u50_link_opv_r7/`, `kernels_opv_r7/` (VLEN 128 and 256) and `t37_opv_r7/kernels/` (VLEN 512).  Keep all three: a receipt whose files
-are gone is no PASS any more.
+are gone is no PASS any more.  The six links were not run one after another: up to three overlapped, and each wider one started before the
+narrower one of its variant had ended ([times](../../results/phase4/README.md)).
 
 | Profile | WNS / WHS ns, whole design | WNS ns, kernel | kernel LUT (SLR0 / SLR1) | FF | BRAM | DSP | `ap_clk` MHz | BUILD-07b | SHA-256 of the `.xclbin` |
 |---|---|---|---|---|---|---|---|---|---|
