@@ -282,9 +282,10 @@ class Session:
             elif want == "interrupt":
                 ok = st != "PASS" and code == 130
             elif want == "linux":
-                bad += linux_console.problems(self.console(out), step["boot_mode"], vlen, step["programs"], step["reached"])
+                console = self.console(out)
+                bad += linux_console.problems(console, step["boot_mode"], vlen, step["programs"], step["reached"])
                 ok = st != "FAIL" and h.get("outcome") == "OK" and mb.get("exit_code") == 0
-                if step["user_rvv"] and run.get("timed_out") in ("device_watchdog", "host_wall_clock"):
+                if step["user_rvv"] and run.get("timed_out") in ("device_watchdog", "host_wall_clock", "heartbeat_stall"):
                     bad.append("the guest stopped while user programs may use RVV: erratum %s of this bitstream may be the cause "
                                "(board_plan.py)" % plan.ERRATUM["id"])
                 if step.get("handoff"):                     # LNX-T13: what the host saw of the exchange
@@ -292,9 +293,13 @@ class Session:
                     if ho.get("verdict") != "PASS" or ho.get("rounds_done") != step["handoff"]:
                         bad.append("the host's side of the exchange: %s, %s of %d rounds: %s" % (
                             ho.get("verdict"), ho.get("rounds_done"), step["handoff"], ho.get("detail")))
+                    if step["uses_spm"]:
+                        checks = console["programs"].get("handoff", {}).get("passed_checks", [])
+                        if checks.count("spm_pattern") != step["handoff"] + 1:
+                            bad.append("handoff requires an SPM pattern check before DMA and after every round")
             elif want in ("linux_panic", "linux_hang"):
                 bad += linux_console.stopped_problems(self.console(out), want[6:])
-                panic, late = (run.get("console") or {}).get("panic_seen"), run.get("timed_out") in ("device_watchdog", "host_wall_clock")
+                panic, late = (run.get("console") or {}).get("panic_seen"), run.get("timed_out") in ("device_watchdog", "host_wall_clock", "heartbeat_stall")
                 ok = st == "FAIL" and (panic, late) == (want == "linux_panic", want == "linux_hang") and (
                     run.get("recovery") == "soft_reset_ok")
             else:
@@ -304,8 +309,12 @@ class Session:
                                                                                         h.get("error")))
             if step.get("spm") or want.startswith("linux"):
                 c = (r.get("measurements") or {}).get("counters") or {}
-                n = (c.get("spm_reads") or 0) + (c.get("spm_writes") or 0)
-                if (n > 0) != (step["uses_spm"] if want.startswith("linux") else mode == "cf"):
+                reads, writes = c.get("spm_reads") or 0, c.get("spm_writes") or 0
+                n = reads + writes
+                if step.get("handoff") and step["uses_spm"]:
+                    if not (reads > 0 and writes > 0):
+                        bad.append("linux_cf_enabled handoff requires SPM reads and writes (got %d reads, %d writes)" % (reads, writes))
+                elif (n > 0) != (step["uses_spm"] if want.startswith("linux") else mode == "cf"):
                     bad.append("%s run counted %d SPM accesses" % (step.get("boot_mode", mode.upper()), n))
         for r in rec if step.get("telemetry") else []:
             t = r["host"].get("telemetry") or {}

@@ -17,14 +17,22 @@ run() {
 	echo "@@CF EXIT $name rc=$?"
 }
 D=/usr/libexec/cacheflex
+read -r mode < /proc/device-tree/chosen/sz330,boot-mode
 if [ "$CF_RUN" = handoff ]; then
-	run handoff $D/cf_handoff_test ${CF_HANDOFF_SKIP:+--skip $CF_HANDOFF_SKIP}
+	spm=
+	if [ "$mode" = linux_cf_enabled ]; then
+		run module_load "$D/cf_module_test" load
+		spm=--spm
+	fi
+	run handoff "$D/cf_handoff_test" $spm ${CF_HANDOFF_SKIP:+--skip $CF_HANDOFF_SKIP}
+	if [ "$mode" = linux_cf_enabled ]; then
+		run handoff_unload rmmod cacheflex
+	fi
 	run lnx_sys /usr/bin/cf_lnx_sys
 	stage done
 	echo "@@CF DONE"
 	return
 fi
-read -r mode < /proc/device-tree/chosen/sz330,boot-mode
 rvv=
 while read -r l; do
 	case $l in *linux_label=LINUX_RVV*) rvv=1 ;; esac

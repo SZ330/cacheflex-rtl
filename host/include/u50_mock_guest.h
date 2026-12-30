@@ -43,6 +43,7 @@
 #define U50_MG_F_THEN_HANG (1u << 1)    /* CONSOLE: hang after the text instead of finishing */
 #define U50_MG_F_ENABLE_SPM (1u << 2)   /* set STATUS.SPM_ENABLED while running */
 #define U50_MG_F_NO_TELEMETRY (1u << 3) /* non-compliant guest: skip the CFGT block on a CacheFlex card */
+#define U50_MG_F_TRANSIENT_SPM (1u << 4) /* CONSOLE: enable, copy in and out, and release between polls */
 
 /* HANDOFF: what the guest does wrong (0: nothing), in round 2 unless said otherwise */
 #define U50_MG_HO_STALE 1u    /* hashes the data it had read before the host wrote */

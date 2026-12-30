@@ -1065,6 +1065,62 @@ static void t_receipt_policy(void) {
     }
 }
 
+static void t_heartbeat_stall(void) {
+    /* (a) Default stall window is U50_DEFAULT_HEARTBEAT_STALL_MS (120000 ms). */
+    u50_run_opts_t o;
+    u50_run_opts_init(&o);
+    CHECK(o.stall_ms == U50_DEFAULT_HEARTBEAT_STALL_MS);
+    CHECK(U50_DEFAULT_HEARTBEAT_STALL_MS == 120000ull);
+
+    /* (b) Progressing heartbeat while BUSY must not false-trigger. */
+    u50_device_t *d = open_dev("mock:clock_mhz=1");
+    load_mg(d, U50_MG_OP_NOP, 0, 0, 0, 120000, 0, 0);
+    uint32_t hb0 = rreg(d, CF_HREG_HEARTBEAT);
+    u50_run_opts_init(&o);
+    o.timeout_ms = 5000;
+    o.stall_ms = 40;
+    CHECK_RC(u50_run_ex(d, &o), U50_OK);
+    const u50_run_info_t *ri = u50_last_run(d);
+    CHECK(ri->timed_out == 0);
+    CHECK(rreg(d, CF_HREG_HEARTBEAT) > hb0);
+    CHECK(ri->heartbeat_stall_window_ms == 40);
+    u50_close(d);
+
+    /* (c) Frozen heartbeat while BUSY aborts promptly + recovers cleanly via SOFT_RESET. */
+    d = open_dev("mock:ignore_watchdog=1");
+    load_mg(d, U50_MG_OP_HANG, 0, 0, 0, 0, 0, 0);
+    uint32_t hb_hang = rreg(d, CF_HREG_HEARTBEAT);
+    u50_run_opts_init(&o);
+    o.timeout_ms = 5000;
+    o.stall_ms = 30;
+    CHECK_RC(u50_run_ex(d, &o), U50_E_HANG);
+    ri = u50_last_run(d);
+    CHECK(ri->timed_out == 3);
+    CHECK(ri->heartbeat_stall_window_ms == 30);
+    CHECK(ri->heartbeat_stall_elapsed_ms >= 30);
+    CHECK((ri->heartbeat_stall_status & CF_HREG_STATUS_BUSY) != 0);
+    CHECK(ri->heartbeat_frozen == hb_hang);
+    CHECK(strstr(ri->detail, "HEARTBEAT stalled") != NULL);
+    CHECK(strcmp(ri->recovery, "soft_reset_ok") == 0);
+    CHECK((rreg(d, CF_HREG_STATUS) & CF_HREG_STATUS_BUSY) == 0);
+
+    /* Follow-up run succeeds on the same device after soft-reset recovery. */
+    load_mg(d, U50_MG_OP_NOP, 0, 0, 0, 100, 0, 0);
+    CHECK_RC(u50_run(d, 0, 1000), U50_OK);
+
+    /* (d) Explicit disable (stall_ms == 0) bypasses stall check and hits wall timeout. */
+    load_mg(d, U50_MG_OP_HANG, 0, 0, 0, 0, 0, 0);
+    u50_run_opts_init(&o);
+    o.timeout_ms = 40;
+    o.stall_ms = 0;
+    CHECK_RC(u50_run_ex(d, &o), U50_E_TIMEOUT);
+    ri = u50_last_run(d);
+    CHECK(ri->timed_out == 2);
+    CHECK(ri->heartbeat_stall_window_ms == 0);
+    CHECK(strcmp(ri->recovery, "halt_quiesced") == 0);
+    u50_close(d);
+}
+
 /* ---------------- driver ---------------- */
 typedef struct {
     const char *name;
@@ -1099,6 +1155,7 @@ static const test_t g_tests[] = {
     {"json_sha_crc", t_json_sha_crc},
     {"manifest", t_manifest},
     {"receipt_policy", t_receipt_policy},
+    {"heartbeat_stall", t_heartbeat_stall},
 };
 
 int main(int argc, char **argv) {

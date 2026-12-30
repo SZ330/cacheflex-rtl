@@ -101,15 +101,17 @@ def info(**kw):
 
 # the test lists that linux/rvv/build_rvv_guest.py (U50_LISTS) boots with cacheflex.rvv=on
 USER_RVV = ("context", "kernels")
+DEFAULT_LINUX_HEARTBEAT_STALL_MS = 120000
 
 
-def linux(mode, tests, programs, reached, timeout_s):
+def linux(mode, tests, programs, reached, timeout_s, stall_ms=DEFAULT_LINUX_HEARTBEAT_STALL_MS):
     """One boot of the LINUX_RVV guest (linux/rvv) in `mode` with the test list `tests` of its /init."""
     cmd = ["u50-run", "--device", "{dev}", "--program", "{xclbin}", "--manifest", "{linux}.%s.%s.manifest.json" % (mode, tests),
-           "--require-telemetry", "--timeout-ms", str(timeout_s * 1000), "--console-out", "{out}/console.txt"]
+           "--require-telemetry", "--timeout-ms", str(timeout_s * 1000), "--heartbeat-stall-ms", str(stall_ms),
+           "--console-out", "{out}/console.txt"]
     return dict(cmd=cmd, expect="linux", only="bl" if mode == "linux_bl" else "cf", timeout_s=patience(timeout_s), boot_mode=mode,
                 programs=programs, reached=reached, user_rvv=tests in USER_RVV,
-                uses_spm=mode == "linux_cf_enabled" and tests in USER_RVV)        # the CacheFlex programs use vectors too
+                uses_spm=mode == "linux_cf_enabled")
 
 
 def stopped(mode, how, timeout_s):
@@ -305,9 +307,11 @@ def kernels(mode):
 
 
 def handoff(mode, rounds):
-    """LNX-T13: u50-run and the guest's test-only module cf_hostshm exchange data in HOST_SHARED while Linux runs.  The system tests
-    come after the module is gone."""
-    step = linux(mode, "handoff", ("handoff", "lnx_sys"), SYSTEM_BOOT + ("LINUX_SCALAR_ONLY",), 300)
+    """LNX-T13: exchange data in HOST_SHARED, then run the system tests after unloading the modules."""
+    programs = ("handoff", "lnx_sys")
+    if mode == "linux_cf_enabled":
+        programs = ("module_load", "handoff", "handoff_unload", "lnx_sys")
+    step = linux(mode, "handoff", programs, SYSTEM_BOOT + ("LINUX_SCALAR_ONLY",), 300)
     return dict(step, cmd=step["cmd"] + ["--handoff", str(rounds)], handoff=rounds)
 
 
@@ -336,7 +340,8 @@ test("U50-LNX-05", "forced preemption and exit in the middle of a bridge transfe
 test("LNX-T13", "guest Linux and host DMA: fence, flush, invalidate, isolation, hashes", *[
     handoff(m, 8) for m in ("linux_bl", "linux_cf_disabled", "linux_cf_enabled")], mode="linux_guest",
      note="both sides hash what they wrote and what they read, each round with new data; the guest has old copies of the data in its "
-          "caches from the second round on.  The module is linux/rvv/hostshm (decision_log.md R15, R16), not /dev/cacheflex")
+          "caches from the second round on.  cf_hostshm handles DMA (decision_log.md R15, R16).  In enabled mode the guest "
+          "holds and checks a /dev/cacheflex SPM allocation throughout the exchange.")
 test("LNX-T14", "guest Linux cold boot, warm boot, panic and watchdog recovery", *(
     [tool("u50-info", "--device", "{dev}", "--program", "{otherx}", "--require-telemetry")] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) +
     [reset("soft")] + scalar(("lnx_sys",), ("LINUX_SCALAR_ONLY",)) +

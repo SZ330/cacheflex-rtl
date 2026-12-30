@@ -48,7 +48,9 @@ def test_init_runs_the_programs_that_the_board_session_judges(tmp_path, mode, te
         f = root / ("usr/bin" if "/usr/bin/" + prog in text else "usr/libexec/cacheflex") / prog
         f.write_text('#!/bin/bash\necho "RAN ${0##*/} $* sizes=$CF_SIZES"\n[ "$1" != --inject-error ]\n')
         f.chmod(0o755)
-    head = 'stage() { echo "@@CF STAGE $1 uptime=0"; }\nshow() { :; }\n'
+    head = ('stage() { echo "@@CF STAGE $1 uptime=0"; }\n'
+            'show() { :; }\n'
+            'rmmod() { echo "RAN rmmod $*"; [ "$*" = cacheflex ]; }\n')
     (root / "runner").write_text(text)                    # /init sources it
     out = subprocess.run(["bash", "-c", head + ". %s/runner" % root], env={"PATH": "/usr/bin:/bin", **env}, capture_output=True, text=True, timeout=20)
     assert not out.stderr and out.stdout.endswith("@@CF DONE\n")
@@ -60,6 +62,9 @@ def test_init_runs_the_programs_that_the_board_session_judges(tmp_path, mode, te
     if tests == "context":
         assert "cf_vctx_test --rounds 32 --signals 32" in out.stdout
         assert ("cf_spmctx_test --rounds 32 --kills 32" in out.stdout) == (mode == "linux_cf_enabled")
+    if tests == "handoff":
+        assert ("RAN cf_handoff_test --spm " in out.stdout) == (mode == "linux_cf_enabled")
+        assert ("RAN rmmod cacheflex" in out.stdout) == (mode == "linux_cf_enabled")
 
 
 def test_only_the_boot_argument_turns_user_rvv_on():

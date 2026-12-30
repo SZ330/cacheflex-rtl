@@ -25,7 +25,7 @@ typedef struct cli {
     const char *dump_out, *reset_mode, *widths, *variants, *oracle;
     uint64_t image_gpa, entry, input_gpa, result_gpa, result_size, output_size, timeout_ms, stall_ms;
     uint64_t dump_gpa, dump_size, bench_size;
-    int has_image_gpa, has_input_gpa, has_result, quiet, require_telemetry, halt_after_pid1, debug_no_watchdog, no_spm;
+    int has_image_gpa, has_input_gpa, has_result, has_stall_ms, quiet, require_telemetry, halt_after_pid1, debug_no_watchdog, no_spm;
     int repeat, reps, dump_mailbox, dump_registers, dump_console, linux_hint;
     uint32_t oracle_vlen, handoff;
     u50_pb_param_t param[U50_PB_MAX_PARAMS];
@@ -48,7 +48,8 @@ static void usage(const char *tool) {
             "  u50-load / u50-run: --elf ELF --manifest JSON | --linux-manifest JSON [--elf ELF]\n"
             "                      | --image RAW --image-gpa HEX [--entry HEX]\n"
             "  u50-run: --input FILE --input-gpa HEX --result-gpa HEX --result-size N --expect-sha256 HEX\n"
-            "           --expect-file FILE --output FILE --output-size N --timeout-ms N --stall-ms N\n"
+            "           --expect-file FILE --output FILE --output-size N --timeout-ms N\n"
+            "           --heartbeat-stall-ms N       HEARTBEAT-stall abort window ms (alias --stall-ms, env " U50_ENV_HEARTBEAT_STALL_MS ", default 120000, 0=off)\n"
             "           --console-out FILE --halt-after-pid1 --repeat N --debug-no-watchdog\n"
             "           --oracle SECTION[,...]       recompute the raw CFRB result image and require these sections\n"
             "           --param NAME=VALUE           run parameter of the guest program (repeatable)\n"
@@ -67,6 +68,14 @@ static int parse_num(const char *s, uint64_t *v, const char *what) {
         fprintf(stderr, "invalid %s '%s'\n", what, s);
         return -1;
     }
+    return 0;
+}
+
+static int resolve_stall_ms(cli_t *c) {
+    if (c->has_stall_ms) return 0;
+    const char *env = getenv(U50_ENV_HEARTBEAT_STALL_MS);
+    if (env && *env) return parse_num(env, &c->stall_ms, U50_ENV_HEARTBEAT_STALL_MS);
+    c->stall_ms = U50_DEFAULT_HEARTBEAT_STALL_MS;
     return 0;
 }
 
@@ -735,6 +744,7 @@ static int cmd_bench(cli_t *c) {
                 u50_run_opts_t o;
                 u50_run_opts_init(&o);
                 if (c->timeout_ms) o.timeout_ms = c->timeout_ms;
+                o.stall_ms = c->stall_ms;
                 o.input_gpa = in_gpa, o.input_size = n;
                 o.require_telemetry = 1;
                 rc = u50_run_ex(d, &o);
@@ -845,7 +855,7 @@ int main(int argc, char **argv) {
         {"entry", 1, 0, O_ENTRY}, {"input", 1, 0, O_INPUT}, {"input-gpa", 1, 0, O_INPUT_GPA},
         {"result-gpa", 1, 0, O_RESULT_GPA}, {"result-size", 1, 0, O_RESULT_SIZE}, {"expect-sha256", 1, 0, O_EXPECT_SHA},
         {"expect-file", 1, 0, O_EXPECT_FILE}, {"output", 1, 0, O_OUTPUT}, {"output-size", 1, 0, O_OUTPUT_SIZE},
-        {"timeout-ms", 1, 0, O_TIMEOUT}, {"stall-ms", 1, 0, O_STALL}, {"console-out", 1, 0, O_CONSOLE},
+        {"timeout-ms", 1, 0, O_TIMEOUT}, {"heartbeat-stall-ms", 1, 0, O_STALL}, {"stall-ms", 1, 0, O_STALL}, {"console-out", 1, 0, O_CONSOLE},
         {"halt-after-pid1", 0, 0, O_HALT_PID1}, {"repeat", 1, 0, O_REPEAT},
         {"debug-no-watchdog", 0, 0, O_NOWD}, {"oracle-json", 1, 0, O_ORACLE_JSON}, {"gpa", 1, 0, O_GPA},
         {"size", 1, 0, O_SIZE}, {"out", 1, 0, O_OUT}, {"mailbox", 0, 0, O_MAILBOX}, {"registers", 0, 0, O_REGS},
@@ -881,7 +891,7 @@ int main(int argc, char **argv) {
         case O_OUTPUT: c.output = optarg; break;
         case O_OUTPUT_SIZE: if (parse_num(optarg, &c.output_size, "--output-size")) return EXIT_USAGE; break;
         case O_TIMEOUT: if (parse_num(optarg, &c.timeout_ms, "--timeout-ms")) return EXIT_USAGE; break;
-        case O_STALL: if (parse_num(optarg, &c.stall_ms, "--stall-ms")) return EXIT_USAGE; break;
+        case O_STALL: if (parse_num(optarg, &c.stall_ms, "--heartbeat-stall-ms")) return EXIT_USAGE; c.has_stall_ms = 1; break;
         case O_CONSOLE: c.console_out = optarg; break;
         case O_HALT_PID1: c.halt_after_pid1 = 1; break;
         case O_REPEAT: if (parse_num(optarg, &v, "--repeat") || v < 1 || v > 1000) return EXIT_USAGE; c.repeat = (int)v; break;
@@ -913,6 +923,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "unexpected argument '%s'\n", argv[optind]);
         return EXIT_USAGE;
     }
+    if (resolve_stall_ms(&c)) return EXIT_USAGE;
     if (c.has_result && c.has_result != 3) {
         fprintf(stderr, "--result-gpa and --result-size go together\n");
         return EXIT_USAGE;

@@ -435,7 +435,10 @@ void u50_receipt_set_run(u50_json_t *r, u50_device_t *d, const u50_run_info_t *r
     u50_jset(o, "rc", u50_jstr(u50_errname(ri->rc)));
     u50_jset(o, "launched", u50_jbool(ri->launched));
     u50_jset(o, "interrupted", u50_jbool(ri->interrupted));
-    u50_jset(o, "timed_out", u50_jstr(ri->timed_out == 1 ? "device_watchdog" : ri->timed_out == 2 ? "host_wall_clock" : "no"));
+    u50_jset(o, "timed_out",
+             u50_jstr(ri->timed_out == 1 ? "device_watchdog" :
+                      ri->timed_out == 2 ? "host_wall_clock" :
+                      ri->timed_out == 3 ? "heartbeat_stall" : "no"));
     u50_jset(o, "status_reg", hexstr(ri->status));
     u50_jset(o, "device_error_code", u50_jint(ri->device_error));
     u50_jset(o, "device_error_name", u50_jstr(hreg_err_name(ri->device_error)));
@@ -447,6 +450,19 @@ void u50_receipt_set_run(u50_json_t *r, u50_device_t *d, const u50_run_info_t *r
     u50_jset(o, "result_gpa", hexstr(ri->result_gpa));
     u50_jset(o, "result_size", hexstr(ri->result_size));
     u50_jset(o, "timeout_cycles", u50_jint(ri->timeout_cycles));
+    u50_jset(o, "heartbeat_stall_window_ms", u50_jint((int64_t)ri->heartbeat_stall_window_ms));
+    if (ri->timed_out == 3) {
+        u50_json_t *hs = u50_jobj();
+        u50_jset(hs, "frozen_heartbeat", hexstr(ri->heartbeat_frozen));
+        u50_jset(hs, "stall_ms", u50_jint((int64_t)ri->heartbeat_stall_elapsed_ms));
+        u50_jset(hs, "stall_window_ms", u50_jint((int64_t)ri->heartbeat_stall_window_ms));
+        u50_jset(hs, "status_at_stall", hexstr(ri->heartbeat_stall_status));
+        u50_jset(hs, "fault_pc", hexstr(ri->fault_pc));
+        u50_jset(hs, "elapsed_s", u50_jnum(ri->duration_s));
+        u50_jset(hs, "cycles", u50_jint((int64_t)ri->counters.cycle));
+        u50_jset(hs, "heartbeat_delta", u50_jint(ri->counters.heartbeat));
+        u50_jset(o, "heartbeat_stall", hs);
+    }
     u50_jset(o, "run_token", u50_jint(ri->run_token));
     u50_jset(o, "run_token_echo", u50_jint(ri->run_token_echo));
     u50_jset(o, "result_crc32_device", hexstr(ri->result_checksum));

@@ -34,6 +34,8 @@ extern "C" {
 #endif
 
 #define U50_HOST_LIB_VERSION "1.0.0"
+#define U50_DEFAULT_HEARTBEAT_STALL_MS 120000ull
+#define U50_ENV_HEARTBEAT_STALL_MS "CF_U50_HEARTBEAT_STALL_MS"
 
 /* Return codes: 0 on success, a negative U50_E_* value on failure (u50_errname / u50_strerror). */
 #define U50_OK 0
@@ -139,7 +141,7 @@ typedef struct u50_telemetry {
 typedef struct u50_run_opts {
     uint64_t entry;          /* 0: manifest / image entry */
     uint64_t timeout_ms;     /* host wall-clock timeout; also programs TIMEOUT_CYCLES */
-    uint64_t stall_ms;       /* HEARTBEAT-stall hang detection (0 = off) */
+    uint64_t stall_ms;       /* HEARTBEAT-stall hang detection (0 = off; default U50_DEFAULT_HEARTBEAT_STALL_MS) */
     int debug_no_watchdog;   /* TIMEOUT_CYCLES = 0 (debug only) */
     uint64_t input_gpa;      /* optional declared input buffer; HREG v1 forbids any overlap with the
                                 result buffer (no in-place declaration exists in HREG-MAP-1) */
@@ -156,7 +158,7 @@ typedef struct u50_run_info {
     int rc;
     int launched;                 /* START accepted */
     int interrupted;              /* SIGINT / cancel */
-    int timed_out;                /* 1 device watchdog, 2 host wall clock */
+    int timed_out;                /* 1 device watchdog, 2 host wall clock, 3 heartbeat stall */
     uint32_t status;              /* final STATUS */
     uint32_t device_error;        /* final ERROR_CODE (CF_HREG_ERR_*) */
     uint32_t irq_status;
@@ -167,6 +169,10 @@ typedef struct u50_run_info {
     uint64_t entry;
     uint64_t image_gpa, image_size, result_gpa, result_size;
     uint32_t timeout_cycles;
+    uint32_t heartbeat_frozen;        /* CF_HREG_HEARTBEAT value captured on stall */
+    uint32_t heartbeat_stall_status;  /* pre-reset STATUS captured on stall */
+    uint64_t heartbeat_stall_elapsed_ms;
+    uint64_t heartbeat_stall_window_ms;
     cf_counter_snapshot_t counters;
     double duration_s;
     double host_transfer_s;       /* cumulative DMA time of this device handle */
@@ -183,7 +189,7 @@ typedef struct u50_run_info {
     int kernel_banner_seen, pid1_seen, panic_seen;
     int spm_enabled_seen;
     char recovery[48];            /* post-failure recovery action and result */
-    char detail[160];
+    char detail[256];
 } u50_run_info_t;
 
 /* One DMA / sync event (HOST-005: guest PA, size, HBM PC, BO, sync direction, AXI status). */

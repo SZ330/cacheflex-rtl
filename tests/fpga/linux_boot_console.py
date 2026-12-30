@@ -40,15 +40,18 @@ def kernels(cf, works):
     return out
 
 
-def results(name, tests):
+def results(name, tests, mode):
     """[(test, checks)] of a program, the names as the guest programs print them."""
     works = BOARD if tests == "kernels" and name != "kern_bl_negative" else CORRUPTED
+    handoff = HANDOFF
+    if mode == "linux_cf_enabled":
+        handoff = HANDOFF + ["spm_alloc", "spm_write", "spm_release"] + ["spm_pattern"] * 9
     return {"lnx_sys": [("T03", SYS)], "rvv_ctx": [("U50-LNX-05/rvv", RVV_CTX)], "rvv_ops": [("LNX-T10", RVV_OPS)],
             "kern_bl": [("U50-LNX-04/bl", kernels(0, works))], "kern_bl_negative": [("U50-LNX-04/bl", kernels(0, works))],
             "module_load": [("U50-LNX-03/module", ["insmod", "bound_to_hardware", "no_way_owned"])], "dev": [("U50-LNX-03/cf", DEV)],
             "kern_cf": [("U50-LNX-04/cf", kernels(1, works))], "spm_ctx": [("U50-LNX-05/cf", SPM_CTX)],
             "module_unload": [("U50-LNX-03/module", ["rmmod_busy", "rmmod"])],
-            "handoff": [("LNX-T13/handoff", HANDOFF)],
+            "handoff": [("LNX-T13/handoff", handoff)],
             "uapi": [("T16", ["c%d" % i for i in range(32)]), ("DIAG_SWMODEL", ["c%d" % i for i in range(30)])]}.get(name, [])
 
 
@@ -64,6 +67,8 @@ def programs(mode, tests):
     if tests in STOPPED:
         return []
     if tests == "handoff":
+        if mode == "linux_cf_enabled":
+            return ["module_load", "handoff", "handoff_unload", "lnx_sys"]
         return ["handoff", "lnx_sys"]
     rvv = tests != "scalar"
     out = ["hello", "lnx_sys"] if tests in ("scalar", "kernels") else []
@@ -110,7 +115,7 @@ def console(mode, tests, vlen, fail=None, without=()):
         out.append("@@CF STAGE %s uptime=1.00" % name)
         out += outputs(name)
         negative = name == "kern_bl_negative"
-        for test, checks in results(name, tests):
+        for test, checks in results(name, tests, mode):
             checks = [c for c in checks if c.split("/")[0] not in without]
             bad = [c + "/RVV_BL/oracle" for c in CORRUPTED] if negative else ["some_check"] if name == fail else []
             out += ["@@CF CHECK %s %s PASS value=1" % (test, c) for c in checks if c not in bad]
