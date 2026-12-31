@@ -707,3 +707,40 @@ def test_shape_of_the_out_of_context_and_platform_fields(tmp_path, field, value,
     (d / "manifest.json").write_text(json.dumps(r))
     errs = h.flow.validate_file(REG, d / "manifest.json")
     assert (errs == []) if ok else (len(errs) == 1 and field in errs[0]), errs
+
+
+def test_spe704_board_plan_runtime_modes():
+    import importlib.util
+
+    plan_path = h.U50 / "board" / "board_plan.py"
+    spec = importlib.util.spec_from_file_location("board_plan_spe704", plan_path)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(mod)
+    by_id = {tid: cfg["mode"] for tid, cfg in mod.T.items()}
+    assert by_id["U50-B06"] == "none"
+    assert by_id["HOST-T05"] == "none"
+    assert by_id["U50-P05"] == "bare_metal"
+    assert by_id["HOST-T03"] == "bare_metal"
+
+
+def test_spe704_preflight_runtime_modes(tmp_path):
+    res = h.run_py([
+        h.SCRIPTS / "run_u50_flow.py",
+        "preflight",
+        "--run-id",
+        "pytest-spe704-preflight",
+        "--out-root",
+        str(tmp_path),
+    ])
+    assert res.returncode == 0, res.stderr
+    by_tid = {p.parent.name: p for p in tmp_path.rglob("manifest.json")}
+    assert len(by_tid) == 8, sorted(by_tid)
+    for idx in range(1, 9):
+        tid = f"U50-B0{idx}"
+        p = by_tid[tid]
+        rec = json.loads(p.read_text())
+        expected_mode = "none" if idx <= 6 else "bare_metal"
+        assert rec["runtime_mode"] == expected_mode, (tid, rec["runtime_mode"])
+        assert h.flow.validate_file(REG, p) == [], tid
+

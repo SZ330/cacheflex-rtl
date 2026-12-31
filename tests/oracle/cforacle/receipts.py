@@ -748,58 +748,62 @@ def _pass(r: Dict[str, Any], t: _Tables, base_dir: Optional[str], lock_pins: Opt
     if pvlen is not _MISSING and not (_num(vlen) and vlen == pvlen):
         errors.append("build_profile %s is VLEN %d but vector.VLEN_bits is %r" % (r.get("build_profile"), pvlen,
                                                                                  _shown(vlen)))
-    env_rule = rules["by_environment"].get(env)
-    if env_rule is None:
-        errors.append("no PASS rule for environment %r" % (env,))
-        return
-    verdict = get_path(r, "correctness.verdict")
-    allowed = [t.verdict_pass] if env_rule["verdict"] == t.verdict_pass else [t.verdict_pass, env_rule["verdict"]]
-    if verdict not in allowed:
-        errors.append("%s PASS requires correctness.verdict in %s (got %r)" % (env, allowed, _shown(verdict)))
-    for path in env_rule.get("paths", []):
-        if not _present(get_path(r, path)):
-            errors.append("%s PASS requires %s" % (env, path))
-    for kind in env_rule.get("artifact_kinds", []):
-        if kind not in kinds:
-            errors.append("%s PASS requires an artifact of kind %s" % (env, kind))
-    for path, minimum in env_rule.get("numeric_min", {}).items():
-        v = get_path(r, path)
-        if not (_num(v) and v >= minimum):
-            errors.append("%s PASS requires %s >= %r (got %r)" % (env, path, minimum, _shown(v)))
-    for path in env_rule.get("true_flags", []):
-        if get_path(r, path) is not True:
-            errors.append("%s PASS requires %s == true" % (env, path))
-    for path, values in env_rule.get("allowed_values", {}).items():
-        v = get_path(r, path)
-        if not _in_enum(v, values):
-            errors.append("%s PASS requires %s in %s (got %r)" % (env, path, values, _shown(v)))
-    slr_rule = env_rule.get("per_slr")
-    if slr_rule:
-        per = get_path(r, slr_rule["path"])
-        if not isinstance(per, dict):
-            errors.append("%s PASS requires %s as an object keyed by SLR" % (env, slr_rule["path"]))
-        else:
-            for slr in slr_rule["slrs"]:
-                counts = per.get(slr)
-                if not isinstance(counts, dict):
-                    errors.append("%s PASS requires %s.%s" % (env, slr_rule["path"], slr))
-                    continue
-                for res in slr_rule["resources"]:
-                    if not (_num(counts.get(res)) and counts[res] >= 0):
-                        errors.append("%s PASS requires %s.%s.%s as a number >= 0 (got %r)"
-                                      % (env, slr_rule["path"], slr, res, counts.get(res)))
-    pinned = env_rule.get("pinned_revisions") or {}
-    if pinned:
-        pins = lock_pins_from_source_lock() if lock_pins is None else lock_pins
-        for path, pin in pinned.items():
-            want = pins.get(pin)
-            got = get_path(r, path)
-            if want is None:
-                errors.append("%s PASS: pin %s is not in contracts/source_lock.json" % (env, pin))
-            elif got != want:
-                errors.append("%s PASS requires %s == pinned %s %s (got %r)" % (env, path, pin, want, _shown(got)))
-    if env in t.numeric["environments"]:
-        _numeric(r, t, errors)
+    is_u50_none = (env == "u50_board" and r.get("runtime_mode") == "none")
+    if is_u50_none:
+        _check_u50_board_none(r, rules["u50_board_runtime_mode_none"], kinds, base_dir, errors)
+    else:
+        env_rule = rules["by_environment"].get(env)
+        if env_rule is None:
+            errors.append("no PASS rule for environment %r" % (env,))
+            return
+        verdict = get_path(r, "correctness.verdict")
+        allowed = [t.verdict_pass] if env_rule["verdict"] == t.verdict_pass else [t.verdict_pass, env_rule["verdict"]]
+        if verdict not in allowed:
+            errors.append("%s PASS requires correctness.verdict in %s (got %r)" % (env, allowed, _shown(verdict)))
+        for path in env_rule.get("paths", []):
+            if not _present(get_path(r, path)):
+                errors.append("%s PASS requires %s" % (env, path))
+        for kind in env_rule.get("artifact_kinds", []):
+            if kind not in kinds:
+                errors.append("%s PASS requires an artifact of kind %s" % (env, kind))
+        for path, minimum in env_rule.get("numeric_min", {}).items():
+            v = get_path(r, path)
+            if not (_num(v) and v >= minimum):
+                errors.append("%s PASS requires %s >= %r (got %r)" % (env, path, minimum, _shown(v)))
+        for path in env_rule.get("true_flags", []):
+            if get_path(r, path) is not True:
+                errors.append("%s PASS requires %s == true" % (env, path))
+        for path, values in env_rule.get("allowed_values", {}).items():
+            v = get_path(r, path)
+            if not _in_enum(v, values):
+                errors.append("%s PASS requires %s in %s (got %r)" % (env, path, values, _shown(v)))
+        slr_rule = env_rule.get("per_slr")
+        if slr_rule:
+            per = get_path(r, slr_rule["path"])
+            if not isinstance(per, dict):
+                errors.append("%s PASS requires %s as an object keyed by SLR" % (env, slr_rule["path"]))
+            else:
+                for slr in slr_rule["slrs"]:
+                    counts = per.get(slr)
+                    if not isinstance(counts, dict):
+                        errors.append("%s PASS requires %s.%s" % (env, slr_rule["path"], slr))
+                        continue
+                    for res in slr_rule["resources"]:
+                        if not (_num(counts.get(res)) and counts[res] >= 0):
+                            errors.append("%s PASS requires %s.%s.%s as a number >= 0 (got %r)"
+                                          % (env, slr_rule["path"], slr, res, counts.get(res)))
+        pinned = env_rule.get("pinned_revisions") or {}
+        if pinned:
+            pins = lock_pins_from_source_lock() if lock_pins is None else lock_pins
+            for path, pin in pinned.items():
+                want = pins.get(pin)
+                got = get_path(r, path)
+                if want is None:
+                    errors.append("%s PASS: pin %s is not in contracts/source_lock.json" % (env, pin))
+                elif got != want:
+                    errors.append("%s PASS requires %s == pinned %s %s (got %r)" % (env, path, pin, want, _shown(got)))
+        if env in t.numeric["environments"]:
+            _numeric(r, t, errors)
     if isinstance(r.get("execution"), dict):
         errors.extend(timeout_errors(r, base_dir))
     mode_rule = rules["by_runtime_mode"].get(r.get("runtime_mode"))
@@ -821,7 +825,7 @@ def _pass(r: Dict[str, Any], t: _Tables, base_dir: Optional[str], lock_pins: Opt
             errors.append("variant %r PASS requires integer %s in [%d, %d] (got %r)"
                           % (r.get("variant"), t.spm_rule["path"], want[0], want[1], _shown(v)))
     variant = r.get("variant")
-    if env in t.counter_envs and (t.is_spm_variant(variant) or t.is_zero_spm(variant)):
+    if not is_u50_none and env in t.counter_envs and (t.is_spm_variant(variant) or t.is_zero_spm(variant)):
         vals = [get_path(r, t.counter_prefix + c) for c in t.counter_names]
         if not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in vals):
             errors.append("PASS requires non-negative integer counters %s (got %r)"
@@ -830,6 +834,145 @@ def _pass(r: Dict[str, Any], t: _Tables, base_dir: Optional[str], lock_pins: Opt
             errors.append("variant %s PASS requires SPM activity (%s sum > 0)" % (variant, "+".join(t.counter_names)))
         elif t.is_zero_spm(variant) and sum(vals) != 0:
             errors.append("zero-SPM variant %s PASS requires %s all 0 (got %r)" % (variant, t.counter_names, vals))
+
+
+def _parse_utc_instant(value: Any) -> Any:
+    import re as _re
+    from datetime import datetime as _dt, timedelta as _td
+    if not isinstance(value, str):
+        return None
+    m = _re.match(
+        r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|([+-])(\d{2}):(\d{2}))$",
+        value,
+    )
+    if not m:
+        return None
+    y, mo, d, h, mi, s, frac, tz, sign, oh, om = m.groups()
+    us = int((frac + "000000")[:6]) if frac else 0
+    try:
+        dt = _dt(int(y), int(mo), int(d), int(h), int(mi), int(s), us)
+    except ValueError:
+        return None
+    if tz != "Z":
+        ohi, omi = int(oh), int(om)
+        if ohi > 23 or omi > 59:
+            return None
+        delta = _td(hours=ohi, minutes=omi)
+        dt = dt - delta if sign == "+" else dt + delta
+    return dt
+
+
+def _check_u50_board_none(
+    r: Dict[str, Any],
+    none_rule: Dict[str, Any],
+    kinds: set,
+    base_dir: Optional[str],
+    errors: List[str],
+) -> None:
+    import json as _json
+    import os as _os
+    import re as _re
+    tid = r.get("test_id")
+    allowed_ids = none_rule["allowed_test_ids"]
+    if tid not in allowed_ids:
+        errors.append("u50_board runtime_mode 'none' PASS is restricted to %s (got %r)" % (allowed_ids, tid))
+        return
+    verdict = get_path(r, "correctness.verdict")
+    if verdict != none_rule["verdict"]:
+        errors.append("u50_board none PASS requires correctness.verdict == %r (got %r)"
+                      % (none_rule["verdict"], _shown(verdict)))
+    for path in none_rule.get("common_paths", []):
+        if not _present(get_path(r, path)):
+            errors.append("u50_board none PASS requires %s" % path)
+    for path, values in none_rule.get("allowed_values", {}).items():
+        v = get_path(r, path)
+        if not _in_enum(v, values):
+            errors.append("u50_board none PASS requires %s in %s (got %r)" % (path, values, _shown(v)))
+    for kind in none_rule.get("common_artifact_kinds", []):
+        if kind not in kinds:
+            errors.append("u50_board none PASS requires an artifact of kind %s" % kind)
+    tid_rule = none_rule["by_test_id"][tid]
+    for path in tid_rule.get("paths", []):
+        if not _present(get_path(r, path)):
+            errors.append("u50_board none %s PASS requires %s" % (tid, path))
+    for kind in tid_rule.get("artifact_kinds", []):
+        if kind not in kinds:
+            errors.append("u50_board none %s PASS requires an artifact of kind %s" % (tid, kind))
+    cfg = r.get("config")
+    board = cfg.get("board") if isinstance(cfg, dict) else None
+    ts = board.get("telemetry_source") if isinstance(board, dict) else None
+    ts_rule = none_rule["telemetry_source_rule"]
+    if ts is not None:
+        if tid not in ts_rule["fallback_test_ids"]:
+            errors.append("config.board.telemetry_source is only allowed for %s (got %r)"
+                          % (ts_rule["fallback_test_ids"], tid))
+            return
+        start = _parse_utc_instant(get_path(r, "execution.start_utc"))
+        cutoff = _parse_utc_instant(ts_rule["cutoff_utc"])
+        if start is None or cutoff is None:
+            errors.append("config.board.telemetry_source requires a parseable UTC execution.start_utc")
+            return
+        if start >= cutoff:
+            errors.append("config.board.telemetry_source is prohibited when execution.start_utc >= %s"
+                          % ts_rule["cutoff_utc"])
+            return
+        req_fields = set(ts_rule["fields"])
+        if (not isinstance(ts, dict) or set(ts.keys()) != req_fields
+                or not isinstance(ts.get("test_id"), str) or not ts["test_id"]
+                or not isinstance(ts.get("path"), str) or not ts["path"]
+                or not isinstance(ts.get("sha256"), str)
+                or not _re.match(r"^[0-9a-f]{64}$", ts["sha256"])):
+            errors.append("config.board.telemetry_source must be {test_id, path, sha256(64-hex)}")
+            return
+        req_tid = (ts_rule.get("required_source_test_id") or {}).get(tid)
+        if req_tid and ts["test_id"] != req_tid:
+            errors.append("%s config.board.telemetry_source.test_id must be %r (got %r)"
+                          % (tid, req_tid, ts["test_id"]))
+        arts = r.get("artifacts") if isinstance(r.get("artifacts"), list) else []
+        if not any(isinstance(a, dict) and a.get("path") == ts["path"] and a.get("sha256") == ts["sha256"]
+                   for a in arts):
+            errors.append("config.board.telemetry_source (path, sha256) must match an entry in artifacts[]")
+        if base_dir is not None:
+            ref_full = _os.path.realpath(_os.path.join(base_dir, ts["path"]))
+            bs_dirs = [
+                _os.path.dirname(_os.path.realpath(_os.path.join(base_dir, a["path"])))
+                for a in arts
+                if isinstance(a, dict) and a.get("kind") == "board_session"
+                and isinstance(a.get("path"), str) and a["path"]
+            ]
+            try:
+                same_sess = bool(bs_dirs) and any(
+                    _os.path.commonpath([bd, ref_full]) == bd and ref_full != bd for bd in bs_dirs
+                )
+            except ValueError:
+                same_sess = False
+            if not same_sess:
+                errors.append("config.board.telemetry_source path %r must lie under the same session directory as board_session"
+                              % ts["path"])
+            try:
+                with open(ref_full, "r", encoding="utf-8") as fh:
+                    ref = _json.load(fh)
+            except (OSError, ValueError) as exc:
+                errors.append("config.board.telemetry_source %r unreadable JSON: %s" % (ts["path"], exc))
+                return
+            if not isinstance(ref, dict):
+                errors.append("config.board.telemetry_source %r must be a JSON object" % ts["path"])
+                return
+            if ref.get("test_id") != ts["test_id"]:
+                errors.append("telemetry_source %r test_id %r != %r"
+                              % (ts["path"], ref.get("test_id"), ts["test_id"]))
+            if get_path(ref, "config.board.serial") != get_path(r, "config.board.serial"):
+                errors.append("telemetry_source %r config.board.serial mismatch" % ts["path"])
+            ref_pw = get_path(ref, "measurements.power_w")
+            r_pw = get_path(r, "measurements.power_w")
+            if isinstance(ref_pw, bool) or isinstance(r_pw, bool) or ref_pw != r_pw:
+                errors.append("telemetry_source %r measurements.power_w mismatch" % ts["path"])
+            if get_path(ref, "measurements.thermal_status") != get_path(r, "measurements.thermal_status"):
+                errors.append("telemetry_source %r measurements.thermal_status mismatch" % ts["path"])
+            ref_start = _parse_utc_instant(get_path(ref, "execution.start_utc"))
+            if ref_start is None or ref_start >= cutoff:
+                errors.append("telemetry_source %r execution.start_utc must be a UTC instant < %s"
+                              % (ts["path"], ts_rule["cutoff_utc"]))
 
 
 def _domain_rules(r: Dict[str, Any], reg: Dict[str, Any], errors: List[str]) -> None:

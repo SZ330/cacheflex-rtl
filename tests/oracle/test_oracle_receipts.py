@@ -1141,3 +1141,149 @@ def test_receipt_and_aggregate_recognition():
     assert receipts.is_aggregate_json({"aggregate_schema": receipts.AGGREGATE_SCHEMA})
     assert receipts.is_aggregate_json({"source_receipts": []})
     assert not receipts.is_aggregate_json(make()) and not receipts.is_receipt_json([1])
+
+
+_SPE704_IDS = (
+    "U50-B01", "U50-B02", "U50-B03", "U50-B04", "U50-B05", "U50-B06",
+    "U50-P07", "HOST-T01", "HOST-T02", "HOST-T05", "HOST-T10", "HOST-T11",
+)
+
+
+def _make_oracle_u50_none(test_id, start_utc="2026-12-30T12:00:00Z", telemetry_source=None):
+    doc = make()
+    doc["environment"] = "u50_board"
+    doc["runtime_mode"] = "none"
+    doc["status"] = "PASS"
+    doc["test_id"] = test_id
+    from datetime import datetime, timedelta
+    doc["execution"]["start_utc"] = start_utc
+    try:
+        end_dt = datetime.fromisoformat(start_utc.replace("Z", "+00:00")) + timedelta(seconds=1)
+        doc["execution"]["end_utc"] = end_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    except Exception:
+        doc["execution"]["end_utc"] = "2026-12-30T12:00:01Z"
+    doc["correctness"].update({
+        "verdict": "PASS", "oracle": "none",
+        "atol": None, "rtol": None, "norm": None, "checksums": {},
+    })
+    doc["config"]["board"] = {
+        "sku": "A-U50-P00G-PQ-G",
+        "serial": "XFL123456789",
+        "pcie_bdf": "0000:81:00.0",
+        "shell_version": "xilinx_u50_gen3x16_xdma_5_202210_1",
+        "xrt_version": "2.17.319",
+        "bitstream_sha256": SHA64,
+    }
+    for k in list(doc["measurements"]):
+        doc["measurements"][k] = {} if k == "counters" else None
+    for k in ("shape", "input_sha256", "output_sha256", "binary_sha256"):
+        if k in doc["workload"]:
+            doc["workload"][k] = None
+
+    if test_id in ("U50-B01", "U50-B04", "U50-B06", "U50-P07", "HOST-T01", "HOST-T10", "HOST-T11"):
+        doc["measurements"]["power_w"] = 28.5
+        doc["measurements"]["thermal_status"] = "OK"
+    if test_id in ("U50-B06", "U50-P07"):
+        doc["measurements"]["host_transfer_s"] = 0.012
+    if test_id in ("U50-B06", "U50-P07", "HOST-T02", "HOST-T05", "HOST-T10"):
+        doc["workload"]["binary_sha256"] = SHA64
+        doc["config"]["board"]["guest_image_sha256"] = SHA64
+
+    if test_id in ("U50-B02", "U50-B05"):
+        extra_kind = "board_tool_log"
+    elif test_id == "U50-B03":
+        extra_kind = "cattrip_attestation"
+    else:
+        extra_kind = "host_tool_receipt"
+
+    doc["artifacts"] = [
+        {"kind": "board_session", "path": "session/session.json", "sha256": SHA64, "description": "board session"},
+        {"kind": extra_kind, "path": f"session/{test_id}/artifact.json", "sha256": SHA64, "description": f"{test_id} artifact"},
+    ]
+    if telemetry_source is not None:
+        doc["config"]["board"]["telemetry_source"] = telemetry_source
+    return doc
+
+
+@pytest.mark.parametrize("test_id", _SPE704_IDS)
+def test_oracle_spe704_allowlist_parity(test_id):
+    doc = _make_oracle_u50_none(test_id)
+    assert receipts.validate_receipt(doc, REG) == []
+    assert cf_validate(doc, REG) == []
+
+
+@pytest.mark.parametrize("bad_id", ("U50-B07", "U50-P05", "HOST-T03", "U50-V09b"))
+def test_oracle_spe704_rejects_non_allowlisted_parity(bad_id):
+    doc = _make_oracle_u50_none("U50-B01")
+    doc["test_id"] = bad_id
+    e_or = receipts.validate_receipt(doc, REG)
+    e_cf = cf_validate(doc, REG)
+    assert e_or and e_cf
+
+
+def test_oracle_spe704_telemetry_source_parity(tmp_path):
+    sess = tmp_path / "session"
+    (sess / "U50-B04" / "02").mkdir(parents=True)
+    (sess / "U50-B06").mkdir(parents=True)
+    sess_file = sess / "session.json"
+    sess_file.write_bytes(b"{}\n")
+    art_file = sess / "U50-B06" / "artifact.json"
+    art_file.write_bytes(b"{}\n")
+
+    def _write_src(overrides=None, out_path=None):
+        src = _make_oracle_u50_none("U50-B04", start_utc="2026-12-30T11:55:00Z")
+        if overrides:
+            for k, v in overrides.items():
+                if k == "serial":
+                    src["config"]["board"]["serial"] = v
+                elif k == "power_w":
+                    src["measurements"]["power_w"] = v
+                elif k == "thermal_status":
+                    src["measurements"]["thermal_status"] = v
+                elif k == "start_utc":
+                    src["execution"]["start_utc"] = v
+                elif k == "test_id":
+                    src["test_id"] = v
+        out = out_path or (sess / "U50-B04" / "02" / "receipt.json")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        raw = json.dumps(src).encode("utf-8")
+        out.write_bytes(raw)
+        return out.relative_to(tmp_path).as_posix(), hashlib.sha256(raw).hexdigest()
+
+    rel, dig = _write_src()
+    ts = {"test_id": "U50-B04", "path": rel, "sha256": dig}
+
+    def _b06(start_utc="2026-12-30T12:00:00Z", ts_obj=ts):
+        d = _make_oracle_u50_none("U50-B06", start_utc=start_utc, telemetry_source=ts_obj)
+        d["artifacts"] = [
+            {"kind": "board_session", "path": "session/session.json", "sha256": hashlib.sha256(sess_file.read_bytes()).hexdigest(), "description": "session"},
+            {"kind": "host_tool_receipt", "path": "session/U50-B06/artifact.json", "sha256": hashlib.sha256(art_file.read_bytes()).hexdigest(), "description": "host tool receipt"},
+        ]
+        if ts_obj:
+            d["artifacts"].append({"kind": "host_tool_receipt", "path": ts_obj["path"], "sha256": ts_obj["sha256"], "description": "u50-b04 telemetry receipt"})
+        return d
+
+    # Valid pre-cutoff
+    ok_doc = _b06()
+    assert receipts.validate_receipt(ok_doc, REG, base_dir=tmp_path) == []
+    assert cf_validate(ok_doc, REG, base_dir=tmp_path) == []
+
+    # Post-cutoff & unparseable start_utc
+    for bad_start in ("2026-12-31T00:00:00Z", "bad-utc"):
+        bad_doc = _b06(start_utc=bad_start)
+        assert bool(receipts.validate_receipt(bad_doc, REG, base_dir=tmp_path))
+        assert bool(cf_validate(bad_doc, REG, base_dir=tmp_path))
+
+    # Cross-session and mismatched serial/power
+    other_rel, other_dig = _write_src(out_path=tmp_path / "other" / "receipt.json")
+    ser_rel, ser_dig = _write_src({"serial": "OTHER"}, out_path=sess / "U50-B04" / "bad_s" / "receipt.json")
+    pwr_rel, pwr_dig = _write_src({"power_w": 55.0}, out_path=sess / "U50-B04" / "bad_p" / "receipt.json")
+    for bad_ts in (
+        {"test_id": "U50-B04", "path": other_rel, "sha256": other_dig},
+        {"test_id": "U50-B04", "path": ser_rel, "sha256": ser_dig},
+        {"test_id": "U50-B04", "path": pwr_rel, "sha256": pwr_dig},
+    ):
+        bad_doc = _b06(ts_obj=bad_ts)
+        assert bool(receipts.validate_receipt(bad_doc, REG, base_dir=tmp_path))
+        assert bool(cf_validate(bad_doc, REG, base_dir=tmp_path))
+

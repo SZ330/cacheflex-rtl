@@ -215,7 +215,7 @@ test("U50-B05", "PCIe / XRT link", tool(*XBUTIL + ("pcie-info",)),
 test("U50-B06", "volatile, golden-safe load", tool("xbmgmt", "examine", keep="flash"),
      tool("u50-load", "--device", "{dev}", "--program", "{xclbin}", "--elf", "{guest}/u50_accept.elf", "--manifest",
           "{guest}/u50_accept.manifest.json"),
-     tool("xbmgmt", "examine", same_as="flash"), scope=ONCE)
+     tool("xbmgmt", "examine", same_as="flash"), scope=ONCE, mode="none")
 test("U50-B07", "HBM calibration and 4 KiB AXI stress", info(),
      accept("load_store_stream", params=STREAM, extra=STREAM_BUF + ["--repeat", "8"]), scope=ONCE)
 test("U50-B08", "host reset and recovery", reset("halt"), reset("soft"), reset("clear"), reset("full"), info(),
@@ -366,7 +366,7 @@ test("U50-W03", "odd-edge GEMM", HW[9][1])
 test("U50-W04", "FlashAttention", HW[10][1])
 test("U50-W05", "layer composition", accept("layer"))
 test("U50-W06", "optional port sweeps", missing="optional: every profile has one 64-bit HBM port, a sweep needs other builds")
-test("U50-P05", "temperature and power <= 75 W", dict(gemm(GEMM[4:5]), telemetry=True), info(), mode="none")
+test("U50-P05", "temperature and power <= 75 W", dict(gemm(GEMM[4:5]), telemetry=True), info(), mode="bare_metal")
 test("U50-P06", "stress and recovery", accept("scalar", "fp16_fma", "vector_registers", "vector_ops", "load_store_stream",
                                                extra=["--repeat", "50"], timeout_s=1200),
      fault(1, "trap", mcause=2), fault(4, "timeout", timeout_s=20), accept("scalar", "fp16_fma"))
@@ -377,9 +377,9 @@ test("HOST-T01", "board and shell enumeration", info(), scope=ONCE, mode="none")
 test("HOST-T02", "wrong image rejection", run("u50_accept", "reject", xclbin="{otherx}"), mode="none")
 test("HOST-T03", "HBM buffer alignment, upload, download",
      tool("u50-load", "--device", "{dev}", "--program", "{xclbin}", "--elf", "{guest}/gemm_bench.elf", "--manifest",
-          "{guest}/gemm_bench.manifest.json"), accept("load_store_stream", params=STREAM, extra=STREAM_BUF), mode="none")
+          "{guest}/gemm_bench.manifest.json"), accept("load_store_stream", params=STREAM, extra=STREAM_BUF), mode="bare_metal")
 test("HOST-T04", "scalar boot, run, readback", accept("scalar"))
-test("HOST-T05", "guest ABI / vlenb mismatch rejection", run("u50_accept", "reject", guest="{other}"))
+test("HOST-T05", "guest ABI / vlenb mismatch rejection", run("u50_accept", "reject", guest="{other}"), mode="none")
 test("HOST-T06", "warm-cache DMA handoff", *T["U50-C03"]["steps"])
 test("HOST-T07", "repeated launch and reset", accept("scalar", extra=["--repeat", "20"]), reset("soft"), accept("scalar"),
      reset("full"), accept("scalar"))

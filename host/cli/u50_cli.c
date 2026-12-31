@@ -293,12 +293,16 @@ static int cmd_info(cli_t *c) {
 static int cmd_load(cli_t *c) {
     u50_device_t *d = NULL;
     char err[256] = {0};
-    u50_json_t *r = new_receipt(c, "HOST-T03", "bare_metal", c->device, -1);
+    u50_json_t *r = new_receipt(c, "HOST-T03", "none", c->device, -1);
     int rc = open_device(c, c->device, &d, err, sizeof(err));
     if (!rc) {
+        u50_telemetry_t t;
         rc = load_guest(c, d);
         if (rc) u50_strlcpy(err, u50_last_error(d), sizeof(err));
-        u50_jset(r, "runtime_mode", u50_jstr(mode_of(c, d)));
+        int trc = u50_check_telemetry(d, &t);
+        u50_receipt_set_telemetry(r, &t, trc);
+        u50_jsetpath(r, "host.runtime_mode_requested", u50_jstr(mode_of(c, d)));
+        u50_jset(r, "runtime_mode", u50_jstr("none"));
         u50_receipt_set_device(r, d, c->device);
     }
     u50_outcome_t o = {rc, 0, 0, "NOT_RUN", rc ? err : NULL};

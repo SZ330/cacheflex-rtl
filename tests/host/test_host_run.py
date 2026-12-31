@@ -575,3 +575,15 @@ def test_t10_hbm_calibration_failure(tmp_path):
     assert r["host"]["outcome"] == "HBM_NOT_READY" and r["host"].get("run") is None
     r = h.run("info", "--device", "mock:hbm_fail=1", tmp_path=tmp_path, expect=1).r
     assert r["host"]["outcome"] == "HBM_NOT_READY" and r["host"]["device"]["hbm_ready"] is False
+
+
+def test_load_emits_runtime_mode_none_and_polls_telemetry(tmp_path):
+    g = h.make_guest(tmp_path)
+    r = h.run("load", "--device", "mock", *g.args(), tmp_path=tmp_path).r
+    assert r["runtime_mode"] == "none"
+    assert r["host"]["runtime_mode_requested"] == "bare_metal"
+    t = r["host"]["telemetry"]
+    assert t["rc"] == "OK" and t["valid"] is True
+    assert t["source"] == "mock" and t["board_power_w"] is not None
+    assert "power_w" not in r["measurements"]
+

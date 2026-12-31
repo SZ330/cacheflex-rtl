@@ -764,7 +764,7 @@ def cmd_preflight(args, reg: dict) -> int:
     for tid, what in BOARD_CHECKS.items():
         end = now_utc()
         r = base_receipt(reg, run_id=args.run_id, test_id=tid, cell_id=f"u50-board-preflight/{tid[-3:]}",
-                         environment="u50_board", runtime_mode="bare_metal", status="BLOCKED",
+                         environment="u50_board", runtime_mode=("none" if tid in ("U50-B01", "U50-B02", "U50-B03", "U50-B04", "U50-B05", "U50-B06") else "bare_metal"), status="BLOCKED",
                          classification="DIAGNOSTIC_BRINGUP", backend_id="none", build_profile="none",
                          variant="U50-BOARD", vlen=0, argv=sys.argv, cwd=str(ROOT), exit_code=2, start=end, end=end)
         r["correctness"]["verdict"] = "NOT_RUN"

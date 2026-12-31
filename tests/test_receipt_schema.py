@@ -530,3 +530,206 @@ def test_image_manifest_schema(reg):
     assert minischema.errors(schema, linux)  # linux modes need the linux_* hashes
     linux.update({k: SHA64 for k in reg["image_manifest"]["linux_fields"]})
     assert minischema.errors(schema, linux) == []
+
+
+_SPE704_IDS = (
+    "U50-B01", "U50-B02", "U50-B03", "U50-B04", "U50-B05", "U50-B06",
+    "U50-P07", "HOST-T01", "HOST-T02", "HOST-T05", "HOST-T10", "HOST-T11",
+)
+
+
+def _make_u50_none(test_id, start_utc="2026-12-30T12:00:00Z", telemetry_source=None):
+    doc = make(env="u50_board", mode="none", status="PASS")
+    doc["test_id"] = test_id
+    doc["execution"]["start_utc"] = start_utc
+    doc["correctness"].update({
+        "verdict": "PASS", "oracle": "none", "tolerances": None, "atol": None,
+        "rtol": None, "norm_error": None, "nan_inf_count": None,
+        "failing_elements": None, "checksums": {},
+    })
+    for k in ("cycles", "duration_s", "gflops", "bandwidth_gbps"):
+        doc["measurements"][k] = None
+    doc["measurements"]["counters"] = {}
+    for k in ("clock_hz_measured", "hbm_telemetry"):
+        doc["measurements"].pop(k, None)
+    for k in ("shape", "input_sha256", "output_sha256"):
+        doc["workload"][k] = None
+
+    need_power = test_id in ("U50-B01", "U50-B04", "U50-B06", "U50-P07", "HOST-T01", "HOST-T10", "HOST-T11")
+    need_xfer = test_id in ("U50-B06", "U50-P07")
+    need_bin = test_id in ("U50-B06", "U50-P07", "HOST-T02", "HOST-T05", "HOST-T10")
+
+    if not need_power:
+        doc["measurements"].pop("power_w", None)
+        doc["measurements"].pop("thermal_status", None)
+    if not need_xfer:
+        doc["measurements"].pop("host_transfer_s", None)
+    if need_bin:
+        doc["workload"]["binary_sha256"] = SHA64
+        doc["config"]["board"]["guest_image_sha256"] = SHA64
+    else:
+        doc["workload"]["binary_sha256"] = None
+        doc["config"]["board"].pop("guest_image_sha256", None)
+
+    if test_id in ("U50-B02", "U50-B05"):
+        extra_kind = "board_tool_log"
+    elif test_id == "U50-B03":
+        extra_kind = "cattrip_attestation"
+    else:
+        extra_kind = "host_tool_receipt"
+
+    doc["artifacts"] = [
+        _art("board_session", "session/session.json"),
+        _art(extra_kind, f"session/{test_id}/artifact.json"),
+    ]
+    if telemetry_source is not None:
+        doc["config"]["board"]["telemetry_source"] = telemetry_source
+    else:
+        doc["config"]["board"].pop("telemetry_source", None)
+    return doc
+
+
+@pytest.mark.parametrize("test_id", _SPE704_IDS)
+def test_spe704_u50_board_none_allowlist_passes(reg, test_id):
+    import json
+
+    schema = json.loads((GENERATED / "result_receipt.schema.json").read_text())
+    doc = _make_u50_none(test_id)
+    assert minischema.errors(schema, doc) == []
+    assert validate_receipt(doc, reg) == []
+
+
+@pytest.mark.parametrize("bad_id", ("U50-B07", "U50-P05", "HOST-T03", "U50-V09b"))
+def test_spe704_u50_board_none_rejects_non_allowlisted_ids(reg, bad_id):
+    import json
+
+    schema = json.loads((GENERATED / "result_receipt.schema.json").read_text())
+    doc = _make_u50_none("U50-B01")
+    doc["test_id"] = bad_id
+    assert minischema.errors(schema, doc), f"schema should reject {bad_id}"
+    assert validate_receipt(doc, reg), f"validator should reject {bad_id}"
+
+
+def test_spe704_u50_board_none_per_id_fields_and_artifacts(reg):
+    # Missing board_session artifact fails
+    d = _make_u50_none("U50-B01")
+    d["artifacts"] = [a for a in d["artifacts"] if a["kind"] != "board_session"]
+    assert validate_receipt(d, reg)
+
+    # Missing per-ID concrete artifact kind fails
+    for tid, req_kind in (("U50-B01", "host_tool_receipt"), ("U50-B02", "board_tool_log"), ("U50-B03", "cattrip_attestation")):
+        d = _make_u50_none(tid)
+        d["artifacts"] = [a for a in d["artifacts"] if a["kind"] != req_kind]
+        assert validate_receipt(d, reg), f"{tid} should require {req_kind}"
+
+    # U50-B01 requires power_w & thermal_status
+    for field in ("power_w", "thermal_status"):
+        d = _make_u50_none("U50-B01")
+        d["measurements"].pop(field)
+        assert validate_receipt(d, reg)
+
+    # U50-B06 requires host_transfer_s, binary_sha256, guest_image_sha256
+    d = _make_u50_none("U50-B06")
+    d["measurements"].pop("host_transfer_s")
+    assert validate_receipt(d, reg)
+
+    for tid in ("U50-B06", "U50-P07", "HOST-T02", "HOST-T05", "HOST-T10"):
+        d = _make_u50_none(tid)
+        d["workload"].pop("binary_sha256")
+        assert validate_receipt(d, reg)
+        d = _make_u50_none(tid)
+        d["config"]["board"].pop("guest_image_sha256")
+        assert validate_receipt(d, reg)
+
+    # HOST-T10 requires power_w
+    d = _make_u50_none("HOST-T10")
+    d["measurements"].pop("power_w")
+    assert validate_receipt(d, reg)
+
+
+def test_spe704_telemetry_source_cutoff_and_disk_checks(reg, tmp_path):
+    import hashlib
+    import json
+
+    sess_dir = tmp_path / "session"
+    src_dir = sess_dir / "U50-B04" / "02"
+    src_dir.mkdir(parents=True)
+    (sess_dir / "session.json").write_text("{}\n")
+
+    def _write_src(overrides=None, path=None):
+        src = _make_u50_none("U50-B04", start_utc="2026-12-30T11:55:00Z")
+        if overrides:
+            for k, v in overrides.items():
+                if k == "serial":
+                    src["config"]["board"]["serial"] = v
+                elif k == "power_w":
+                    src["measurements"]["power_w"] = v
+                elif k == "thermal_status":
+                    src["measurements"]["thermal_status"] = v
+                elif k == "start_utc":
+                    src["execution"]["start_utc"] = v
+                elif k == "test_id":
+                    src["test_id"] = v
+        out = path or (src_dir / "receipt.json")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        raw = json.dumps(src).encode("utf-8")
+        out.write_bytes(raw)
+        rel = out.relative_to(tmp_path).as_posix()
+        return rel, hashlib.sha256(raw).hexdigest()
+
+    rel, digest = _write_src()
+    ts = {"test_id": "U50-B04", "path": rel, "sha256": digest}
+
+    def _make_b06(tid="U50-B06", start_utc="2026-12-30T12:00:00Z", ts_obj=None, add_art=True):
+        d = _make_u50_none(tid, start_utc=start_utc, telemetry_source=ts_obj)
+        sess_raw = (sess_dir / "session.json").read_bytes()
+        art_out = sess_dir / tid / "artifact.json"
+        art_out.parent.mkdir(parents=True, exist_ok=True)
+        art_out.write_bytes(b"{}\n")
+        d["artifacts"] = [
+            {"kind": "board_session", "path": "session/session.json", "sha256": hashlib.sha256(sess_raw).hexdigest(), "description": "board session"},
+            {"kind": "host_tool_receipt", "path": f"session/{tid}/artifact.json", "sha256": hashlib.sha256(b"{}\n").hexdigest(), "description": "host tool receipt"},
+        ]
+        if add_art and ts_obj:
+            d["artifacts"].append({"kind": "host_tool_receipt", "path": ts_obj["path"], "sha256": ts_obj["sha256"], "description": "u50-b04 telemetry receipt"})
+        return d
+
+    # Pre-cutoff U50-B06 and U50-P07 pass on disk
+    assert validate_receipt(_make_b06("U50-B06", ts_obj=ts), reg, base_dir=tmp_path) == []
+    assert validate_receipt(_make_b06("U50-P07", ts_obj=ts), reg, base_dir=tmp_path) == []
+
+    # Post-cutoff (>= 2026-12-31T00:00:00Z) rejects telemetry_source
+    assert validate_receipt(_make_b06("U50-B06", start_utc="2026-12-31T00:00:00Z", ts_obj=ts), reg, base_dir=tmp_path)
+
+    # Missing or unparseable start_utc fails closed (no telemetry_source fallback allowed)
+    assert validate_receipt(_make_b06("U50-B06", start_utc=None, ts_obj=ts), reg, base_dir=tmp_path)
+    assert validate_receipt(_make_b06("U50-B06", start_utc="not-a-timestamp", ts_obj=ts), reg, base_dir=tmp_path)
+    assert validate_receipt(_make_b06("U50-B06", start_utc="not-a-timestamp", ts_obj=None), reg, base_dir=tmp_path) == []
+
+    # Non-fallback test_id (U50-B01) rejects telemetry_source
+    assert validate_receipt(_make_b06("U50-B01", ts_obj=ts), reg, base_dir=tmp_path)
+
+    # U50-B06 requires telemetry_source.test_id == "U50-B04"
+    rel_b01, dig_b01 = _write_src({"test_id": "U50-B01"}, path=sess_dir / "U50-B01" / "02" / "receipt.json")
+    assert validate_receipt(_make_b06("U50-B06", ts_obj={"test_id": "U50-B01", "path": rel_b01, "sha256": dig_b01}), reg, base_dir=tmp_path)
+
+    # Missing matching artifact entry fails
+    assert validate_receipt(_make_b06("U50-B06", ts_obj=ts, add_art=False), reg, base_dir=tmp_path)
+
+    # On-disk mismatches all fail
+    for overrides in (
+        {"test_id": "U50-B01"},
+        {"serial": "DIFF-SERIAL"},
+        {"power_w": 99.9},
+        {"thermal_status": "CRITICAL"},
+        {"start_utc": "2026-12-31T00:00:00Z"},
+    ):
+        r2, d2 = _write_src(overrides, path=sess_dir / "U50-B04" / "bad" / "receipt.json")
+        bad_ts = {"test_id": "U50-B04", "path": r2, "sha256": d2}
+        assert validate_receipt(_make_b06("U50-B06", ts_obj=bad_ts), reg, base_dir=tmp_path), f"should reject {overrides}"
+
+    # Cross-session telemetry_source rejected
+    other_rel, other_dig = _write_src(path=tmp_path / "other_session" / "U50-B04" / "receipt.json")
+    cross_ts = {"test_id": "U50-B04", "path": other_rel, "sha256": other_dig}
+    assert validate_receipt(_make_b06("U50-B06", ts_obj=cross_ts), reg, base_dir=tmp_path)
+
