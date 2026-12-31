@@ -11,7 +11,7 @@ No specification, elaboration, synthesis, or figure constitutes functional proof
 3. **Memory-Order Scoreboard (`SIM-006`):** Address-keyed transaction history across regular LSU, SPM LSQ, ROB/PNR, vector regfile, L2 `X`/owner tags, AXI/TileLink, and host DMA.
 4. **Arm Reference Comparator (`SIM-004`):** Unmodified `3rdparty/cacheflex-ae` 5% JSON comparator + `CHECKSUM_LOGICAL*` receipts for the 191-cell Arm gem5 suite only.
 
-All width-dependent verification runs in **ascending VLEN order `128 → 256 → 512 → 1024 → 2048`** independently within each stage and variant (BL before CF), subject strictly to the human-approved `G5L-RTL` parallel `512/1024/2048` exception after `128` and `256` sequentially pass all 16 `G5L-RTL` cells defined in `SPEC.md` §4 (`SYS-22`, `DEC-SYS22-G5L-PARALLEL-2026-12-22`).
+All width-dependent verification runs in **ascending VLEN order `128 → 256 → 512 → 1024 → 2048`** independently within each stage and variant (BL before CF), subject strictly to the human-approved `G5L-RTL` parallel `512/1024/2048` exception after `128` and `256` sequentially pass all 16 `G5L-RTL` cells (`DEC-SYS22-G5L-PARALLEL-2026-12-22`) and, for offline U50 FPGA build stages (`BUILD-06`, `BUILD-07a`, `BUILD-07b`) only, the bounded build-stage overlap exception (`DEC-SYS22-FPGA-BUILD-OVERLAP-2026-12-30`), both defined in `SPEC.md` §4 (`SYS-22`; physical `u50_board` execution remains strictly ascending BL before CF).
 
 ## 2. Directed ISA, Safety & Randomized Fuzzer Suite (`V-001` – `V-025`)
 
