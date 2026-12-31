@@ -1,0 +1,588 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "20261230T142900Z-u50-board-r16",
+  "test_id": "LNX-T14",
+  "cell_id": "u50-board/LNX-T14",
+  "timestamp_utc": "2026-12-30T14:50:28Z",
+  "environment": "u50_board",
+  "runtime_mode": "linux_guest",
+  "status": "BLOCKED",
+  "classification": "DIAGNOSTIC_BRINGUP",
+  "architecture": "riscv64",
+  "backend_id": "none",
+  "build_profile": "none",
+  "variant": "U50-BOARD",
+  "source_revisions": {
+    "parent": "5488a18fed9cda129df7ffef119dc71d3d4b0df6",
+    "chipyard": "80a7bec5dcdc7fa19e9a80b63852cf01565d5533",
+    "ocelot": "abf2db00c5a40e3665d24084922e62d2a2e57fd1",
+    "patch_hash": null
+  },
+  "spec_revisions": {
+    "interface_registry_version": "1.0.0",
+    "interface_registry_sha256": "a393be5a29a69f0bf2fa608fd69895d4b0a6a06c3f99f9bdbb29bab5f8723745",
+    "specs_sha256": "47e24ea914b311b8638505dc2e6bc15ca01a8223edef2ba3377e58f02837c8da"
+  },
+  "tools": {
+    "compiler": null,
+    "simulator": null,
+    "vivado_xrt": "2.17.319",
+    "host_os": "Linux 6.8.0-149-generic",
+    "host_compiler": "gcc 11.4.0"
+  },
+  "vector": {
+    "VLEN_bits": 0,
+    "vlenb": 0,
+    "SEW": null,
+    "LMUL": null,
+    "vl": null,
+    "fp16": null,
+    "isa_flags": null,
+    "physical_lanes": null,
+    "bus_width_bits": null
+  },
+  "config": {
+    "l2_ways": 8,
+    "spm_ways": null,
+    "clock_hz": null,
+    "memory_map": "MEM-MAP-1",
+    "tiling": null,
+    "board": {
+      "probe": {
+        "hostname": "u50-board-host",
+        "xrt_installed": true,
+        "xrt_version": "2.17.319",
+        "card_detected": true,
+        "device": "0000:01:00.1",
+        "shell_version": "xilinx_u50_gen3x16_xdma_base_5"
+      },
+      "profiles_not_run": [
+        "U50CacheBaselineVLEN1024",
+        "U50CacheFlexVLEN1024",
+        "U50CacheBaselineVLEN2048",
+        "U50CacheFlexVLEN2048"
+      ],
+      "bundle": {
+        "bundle_id": "u50-linux-20261230-r14",
+        "index_sha256": "a41ff7ec60922273a8a3aac5fe4bad30a277ced19a8fc73c6d7780d3f1a6a3f2",
+        "link_cattrip_sha256": "0ff5a87262ef61384ea9bb76473575dace8a772471b9a0631dfc268162010f76",
+        "xclbin_sha256": {
+          "OcelotReference128": "60a0415f4c0a4dcdef844265a53207d60534ef394e0a493e14851e1233b296ff",
+          "U50CacheFlexVLEN128": "437bc721512bf3977d2c2d95ead25e30ecf0000b69faea0d2e9b745cbc7dd7a9",
+          "OcelotReference256": "b637f526aa5b342120dd2bae8e5bc15ce512410b108abea263e7aca809a51d5e",
+          "U50CacheFlexVLEN256": "189765a9e662707afcbe485c275fd452d91e0e0485815fae17a7b653a1334b79",
+          "U50CacheBaselineVLEN512": "e8121a98b7665432159ace1b62af7f97dd13458d8fae1047847053871f7b67d1",
+          "U50CacheFlexVLEN512": "c1dab0b0cd1e54cf2450eaf4f011bb21a6d8eb9e105b2525640b6133a438ad05"
+        },
+        "index": "fpga/u50/bundle/INDEX.json"
+      },
+      "commands": [
+        "u50-info --device xrt:$U50_BDF --program xclbin/OcelotReference256.xclbin --require-telemetry",
+        "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+        "u50-reset --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --mode soft",
+        "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+        "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.panic.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+        "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+        "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.hang.manifest.json --require-telemetry --timeout-ms 60000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+        "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --manifest guest/linux/OcelotReference128.linux_bl.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+        "u50-info --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN256.xclbin --require-telemetry",
+        "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+        "u50-reset --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --mode soft",
+        "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+        "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.panic.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+        "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+        "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.hang.manifest.json --require-telemetry --timeout-ms 60000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt",
+        "u50-run --device xrt:$U50_BDF --program xclbin/U50CacheFlexVLEN128.xclbin --manifest guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json --require-telemetry --timeout-ms 300000 --heartbeat-stall-ms 120000 --console-out $OUT/console.txt"
+      ],
+      "note": "XRT keeps an image that is already loaded, so the bitstream of another width goes in first and the cold boot loads this one anew.  u50-run resets the guest after the panic and after the timeout by itself; no other reset comes before the next boot.  Only volatile images, never the QSPI",
+      "errata": [],
+      "runner": "python3 board_session.py run --device $U50_BDF --mgmt $U50_MGMT_BDF --out $OUT --tests LNX-T14",
+      "sku": "A-U50-P00G-PQ-G",
+      "serial": "XFL000000000",
+      "pcie_bdf": "0000:01:00.1",
+      "shell_version": "xilinx_u50_gen3x16_xdma_base_5",
+      "xrt_version": "2.17.319",
+      "r7_oncard": {
+        "host": "u50-board-host",
+        "device": "0000:01:00.1",
+        "sessions": {
+          "vlen128_256": "results/phase4/u50-r7-oncard/20261230T082400Z-u50-r7-vlen128-256/session.json",
+          "all6": "results/phase4/u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/session.json"
+        },
+        "profiles_evaluated": {
+          "OcelotReference128": {
+            "session": "results/phase4/u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/session.json",
+            "status": "PASS",
+            "reasons": [],
+            "detail": "",
+            "step_exit_codes": [
+              2,
+              2,
+              2,
+              2,
+              1,
+              2,
+              1,
+              2
+            ]
+          },
+          "U50CacheFlexVLEN128": {
+            "session": "results/phase4/u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/session.json",
+            "status": "PASS",
+            "reasons": [],
+            "detail": "",
+            "step_exit_codes": [
+              2,
+              2,
+              2,
+              2,
+              1,
+              2,
+              1,
+              2
+            ]
+          },
+          "OcelotReference256": {
+            "session": "results/phase4/u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/session.json",
+            "status": "PASS",
+            "reasons": [],
+            "detail": "",
+            "step_exit_codes": [
+              2,
+              2,
+              2,
+              2,
+              1,
+              2,
+              1,
+              2
+            ]
+          },
+          "U50CacheFlexVLEN256": {
+            "session": "results/phase4/u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/session.json",
+            "status": "PASS",
+            "reasons": [],
+            "detail": "",
+            "step_exit_codes": [
+              2,
+              2,
+              2,
+              2,
+              1,
+              2,
+              1,
+              2
+            ]
+          },
+          "U50CacheBaselineVLEN512": {
+            "session": "results/phase4/u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/session.json",
+            "status": "PASS",
+            "reasons": [],
+            "detail": "",
+            "step_exit_codes": [
+              2,
+              2,
+              2,
+              2,
+              1,
+              2,
+              1,
+              2
+            ]
+          },
+          "U50CacheFlexVLEN512": {
+            "session": "results/phase4/u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/session.json",
+            "status": "PASS",
+            "reasons": [],
+            "detail": "",
+            "step_exit_codes": [
+              2,
+              2,
+              2,
+              2,
+              1,
+              2,
+              1,
+              2
+            ]
+          }
+        },
+        "unlinked_profiles": [
+          "U50CacheBaselineVLEN1024",
+          "U50CacheFlexVLEN1024",
+          "U50CacheBaselineVLEN2048",
+          "U50CacheFlexVLEN2048"
+        ],
+        "execution_source": "results/phase4/u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference128/LNX-T14/08/receipt.json",
+        "execution_note": "execution.exit_code is the result of the gate (0 PASS, 1 FAIL, 2 BLOCKED).  The exit codes of the commands are in step_exit_codes, as session.json has them: a u50-* tool exits 2 when its own receipt is NOT_RUN or BLOCKED, and the session judges the gate."
+      }
+    },
+    "supersedes_run_id": "20261230T100300Z-u50-board-r15"
+  },
+  "workload": {
+    "shape": null,
+    "layout": null,
+    "precision": null,
+    "seed": null,
+    "input_sha256": null,
+    "output_sha256": null,
+    "binary_sha256": null
+  },
+  "execution": {
+    "argv": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14/guest/linux/OcelotReference128.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14/results/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference128/LNX-T14/08/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14/results/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference128/LNX-T14/08/receipt.json",
+      "--quiet"
+    ],
+    "cwd": "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14",
+    "timeout_s": 300,
+    "exit_code": 2,
+    "start_utc": "2026-12-30T14:34:16Z",
+    "end_utc": "2026-12-30T14:34:20Z"
+  },
+  "correctness": {
+    "oracle": null,
+    "tolerances": null,
+    "atol": null,
+    "rtol": null,
+    "norm_error": null,
+    "checksums": null,
+    "verdict": "NOT_RUN"
+  },
+  "measurements": {
+    "cycles": null,
+    "duration_s": null,
+    "clock_hz": null,
+    "gflops": null,
+    "bandwidth_gbps": null,
+    "counters": null,
+    "repetition_index": null,
+    "roi": null
+  },
+  "artifacts": [
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/session.json",
+      "sha256": "ef99664578fd2dea049b470fb2cd6a712b90526b7eba6d8c3442cd91f3371eba",
+      "kind": "board_session",
+      "description": "r7 physical Alveo U50 all-6 session summary"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference128/LNX-T14/01/receipt.json",
+      "sha256": "4417ae6c7e0bcc241da3c610be790e20d61c5b41664e6f339cc95e4c185b8db2",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference128 LNX-T14 step 01 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference128/LNX-T14/02/receipt.json",
+      "sha256": "8aa5fc9ebb2fe05064afb0d860db07dbabd365d12bab12134c7b48057e3cb16e",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference128 LNX-T14 step 02 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference128/LNX-T14/03/receipt.json",
+      "sha256": "1ac8dfcabbd4bdf9b76a55067ab01268283fa87f7e59fa6e81d695bb73a0dd97",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference128 LNX-T14 step 03 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference128/LNX-T14/04/receipt.json",
+      "sha256": "bc06acade0ea7d35e5cd6cb26d7cb5a8d58e219a36437da0f2cb9d95013c3fae",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference128 LNX-T14 step 04 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference128/LNX-T14/05/receipt.json",
+      "sha256": "16bc99943d790e42454853b02001e0ea51d9950ae0ca0f6f6511164bc5b8ad26",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference128 LNX-T14 step 05 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference128/LNX-T14/06/receipt.json",
+      "sha256": "0d7f71a6741e8d9a55abc43e1891852a26a099e84b4b1fdb69c078f84e8f09dd",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference128 LNX-T14 step 06 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference128/LNX-T14/07/receipt.json",
+      "sha256": "d53809416299a4233b393a2f1d0f1436bbf4a93a8f00953ae563777c94081796",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference128 LNX-T14 step 07 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference128/LNX-T14/08/receipt.json",
+      "sha256": "418a9dfcc21bd7e0615131240759d86f756ae5a9c070ff6cb4bcd0b7d1fe8644",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference128 LNX-T14 step 08 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN128/LNX-T14/01/receipt.json",
+      "sha256": "8fbd2e0002731efd20006c67cbefb3924f2eb0f17fe5a3063517f202d2112884",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN128 LNX-T14 step 01 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN128/LNX-T14/02/receipt.json",
+      "sha256": "dc8a02e4c528666c614b911761ad0343408ef093c4620e5551679f56558da94a",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN128 LNX-T14 step 02 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN128/LNX-T14/03/receipt.json",
+      "sha256": "6bdc2ce2ac53b032a385d4add910a131157a0878d64163381f77c091ad8a11f7",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN128 LNX-T14 step 03 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN128/LNX-T14/04/receipt.json",
+      "sha256": "75faffacf5dfddc599b3d5aacbc697712efa687c96ca3f4236603df5dcb08eb9",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN128 LNX-T14 step 04 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN128/LNX-T14/05/receipt.json",
+      "sha256": "b4d6430c5d7fd9ea606dc9da35c0884aa49a1ca8fa15611e919a25ebf7aeed3c",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN128 LNX-T14 step 05 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN128/LNX-T14/06/receipt.json",
+      "sha256": "4b6a6eefe42341e9b03b1dd8bb48e7cf408c5711f969739dd615a609ff3533d6",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN128 LNX-T14 step 06 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN128/LNX-T14/07/receipt.json",
+      "sha256": "8e6a250386e695db3c0accdfaa5ce2d14c9cabcb72e510b2ff9b2e52a6c69950",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN128 LNX-T14 step 07 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN128/LNX-T14/08/receipt.json",
+      "sha256": "b330fc92078dcf892c368afe97a593dabe422f4da32799a04a3255c45b980d0f",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN128 LNX-T14 step 08 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference256/LNX-T14/01/receipt.json",
+      "sha256": "a9b98a938f32ac1211db349f7cf686d5e617e0d5ed6bc647d2656a5fed52e828",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference256 LNX-T14 step 01 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference256/LNX-T14/02/receipt.json",
+      "sha256": "b0b87982e450a5a8ad28a6e1a7c3955a9d782c95b12285cb7625a74b49065bbf",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference256 LNX-T14 step 02 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference256/LNX-T14/03/receipt.json",
+      "sha256": "3533ab2619a994ffd75c41979269fd5032b738dbb1cd2b7e6196a11dc3068aab",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference256 LNX-T14 step 03 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference256/LNX-T14/04/receipt.json",
+      "sha256": "18c0465c036d53a44df621227a6322d6df7357aa89b373d386eb55c2e72e8aa4",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference256 LNX-T14 step 04 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference256/LNX-T14/05/receipt.json",
+      "sha256": "cde5093d82c3d8a977a6fc08d539bdc7f87a72e9c27435e187a134777edde6c1",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference256 LNX-T14 step 05 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference256/LNX-T14/06/receipt.json",
+      "sha256": "b13a06806c81814ae87f35184c6b8c9947b06742377b4bd90244a289e22ed899",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference256 LNX-T14 step 06 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference256/LNX-T14/07/receipt.json",
+      "sha256": "3a7ade488832e6b778f7364f19770c8043c6bd8f5ba94b359f4196b4c6b2b3a0",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference256 LNX-T14 step 07 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/OcelotReference256/LNX-T14/08/receipt.json",
+      "sha256": "19975fae3486d7fde9aa8d3df1230c644496f94814cc2dd851cb9f4be63eb4a7",
+      "kind": "host_tool_receipt",
+      "description": "OcelotReference256 LNX-T14 step 08 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN256/LNX-T14/01/receipt.json",
+      "sha256": "1e8896c226c8bdd07f7e4df536bdb147ee6418adaefef5a8ce56402bd2a4dea8",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN256 LNX-T14 step 01 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN256/LNX-T14/02/receipt.json",
+      "sha256": "2454edd8fc8be3b8531bd829f699946c74545c2e65a24a07eb3ce39bbf454ce6",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN256 LNX-T14 step 02 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN256/LNX-T14/03/receipt.json",
+      "sha256": "f71339f40bf4908ada198f95bd06f2cb44387f397b8aedbdc5758f2481d317e3",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN256 LNX-T14 step 03 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN256/LNX-T14/04/receipt.json",
+      "sha256": "8fc046f021925ac1fd6d513e0297855d44b24364606338ac90b722434e572e52",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN256 LNX-T14 step 04 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN256/LNX-T14/05/receipt.json",
+      "sha256": "c90a01c9915bb4d7d6321ddbdbcac8b32e97f940d6449d1d64e785ed65f2304c",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN256 LNX-T14 step 05 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN256/LNX-T14/06/receipt.json",
+      "sha256": "39e5b34b3f8eb3be716ad53e62d18f8129a5fdd7358502e534bdc164561baacc",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN256 LNX-T14 step 06 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN256/LNX-T14/07/receipt.json",
+      "sha256": "5505203f0396a1670d9f39c00157bbcb49c1fad82ee192044d55d96716c925e9",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN256 LNX-T14 step 07 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN256/LNX-T14/08/receipt.json",
+      "sha256": "bae83bad6f57589c01f461ef98fb2726ae4f8de4354fb5a7ba7be60062dd4e19",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN256 LNX-T14 step 08 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheBaselineVLEN512/LNX-T14/01/receipt.json",
+      "sha256": "d7c66032ef3d53621659d4afb90807d45b4e12b86e883d1d88a6715cdd08a13f",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheBaselineVLEN512 LNX-T14 step 01 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheBaselineVLEN512/LNX-T14/02/receipt.json",
+      "sha256": "4c8ca2ba024dd4179e7f01463b2bf619aad5c504b1dcc4d8f5ee0ee8f314f658",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheBaselineVLEN512 LNX-T14 step 02 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheBaselineVLEN512/LNX-T14/03/receipt.json",
+      "sha256": "eff41a55ca121619cf64bc5672836bbb4db144b03b9f9cb0e90c72bbc5752fca",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheBaselineVLEN512 LNX-T14 step 03 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheBaselineVLEN512/LNX-T14/04/receipt.json",
+      "sha256": "e0bffca123ab994336eb7afdd8370ce837b7716db1b8cc6dbe5dacbd702100e7",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheBaselineVLEN512 LNX-T14 step 04 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheBaselineVLEN512/LNX-T14/05/receipt.json",
+      "sha256": "eac816318d39af70f0d546709f108ef1885a1d0f5042cb38f14dcd0424be79b4",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheBaselineVLEN512 LNX-T14 step 05 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheBaselineVLEN512/LNX-T14/06/receipt.json",
+      "sha256": "900ec41208a1a7f19f28fc0ae8f3fc46f1766476b60a66d2694100d343aaeb00",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheBaselineVLEN512 LNX-T14 step 06 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheBaselineVLEN512/LNX-T14/07/receipt.json",
+      "sha256": "5545fda89cc8acccacd171901ace9941f03af755d0559fd7fa44da3948f6f4f5",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheBaselineVLEN512 LNX-T14 step 07 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheBaselineVLEN512/LNX-T14/08/receipt.json",
+      "sha256": "077b17184abe0025cd23bbb18591b6a65166f8fadc5680853cd348dfdcde568a",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheBaselineVLEN512 LNX-T14 step 08 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN512/LNX-T14/01/receipt.json",
+      "sha256": "2a182708b257b0677f4897c7754361412125b7520cd5f6140109e1bf55ad3ba9",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN512 LNX-T14 step 01 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN512/LNX-T14/02/receipt.json",
+      "sha256": "4f51e6285fb38ef5aeebe80928a809ca4b34da9190ffbd45e0478cfda30e7804",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN512 LNX-T14 step 02 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN512/LNX-T14/03/receipt.json",
+      "sha256": "6bf671b199a3c5f57fefa93d3c8ff3b8cd4b85f7dec799caa6744b61aac07ab9",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN512 LNX-T14 step 03 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN512/LNX-T14/04/receipt.json",
+      "sha256": "f9f2d662744436d6c75e20f1a39a6fded4d5047c3ac475ea4cc1cf3c8d55b0bd",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN512 LNX-T14 step 04 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN512/LNX-T14/05/receipt.json",
+      "sha256": "ed7bab5db1e27a25142aa4915eabd82172a81009dbd0a5c555f003fb40c4da1b",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN512 LNX-T14 step 05 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN512/LNX-T14/06/receipt.json",
+      "sha256": "610b3a67fa7fb1f2f1b6bfe312fdf4a32851b7091891e8456c88674385919206",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN512 LNX-T14 step 06 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN512/LNX-T14/07/receipt.json",
+      "sha256": "22ecb2ce9e1910cc82fec829e891c956ba15a38f5183b4ac4599de0e0b988778",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN512 LNX-T14 step 07 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/U50CacheFlexVLEN512/LNX-T14/08/receipt.json",
+      "sha256": "cb96be6f95180151692aea1d72d032a349fbc24b08fb6e39402f298dd37624da",
+      "kind": "host_tool_receipt",
+      "description": "U50CacheFlexVLEN512 LNX-T14 step 08 physical U50 receipt"
+    },
+    {
+      "path": "../../../../u50-r7-oncard-artifacts.json",
+      "sha256": "f2bf3cbe319c0f2b98bd5ad65f8d534b4955546e177c47f452c6aca3bd8ba287",
+      "kind": "json",
+      "description": "SHA-256 artifact locator for archived r7 on-card receipts"
+    }
+  ],
+  "blockers": [
+    {
+      "reason": "LNX-T14 (guest Linux cold boot, warm boot, panic and watchdog recovery) passed on all 6 linked profiles it applies to (OcelotReference128, U50CacheFlexVLEN128, OcelotReference256, U50CacheFlexVLEN256, U50CacheBaselineVLEN512, U50CacheFlexVLEN512) in 20261230T142900Z-u50-r7-vlen512-and-all6.  Its scope has more profiles: no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048: too many LUTs.  BUILD-07a of 20261224T132052Z-u50-soc-r5 is UNSUPPORTED (U50CacheBaselineVLEN1024 does not fit the base_5 dynamic region: 841158 of 704000 LUT; U50CacheFlexVLEN1024 does not fit the base_5 dynamic region: 850604 of 704000 LUT; U50CacheBaselineVLEN2048 does not fit the device: 1820007 of 871680 CLB LUTs; U50CacheFlexVLEN2048 does not fit the device: 1827354 of 871680 CLB LUTs), and 20261230T060000Z-u50-soc-r7 did not build these profiles again",
+      "prerequisite": "a kernel of these profiles that fits the base_5 dynamic region (704000 LUTs) of the U50 platform",
+      "evidence": "results/phase4/u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/session.json; fpga/u50/evidence/2026-12-24/20261224T132052Z-u50-soc-r5/U50CacheBaselineVLEN1024/BUILD-07a/manifest.json; fpga/u50/evidence/2026-12-24/20261224T132052Z-u50-soc-r5/U50CacheFlexVLEN1024/BUILD-07a/manifest.json; fpga/u50/evidence/2026-12-24/20261224T132052Z-u50-soc-r5/U50CacheBaselineVLEN2048/BUILD-07a/manifest.json; fpga/u50/evidence/2026-12-24/20261224T132052Z-u50-soc-r5/U50CacheFlexVLEN2048/BUILD-07a/manifest.json",
+      "next_action": "reduce the LUTs of these profiles at the same VLEN, build and link them (BUILD-06, 07a, 07b); until then their rows stay BLOCKED, and the linked widths do not wait for them"
+    }
+  ]
+}

@@ -1,0 +1,5558 @@
+{
+ "schema": "u50-board-session/1",
+ "started_utc": "2026-12-30T08:24:15Z",
+ "host": "u50-board-host",
+ "bundle": "u50-linux-20261230-r14-vlen128-256",
+ "index_sha256": "d9eaa0b81eb0f4291a11c073ccb0aebec3b4d52ecb872029f71bfd1adcd28f4e",
+ "device": "0000:01:00.1",
+ "tests": [
+  {
+   "test_id": "U50-B03",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "HBM_CATTRIP_LS is owned by the static shell (Flow A)",
+   "status": "PASS",
+   "reasons": [
+    "attested for OcelotReference128 60a0415f4c0a4dcdef844265a53207d60534ef394e0a493e14851e1233b296ff, OcelotReference256 b637f526aa5b342120dd2bae8e5bc15ce512410b108abea263e7aca809a51d5e, U50CacheFlexVLEN128 437bc721512bf3977d2c2d95ead25e30ecf0000b69faea0d2e9b745cbc7dd7a9, U50CacheFlexVLEN256 189765a9e662707afcbe485c275fd452d91e0e0485815fae17a7b653a1334b79"
+   ],
+   "steps": []
+  },
+  {
+   "test_id": "U50-B01",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "SKU, serial number and PCIe ID",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "xbutil",
+      "examine",
+      "--device",
+      "0000:01:00.1",
+      "--report",
+      "platform"
+     ],
+     "expect": "tool",
+     "exit_code": 0,
+     "seconds": 0.2,
+     "problems": []
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-info",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--require-telemetry",
+      "--test-id",
+      "U50-B01",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-B01/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 3.6,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-B01/02/receipt.json",
+      "sha256": "f84ec07294275f7b60178c6754e8e4f7ca041b1357c14f36af582f4817493555",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-B02",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "installed shell is the platform the .xclbin was linked for",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "xbutil",
+      "examine",
+      "--device",
+      "0000:01:00.1",
+      "--report",
+      "platform"
+     ],
+     "expect": "tool",
+     "exit_code": 0,
+     "seconds": 0.1,
+     "problems": []
+    }
+   ]
+  },
+  {
+   "test_id": "U50-B04",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "airflow, power limit and telemetry",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "xbutil",
+      "examine",
+      "--device",
+      "0000:01:00.1",
+      "--report",
+      "electrical",
+      "thermal",
+      "mechanical"
+     ],
+     "expect": "tool",
+     "exit_code": 0,
+     "seconds": 0.1,
+     "problems": []
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-info",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--require-telemetry",
+      "--test-id",
+      "U50-B04",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-B04/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-B04/02/receipt.json",
+      "sha256": "baa4aae25a4169efd3c0379afd561f830f7a6c14a9ab6c27c55d767153db3b68",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-B05",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "PCIe / XRT link",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "xbutil",
+      "examine",
+      "--device",
+      "0000:01:00.1",
+      "--report",
+      "pcie-info"
+     ],
+     "expect": "tool",
+     "exit_code": 0,
+     "seconds": 0.1,
+     "problems": []
+    },
+    {
+     "command": [
+      "xbutil",
+      "validate",
+      "--device",
+      "0000:01:00.1",
+      "--run",
+      "pcie-link",
+      "--run",
+      "sc-version"
+     ],
+     "expect": "tool",
+     "exit_code": 0,
+     "seconds": 2.1,
+     "problems": []
+    }
+   ]
+  },
+  {
+   "test_id": "U50-B06",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "volatile, golden-safe load",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "xbmgmt",
+      "examine"
+     ],
+     "expect": "tool",
+     "exit_code": 0,
+     "seconds": 0.1,
+     "problems": []
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-load",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--elf",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/OcelotReference128/u50_accept.elf",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/OcelotReference128/u50_accept.manifest.json",
+      "--test-id",
+      "U50-B06",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-B06/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.4,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-B06/02/receipt.json",
+      "sha256": "23698a1e3cf8e7d66fa1755c6f5dfdf2cb8288aad587c47777bade504eaf4af1",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "xbmgmt",
+      "examine"
+     ],
+     "expect": "tool",
+     "exit_code": 0,
+     "seconds": 0.0,
+     "problems": []
+    }
+   ]
+  },
+  {
+   "test_id": "U50-B07",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "HBM calibration and 4 KiB AXI stress",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-info",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--require-telemetry",
+      "--test-id",
+      "U50-B07",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-B07/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-B07/01/receipt.json",
+      "sha256": "8db48d791b03bd0f5513bc8964fb9bfd7797d15ec93da6937574cac337920147",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--elf",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/OcelotReference128/u50_accept.elf",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/OcelotReference128/u50_accept.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-B07/02/console.txt",
+      "--oracle",
+      "load_store_stream",
+      "--param",
+      "CF_ACCEPT_TESTS=0x10",
+      "--param",
+      "CF_ACCEPT_COPY_N=1048576",
+      "--result-gpa",
+      "0x8f000000",
+      "--result-size",
+      "0x900000",
+      "--repeat",
+      "8",
+      "--no-spm",
+      "--test-id",
+      "U50-B07",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-B07/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "pass",
+     "exit_code": 0,
+     "seconds": 129.3,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-B07/02/receipt.json",
+      "sha256": "a3d08045111a29d67153e8fbdfa7e4cc4708e71f89a31c6dd9b4e79a68c60a3e",
+      "status": [
+       "PASS",
+       "PASS",
+       "PASS",
+       "PASS",
+       "PASS",
+       "PASS",
+       "PASS",
+       "PASS"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-B08",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "host reset and recovery",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--mode",
+      "halt",
+      "--test-id",
+      "U50-B08",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-B08/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.4,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-B08/01/receipt.json",
+      "sha256": "b36d93df4acdecfb25dee9443c354ce8ecf3e046fa51b75d5d5d3e2bd350b07e",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--mode",
+      "soft",
+      "--test-id",
+      "U50-B08",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-B08/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-B08/02/receipt.json",
+      "sha256": "7dd5e823a6acdc358fc21b903260f695e8de0803011a88f469c509f5b86cd924",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--mode",
+      "clear",
+      "--test-id",
+      "U50-B08",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-B08/03/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-B08/03/receipt.json",
+      "sha256": "378bfde223cad476f8906708150eab590913fc0215e9aac26dc981091f08503f",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--mode",
+      "full",
+      "--test-id",
+      "U50-B08",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-B08/04/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.4,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-B08/04/receipt.json",
+      "sha256": "35f1b869d983adb45f7bf8ebe73d87d20ef78a5891a91c03f744ef84c06d393e",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-info",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--require-telemetry",
+      "--test-id",
+      "U50-B08",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-B08/05/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-B08/05/receipt.json",
+      "sha256": "958c2f55b86dc7dd5889620af7ece4c7e31edfc728b96b8263e7d8ae0e755a73",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--elf",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/OcelotReference128/u50_accept.elf",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/OcelotReference128/u50_accept.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-B08/06/console.txt",
+      "--oracle",
+      "scalar",
+      "--param",
+      "CF_ACCEPT_TESTS=0x1",
+      "--no-spm",
+      "--test-id",
+      "U50-B08",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-B08/06/receipt.json",
+      "--quiet"
+     ],
+     "expect": "pass",
+     "exit_code": 0,
+     "seconds": 0.7,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-B08/06/receipt.json",
+      "sha256": "6ea06e974263bad73e2b41f5e0d0c2d4679de5099dfdf482055e27d10ec6529b",
+      "status": [
+       "PASS"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-V09b",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "stores that restart in a register after the first one of its 64-byte beat",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--elf",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/OcelotReference128/u50_accept.elf",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/OcelotReference128/u50_accept.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-V09b/01/console.txt",
+      "--oracle",
+      "vstart_in_beat",
+      "--param",
+      "CF_ACCEPT_TESTS=0x80",
+      "--no-spm",
+      "--test-id",
+      "U50-V09b",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-V09b/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "pass",
+     "exit_code": 0,
+     "seconds": 0.6,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-V09b/01/receipt.json",
+      "sha256": "63ff23dd6678b0ab12bd21fdbb32b12ba65dd46abd41cac5f31ce60fbef662d2",
+      "status": [
+       "PASS"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-01",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "normal-L2 Linux to PID 1",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference128.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-01/01/console.txt",
+      "--test-id",
+      "U50-LNX-01",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-01/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.1,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-LNX-01/01/receipt.json",
+      "sha256": "8e579f850be822b8aaa54ae6ec38201bc00a21e0a3dde7f74a3c0624a79ae98a",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-02",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "VM, timers, scheduler, fork / exec, reboot",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference128.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-02/01/console.txt",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-02/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.3,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-LNX-02/01/receipt.json",
+      "sha256": "0f765a9e09a282bb23d8ce5e1949862c01d3bb73d225b3a276be36bb0823d651",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--mode",
+      "soft",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-02/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.4,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-LNX-02/02/receipt.json",
+      "sha256": "b923a37b4af8c3af178ad62727a447805d09da37a7cfde6f969699fc3fa56685",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference128.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-02/03/console.txt",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-02/03/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.1,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-LNX-02/03/receipt.json",
+      "sha256": "a1af5f760667052c953375a39cf80079a6ee7646799561de711f35dbe3c3ec26",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--mode",
+      "full",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-02/04/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-LNX-02/04/receipt.json",
+      "sha256": "36e115b9376e8fce3c4921c7f930f53cec67e25d2b281a08cc50774004a7de5e",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference128.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-02/05/console.txt",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-02/05/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.1,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-LNX-02/05/receipt.json",
+      "sha256": "e600e1f8bee1a169dbd51e7eaeec9ea90e967d82609fcf25e1d3f4d6dd65ceaa",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "LNX-T13",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "guest Linux and host DMA: fence, flush, invalidate, isolation, hashes",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference128.linux_bl.handoff.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T13/01/console.txt",
+      "--handoff",
+      "8",
+      "--test-id",
+      "LNX-T13",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T13/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 36.8,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/LNX-T13/01/receipt.json",
+      "sha256": "8c07b135a921ea800f6d297748344b41f7d33a6ff5b80e3280dcbd77a923964e",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "handoff": "passed",
+       "lnx_sys": "passed"
+      },
+      "counters": {}
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "LNX-T14",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "guest Linux cold boot, warm boot, panic and watchdog recovery",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-info",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--require-telemetry",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T14/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 3.7,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/LNX-T14/01/receipt.json",
+      "sha256": "df518e1ef213899ebeeb962c7a24b9d9d03c35c7d8aef96b906d745208be575f",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference128.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T14/02/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T14/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 7.5,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/LNX-T14/02/receipt.json",
+      "sha256": "5b5db58dc097b6e71bf8f0133463faba09242cd068195c5d6919deb604d1c09d",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--mode",
+      "soft",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T14/03/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/LNX-T14/03/receipt.json",
+      "sha256": "4526111fa2348547fdd0aa68dd2316037c179b2c45b63ba4e5f37ff3216f4a1b",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference128.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T14/04/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T14/04/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.1,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/LNX-T14/04/receipt.json",
+      "sha256": "5c0b3a6133fe2c4bca65745caa10140eabe1e699d846037175534d971646ba6d",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference128.linux_bl.panic.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T14/05/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T14/05/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux_panic",
+     "exit_code": 1,
+     "seconds": 1.7,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/LNX-T14/05/receipt.json",
+      "sha256": "d2f074c4da31326bc18f3e5066dd532307b5ce11c30bf3a4420243ca7beabdd3",
+      "status": [
+       "FAIL"
+      ]
+     },
+     "linux": {
+      "boot_mode": null,
+      "categories": {
+       "kernel_banner": true,
+       "PID1": false,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": false
+      },
+      "programs": {},
+      "counters": {}
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference128.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T14/06/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T14/06/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.3,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/LNX-T14/06/receipt.json",
+      "sha256": "18b6eed98ff78ba627e420bd9975faa0affb3feca13e8f6a8a95f8b0bd26600c",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference128.linux_bl.hang.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "60000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T14/07/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T14/07/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux_hang",
+     "exit_code": 1,
+     "seconds": 60.6,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/LNX-T14/07/receipt.json",
+      "sha256": "519ee5b5fca9c107fb844019f530e770f442fcde79c9d9c93566e3f23364d246",
+      "status": [
+       "FAIL"
+      ]
+     },
+     "linux": {
+      "boot_mode": null,
+      "categories": {
+       "kernel_banner": true,
+       "PID1": false,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": false
+      },
+      "programs": {},
+      "counters": {}
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference128.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T14/08/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/LNX-T14/08/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.1,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/LNX-T14/08/receipt.json",
+      "sha256": "1c7d5ec3dc4328bf6d6f1928a40f46825a04973d51acf02a56c0cae25023a5f7",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-S01",
+   "profile": "U50CacheFlexVLEN128",
+   "vlen_bits": 128,
+   "mode": "cf",
+   "what": "way allocation and release",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--elf",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/U50CacheFlexVLEN128/cf_selftest.elf",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/U50CacheFlexVLEN128/cf_selftest.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "900000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-S01/01/console.txt",
+      "--test-id",
+      "U50-S01",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-S01/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "control",
+     "exit_code": 2,
+     "seconds": 4.1,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/U50-S01/01/receipt.json",
+      "sha256": "35a2ece1346f1cd01090247435e1162d9b76ba2f741d2224899266a520f94354",
+      "status": [
+       "BLOCKED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-V09b",
+   "profile": "U50CacheFlexVLEN128",
+   "vlen_bits": 128,
+   "mode": "cf",
+   "what": "stores that restart in a register after the first one of its 64-byte beat",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--elf",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/U50CacheFlexVLEN128/u50_accept.elf",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/U50CacheFlexVLEN128/u50_accept.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-V09b/01/console.txt",
+      "--oracle",
+      "vstart_in_beat",
+      "--param",
+      "CF_ACCEPT_TESTS=0x80",
+      "--no-spm",
+      "--test-id",
+      "U50-V09b",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-V09b/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "pass",
+     "exit_code": 0,
+     "seconds": 0.6,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/U50-V09b/01/receipt.json",
+      "sha256": "aa782f5daa4ce89a39ad45c7b76d69cf03bc9b90ba0d8859290b732e0521b4ac",
+      "status": [
+       "PASS"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-01",
+   "profile": "U50CacheFlexVLEN128",
+   "vlen_bits": 128,
+   "mode": "cf",
+   "what": "normal-L2 Linux to PID 1",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-01/01/console.txt",
+      "--test-id",
+      "U50-LNX-01",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-01/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/U50-LNX-01/01/receipt.json",
+      "sha256": "2dfe3b2776a7e222753a20aadc021ff5ed26df5e5285626cf0dbdf321a2974bf",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-02",
+   "profile": "U50CacheFlexVLEN128",
+   "vlen_bits": 128,
+   "mode": "cf",
+   "what": "VM, timers, scheduler, fork / exec, reboot",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-02/01/console.txt",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-02/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/U50-LNX-02/01/receipt.json",
+      "sha256": "c9f24599270320c2b311a26c8a32ea85e52149a168495efa9fb2c260d431b7b1",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--mode",
+      "soft",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-02/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/U50-LNX-02/02/receipt.json",
+      "sha256": "d5311efdd7e7a401e9e9ee5db2d02b4d90367b95f2d49143352fdcdff44bbf9d",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-02/03/console.txt",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-02/03/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/U50-LNX-02/03/receipt.json",
+      "sha256": "4298452da01b9653984e760a452f5af98d321df76dad3550f801a77aecf8e23e",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--mode",
+      "full",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-02/04/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/U50-LNX-02/04/receipt.json",
+      "sha256": "6e9b7c7723b42772a99ec99e28cabfd5c08dc928e2998e668a612328c1264b8e",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-02/05/console.txt",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-02/05/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/U50-LNX-02/05/receipt.json",
+      "sha256": "96877ebcd47f7d26beb1ea08a92acec28f002f1bd583f43dae4af7fb2a6776d7",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "LNX-T13",
+   "profile": "U50CacheFlexVLEN128",
+   "vlen_bits": 128,
+   "mode": "cf",
+   "what": "guest Linux and host DMA: fence, flush, invalidate, isolation, hashes",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.handoff.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T13/01/console.txt",
+      "--handoff",
+      "8",
+      "--test-id",
+      "LNX-T13",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T13/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 37.2,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/LNX-T13/01/receipt.json",
+      "sha256": "55e1e7043c8dca102f4b1eb03380686fe9263018e60d386e00271ebe934019ef",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "handoff": "passed",
+       "lnx_sys": "passed"
+      },
+      "counters": {}
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_enabled.handoff.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T13/02/console.txt",
+      "--handoff",
+      "8",
+      "--test-id",
+      "LNX-T13",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T13/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 37.7,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/LNX-T13/02/receipt.json",
+      "sha256": "e4d9149940a15931d861923417f978980cc09437f2eeae2116c544e56334797a",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_enabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "module_load": "passed",
+       "handoff": "passed",
+       "handoff_unload": "passed",
+       "lnx_sys": "passed"
+      },
+      "counters": {}
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "LNX-T14",
+   "profile": "U50CacheFlexVLEN128",
+   "vlen_bits": 128,
+   "mode": "cf",
+   "what": "guest Linux cold boot, warm boot, panic and watchdog recovery",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-info",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--require-telemetry",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T14/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 3.7,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/LNX-T14/01/receipt.json",
+      "sha256": "be6205911f6b866d7341db000777c9e4c0fde8691ac971fa575e78cf41f57c42",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T14/02/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T14/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 7.5,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/LNX-T14/02/receipt.json",
+      "sha256": "709cbbb0654e223d06ed6ee5962ef0a19ffea64859f3dcbb5e5f34f3343779e8",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--mode",
+      "soft",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T14/03/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/LNX-T14/03/receipt.json",
+      "sha256": "6780ca2596862960e76c5f292353e875653dfd753039c103219142bd8f7a8733",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T14/04/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T14/04/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/LNX-T14/04/receipt.json",
+      "sha256": "e93fe91c00e27a28b831071103c1803e31347d4555ab2294f2a28c884368cdea",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.panic.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T14/05/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T14/05/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux_panic",
+     "exit_code": 1,
+     "seconds": 1.8,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/LNX-T14/05/receipt.json",
+      "sha256": "6bb24d66502a4896ea85da10a78d8ab44051036c953d2616ecd48d500eb7d344",
+      "status": [
+       "FAIL"
+      ]
+     },
+     "linux": {
+      "boot_mode": null,
+      "categories": {
+       "kernel_banner": true,
+       "PID1": false,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": false
+      },
+      "programs": {},
+      "counters": {}
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T14/06/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T14/06/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/LNX-T14/06/receipt.json",
+      "sha256": "b3713869d9d028014aa37da0a42c3adbfa90672fdbd8935fbaaa55cd964367c3",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.hang.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "60000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T14/07/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T14/07/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux_hang",
+     "exit_code": 1,
+     "seconds": 60.6,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/LNX-T14/07/receipt.json",
+      "sha256": "a29e78661a2ec71c6a788cc70940e31df3632cec67593a5f4027aa82c3740215",
+      "status": [
+       "FAIL"
+      ]
+     },
+     "linux": {
+      "boot_mode": null,
+      "categories": {
+       "kernel_banner": true,
+       "PID1": false,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": false
+      },
+      "programs": {},
+      "counters": {}
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T14/08/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/LNX-T14/08/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/LNX-T14/08/receipt.json",
+      "sha256": "2854e942edbd43fdff3e439800fb19de9278cf453380ba37c1c6305396d02bc1",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-03",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "CacheFlex driver, UAPI, privilege",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference128.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-03/01/console.txt",
+      "--test-id",
+      "U50-LNX-03",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-03/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 7.4,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-LNX-03/01/receipt.json",
+      "sha256": "58828607a77cd956bbf306d7eb549ef14c6d5b913016fbcb8f5fd5ee96b87367",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-04",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "guest Linux BL / CF GEMM and attention",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference128.linux_bl.kernels.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "14400000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-04/01/console.txt",
+      "--test-id",
+      "U50-LNX-04",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-04/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 3367.2,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-LNX-04/01/receipt.json",
+      "sha256": "314a8bf7e71321af01c1cfe01fbf164854d2562349d1117c62ca5836d75caf9f",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": true
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "rvv_ctx": "passed",
+       "rvv_ops": "passed",
+       "kern_bl": "passed",
+       "kern_bl_negative": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 47,
+       "task_release": 33,
+       "vstate_first_use": 5,
+       "vstate_save": 1520,
+       "vstate_restore": 2339,
+       "vstate_sig_save": 5,
+       "vstate_sig_restore": 5
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-05",
+   "profile": "OcelotReference128",
+   "vlen_bits": 128,
+   "mode": "bl",
+   "what": "forced preemption and exit in the middle of a bridge transfer",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference128.linux_bl.context.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-05/01/console.txt",
+      "--test-id",
+      "U50-LNX-05",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference128/U50-LNX-05/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.4,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference128/U50-LNX-05/01/receipt.json",
+      "sha256": "e852b45dc9daeb174ccb0c2373cb2281d22a29ca599a3b31af59d13621fb552f",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": true
+      },
+      "programs": {
+       "rvv_ctx": "passed",
+       "kern_bl": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 11,
+       "fork_copy": 37,
+       "task_release": 22,
+       "vstate_first_use": 3,
+       "vstate_save": 158,
+       "vstate_restore": 465,
+       "vstate_sig_save": 34,
+       "vstate_sig_restore": 34
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-03",
+   "profile": "U50CacheFlexVLEN128",
+   "vlen_bits": 128,
+   "mode": "cf",
+   "what": "CacheFlex driver, UAPI, privilege",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-03/01/console.txt",
+      "--test-id",
+      "U50-LNX-03",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-03/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 7.5,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/U50-LNX-03/01/receipt.json",
+      "sha256": "a6b47ff05ba07afcdbd1f221b5dd5a835811f1f1c84df4a1f4e943da682cd64b",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_enabled.context.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-03/02/console.txt",
+      "--test-id",
+      "U50-LNX-03",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-03/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 9.0,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/U50-LNX-03/02/receipt.json",
+      "sha256": "f9eda917739ceeedd17e06d92f07ccfc19f8e7be228fcacaabd1d4dc0742b48c",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_enabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": true
+      },
+      "programs": {
+       "rvv_ctx": "passed",
+       "kern_bl": "passed",
+       "module_load": "passed",
+       "dev": "passed",
+       "kern_cf": "passed",
+       "spm_ctx": "passed",
+       "module_unload": "passed"
+      },
+      "counters": {
+       "spm_ops": 340926,
+       "ctx_save": 376,
+       "ctx_restore": 376,
+       "spill": 1,
+       "fill": 0,
+       "spm_trap": 142,
+       "exec_flush": 15,
+       "fork_copy": 107,
+       "task_release": 92,
+       "vstate_first_use": 7,
+       "vstate_save": 225,
+       "vstate_restore": 1619,
+       "vstate_sig_save": 188,
+       "vstate_sig_restore": 47
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-04",
+   "profile": "U50CacheFlexVLEN128",
+   "vlen_bits": 128,
+   "mode": "cf",
+   "what": "guest Linux BL / CF GEMM and attention",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_enabled.kernels.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "14400000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-04/01/console.txt",
+      "--test-id",
+      "U50-LNX-04",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-04/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 9566.7,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/U50-LNX-04/01/receipt.json",
+      "sha256": "1dbf4a081ac0301c6e74144c3b23eb3023ef80289729ae1a58351476dcaa1582",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_enabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": true
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "rvv_ctx": "passed",
+       "rvv_ops": "passed",
+       "kern_bl": "passed",
+       "kern_bl_negative": "passed",
+       "module_load": "passed",
+       "dev": "passed",
+       "kern_cf": "passed",
+       "spm_ctx": "passed",
+       "module_unload": "passed"
+      },
+      "counters": {
+       "spm_ops": 5390,
+       "ctx_save": 1442,
+       "ctx_restore": 1442,
+       "spill": 1,
+       "fill": 0,
+       "spm_trap": 30,
+       "exec_flush": 20,
+       "fork_copy": 59,
+       "task_release": 45,
+       "vstate_first_use": 9,
+       "vstate_save": 4217,
+       "vstate_restore": 5943,
+       "vstate_sig_save": 47,
+       "vstate_sig_restore": 18
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-05",
+   "profile": "U50CacheFlexVLEN128",
+   "vlen_bits": 128,
+   "mode": "cf",
+   "what": "forced preemption and exit in the middle of a bridge transfer",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_disabled.context.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-05/01/console.txt",
+      "--test-id",
+      "U50-LNX-05",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-05/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.5,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/U50-LNX-05/01/receipt.json",
+      "sha256": "728c4a7ef73982e48f56c2aba9c74202a497df309bf607609d034e19c336b6e0",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": true
+      },
+      "programs": {
+       "rvv_ctx": "passed",
+       "kern_bl": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 11,
+       "fork_copy": 37,
+       "task_release": 22,
+       "vstate_first_use": 3,
+       "vstate_save": 157,
+       "vstate_restore": 474,
+       "vstate_sig_save": 34,
+       "vstate_sig_restore": 34
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN128.linux_cf_enabled.context.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-05/02/console.txt",
+      "--test-id",
+      "U50-LNX-05",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN128/U50-LNX-05/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 9.1,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN128/U50-LNX-05/02/receipt.json",
+      "sha256": "40640b99a95b06759cfdd2684db5e24f9799edcdf023f87e3b48f8a9d1cb0f0a",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_enabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": true
+      },
+      "programs": {
+       "rvv_ctx": "passed",
+       "kern_bl": "passed",
+       "module_load": "passed",
+       "dev": "passed",
+       "kern_cf": "passed",
+       "spm_ctx": "passed",
+       "module_unload": "passed"
+      },
+      "counters": {
+       "spm_ops": 339641,
+       "ctx_save": 347,
+       "ctx_restore": 347,
+       "spill": 1,
+       "fill": 0,
+       "spm_trap": 142,
+       "exec_flush": 15,
+       "fork_copy": 107,
+       "task_release": 92,
+       "vstate_first_use": 7,
+       "vstate_save": 224,
+       "vstate_restore": 1579,
+       "vstate_sig_save": 188,
+       "vstate_sig_restore": 47
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-V09b",
+   "profile": "OcelotReference256",
+   "vlen_bits": 256,
+   "mode": "bl",
+   "what": "stores that restart in a register after the first one of its 64-byte beat",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--elf",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/OcelotReference256/u50_accept.elf",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/OcelotReference256/u50_accept.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-V09b/01/console.txt",
+      "--oracle",
+      "vstart_in_beat",
+      "--param",
+      "CF_ACCEPT_TESTS=0x80",
+      "--no-spm",
+      "--test-id",
+      "U50-V09b",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-V09b/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "pass",
+     "exit_code": 0,
+     "seconds": 4.0,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/U50-V09b/01/receipt.json",
+      "sha256": "be749a7d5aa82b1bf0f814d3261272e34ffc3971eccccbab461150dc59c58174",
+      "status": [
+       "PASS"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-01",
+   "profile": "OcelotReference256",
+   "vlen_bits": 256,
+   "mode": "bl",
+   "what": "normal-L2 Linux to PID 1",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference256.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-01/01/console.txt",
+      "--test-id",
+      "U50-LNX-01",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-01/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/U50-LNX-01/01/receipt.json",
+      "sha256": "cc0cc57a81b02df150be8677c65bc379a2ec3db2513ea99465688039ee13d9b9",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-02",
+   "profile": "OcelotReference256",
+   "vlen_bits": 256,
+   "mode": "bl",
+   "what": "VM, timers, scheduler, fork / exec, reboot",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference256.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-02/01/console.txt",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-02/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/U50-LNX-02/01/receipt.json",
+      "sha256": "66465dbf307ce3f1065e738851d3eac3571eae1d83f573d5e8fe0c5a65680611",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--mode",
+      "soft",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-02/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/U50-LNX-02/02/receipt.json",
+      "sha256": "20c9286d093f8a1443e2248608be87f519fa144aa397d355712533818fbb5632",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference256.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-02/03/console.txt",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-02/03/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/U50-LNX-02/03/receipt.json",
+      "sha256": "fcd3d434e6a005a4e295bb1cfb3cc348a1e055949dbc30f744113c859a0fbb13",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--mode",
+      "full",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-02/04/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/U50-LNX-02/04/receipt.json",
+      "sha256": "23384e184aea467800c1b1169bc4554858ec6067fcfa4cad20c13acbe2af3726",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference256.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-02/05/console.txt",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-02/05/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/U50-LNX-02/05/receipt.json",
+      "sha256": "0994b48ba338c377eaf3c196615a291049b33963cd8b0f54f8a8c953bd26bc8e",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "LNX-T13",
+   "profile": "OcelotReference256",
+   "vlen_bits": 256,
+   "mode": "bl",
+   "what": "guest Linux and host DMA: fence, flush, invalidate, isolation, hashes",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference256.linux_bl.handoff.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T13/01/console.txt",
+      "--handoff",
+      "8",
+      "--test-id",
+      "LNX-T13",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T13/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 37.6,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/LNX-T13/01/receipt.json",
+      "sha256": "b3bfaa824ade1176d70d4ef16aa0e1f28b994837c086cdba65770b1896da14a9",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "handoff": "passed",
+       "lnx_sys": "passed"
+      },
+      "counters": {}
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "LNX-T14",
+   "profile": "OcelotReference256",
+   "vlen_bits": 256,
+   "mode": "bl",
+   "what": "guest Linux cold boot, warm boot, panic and watchdog recovery",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-info",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference128.xclbin",
+      "--require-telemetry",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T14/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 3.6,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/LNX-T14/01/receipt.json",
+      "sha256": "e57317925bdb2374c849b157b6247c555c61d23a9ba9d6b62c8e5583c4b4227e",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference256.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T14/02/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T14/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 7.6,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/LNX-T14/02/receipt.json",
+      "sha256": "128a688bda2d85bff107b0e30df5c5d261022d42c4f8a2f8511d8fdd7ca560c7",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "gemm_w_scaled: no output of gemm_W3_s64",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--mode",
+      "soft",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T14/03/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/LNX-T14/03/receipt.json",
+      "sha256": "80ffbb1d2681d366b68c28b1a1d5b9c5466bb5bfde39436a02f79ba68df5981a",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference256.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T14/04/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T14/04/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/LNX-T14/04/receipt.json",
+      "sha256": "7580086c760982342d22a637663e873acf9912d74c337973aba1484e567bda3e",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference256.linux_bl.panic.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T14/05/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T14/05/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux_panic",
+     "exit_code": 1,
+     "seconds": 1.7,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/LNX-T14/05/receipt.json",
+      "sha256": "8e4314cd07e2d2be672a8b6efc7a05c1327abce6f694f4979d3b3c073513411c",
+      "status": [
+       "FAIL"
+      ]
+     },
+     "linux": {
+      "boot_mode": null,
+      "categories": {
+       "kernel_banner": true,
+       "PID1": false,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": false
+      },
+      "programs": {},
+      "counters": {}
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference256.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T14/06/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T14/06/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.3,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/LNX-T14/06/receipt.json",
+      "sha256": "315901858984e95b5ae45f4cf34cd61a58b7cd7976daf292751418279b843caa",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference256.linux_bl.hang.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "60000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T14/07/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T14/07/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux_hang",
+     "exit_code": 1,
+     "seconds": 60.6,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/LNX-T14/07/receipt.json",
+      "sha256": "bf9bc2e7fe8b5e5b3972f023481eaa2466f345d282a04b2ce7381d510f27b295",
+      "status": [
+       "FAIL"
+      ]
+     },
+     "linux": {
+      "boot_mode": null,
+      "categories": {
+       "kernel_banner": true,
+       "PID1": false,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": false
+      },
+      "programs": {},
+      "counters": {}
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference256.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T14/08/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/LNX-T14/08/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/LNX-T14/08/receipt.json",
+      "sha256": "06665df057ebd372d763ba82d2258e66f52a80f9a9935b7084f3eea2de9edb62",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-S01",
+   "profile": "U50CacheFlexVLEN256",
+   "vlen_bits": 256,
+   "mode": "cf",
+   "what": "way allocation and release",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--elf",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/U50CacheFlexVLEN256/cf_selftest.elf",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/U50CacheFlexVLEN256/cf_selftest.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "900000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-S01/01/console.txt",
+      "--test-id",
+      "U50-S01",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-S01/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "control",
+     "exit_code": 2,
+     "seconds": 4.0,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/U50-S01/01/receipt.json",
+      "sha256": "1571a6add72d9bbe8c064214ffb057c69157b3a79aa1f815907ded78360c832a",
+      "status": [
+       "BLOCKED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-V09b",
+   "profile": "U50CacheFlexVLEN256",
+   "vlen_bits": 256,
+   "mode": "cf",
+   "what": "stores that restart in a register after the first one of its 64-byte beat",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--elf",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/U50CacheFlexVLEN256/u50_accept.elf",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/U50CacheFlexVLEN256/u50_accept.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-V09b/01/console.txt",
+      "--oracle",
+      "vstart_in_beat",
+      "--param",
+      "CF_ACCEPT_TESTS=0x80",
+      "--no-spm",
+      "--test-id",
+      "U50-V09b",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-V09b/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "pass",
+     "exit_code": 0,
+     "seconds": 0.6,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/U50-V09b/01/receipt.json",
+      "sha256": "6f498e1b2685db47994d6efe0054de30ff1413cc7b080703c80649b90a8ca046",
+      "status": [
+       "PASS"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-01",
+   "profile": "U50CacheFlexVLEN256",
+   "vlen_bits": 256,
+   "mode": "cf",
+   "what": "normal-L2 Linux to PID 1",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-01/01/console.txt",
+      "--test-id",
+      "U50-LNX-01",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-01/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/U50-LNX-01/01/receipt.json",
+      "sha256": "02ed193556ead89a8cf0947af74c943b150e9f70a0125a528e8692fadd228d7d",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-02",
+   "profile": "U50CacheFlexVLEN256",
+   "vlen_bits": 256,
+   "mode": "cf",
+   "what": "VM, timers, scheduler, fork / exec, reboot",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-02/01/console.txt",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-02/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/U50-LNX-02/01/receipt.json",
+      "sha256": "3a204b3adc3152f47ae1efe5d2cb436bff4c746ba838fadcbc5fa7e4ee66536b",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--mode",
+      "soft",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-02/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/U50-LNX-02/02/receipt.json",
+      "sha256": "dfe0411107423f559041ae1221603ff9efe62e85d1ee2a9d32fe2a5df0dcfd50",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-02/03/console.txt",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-02/03/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/U50-LNX-02/03/receipt.json",
+      "sha256": "827a9a354d0e93f5ae2515cbf6f35fc71c9f303c197aaf0382523d2e105ae68c",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--mode",
+      "full",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-02/04/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/U50-LNX-02/04/receipt.json",
+      "sha256": "52e5e226c606c653a514c450a567ae44f28ddcb985f99d4d51fcc9d6f9e31753",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-02/05/console.txt",
+      "--test-id",
+      "U50-LNX-02",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-02/05/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/U50-LNX-02/05/receipt.json",
+      "sha256": "2a490b5b66905874b6da195202dd285e5344ff957df1405e4a9a4a2d7fbf2f5a",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "LNX-T13",
+   "profile": "U50CacheFlexVLEN256",
+   "vlen_bits": 256,
+   "mode": "cf",
+   "what": "guest Linux and host DMA: fence, flush, invalidate, isolation, hashes",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.handoff.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T13/01/console.txt",
+      "--handoff",
+      "8",
+      "--test-id",
+      "LNX-T13",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T13/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 37.1,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/LNX-T13/01/receipt.json",
+      "sha256": "8df63c04635306c0482b374f1ec69810e7b869e9beec25be2ce1ae393b9b9892",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "handoff": "passed",
+       "lnx_sys": "passed"
+      },
+      "counters": {}
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_enabled.handoff.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T13/02/console.txt",
+      "--handoff",
+      "8",
+      "--test-id",
+      "LNX-T13",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T13/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 38.3,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/LNX-T13/02/receipt.json",
+      "sha256": "cd035bf501efadf2117b9f5254442069cb22d15610bb30e17f7624a27be1ab2d",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_enabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "module_load": "passed",
+       "handoff": "passed",
+       "handoff_unload": "passed",
+       "lnx_sys": "passed"
+      },
+      "counters": {}
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "LNX-T14",
+   "profile": "U50CacheFlexVLEN256",
+   "vlen_bits": 256,
+   "mode": "cf",
+   "what": "guest Linux cold boot, warm boot, panic and watchdog recovery",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-info",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN128.xclbin",
+      "--require-telemetry",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T14/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 3.7,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/LNX-T14/01/receipt.json",
+      "sha256": "025d353d46a449063c8de5e03a3aa9a59247f1d1ddd0ee28327f933b1f8e1957",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T14/02/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T14/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 7.5,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/LNX-T14/02/receipt.json",
+      "sha256": "d582870292878fd4032efbad8a3dc6326a8078b9071a4d312b34045b614e74ba",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-reset",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--mode",
+      "soft",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T14/03/receipt.json",
+      "--quiet"
+     ],
+     "expect": "tool",
+     "exit_code": 2,
+     "seconds": 0.3,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/LNX-T14/03/receipt.json",
+      "sha256": "8975748ad52d881d98cda7b2b6e1a78566cdd58efdb18610e4faa625638dccc1",
+      "status": [
+       "NOT_RUN"
+      ]
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T14/04/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T14/04/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/LNX-T14/04/receipt.json",
+      "sha256": "c9b05e82aa3f18fa5420d76315a6e03f6cd21adb413ea54939188de75ee95a0c",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.panic.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T14/05/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T14/05/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux_panic",
+     "exit_code": 1,
+     "seconds": 1.7,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/LNX-T14/05/receipt.json",
+      "sha256": "67442ac4a5bed31c60d194e4fb66c7cfb110743d5f38186a6ee33b222da00d4b",
+      "status": [
+       "FAIL"
+      ]
+     },
+     "linux": {
+      "boot_mode": null,
+      "categories": {
+       "kernel_banner": true,
+       "PID1": false,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": false
+      },
+      "programs": {},
+      "counters": {}
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T14/06/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T14/06/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.3,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/LNX-T14/06/receipt.json",
+      "sha256": "dc5361e2f28b9fe7cddbd4e2c1c2178d894951b445aa2e21e60ecaac677a34ad",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.hang.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "60000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T14/07/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T14/07/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux_hang",
+     "exit_code": 1,
+     "seconds": 60.8,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/LNX-T14/07/receipt.json",
+      "sha256": "021d52f0cbf5e5bae1f6f1590a41a2f32d1d23a1cc22d75e455c989e63f0bb60",
+      "status": [
+       "FAIL"
+      ]
+     },
+     "linux": {
+      "boot_mode": null,
+      "categories": {
+       "kernel_banner": true,
+       "PID1": false,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": false
+      },
+      "programs": {},
+      "counters": {}
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T14/08/console.txt",
+      "--test-id",
+      "LNX-T14",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/LNX-T14/08/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.2,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/LNX-T14/08/receipt.json",
+      "sha256": "5e0cefa475644d41f775b42daeed2f889172f0654fd04a40f7dd96b94c6ae9eb",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-03",
+   "profile": "OcelotReference256",
+   "vlen_bits": 256,
+   "mode": "bl",
+   "what": "CacheFlex driver, UAPI, privilege",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference256.linux_bl.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-03/01/console.txt",
+      "--test-id",
+      "U50-LNX-03",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-03/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 7.7,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/U50-LNX-03/01/receipt.json",
+      "sha256": "49cb3fddb49b6a760c7de5156fb945dc3a62a5342861e89135329ed0f91cab65",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-04",
+   "profile": "OcelotReference256",
+   "vlen_bits": 256,
+   "mode": "bl",
+   "what": "guest Linux BL / CF GEMM and attention",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference256.linux_bl.kernels.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "14400000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-04/01/console.txt",
+      "--test-id",
+      "U50-LNX-04",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-04/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 2118.5,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/U50-LNX-04/01/receipt.json",
+      "sha256": "d3900b904a4410233d7491f8c66bd57e4b323460ac04c1c654221767d2375d57",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": true
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "rvv_ctx": "passed",
+       "rvv_ops": "passed",
+       "kern_bl": "passed",
+       "kern_bl_negative": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 47,
+       "task_release": 33,
+       "vstate_first_use": 5,
+       "vstate_save": 872,
+       "vstate_restore": 1676,
+       "vstate_sig_save": 5,
+       "vstate_sig_restore": 5
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-05",
+   "profile": "OcelotReference256",
+   "vlen_bits": 256,
+   "mode": "bl",
+   "what": "forced preemption and exit in the middle of a bridge transfer",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/OcelotReference256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/OcelotReference256.linux_bl.context.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-05/01/console.txt",
+      "--test-id",
+      "U50-LNX-05",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/OcelotReference256/U50-LNX-05/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.4,
+     "problems": [],
+     "receipt": {
+      "path": "OcelotReference256/U50-LNX-05/01/receipt.json",
+      "sha256": "e5dccc47000120c1df97ad76d15b42fcf4e37688793f7c603d2fe274fb335653",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_bl",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": true
+      },
+      "programs": {
+       "rvv_ctx": "passed",
+       "kern_bl": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 11,
+       "fork_copy": 37,
+       "task_release": 22,
+       "vstate_first_use": 3,
+       "vstate_save": 157,
+       "vstate_restore": 499,
+       "vstate_sig_save": 34,
+       "vstate_sig_restore": 34
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-03",
+   "profile": "U50CacheFlexVLEN256",
+   "vlen_bits": 256,
+   "mode": "cf",
+   "what": "CacheFlex driver, UAPI, privilege",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.scalar.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "300000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-03/01/console.txt",
+      "--test-id",
+      "U50-LNX-03",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-03/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 7.5,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/U50-LNX-03/01/receipt.json",
+      "sha256": "6ad5ed1cecba18b4a604cd9e841fe2a647d387078445088be1fecf1d564f5c87",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": true,
+       "LINUX_RVV": false
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "gemm_t04": "passed",
+       "gemm_w_scaled": "passed",
+       "attn_t04": "passed",
+       "attn_t04_fused": "passed",
+       "l2bench": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 16,
+       "fork_copy": 40,
+       "task_release": 25,
+       "vstate_first_use": 0,
+       "vstate_save": 0,
+       "vstate_restore": 0,
+       "vstate_sig_save": 0,
+       "vstate_sig_restore": 0
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_enabled.context.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-03/02/console.txt",
+      "--test-id",
+      "U50-LNX-03",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-03/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 8.9,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/U50-LNX-03/02/receipt.json",
+      "sha256": "df085aabd11c1670941e309fe440f96dc4bacc0bf68de1304d8893fb0a8e7a9f",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_enabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": true
+      },
+      "programs": {
+       "rvv_ctx": "passed",
+       "kern_bl": "passed",
+       "module_load": "passed",
+       "dev": "passed",
+       "kern_cf": "passed",
+       "spm_ctx": "passed",
+       "module_unload": "passed"
+      },
+      "counters": {
+       "spm_ops": 335015,
+       "ctx_save": 322,
+       "ctx_restore": 322,
+       "spill": 1,
+       "fill": 0,
+       "spm_trap": 142,
+       "exec_flush": 15,
+       "fork_copy": 107,
+       "task_release": 92,
+       "vstate_first_use": 7,
+       "vstate_save": 219,
+       "vstate_restore": 1608,
+       "vstate_sig_save": 188,
+       "vstate_sig_restore": 47
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-04",
+   "profile": "U50CacheFlexVLEN256",
+   "vlen_bits": 256,
+   "mode": "cf",
+   "what": "guest Linux BL / CF GEMM and attention",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_enabled.kernels.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "14400000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-04/01/console.txt",
+      "--test-id",
+      "U50-LNX-04",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-04/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 5796.9,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/U50-LNX-04/01/receipt.json",
+      "sha256": "1ecf4f0a31f052798ec32eb87540109b5e4f5770e4df81d10af821b7c87a3d97",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_enabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": true
+      },
+      "programs": {
+       "hello": "passed",
+       "lnx_sys": "passed",
+       "rvv_ctx": "passed",
+       "rvv_ops": "passed",
+       "kern_bl": "passed",
+       "kern_bl_negative": "passed",
+       "module_load": "passed",
+       "dev": "passed",
+       "kern_cf": "passed",
+       "spm_ctx": "passed",
+       "module_unload": "passed"
+      },
+      "counters": {
+       "spm_ops": 7446,
+       "ctx_save": 828,
+       "ctx_restore": 828,
+       "spill": 1,
+       "fill": 0,
+       "spm_trap": 30,
+       "exec_flush": 20,
+       "fork_copy": 59,
+       "task_release": 45,
+       "vstate_first_use": 9,
+       "vstate_save": 2294,
+       "vstate_restore": 4067,
+       "vstate_sig_save": 47,
+       "vstate_sig_restore": 18
+      }
+     }
+    }
+   ]
+  },
+  {
+   "test_id": "U50-LNX-05",
+   "profile": "U50CacheFlexVLEN256",
+   "vlen_bits": 256,
+   "mode": "cf",
+   "what": "forced preemption and exit in the middle of a bridge transfer",
+   "status": "PASS",
+   "reasons": [],
+   "steps": [
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_disabled.context.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-05/01/console.txt",
+      "--test-id",
+      "U50-LNX-05",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-05/01/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 4.4,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/U50-LNX-05/01/receipt.json",
+      "sha256": "6506411893e4e36e7ee453406179d3095be077835d278d3f4ec074d5b34eefb0",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_disabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": true
+      },
+      "programs": {
+       "rvv_ctx": "passed",
+       "kern_bl": "passed",
+       "uapi": "passed"
+      },
+      "counters": {
+       "spm_ops": 0,
+       "ctx_save": 0,
+       "ctx_restore": 0,
+       "spill": 0,
+       "fill": 0,
+       "spm_trap": 0,
+       "exec_flush": 11,
+       "fork_copy": 37,
+       "task_release": 22,
+       "vstate_first_use": 3,
+       "vstate_save": 159,
+       "vstate_restore": 480,
+       "vstate_sig_save": 34,
+       "vstate_sig_restore": 34
+      }
+     }
+    },
+    {
+     "command": [
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/build/bin/u50-run",
+      "--device",
+      "xrt:0000:01:00.1",
+      "--program",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/xclbin/U50CacheFlexVLEN256.xclbin",
+      "--manifest",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/guest/linux/U50CacheFlexVLEN256.linux_cf_enabled.context.manifest.json",
+      "--require-telemetry",
+      "--timeout-ms",
+      "600000",
+      "--heartbeat-stall-ms",
+      "120000",
+      "--console-out",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-05/02/console.txt",
+      "--test-id",
+      "U50-LNX-05",
+      "--receipt",
+      "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14-vlen128-256/results/20261230T082400Z-u50-r7-vlen128-256/U50CacheFlexVLEN256/U50-LNX-05/02/receipt.json",
+      "--quiet"
+     ],
+     "expect": "linux",
+     "exit_code": 2,
+     "seconds": 8.9,
+     "problems": [],
+     "receipt": {
+      "path": "U50CacheFlexVLEN256/U50-LNX-05/02/receipt.json",
+      "sha256": "ecae05d3aa9f22fa3eb0134ada16cfdfe39eb11d1d86ba9c120d257ca55d0b3d",
+      "status": [
+       "BLOCKED"
+      ]
+     },
+     "linux": {
+      "boot_mode": "linux_cf_enabled",
+      "categories": {
+       "kernel_banner": true,
+       "PID1": true,
+       "LINUX_SCALAR_ONLY": false,
+       "LINUX_RVV": true
+      },
+      "programs": {
+       "rvv_ctx": "passed",
+       "kern_bl": "passed",
+       "module_load": "passed",
+       "dev": "passed",
+       "kern_cf": "passed",
+       "spm_ctx": "passed",
+       "module_unload": "passed"
+      },
+      "counters": {
+       "spm_ops": 342982,
+       "ctx_save": 340,
+       "ctx_restore": 340,
+       "spill": 1,
+       "fill": 0,
+       "spm_trap": 142,
+       "exec_flush": 15,
+       "fork_copy": 107,
+       "task_release": 92,
+       "vstate_first_use": 7,
+       "vstate_save": 220,
+       "vstate_restore": 1564,
+       "vstate_sig_save": 188,
+       "vstate_sig_restore": 47
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "u50_b03": {
+  "attestation": "OcelotReference128/U50-B03/attestation.json",
+  "sha256": "e7cd82dfab714e5ec8f7f03820d1a1bb65f2d0d07c3e92e1414de3abfba797d7",
+  "audit_sha256": "c9a914f933450a199a1fce49f6f178faf34015f538db5d6dbe3b1c204f01b8b5",
+  "covers": {
+   "60a0415f4c0a4dcdef844265a53207d60534ef394e0a493e14851e1233b296ff": "OcelotReference128",
+   "b637f526aa5b342120dd2bae8e5bc15ce512410b108abea263e7aca809a51d5e": "OcelotReference256",
+   "437bc721512bf3977d2c2d95ead25e30ecf0000b69faea0d2e9b745cbc7dd7a9": "U50CacheFlexVLEN128",
+   "189765a9e662707afcbe485c275fd452d91e0e0485815fae17a7b653a1334b79": "U50CacheFlexVLEN256"
+  }
+ },
+ "linux": {
+  "128": {
+   "categories": {
+    "kernel_banner": true,
+    "PID1": true,
+    "LINUX_SCALAR_ONLY": true,
+    "LINUX_RVV": true,
+    "LINUX_CF_SINGLE_TASK": false,
+    "LINUX_CF_PREEMPTIVE": false
+   },
+   "missing": {
+    "LINUX_CF_SINGLE_TASK": [
+     "LNX-T12: kern_cf in linux_cf_enabled: attn_A2048_fused/RVV_BL/cold not passed"
+    ],
+    "LINUX_CF_PREEMPTIVE": [
+     "LINUX_CF_SINGLE_TASK is not reached"
+    ]
+   }
+  },
+  "256": {
+   "categories": {
+    "kernel_banner": true,
+    "PID1": true,
+    "LINUX_SCALAR_ONLY": true,
+    "LINUX_RVV": true,
+    "LINUX_CF_SINGLE_TASK": false,
+    "LINUX_CF_PREEMPTIVE": false
+   },
+   "missing": {
+    "LINUX_CF_SINGLE_TASK": [
+     "LNX-T11: kern_cf in linux_cf_enabled: gemm_W1/RVV_CF/oracle not passed"
+    ],
+    "LINUX_CF_PREEMPTIVE": [
+     "LINUX_CF_SINGLE_TASK is not reached"
+    ]
+   }
+  }
+ },
+ "finished_utc": "2026-12-30T14:26:29Z"
+}

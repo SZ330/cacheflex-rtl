@@ -12,8 +12,8 @@ U50_FPGA_HOST_SPEC.md sections 1-2 shell-only (pre-SoC) receipts):
   U50-P02 is the routed 300 MHz ap_clk sign-off (shell FPGA_TIMING_PASS);
 * BUILD-06 / BUILD-07a / BUILD-07b of the ten real BL / CF SoC profiles (run_u50_soc.py): a PASS is out of context,
   says so, and was built from this tree; BUILD-07b needs the bitstream and never passes without a platform;
-* the U50-B01..B08 board preflight is BLOCKED: nothing claims a u50_board PASS, and the committed readiness matrix
-  accounts for every build and on-card test;
+* the only u50_board PASS receipts are U50-B01..B08 and U50-V09b of the archived r7 sessions on the card, with the evidence of the
+  card (archive_r7_oncard.py); the committed readiness matrix accounts for every build and on-card test;
 * the receipt gates fail closed (negative slack, black boxes, CDC findings -> FAIL).
 """
 
@@ -22,6 +22,7 @@ import json
 import pathlib
 import re
 import shutil
+import sys
 from collections import defaultdict
 
 import pytest
@@ -109,11 +110,19 @@ def _shell(stage):
     return out
 
 
-def test_no_receipt_claims_a_board_pass():
-    for p in MANIFESTS:
-        r = h.load(p)
-        if r["environment"] == "u50_board":
-            assert r["status"] != "PASS", p
+R7_PREFLIGHT, R7_BOARD = "20261230T142900Z-u50-preflight-r6", "20261230T142900Z-u50-board-r16"
+R7_ONCARD = h.PHASE4 / "u50-r7-oncard"
+R7_ALL6 = R7_ONCARD / "20261230T142900Z-u50-r7-vlen512-and-all6"
+R7_PASS = {(R7_PREFLIGHT, "U50-B0%d" % i) for i in range(1, 9)} | {(R7_BOARD, "U50-V09b")}
+
+
+def test_only_the_archived_r7_sessions_claim_a_board_pass():
+    got = {(r["run_id"], r["test_id"]): (p, r) for p in MANIFESTS for r in [h.load(p)]
+           if r["environment"] == "u50_board" and r["status"] == "PASS"}
+    assert set(got) == R7_PASS
+    for p, r in got.values():
+        sessions = [a for a in r["artifacts"] if a["kind"] == "board_session"]
+        assert [(p.parent / a["path"]).resolve() for a in sessions] == [(R7_ALL6 / "session.json").resolve()], p
 
 
 @pytest.mark.parametrize("stage,env,test_id", [("synth", "fpga_synthesis", "U50-P01"),
@@ -451,7 +460,10 @@ def test_readiness_matrix_matches_the_receipts():
         blockers = h.load(h.EVIDENCE / e["receipt"])["blockers"] if e["status"] == "BLOCKED" else []
         assert e.get("blockers", []) == [{k: b[k] for k in ("reason", "prerequisite", "next_action")} for b in blockers]
         assert bool(blockers) == (e["status"] == "BLOCKED"), e["receipt"]
-    assert all(e["status"] == "BLOCKED" for e in m["board"].values())
+    status = {t: e["status"] for t, e in m["board"].items()}
+    want = dict.fromkeys(status, "BLOCKED") | {t: "PASS" for _, t in R7_PASS} | {"U50-LNX-05": "FAIL"}
+    assert status == want
+    assert {h.load(h.EVIDENCE / e["receipt"])["run_id"] for e in m["board"].values()} == {R7_PREFLIGHT, R7_BOARD} <= set(m["runs"])
     # VERIFICATION_SPEC section 5: every id of the U50 / HOST gates has a row, on the card or per profile
     ids = {"U50-%s%02d" % (k, i) for k, r in (("B", range(1, 9)), ("C", range(5)), ("V", range(1, 10)), ("S", range(1, 16)),
                                               ("W", range(1, 7)), ("P", range(1, 8))) for i in r}
@@ -470,7 +482,7 @@ def test_readiness_matrix_matches_the_receipts():
 
 
 def test_board_receipts_name_the_committed_bundle():
-    """every BLOCKED on-card receipt of the matrix points to the bundle index in this tree"""
+    """every on-card receipt of the matrix points to the bundle index in this tree"""
     m, index = h.load(h.EVIDENCE / "readiness_matrix.json"), h.U50 / "bundle" / "INDEX.json"
     for tid, e in m["board"].items():
         r = h.load(h.EVIDENCE / e["receipt"])
@@ -744,3 +756,155 @@ def test_spe704_preflight_runtime_modes(tmp_path):
         assert rec["runtime_mode"] == expected_mode, (tid, rec["runtime_mode"])
         assert h.flow.validate_file(REG, p) == [], tid
 
+
+def _r7(run_id):
+    got = {r["test_id"]: (p, r) for p, r in _by_run()[run_id]}
+    assert got, run_id
+    return got
+
+
+def _r7_step(profile, tid, step):
+    r = h.load(R7_ALL6 / profile / tid / step / "receipt.json")
+    return r[0] if isinstance(r, list) else r
+
+
+def test_r7_manifests_pass_both_validators():
+    """VERIFICATION_SPEC section 6: the registry's validator and the independent one agree, with the artifacts on disk"""
+    sys.path.insert(0, str(h.REPO_ROOT / "tests" / "oracle"))
+    from cfcontracts.receipt import validate_receipt
+    from cforacle.receipts import validate_receipt as oracle_validate_receipt
+
+    items = [*_r7(R7_PREFLIGHT).values(), *_r7(R7_BOARD).values()]
+    assert len(items) == 8 + 67
+    for p, r in items:
+        assert validate_receipt(r, reg=REG, base_dir=str(p.parent)) == [], p
+        assert oracle_validate_receipt(r, base_dir=str(p.parent)) == [], p
+
+
+def test_r7_manifests_have_the_provenance_of_the_card():
+    """nothing of the BLOCKED receipts they were made from stays: no work tree, build host, build-host tool or uncommitted patch"""
+    tools = _r7_step("OcelotReference128", "U50-B01", "02")["tools"]
+    assert (tools["vivado_xrt"], tools["host_compiler"], tools["compiler"], tools["simulator"]) == ("2.17.319", "gcc 11.4.0", None, None)
+    index = h.load(h.U50 / "bundle" / "INDEX.json")["source_revisions"]
+    exit_code = {"PASS": 0, "FAIL": 1, "BLOCKED": 2}
+    revisions = []
+    for run_id, old in ((R7_PREFLIGHT, "20261226T090400Z-u50-preflight-r5"), (R7_BOARD, "20261230T100300Z-u50-board-r15")):
+        for tid, (p, r) in _r7(run_id).items():
+            text = p.read_text()
+            stale = [x for x in ("TASK-24", "TASK-37", "worktrees", str(h.REPO_ROOT), "build-host", "SLR0 congestion") if x in text]
+            assert not stale, (p, stale)
+            assert r["source_revisions"] == {**{k: index[k] for k in ("parent", "chipyard", "ocelot")}, "patch_hash": None}, p
+            assert r["tools"] == tools and r["config"]["supersedes_run_id"] == old, p
+            ex = r["execution"]
+            assert ex["exit_code"] == exit_code[r["status"]] and ex["argv"], p
+            assert ex["cwd"].startswith("/home/user/cacheflex_u50_runs/u50-linux-20261230-r14"), p
+            assert "2026-12-30T08:24:15Z" <= ex["start_utc"] <= ex["end_utc"] <= "2026-12-30T14:50:28Z", p
+            revisions.append(r["spec_revisions"])
+    # one state of the registry and the specs, and not the one the older receipts were made from
+    assert all(x == revisions[0] for x in revisions)
+    old = h.load(h.PHASE4 / "2026-12-30/20261230T100300Z-u50-board-r15/u50-board/U50-V09b/manifest.json")["spec_revisions"]
+    assert revisions[0]["interface_registry_version"] == "1.0.0"
+    assert all(revisions[0][k] != old[k] for k in ("interface_registry_sha256", "specs_sha256"))
+
+
+def test_r7_preflight_passed_on_the_card():
+    pre = _r7(R7_PREFLIGHT)
+    assert sorted(pre) == ["U50-B0%d" % i for i in range(1, 9)]
+    card = _r7_step("OcelotReference128", "U50-B01", "02")["config"]["board"]
+    for tid, (p, r) in pre.items():
+        assert (r["environment"], r["status"], r["correctness"]["verdict"], r["blockers"]) == ("u50_board", "PASS", "PASS", []), p
+        assert r["runtime_mode"] == ("none" if tid <= "U50-B06" else "bare_metal"), p
+        for k in ("sku", "serial", "pcie_bdf", "shell_version", "xrt_version", "bitstream_sha256"):
+            assert r["config"]["board"][k] == card[k], (p, k)
+        assert ("telemetry_source" in r["config"]["board"]) == (tid == "U50-B06"), p
+    for tid, step in (("U50-B01", "02"), ("U50-B04", "02"), ("U50-B07", "02"), ("U50-B08", "06")):
+        raw, r = _r7_step("OcelotReference128", tid, step), pre[tid][1]
+        assert {k: v for k, v in r["execution"].items() if k != "exit_code"} == {k: v for k, v in raw["execution"].items() if k != "exit_code"}
+        assert all(r["measurements"][k] == raw["measurements"][k] for k in ("power_w", "thermal_status")), tid
+    # the tool exits 2 for its own NOT_RUN receipt: the receipt of the gate says so
+    assert pre["U50-B01"][1]["config"]["board"]["r7_oncard"]["step_exit_codes"] == [0, 2]
+
+
+def test_r7_volatile_load_names_the_source_of_its_telemetry():
+    p, r = _r7(R7_PREFLIGHT)["U50-B06"]
+    load, b04 = _r7_step("OcelotReference128", "U50-B06", "02"), _r7_step("OcelotReference128", "U50-B04", "02")
+    assert r["execution"]["start_utc"] == load["execution"]["start_utc"] == "2026-12-30T14:29:44Z"
+    assert r["measurements"]["host_transfer_s"] == load["measurements"]["host_transfer_s"] and "power_w" not in load["measurements"]
+    assert r["workload"]["binary_sha256"] == load["workload"]["binary_sha256"] == r["config"]["board"]["guest_image_sha256"]
+    source = r["config"]["board"]["telemetry_source"]
+    assert source["test_id"] == "U50-B04" and (p.parent / source["path"]).resolve() == (
+        R7_ALL6 / "OcelotReference128/U50-B04/02/receipt.json").resolve()
+    assert [(a["sha256"], a["kind"]) for a in r["artifacts"] if a["path"] == source["path"]] == [(source["sha256"], "host_tool_receipt")]
+    assert all(r["measurements"][k] == b04["measurements"][k] for k in ("power_w", "thermal_status"))
+
+
+def test_r7_vstart_in_beat_passed_on_four_profiles():
+    p, r = _r7(R7_BOARD)["U50-V09b"]
+    assert (r["status"], r["runtime_mode"], r["execution"]["exit_code"]) == ("PASS", "bare_metal", 0)
+    evaluated = r["config"]["board"]["r7_oncard"]["profiles_evaluated"]
+    assert list(evaluated) == ["OcelotReference128", "U50CacheFlexVLEN128", "OcelotReference256", "U50CacheFlexVLEN256"]
+    for prof, e in evaluated.items():
+        raw = _r7_step(prof, "U50-V09b", "01")
+        assert (e["status"], raw["status"], raw["correctness"]["verdict"], raw["build_profile"]) == ("PASS", "PASS", "PASS", prof)
+        assert {k: e[k] for k in ("bitstream_sha256", "guest_image_sha256")} == {
+            k: raw["config"]["board"][k] for k in ("bitstream_sha256", "guest_image_sha256")}, prof
+        assert e["output_sha256"] == raw["workload"]["output_sha256"], prof
+        for k in ("cycles", "clock_hz_measured", "power_w", "thermal_status"):
+            assert e[k] == raw["measurements"][k] is not None, (prof, k)
+    assert len({e["bitstream_sha256"] for e in evaluated.values()}) == 4
+
+
+def test_r7_forced_preemption_stays_the_fail_of_the_session():
+    p, r = _r7(R7_BOARD)["U50-LNX-05"]
+    assert (r["status"], r["correctness"]["verdict"], r["execution"]["exit_code"]) == ("FAIL", "FAIL", 1)
+    evaluated = r["config"]["board"]["r7_oncard"]["profiles_evaluated"]
+    assert {prof for prof, e in evaluated.items() if e["status"] == "FAIL"} == {"U50CacheFlexVLEN512"} and len(evaluated) == 6
+    session = h.load(R7_ALL6 / "session.json")["tests"]
+    raw = next(t for t in session if (t["test_id"], t["profile"]) == ("U50-LNX-05", "U50CacheFlexVLEN512"))
+    e, reason = evaluated["U50CacheFlexVLEN512"], r["blockers"][0]["reason"]
+    assert raw["status"] == "FAIL" and raw["reasons"] and e["reasons"] == raw["reasons"] and e["detail"] == "; ".join(raw["reasons"])
+    assert e["detail"] in reason and e["note"] in reason
+    # what the reason says about the console is in the console, which the receipt names
+    console = R7_ALL6 / "U50CacheFlexVLEN512/U50-LNX-05/01/console.txt"
+    lines = console.read_text().splitlines()
+    quoted = re.findall(r"[Ll]ine (\d+) [^\";]*\"([^\"]+)\"", e["note"])
+    assert len(quoted) == 3, e["note"]
+    for n, words in quoted:
+        assert lines[int(n) - 1].startswith(words), (n, words)
+    assert "cold65 pack_cycles=" in e["note"] and "@@CF RESULT U50-LNX-04/bl PASS checks=10 failed=0" in e["note"]
+    assert "console ring buffer" in e["note"] and "not a divergence of the RVV baseline" in e["note"]
+    assert console.resolve() in {(p.parent / a["path"]).resolve() for a in r["artifacts"]}
+
+
+def test_r7_blocked_rows_say_what_ran_and_why_the_wide_profiles_did_not():
+    board = _r7(R7_BOARD)
+    wide = ["U50CacheBaselineVLEN1024", "U50CacheFlexVLEN1024", "U50CacheBaselineVLEN2048", "U50CacheFlexVLEN2048"]
+    linux = board["U50-LNX-04"][1]
+    evaluated = linux["config"]["board"]["r7_oncard"]["profiles_evaluated"]
+    assert {(prof, e["status"]) for prof, e in evaluated.items()} == {(p, "PASS") for p in (
+        "OcelotReference128", "U50CacheFlexVLEN128", "OcelotReference256", "U50CacheFlexVLEN256")}
+    assert all("20261230T082400Z-u50-r7-vlen128-256" in e["session"] for e in evaluated.values())
+    assert linux["config"]["board"]["profiles_not_run"] == ["U50CacheBaselineVLEN512", "U50CacheFlexVLEN512", *wide]
+    luts = {"U50CacheBaselineVLEN1024": 841158, "U50CacheFlexVLEN1024": 850604, "U50CacheBaselineVLEN2048": 1820007,
+            "U50CacheFlexVLEN2048": 1827354}
+    for tid, (p, r) in board.items():
+        if r["status"] == "PASS":
+            continue
+        text = " ".join(b["reason"] for b in r["blockers"])
+        for prof in wide:
+            assert (prof in r["config"]["board"]["profiles_not_run"]) == (f"{luts[prof]} of " in text), (p, prof)
+
+
+def test_r7_summary_accounts_for_every_receipt():
+    s = h.load(R7_ONCARD / "SUMMARY.json")
+    locator = h.load(h.PHASE4 / "u50-r7-oncard-artifacts.json")
+    got = s["artifact_locator_summary"]
+    assert got["total_files"] == len(locator["files"]) == sum(got["by_kind"].values()) > 0 and got["root"] == locator["root"]
+    assert s["artifact_locator_sha256"] == h.flow.sha256_file(h.PHASE4 / "u50-r7-oncard-artifacts.json")
+    for name, run_id, counts in (("preflight", R7_PREFLIGHT, {"PASS": 8}), ("board", R7_BOARD, {"PASS": 1, "FAIL": 1, "BLOCKED": 65})):
+        run = s["archived_runs"][name]
+        assert (run["run_id"], run["counts"]) == (run_id, counts)
+        assert {t: (e["status"], e["sha256"]) for t, e in run["receipts"].items()} == {
+            t: (r["status"], h.flow.sha256_file(p)) for t, (p, r) in _r7(run_id).items()}
+    for e in s["sessions"].values():
+        assert h.flow.sha256_file(h.REPO_ROOT / e["session_json"]) == e["session_sha256"]
