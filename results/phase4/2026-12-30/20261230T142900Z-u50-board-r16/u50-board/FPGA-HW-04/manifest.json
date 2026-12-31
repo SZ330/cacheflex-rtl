@@ -1,0 +1,191 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "20261230T142900Z-u50-board-r16",
+  "test_id": "FPGA-HW-04",
+  "cell_id": "u50-board/FPGA-HW-04",
+  "timestamp_utc": "2026-12-30T14:50:28Z",
+  "environment": "u50_board",
+  "runtime_mode": "bare_metal",
+  "status": "BLOCKED",
+  "classification": "DIAGNOSTIC_BRINGUP",
+  "architecture": "riscv64",
+  "backend_id": "none",
+  "build_profile": "none",
+  "variant": "U50-BOARD",
+  "source_revisions": {
+    "parent": "5488a18fed9cda129df7ffef119dc71d3d4b0df6",
+    "chipyard": "80a7bec5dcdc7fa19e9a80b63852cf01565d5533",
+    "ocelot": "abf2db00c5a40e3665d24084922e62d2a2e57fd1",
+    "patch_hash": null
+  },
+  "spec_revisions": {
+    "interface_registry_version": "1.0.0",
+    "interface_registry_sha256": "a393be5a29a69f0bf2fa608fd69895d4b0a6a06c3f99f9bdbb29bab5f8723745",
+    "specs_sha256": "47e24ea914b311b8638505dc2e6bc15ca01a8223edef2ba3377e58f02837c8da"
+  },
+  "tools": {
+    "compiler": null,
+    "simulator": null,
+    "vivado_xrt": "2.17.319",
+    "host_os": "Linux 6.8.0-149-generic",
+    "host_compiler": "gcc 11.4.0"
+  },
+  "vector": {
+    "VLEN_bits": 0,
+    "vlenb": 0,
+    "SEW": null,
+    "LMUL": null,
+    "vl": null,
+    "fp16": null,
+    "isa_flags": null,
+    "physical_lanes": null,
+    "bus_width_bits": null
+  },
+  "config": {
+    "l2_ways": 8,
+    "spm_ways": null,
+    "clock_hz": null,
+    "memory_map": "MEM-MAP-1",
+    "tiling": null,
+    "board": {
+      "probe": {
+        "hostname": "u50-board-host",
+        "xrt_installed": true,
+        "xrt_version": "2.17.319",
+        "card_detected": true,
+        "device": "0000:01:00.1",
+        "shell_version": "xilinx_u50_gen3x16_xdma_base_5"
+      },
+      "profiles_not_run": [
+        "OcelotReference128",
+        "U50CacheFlexVLEN128",
+        "OcelotReference256",
+        "U50CacheFlexVLEN256",
+        "U50CacheBaselineVLEN512",
+        "U50CacheFlexVLEN512",
+        "U50CacheBaselineVLEN1024",
+        "U50CacheFlexVLEN1024",
+        "U50CacheBaselineVLEN2048",
+        "U50CacheFlexVLEN2048"
+      ],
+      "bundle": {
+        "bundle_id": "u50-linux-20261230-r14",
+        "index_sha256": "a41ff7ec60922273a8a3aac5fe4bad30a277ced19a8fc73c6d7780d3f1a6a3f2",
+        "link_cattrip_sha256": "0ff5a87262ef61384ea9bb76473575dace8a772471b9a0631dfc268162010f76",
+        "xclbin_sha256": {
+          "OcelotReference128": "60a0415f4c0a4dcdef844265a53207d60534ef394e0a493e14851e1233b296ff",
+          "U50CacheFlexVLEN128": "437bc721512bf3977d2c2d95ead25e30ecf0000b69faea0d2e9b745cbc7dd7a9",
+          "OcelotReference256": "b637f526aa5b342120dd2bae8e5bc15ce512410b108abea263e7aca809a51d5e",
+          "U50CacheFlexVLEN256": "189765a9e662707afcbe485c275fd452d91e0e0485815fae17a7b653a1334b79",
+          "U50CacheBaselineVLEN512": "e8121a98b7665432159ace1b62af7f97dd13458d8fae1047847053871f7b67d1",
+          "U50CacheFlexVLEN512": "c1dab0b0cd1e54cf2450eaf4f011bb21a6d8eb9e105b2525640b6133a438ad05"
+        },
+        "index": "fpga/u50/bundle/INDEX.json"
+      },
+      "commands": [
+        "u50-run --device xrt:$U50_BDF --program xclbin/OcelotReference128.xclbin --elf guest/OcelotReference128/u50_accept.elf --manifest guest/OcelotReference128/u50_accept.manifest.json --require-telemetry --timeout-ms 600000 --console-out $OUT/console.txt --oracle vector_ops --param CF_ACCEPT_TESTS=0x8 --no-spm"
+      ],
+      "note": null,
+      "errata": [],
+      "runner": "python3 board_session.py run --device $U50_BDF --mgmt $U50_MGMT_BDF --out $OUT --tests FPGA-HW-04",
+      "r7_oncard": {
+        "host": "u50-board-host",
+        "device": "0000:01:00.1",
+        "sessions": {
+          "vlen128_256": "results/phase4/u50-r7-oncard/20261230T082400Z-u50-r7-vlen128-256/session.json",
+          "all6": "results/phase4/u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/session.json"
+        },
+        "profiles_evaluated": {},
+        "unlinked_profiles": [
+          "U50CacheBaselineVLEN1024",
+          "U50CacheFlexVLEN1024",
+          "U50CacheBaselineVLEN2048",
+          "U50CacheFlexVLEN2048"
+        ],
+        "execution_source": "results/phase4/u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/session.json",
+        "execution_note": "execution.exit_code is the result of the gate (0 PASS, 1 FAIL, 2 BLOCKED).  The exit codes of the commands are in step_exit_codes, as session.json has them: a u50-* tool exits 2 when its own receipt is NOT_RUN or BLOCKED, and the session judges the gate.  start_utc and end_utc are those of the session: session.json has no times of single steps.  argv is the session runner without its options, which session.json does not record."
+      }
+    },
+    "supersedes_run_id": "20261230T100300Z-u50-board-r15"
+  },
+  "workload": {
+    "shape": null,
+    "layout": null,
+    "precision": null,
+    "seed": null,
+    "input_sha256": null,
+    "output_sha256": null,
+    "binary_sha256": null
+  },
+  "execution": {
+    "argv": [
+      "python3",
+      "board_session.py",
+      "run"
+    ],
+    "cwd": "/home/user/cacheflex_u50_runs/u50-linux-20261230-r14",
+    "timeout_s": null,
+    "exit_code": 2,
+    "start_utc": "2026-12-30T14:29:37Z",
+    "end_utc": "2026-12-30T14:50:28Z"
+  },
+  "correctness": {
+    "oracle": null,
+    "tolerances": null,
+    "atol": null,
+    "rtol": null,
+    "norm_error": null,
+    "checksums": null,
+    "verdict": "NOT_RUN"
+  },
+  "measurements": {
+    "cycles": null,
+    "duration_s": null,
+    "clock_hz": null,
+    "gflops": null,
+    "bandwidth_gbps": null,
+    "counters": null,
+    "repetition_index": null,
+    "roi": null
+  },
+  "artifacts": [
+    {
+      "path": "../../../../u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/session.json",
+      "sha256": "ef99664578fd2dea049b470fb2cd6a712b90526b7eba6d8c3442cd91f3371eba",
+      "kind": "board_session",
+      "description": "r7 physical Alveo U50 all-6 session summary"
+    },
+    {
+      "path": "../../../../u50-r7-oncard/20261230T082400Z-u50-r7-vlen128-256/session.json",
+      "sha256": "22d979d9e9c25943c7e6059acf918f8db161108a5889c75f2c4b65d0a5c84ec4",
+      "kind": "board_session",
+      "description": "r7 physical Alveo U50 VLEN 128/256 session summary"
+    },
+    {
+      "path": "../../../../../../fpga/u50/bundle/INDEX.json",
+      "sha256": "a41ff7ec60922273a8a3aac5fe4bad30a277ced19a8fc73c6d7780d3f1a6a3f2",
+      "kind": "deployment_bundle_index",
+      "description": "r14 bundle INDEX.json referencing r7 linked xclbins"
+    },
+    {
+      "path": "../../../../u50-r7-oncard-artifacts.json",
+      "sha256": "f2bf3cbe319c0f2b98bd5ad65f8d534b4955546e177c47f452c6aca3bd8ba287",
+      "kind": "json",
+      "description": "SHA-256 artifact locator for archived r7 on-card receipts"
+    }
+  ],
+  "blockers": [
+    {
+      "reason": "FPGA-HW-04 (directed on-board check: masks, tails, LMUL, strides, indices) was not run on the card with the r7 .xclbin files: 20261230T082400Z-u50-r7-vlen128-256 and 20261230T142900Z-u50-r7-vlen512-and-all6 ran U50-B01..B08, U50-V09b, U50-S01, U50-LNX-01..05, LNX-T13 and LNX-T14 only",
+      "prerequisite": "a session on the board host that runs FPGA-HW-04",
+      "evidence": "results/phase4/u50-r7-oncard/20261230T082400Z-u50-r7-vlen128-256/session.json; results/phase4/u50-r7-oncard/20261230T142900Z-u50-r7-vlen512-and-all6/session.json",
+      "next_action": "python3 board_session.py run --device $U50_BDF --mgmt $U50_MGMT_BDF --out $OUT --tests FPGA-HW-04, after the preflight U50-B01..B08"
+    },
+    {
+      "reason": "no .xclbin for U50CacheBaselineVLEN1024, U50CacheFlexVLEN1024, U50CacheBaselineVLEN2048, U50CacheFlexVLEN2048: too many LUTs.  BUILD-07a of 20261224T132052Z-u50-soc-r5 is UNSUPPORTED (U50CacheBaselineVLEN1024 does not fit the base_5 dynamic region: 841158 of 704000 LUT; U50CacheFlexVLEN1024 does not fit the base_5 dynamic region: 850604 of 704000 LUT; U50CacheBaselineVLEN2048 does not fit the device: 1820007 of 871680 CLB LUTs; U50CacheFlexVLEN2048 does not fit the device: 1827354 of 871680 CLB LUTs), and 20261230T060000Z-u50-soc-r7 did not build these profiles again",
+      "prerequisite": "a kernel of these profiles that fits the base_5 dynamic region (704000 LUTs) of the U50 platform",
+      "evidence": "fpga/u50/evidence/2026-12-24/20261224T132052Z-u50-soc-r5/U50CacheBaselineVLEN1024/BUILD-07a/manifest.json; fpga/u50/evidence/2026-12-24/20261224T132052Z-u50-soc-r5/U50CacheFlexVLEN1024/BUILD-07a/manifest.json; fpga/u50/evidence/2026-12-24/20261224T132052Z-u50-soc-r5/U50CacheBaselineVLEN2048/BUILD-07a/manifest.json; fpga/u50/evidence/2026-12-24/20261224T132052Z-u50-soc-r5/U50CacheFlexVLEN2048/BUILD-07a/manifest.json",
+      "next_action": "reduce the LUTs of these profiles at the same VLEN, build and link them (BUILD-06, 07a, 07b); until then their rows stay BLOCKED, and the linked widths do not wait for them"
+    }
+  ]
+}

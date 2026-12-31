@@ -295,7 +295,8 @@ SHA-256.  If one is lost for good, the receipt becomes BLOCKED, and the PASS as 
 The bundle whose index is committed (`bundle/INDEX.json`, id `u50-linux-20261230-r14`) has the `.xclbin` files of VLEN 128, 256 and 512,
 BL and CF, of the BUILD-07b table below, the bare-metal guest images, the LINUX_RVV guest and the host sources.  The index names
 every file with its SHA-256.  The files themselves are not in git; [results/phase4/README.md](../../results/phase4/README.md) says where
-they are.  No form of U50-B03 covers these six digests yet, so a person fills in a new one before the first load.  The bundle before
+they are.  It ran on the card on 2026-12-30, with a U50-B03 form for these six digests: receipts, and what did not pass, in
+[results/phase4/README.md](../../results/phase4/README.md).  The bundle before
 it, `u50-linux-20261229-r13`, has the `.xclbin` files that ran on the card on 2026-12-27, with `OCELOT-RESERVED-OPV`.
 
 U50-S02, S03, S06, S08, S09 and S10 run directed Phase 2 programs and replay their instruction logs on the ISA model:

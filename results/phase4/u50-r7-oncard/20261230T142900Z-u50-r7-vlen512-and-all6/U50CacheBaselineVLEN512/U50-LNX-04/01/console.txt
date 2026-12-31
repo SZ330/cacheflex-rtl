@@ -1,0 +1,464 @@
+
+OpenSBI v1.2
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : ucb-bar,chipyard
+Platform Features         : medeleg
+Platform HART Count       : 1
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 500000Hz
+Platform Console Device   : u50_mailbox
+Platform HSM Device       : ---
+Platform PMU Device       : ---
+Platform Reboot Device    : u50_mailbox
+Platform Shutdown Device  : u50_mailbox
+Platform Suspend Device   : ---
+Firmware Base             : 0x80000000
+Firmware Size             : 212 KB
+Firmware RW Offset        : 0x20000
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 0
+Domain0 HARTs             : 0*
+Domain0 Region00          : 0x0000000002000000-0x000000000200ffff M: (I,R,W) S/U: ()
+Domain0 Region01          : 0x0000000080000000-0x000000008001ffff M: (R,X) S/U: ()
+Domain0 Region02          : 0x0000000080020000-0x000000008003ffff M: (R,W) S/U: ()
+Domain0 Region03          : 0x0000000000000000-0xffffffffffffffff M: (R,W,X) S/U: (R,W,X)
+Domain0 Next Address      : 0x0000000080200000
+Domain0 Next Arg1         : 0x0000000088000000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+Domain0 SysSuspend        : yes
+
+Boot HART ID              : 0
+Boot HART Domain          : root
+Boot HART Priv Version    : v1.11
+Boot HART Base ISA        : rv64imafdcv
+Boot HART ISA Extensions  : none
+Boot HART PMP Count       : 8
+Boot HART PMP Granularity : 4
+Boot HART PMP Address Bits: 30
+Boot HART MHPM Count      : 2
+Boot HART MIDELEG         : 0x0000000000000222
+Boot HART MEDELEG         : 0x000000000000b109
+Boot HART CacheFlex spm_fault (cause 24) delegated to S-mode         : no (medeleg[24] not writable on this RTL)
+[    0.000000] Linux version 6.2.0-cacheflex (cacheflex@build-host-phase3) (riscv64-unknown-linux-gnu-gcc (g2ee5e430018) 12.2.0, GNU ld (GNU Binutils) 2.39) #7 @1798761600
+[    0.000000] random: crng init done
+[    0.000000] OF: fdt: Ignoring memory range 0x80000000 - 0x80200000
+[    0.000000] Machine model: ucb-bar,chipyard
+[    0.000000] earlycon: sbi0 at I/O port 0x0 (options '')
+[    0.000000] printk: bootconsole [sbi0] enabled
+[    0.000000] Zone ranges:
+[    0.000000]   DMA32    [mem 0x0000000080200000-0x000000008fffffff]
+[    0.000000]   Normal   empty
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000080200000-0x000000008dffffff]
+[    0.000000]   node   0: [mem 0x000000008e000000-0x000000008fffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000080200000-0x000000008fffffff]
+[    0.000000] SBI specification v1.0 detected
+[    0.000000] SBI implementation ID=0x1 Version=0x10002
+[    0.000000] SBI TIME extension detected
+[    0.000000] SBI IPI extension detected
+[    0.000000] SBI RFENCE extension detected
+[    0.000000] SBI SRST extension detected
+[    0.000000] riscv: base ISA extensions acdfim
+[    0.000000] riscv: ELF capabilities acdfim
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 64135
+[    0.000000] Kernel command line: earlycon=sbi console=hvc0 rdinit=/init cacheflex.rvv=on CF_SIZES=board
+[    0.000000] Unknown kernel command line parameters "CF_SIZES=board", will be passed to user space.
+[    0.000000] Dentry cache hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+[    0.000000] Memory: 207900K/260096K available (1115K kernel code, 4609K rwdata, 2048K rodata, 2104K init, 221K bss, 52196K reserved, 0K cma-reserved)
+[    0.000000] SLUB: HWalign=64, Order=0-1, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] riscv-intc: 64 local interrupts mapped
+[    0.000000] plic: interrupt-controller@c000000: mapped 1 interrupts with 1 handlers for 2 contexts.
+[    0.000000] riscv-timer: riscv_timer_init_dt: Registering clocksource cpuid [0] hartid [0]
+[    0.000000] clocksource: riscv_clocksource: mask: 0xffffffffffffffff max_cycles: 0x1d854df40, max_idle_ns: 7052723233920 ns
+[    0.000032] sched_clock: 64 bits at 500kHz, resolution 2000ns, wraps every 4398046511000ns
+[    0.003312] printk: console [hvc0] enabled
+[    0.003312] printk: console [hvc0] enabled
+[    0.005394] printk: bootconsole [sbi0] disabled
+[    0.005394] printk: bootconsole [sbi0] disabled
+[    0.008016] Calibrating delay loop (skipped), value calculated using timer frequency.. 1.00 BogoMIPS (lpj=500)
+[    0.010540] pid_max: default: 4096 minimum: 301
+[    0.012366] Mount-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+[    0.014358] Mountpoint-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+[    0.029884] ASID allocator disabled (0 bits)
+[    0.036672] devtmpfs: initialized
+[    0.057562] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns
+[    0.060090] futex hash table entries: 16 (order: -4, 384 bytes, linear)
+[    0.064968] cacheflex: boot handoff hart=0 a1=0x88000000 satp=0x0 sstatus=0x200000000 (S-mode entry, MMU off)
+[    0.068036] cacheflex: boot_mode=linux_bl hw=absent (no sz330,cacheflex device-tree node (normal-L2 SoC)) l2_ways=8 l2_sets=1024 hw_vlenb=64
+[    0.071014] cacheflex: errata ocelot_sfence_addr: page TLB flushes use the full sfence.vma (NBDTLB tlb.scala:339)
+[    0.073408] cacheflex: errata ocelot_sc_fail_count: trap return clears the reservation with a second SC to another address (L1D dcache.scala:704)
+[    0.096886] cacheflex: Linux RVV user context ENABLED (cacheflex.rvv=on diagnostic), vlenb=64, 2080 B/task
+[    0.107084] clocksource: Switched to clocksource riscv_clocksource
+[    0.140384] Unpacking initramfs...
+[    0.144978] workingset: timestamp_bits=62 max_order=16 bucket_order=0
+[    0.186554] 54000000.serial: ttySIF0 at MMIO 0x54000000 (irq = 1, base_baud = 6250000) is a SiFive UART v0
+[    0.585048] Freeing initrd memory: 3092K
+[    0.642512] Freeing unused kernel image (initmem) memory: 2104K
+[    0.645010] Run /init as init process
+@@CF PID1 pid=1 comm=init cmdline=earlycon=sbi console=hvc0 rdinit=/init cacheflex.rvv=on CF_SIZES=board
+@@CF STAGE pid1 uptime=0.77
+@@CF UNAME Linux cacheflex 6.2.0-cacheflex #7 @1798761600 riscv64
+@@CF BEGIN cpuinfo
+processor	: 0
+hart		: 0
+isa		: rv64imafdc
+mmu		: sv39
+uarch		: ucb-bar,boom0
+mvendorid	: 0x0
+marchid		: 0x2
+mimpid		: 0x0
+
+@@CF END cpuinfo
+@@CF BEGIN iomem
+54000000-54000fff : 54000000.serial control
+80000000-8003ffff : Reserved
+80200000-8dffffff : System RAM
+  80201000-80cc64bf : Kernel image
+    80201000-80317f79 : Kernel code
+    80800000-809fffff : Kernel rodata
+    80c00000-80c8e73f : Kernel data
+    80c8f000-80cc64bf : Kernel bss
+8e000000-8fffffff : Reserved
+@@CF END iomem
+@@CF BEGIN meminfo
+MemTotal:         213096 kB
+MemFree:          207516 kB
+MemAvailable:     204792 kB
+Buffers:               0 kB
+Cached:             3136 kB
+SwapCached:            0 kB
+Active:              632 kB
+Inactive:           2548 kB
+Active(anon):        632 kB
+Inactive(anon):     2548 kB
+Active(file):          0 kB
+Inactive(file):        0 kB
+Unevictable:           0 kB
+Mlocked:               0 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+Dirty:                 0 kB
+Writeback:             0 kB
+AnonPages:            44 kB
+Mapped:              632 kB
+Shmem:              3136 kB
+KReclaimable:          0 kB
+Slab:                492 kB
+SReclaimable:          0 kB
+SUnreclaim:          492 kB
+KernelStack:         240 kB
+PageTables:           32 kB
+SecPageTables:         0 kB
+NFS_Unstable:          0 kB
+Bounce:                0 kB
+WritebackTmp:          0 kB
+CommitLimit:      106548 kB
+Committed_AS:       3428 kB
+VmallocTotal:   67108864 kB
+VmallocUsed:          12 kB
+VmallocChunk:          0 kB
+Percpu:               32 kB
+@@CF END meminfo
+@@CF BOOTMODE linux_bl
+@@CF ISA rv64imafdc_zicsr_zifencei_zihpm
+@@CF BEGIN cacheflex_features
+boot_mode=linux_bl hw_present=0 dt_node=0 reason="no sz330,cacheflex device-tree node (normal-L2 SoC)" spm_isa_version=0x0 l2_ways=8 l2_sets=1024 hw_vlenb=64 rvv=enabled linux_label=LINUX_RVV
+@@CF END cacheflex_features
+@@CF BEGIN boot_handoff
+hart=0 a1=0x88000000 satp=0x0 sstatus=0x200000000
+@@CF END boot_handoff
+@@CF STAGE hello uptime=1.10
+@@CF ELF name=/usr/bin/cf_hello pid=21 ppid=1 uid=0 machine=riscv64 release=6.2.0-cacheflex
+@@CF EXIT hello rc=0
+@@CF STAGE lnx_sys uptime=1.14
+@@CF BEGIN T03 pid=22
+@@CF CHECK T03 uname PASS sysname=Linux release=6.2.0-cacheflex machine=riscv64 version="#7 @1798761600"
+@@CF CHECK T03 nanosleep_2ms PASS slept_ns=2598000
+@@CF CHECK T03 clock_monotonic PASS t0=1.173282000 t1=1.175944000
+@@CF CHECK T03 clock_realtime PASS r0=1 r1=1
+@@CF CHECK T03 itimer_sigalrm PASS alarms=3 after_ns=3652000
+@@CF KV T03 uptime="1.18 0.00"
+@@CF CHECK T03 null_load_sigsegv PASS sig=11 code=1 addr=0x0
+@@CF CHECK T03 kernel_va_load_sigsegv PASS sig=11 code=1 addr=0xffffffff80000000 (user/kernel protection)
+@@CF CHECK T03 text_store_sigsegv PASS sig=11 code=2
+@@CF CHECK T03 illegal_insn_sigill PASS sig=4 code=1
+@@CF CHECK T03 ebreak_sigtrap PASS sig=5 code=1
+@@CF CHECK T03 sret_from_user_sigill PASS sig=4 (S-mode instruction denied in U-mode)
+@@CF CHECK T03 satp_from_user_sigill PASS sig=4 (S-mode CSR denied in U-mode)
+@@CF CHECK T03 demand_paging PASS minflt_delta=64 pages=64
+@@CF CHECK T03 mprotect_ro_store_sigsegv PASS sig=11 code=2 addr_ok=1
+@@CF CHECK T03 munmap_load_sigsegv PASS sig=11 code=1
+@@CF CHECK T03 pipe_rw PASS bytes=9
+@@CF CHECK T03 brk PASS grew=1048576
+@@CF CHECK T03 proc_version PASS "Linux version 6.2.0-cacheflex (cacheflex@build-host-phase3) (riscv64-unknown-linux-gnu-gcc (g2ee5e430018) 12.2.0, GNU ld (GNU Binutils) 2.39) #7 @1798761600"
+@@CF CHECK T03 getpid PASS pid=22 ppid=1 uid=0
+@@CF CHECK T03 fork_cow_wait PASS pid=23 status=0x2a00
+@@CF CHECK T03 fork_exec_wait PASS pid=24 status=0x700
+@@CF CHECK T03 kill_sigterm PASS status=0xf
+[    1.314014] cf_lnx_sys[26]: unhandled signal 11 code 0x1 at 0x0000000000000000 in cf-tools[10000+68000]
+[    1.317128] CPU: 0 PID: 26 Comm: cf_lnx_sys Not tainted 6.2.0-cacheflex #7
+[    1.319296] Hardware name: ucb-bar,chipyard (DT)
+[    1.320652] epc : 0000000000011ce8 ra : 0000000000011ce6 sp : 0000003fffea8bb0
+[    1.322578]  gp : 000000000007b0d0 tp : 000000001e5597a0 t0 : 0000000000000000
+[    1.324492]  t1 : 000000000000000f t2 : 0000000000000000 s0 : 0000000000055000
+[    1.326402]  s1 : 0000000000055000 a0 : 0000000000000000 a1 : 0000000000000000
+[    1.328308]  a2 : 0000000000000000 a3 : 0000000000000000 a4 : 0000000000079b54
+[    1.330340]  a5 : 0000000000079b74 a6 : 000000000002246a a7 : 00000000000000dc
+[    1.332250]  s2 : 0000003fffea8f86 s3 : 0000000000055000 s4 : 00000000000103c8
+[    1.334304]  s5 : 0000000000000008 s6 : 00000000035ae828 s7 : 0000000000000000
+[    1.336342]  s8 : 0000000000000000 s9 : 00000000035b2280 s10: 0000000000000000
+[    1.338246]  s11: ffffffffffffffff t3 : 0000000000000000 t4 : 0000000000000000
+[    1.340294]  t5 : 0000000000000020 t6 : 0000000000000010
+[    1.341788] status: 0000000200004020 badaddr: 0000000000000000 cause: 000000000000000d
+@@CF CHECK T03 child_segv_killed PASS status=0xb
+@@CF CHECK T03 preemption PASS spins=188,216 child_nonvoluntary_switches=2,2 parent_before=10
+@@CF CHECK T03 sched_yield PASS ok
+@@CF RESULT T03 PASS checks=25 failed=0
+@@CF EXIT lnx_sys rc=0
+@@CF STAGE rvv_ctx uptime=1.38
+@@CF KV U50-LNX-05/rvv vlenb=64 procs=3 preempt_rounds=3 yield_rounds=12
+@@CF CHECK U50-LNX-05/rvv first_use_clean PASS vl=0 vtype=8000000000000000 vstart=0 vcsr=0
+@@CF CHECK U50-LNX-05/rvv fork_copies_state PASS parent_bad=0 child_bad=0 
+@@CF CHECK U50-LNX-05/rvv exec_drops_state PASS probe_status=0
+@@CF CHECK U50-LNX-05/rvv yield_switch PASS procs=3 rounds=36 bad=0 timeouts=0 abnormal_exits=0 voluntary=0 involuntary=165
+@@CF CHECK U50-LNX-05/rvv forced_preemption PASS procs=3 rounds=9 bad=0 timeouts=0 abnormal_exits=0 voluntary=0 involuntary=120
+@@CF CHECK U50-LNX-05/rvv signal_frame PASS rounds=3 bad=0 timeouts=0 
+@@CF CHECK U50-LNX-05/rvv signal_entry_dirty PASS handler_vstart=0 interrupted_state_bad=0 
+@@CF CHECK U50-LNX-05/rvv signal_entry_clean PASS handler_vstart=0 interrupted_state_bad=0 
+@@CF CHECK U50-LNX-05/rvv demand_paging_store PASS bytes=24576 bad_words=0 faults=6
+@@CF CHECK U50-LNX-05/rvv demand_paging_load PASS bytes=24576 bad_words=0
+@@CF CHECK U50-LNX-05/rvv kernel_vsave_vrestore_ran PASS vstate_save=+62 vstate_restore=+362
+@@CF RESULT U50-LNX-05/rvv PASS checks=11 failed=0
+@@CF EXIT rvv_ctx rc=0
+@@CF STAGE rvv_ops uptime=1.78
+@@CF CHECK LNX-T10 vlenb PASS vlenb=64 wrong_vlmax=0
+@@CF CHECK LNX-T10 numeric PASS ops=8 elements=1027 bad=0
+@@CF CHECK LNX-T10 mask PASS ops=2 elements=1027 bad=0
+@@CF CHECK LNX-T10 tail PASS ops=1 elements=1027 bad=0
+@@CF RESULT LNX-T10 PASS checks=4 failed=0
+@@CF EXIT rvv_ops rc=0
+@@CF STAGE kern_bl uptime=1.90
+@@CF KV U50-LNX-04/bl vlen=512 sizes=board
+@@CF CHECK U50-LNX-04/bl user_cycle_counter PASS rdcycle in user mode
+@@CF KV U50-LNX-04/bl input work=gemm_W6 elements=262144 sha256=e472e4a12777ac7575b8ee05d9b90c912d823f3ada92fdf878262dddcf0889cf
+@@CF KV U50-LNX-04/bl run work=gemm_W6 algo=RVV_BL pass=cold rc=0 alloc_ns=28000 run_ns=4722150000 core_cycles=236102576 pack_cycles=1272375 stage_cycles=1417861 nivcsw=36 minflt=68
+@@CF CHECK U50-LNX-04/bl gemm_W6/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF KV U50-LNX-04/bl run work=gemm_W6 algo=RVV_BL pass=warm rc=0 alloc_ns=22000 run_ns=4712148000 core_cycles=235602700 pack_cycles=1161612 stage_cycles=1365754 nivcsw=23 minflt=66
+@@CF CHECK U50-LNX-04/bl gemm_W6/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl gemm_W6/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=4093 failing=0 nan_inf=0 abs_err=1.962e-04 rel_err=4.684e-04 cold_equals_warm=1 sha256=9bb6454866ee689d9fcacec6d34b7e3191ba2d5eec9b77c364b080191ecfbad7
+@@CF HEX gemm_W6_RVV_BL 0 32f1 b4d3 b23e b21e ac90 3183 b63a a7bd b652 3447 252f acd4 2b83 32c4 30ff 3011 aec5 b19c 2c01 3056 ac81 b720 2ef7 2599 b1c1 b516 abde 9fd8 ab3c ad15 a6e3 2ae3
+@@CF KV U50-LNX-04/bl input work=gemm_W7 elements=462848 sha256=8e08f7a751725d571b8bbb0a207c231946694021360d54d79412643cc510fd63
+@@CF KV U50-LNX-04/bl run work=gemm_W7 algo=RVV_BL pass=cold rc=0 alloc_ns=22000 run_ns=3840298000 core_cycles=192010218 pack_cycles=3658485 stage_cycles=1533603 nivcsw=6
+@@CF CHECK U50-LNX-04/bl gemm_W7/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF KV U50-LNX-04/bl run work=gemm_W7 algo=RVV_BL pass=warm rc=0 alloc_ns=20000 run_ns=3842856000 core_cycles=192138471 pack_cycles=3684941 stage_cycles=1521708 nivcsw=7
+@@CF CHECK U50-LNX-04/bl gemm_W7/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl gemm_W7/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=4076 failing=0 nan_inf=0 abs_err=4.103e-04 rel_err=9.059e-04 cold_equals_warm=1 sha256=afc99afc9db79f3a216e6966397b97851cc288d78c420d196e9a83e9ce2362dd
+@@CF HEX gemm_W7_RVV_BL 0 b09a aeb8 9e96 b913 33c2 32a6 2e43 389d b25b acad 37c1 b47c ba9f 1bbf 3982 25be b40f bb4b 358d 2bf0 3212 31e9 2c9f 3316 b6a4 9d59 38ec b008 b476 b468 a673 2fe4
+@@CF KV U50-LNX-04/bl input work=gemm_W4 elements=983040 sha256=5e7045da6a9875534113d31eb5d780f2236244bffbf7916517f02a1f4bae5e92
+@@CF KV U50-LNX-04/bl run work=gemm_W4 algo=RVV_BL pass=cold rc=0 alloc_ns=20000 run_ns=5847060000 core_cycles=292347993 pack_cycles=7220335 stage_cycles=3460606 nivcsw=6
+@@CF CHECK U50-LNX-04/bl gemm_W4/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF KV U50-LNX-04/bl run work=gemm_W4 algo=RVV_BL pass=warm rc=0 alloc_ns=22000 run_ns=5848524000 core_cycles=292421409 pack_cycles=7245384 stage_cycles=3475846 nivcsw=6
+@@CF CHECK U50-LNX-04/bl gemm_W4/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl gemm_W4/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=4054 failing=0 nan_inf=0 abs_err=4.864e-04 rel_err=5.653e-04 cold_equals_warm=1 sha256=51e65a7c619e1948e0d22c6ccd2a48478dbabc513bac24ffe4aa1f95970e7437
+@@CF HEX gemm_W4_RVV_BL 0 989d b82a b825 3450 30a6 38c4 baab 3ab9 32a1 1605 af1c 289b b5d0 ae20 3c21 b5af b1aa 3a39 37e7 aabe bc74 2f97 b0a1 b8a8 b5bd 34c8 b5a2 9306 342f 323e 3427 a670
+@@CF KV U50-LNX-04/bl input work=gemm_W3 elements=4718592 sha256=4b4211921df464035f0ab3fb91ccda7c429c0c1e79f1f4956a7ba6f6e955e81d
+@@CF KV U50-LNX-04/bl run work=gemm_W3 algo=RVV_BL pass=cold rc=0 alloc_ns=22000 run_ns=20979836000 core_cycles=1048986987 pack_cycles=19257796 stage_cycles=25074445 nivcsw=11
+@@CF CHECK U50-LNX-04/bl gemm_W3/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF KV U50-LNX-04/bl run work=gemm_W3 algo=RVV_BL pass=warm rc=0 alloc_ns=20000 run_ns=20977822000 core_cycles=1048886283 pack_cycles=19143625 stage_cycles=25064413 nivcsw=10
+@@CF CHECK U50-LNX-04/bl gemm_W3/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl gemm_W3/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=4065 failing=0 nan_inf=0 abs_err=9.758e-04 rel_err=1.531e-03 cold_equals_warm=1 sha256=43cb246fa9a9d3fa8fb71ec08479dabcc898e4f57242c17b6746c07478830e1e
+@@CF HEX gemm_W3_RVV_BL 0 bdfc bd94 bdf5 3c0a bc1f af1a 4174 b520 3654 a96a be96 39ed bbcd b64a 3c4f bd92 bc4a 3a4e 3075 38b1 b21d bb21 b9ca ad2f b787 bb0c b4e5 b658 2c6e 3459 b136 2baf
+@@CF KV U50-LNX-04/bl input work=gemm_W2 elements=17825792 sha256=38389009f09d3261396a743923fe0fc42b142590b7a2fa9ffb07c5796d9835da
+@@CF KV U50-LNX-04/bl run work=gemm_W2 algo=RVV_BL pass=cold rc=0 alloc_ns=24000 run_ns=83990024000 core_cycles=4199496368 pack_cycles=77136777 stage_cycles=101947917 nivcsw=43 minflt=200
+@@CF CHECK U50-LNX-04/bl gemm_W2/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF KV U50-LNX-04/bl run work=gemm_W2 algo=RVV_BL pass=warm rc=0 alloc_ns=20000 run_ns=83996792000 core_cycles=4199834906 pack_cycles=77189338 stage_cycles=101890636 nivcsw=44 minflt=200
+@@CF CHECK U50-LNX-04/bl gemm_W2/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl gemm_W2/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=4081 failing=0 nan_inf=0 abs_err=1.276e-03 rel_err=3.128e-03 cold_equals_warm=1 sha256=bb15f1b6179fb1438643d4aebd2e91e4a794c2a1607a6509d5a5a14cb5ebd5d6
+@@CF HEX gemm_W2_RVV_BL 0 bcf4 b816 b522 3cc4 34d6 b9f2 b97c bbd8 bcce 398b 4055 38ab b20d 3ad2 2cda 3cdc 3cd5 3b7e bb4a c0c0 383f 3857 b566 ae5b 396e b33d b2f8 bb79 3c79 a8b0 b198 b174
+@@CF KV U50-LNX-04/bl input work=gemm_W1 elements=45613056 sha256=e821b65d9e9d50e1a78ed60e1cfb2b983aa1a3ae32ba35673910dab061ec55a6
+@@CF KV U50-LNX-04/bl run work=gemm_W1 algo=RVV_BL pass=cold rc=0 alloc_ns=20000 run_ns=116020236000 core_cycles=5801007039 pack_cycles=108375043 stage_cycles=276517052 nivcsw=60 minflt=136
+@@CF CHECK U50-LNX-04/bl gemm_W1/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF KV U50-LNX-04/bl run work=gemm_W1 algo=RVV_BL pass=warm rc=0 alloc_ns=20000 run_ns=116055670000 core_cycles=5802766488 pack_cycles=108569579 stage_cycles=276521755 nivcsw=59 minflt=136
+@@CF CHECK U50-LNX-04/bl gemm_W1/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl gemm_W1/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=4085 failing=0 nan_inf=0 abs_err=1.653e-03 rel_err=1.433e-03 cold_equals_warm=1 sha256=da1a6e7d4fa715ef966d99816c88be3433f0c64f2bb6c6ce3e001dd679771500
+@@CF HEX gemm_W1_RVV_BL 0 30d9 b372 3119 bca1 c0c8 3c14 341f 3f50 3ba3 b694 39dd 3cae b6e5 3aa0 3e78 4004 ba9a 3661 3feb 3df6 b3fc b56d 3236 3f9d 373f be93 39ce 3e04 3b8e 38f1 4073 2d0d
+@@CF KV U50-LNX-04/bl input work=gemm_W5 elements=8388608 sha256=60dc8fc04c78139958faaae06243a3e7aa30b8a28ea01eb9bc01578675ef64a2
+@@CF KV U50-LNX-04/bl run work=gemm_W5 algo=RVV_BL pass=cold rc=0 alloc_ns=20000 run_ns=164653804000 core_cycles=8232672332 pack_cycles=154032080 stage_cycles=25024585 nivcsw=83
+@@CF CHECK U50-LNX-04/bl gemm_W5/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF KV U50-LNX-04/bl run work=gemm_W5 algo=RVV_BL pass=warm rc=0 alloc_ns=22000 run_ns=164629830000 core_cycles=8231487003 pack_cycles=154035627 stage_cycles=25079848 nivcsw=83
+@@CF CHECK U50-LNX-04/bl gemm_W5/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl gemm_W5/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=4093 failing=0 nan_inf=0 abs_err=9.712e-04 rel_err=2.011e-03 cold_equals_warm=1 sha256=24ae7555d5cd24b83790d32c728b27acde66341be5b909c85d4a2dd07386f88d
+@@CF HEX gemm_W5_RVV_BL 0 b3b7 bff3 3a19 3afd 3a30 3db5 b3b4 b6b9 bca1 3793 bb1f 37a5 b5b8 2e09 30b4 b98b bd47 be88 bc41 3c3b bcee b39d 2fca b9bf 3c52 3d7e b67b b4ae b890 b597 379b b6d7
+@@CF KV U50-LNX-04/bl input work=attn_A256H2 elements=196608 sha256=f1e0db28228aa31a7408b31f98ee20711bb2af56afa0a0b6a66eba97c5acb673
+@@CF KV U50-LNX-04/bl run work=attn_A256H2 algo=RVV_BL pass=cold rc=0 alloc_ns=22000 run_ns=720890000 core_cycles=36038991 pack_cycles=3573654 stage_cycles=658872
+@@CF CHECK U50-LNX-04/bl attn_A256H2/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF KV U50-LNX-04/bl run work=attn_A256H2 algo=RVV_BL pass=warm rc=0 alloc_ns=22000 run_ns=721586000 core_cycles=36061059 pack_cycles=3577339 stage_cycles=673876 nivcsw=1
+@@CF CHECK U50-LNX-04/bl attn_A256H2/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl attn_A256H2/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=2048 failing=0 nan_inf=0 abs_err=2.171e-05 rel_err=7.209e-02 cold_equals_warm=1 sha256=5e03b66e5c16152eb5814ff5ff0eb899c5ba338a30970aa9d549a2e683af064b
+@@CF HEX attn_A256H2_RVV_BL 0 9d07 1c05 a077 21b1 a01e a707 2145 2155 a976 a492 1f6d a5bf a0c0 267b 1dd1 a0d1 9746 232f 9f26 a428 9e72 1c57 20c6 a432 aa94 2048 22d9 a4a9 a0f9 28d5 1c99 2354
+@@CF KV U50-LNX-04/bl input work=attn_A256H2_fused elements=196608 sha256=f1e0db28228aa31a7408b31f98ee20711bb2af56afa0a0b6a66eba97c5acb673
+@@CF KV U50-LNX-04/bl run work=attn_A256H2_fused algo=RVV_BL pass=cold rc=0 alloc_ns=20000 run_ns=738222000 core_cycles=36906334 pack_cycles=1433885
+@@CF CHECK U50-LNX-04/bl attn_A256H2_fused/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF KV U50-LNX-04/bl run work=attn_A256H2_fused algo=RVV_BL pass=warm rc=0 alloc_ns=20000 run_ns=739646000 core_cycles=36978402 pack_cycles=1436729 nivcsw=1
+@@CF CHECK U50-LNX-04/bl attn_A256H2_fused/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl attn_A256H2_fused/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=2048 failing=0 nan_inf=0 abs_err=2.066e-05 rel_err=6.945e-02 cold_equals_warm=1 sha256=cb436a230f1682cf603df1672e420a01ee4e182ec2fac1c0a7f1ca230645613e
+@@CF HEX attn_A256H2_fused_RVV_BL 0 9d05 1c07 a078 21b1 a01f a707 2143 2154 a976 a492 1f70 a5be a0c0 267b 1dd0 a0d0 974d 232f 9f26 a428 9e72 1c58 20c6 a432 aa94 2047 22d7 a4a9 a0f9 28d5 1c9c 2354
+@@CF KV U50-LNX-04/bl input work=attn_A2048_fused elements=393216 sha256=1dd817aeee770dceeef5cc89894b2fdb6cc7c6866a21c18bb7305f01dbf7ff32
+@@CF KV U50-LNX-04/bl run work=attn_A2048_fused algo=RVV_BL pass=cold rc=0 alloc_ns=20000 run_ns=12835912000 core_cycles=641790853 pack_cycles=2978098 nivcsw=6
+@@CF CHECK U50-LNX-04/bl attn_A2048_fused/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF KV U50-LNX-04/bl run work=attn_A2048_fused algo=RVV_BL pass=warm rc=0 alloc_ns=20000 run_ns=12838102000 core_cycles=641900398 pack_cycles=2930772 nivcsw=8
+@@CF CHECK U50-LNX-04/bl attn_A2048_fused/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl attn_A2048_fused/RVV_BL/oracle PASS policy=fp32_widening_or_small_k checked=1024 failing=0 nan_inf=0 abs_err=6.633e-06 rel_err=2.512e-02 cold_equals_warm=1 sha256=3c877d6fd4b2ad310180d1f4fcdf0807bee18dbbc3ec4ea4ce2f5db054218c8d
+@@CF HEX attn_A2048_fused_RVV_BL 0 1e40 9b0a 9828 1e0b 2087 1185 a334 94a9 9af1 1f95 9b89 2127 a215 953b 12fa 1df4 194b 1d7f 1920 9975 160f 9ec1 9e17 1882 213b 9ab1 206b 9d60 97db 9e53 9e17 93ad
+@@CF RESULT U50-LNX-04/bl PASS checks=31 failed=0
+@@CF EXIT kern_bl rc=0
+@@CF STAGE kern_bl_negative uptime=1569.35
+@@CF KV U50-LNX-04/bl vlen=512 sizes=rtl
+@@CF CHECK U50-LNX-04/bl user_cycle_counter PASS rdcycle in user mode
+@@CF KV U50-LNX-04/bl input work=gemm_16x80x64 elements=6144 sha256=42d857bd0c91d346801946d4bfde74fef6511b1fa08ca6384cd938bb4b95d8b1
+@@CF KV U50-LNX-04/bl run work=gemm_16x80x64 algo=RVV_BL pass=cold rc=0 alloc_ns=26000 run_ns=3526000 core_cycles=172297 pack_cycles=6459 stage_cycles=73648 nivcsw=1 minflt=6
+@@CF CHECK U50-LNX-04/bl gemm_16x80x64/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF KV U50-LNX-04/bl run work=gemm_16x80x64 algo=RVV_BL pass=warm rc=0 alloc_ns=22000 run_ns=2730000 core_cycles=133555 pack_cycles=6348 stage_cycles=34613
+@@CF CHECK U50-LNX-04/bl gemm_16x80x64/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl gemm_16x80x64/RVV_BL/oracle FAIL policy=fp32_widening_or_small_k checked=1280 failing=1 nan_inf=0 abs_err=1.294e-01 rel_err=1.000e+00 cold_equals_warm=1 sha256=70d5f446d67b2b2d5a02727b89f875991d93274350eed0536595f2b2b8e430db
+@@CF HEX gemm_16x80x64_RVV_BL 0 b424 ad1b a7cf 3074 2f6d 9b28 b095 34a8 31d6 b379 32d7 2b77 301b b304 3190 329e 2ec6 aff4 2e18 3097 aa54 acd0 24d3 3043 2b64 2312 a909 3196 341d 31f2 b619 8220
+@@CF KV U50-LNX-04/bl input work=attn_80x1x16 elements=3840 sha256=e9f799bd7414285e1251c7b8af9f0304c333108b608f1486d1b4d6fa526ddb46
+@@CF KV U50-LNX-04/bl run work=attn_80x1x16 algo=RVV_BL pass=cold rc=0 alloc_ns=22000 run_ns=11218000 core_cycles=556096 pack_cycles=51244 stage_cycles=42513 nivcsw=1 minflt=3
+@@CF CHECK U50-LNX-04/bl attn_80x1x16/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF KV U50-LNX-04/bl run work=attn_80x1x16 algo=RVV_BL pass=warm rc=0 alloc_ns=22000 run_ns=10454000 core_cycles=518927 pack_cycles=63538 stage_cycles=10145
+@@CF CHECK U50-LNX-04/bl attn_80x1x16/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl attn_80x1x16/RVV_BL/oracle FAIL policy=fp32_widening_or_small_k checked=144 failing=1 nan_inf=0 abs_err=3.126e-02 rel_err=9.990e-01 cold_equals_warm=1 sha256=c8de412cf98e3f9d14c9cbe495fce4aafcb0950e713e0ca22ade0322dfda5dcb
+@@CF HEX attn_80x1x16_RVV_BL 0 2c01 2672 a573 a1c0 2824 ac06 1d9f aa08 245e 92f5 9e5b 22ad 2b47 24fd 27db 9979 287b 2602 a554 a16a 2885 abb9 1f78 aabd 24f1 1a48 983b 241e 2af9 2491 26e2 9654
+@@CF KV U50-LNX-04/bl input work=attn_80x1x16_fused elements=3840 sha256=e9f799bd7414285e1251c7b8af9f0304c333108b608f1486d1b4d6fa526ddb46
+@@CF KV U50-LNX-04/bl run work=attn_80x1x16_fused algo=RVV_BL pass=cold rc=0 alloc_ns=22000 run_ns=14218000 core_cycles=707602 pack_cycles=37711 minflt=6
+@@CF CHECK U50-LNX-04/bl attn_80x1x16_fused/RVV_BL/cold PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF KV U50-LNX-04/bl run work=attn_80x1x16_fused algo=RVV_BL pass=warm rc=0 alloc_ns=20000 run_ns=13364000 core_cycles=665381 pack_cycles=39076
+@@CF CHECK U50-LNX-04/bl attn_80x1x16_fused/RVV_BL/warm PASS rc=0 release=0 ways=0 held=0xffffffff left=0xffffffff written_slots=0 alloc=+0 spm_trap=+0
+@@CF CHECK U50-LNX-04/bl attn_80x1x16_fused/RVV_BL/oracle FAIL policy=fp32_widening_or_small_k checked=144 failing=1 nan_inf=0 abs_err=3.126e-02 rel_err=9.990e-01 cold_equals_warm=1 sha256=737737126fdeaa7cb5c6dc62b15b5d0f6538891d772fc5677c52d989b85fad97
+@@CF HEX attn_80x1x16_fused_RVV_BL 0 2c01 2671 a573 a1bf 2824 ac06 1da3 aa08 245e 92f6 9e5a 22ac 2b47 24fc 27db 9979 287b 2602 a554 a16a 2885 abb9 1f76 aabd 24f1 1a47 9837 241e 2af9 2492 26e3 964b
+@@CF RESULT U50-LNX-04/bl FAIL checks=10 failed=3
+@@CF EXIT kern_bl_negative rc=1
+@@CF STAGE uapi uptime=1569.88
+@@CF BEGIN T16 pid=41 uid=0
+@@CF CHECK T16 no_driver_notsup PASS cf_query_caps=-95 (CF_ERR_NOTSUP)
+[ 1569.973962] cacheflex: loading out-of-tree module taints kernel.
+[ 1570.023946] cacheflex: /dev/cacheflex UAPI 1.0 backend=none ways=8 x 65536 B spm_way_mask=0xfe quota_ways=4
+[ 1570.026762] cacheflex: CacheFlex hardware absent (no sz330,cacheflex device-tree node (normal-L2 SoC)): every ioctl except QUERY_CAPS fails closed with EOPNOTSUPP
+@@CF CHECK T16 insmod PASS finit_module(/lib/modules/cacheflex.ko)=0
+@@CF CHECK T16 dev_node PASS mode=0666
+@@CF KV T16 /sys/class/misc/cacheflex/features uapi_version=0x00010000 backend=none hw_present=0 hw_reason="no sz330,cacheflex device-tree node (normal-L2 SoC)" boot_mode=linux_bl caps_flags=0x11 hardware_profile_id=0x0109 vlen_bits=512 l2_ways=8 way_bytes=65536 min_normal_ways=1 spm_way_mask=0xfe quota_ways=4 linux_label=LINUX_RVV
+@@CF CHECK T16 backend_none PASS fail-closed backend on hardware without CacheFlex
+@@CF KV T16 caps abi_version=0x00010000 spm_isa_version=0x0 hardware_profile_id=0x0109 vlen_bits=512 max_l2_ways=8 active_spm_ways=0 spm_slot_bytes=0 flags=0x11
+@@CF CHECK T16 query_caps PASS rc=0: no CF_CAP_SPM / CF_CAP_RVV, BL profile, vlen_bits = 8 x kernel hw_vlenb (64)
+@@CF CHECK T16 lib_query_caps PASS cf_query_caps=0
+@@CF CHECK T16 fail_closed_eopnotsupp PASS version=0x00010000 QUERY_CAPS=0 ALLOC=-95 COPY_IN=-95 COPY_OUT=-95 FENCE=-95 RELEASE=-95 STATUS=-95 (expect -95)
+@@CF CHECK T16 eproto_major2 PASS version=0x00020000 QUERY_CAPS=-71 ALLOC=-71 COPY_IN=-71 COPY_OUT=-71 FENCE=-71 RELEASE=-71 STATUS=-71 (expect -71)
+@@CF CHECK T16 eproto_minor_newer PASS version=0x00010001 QUERY_CAPS=-71 ALLOC=-71 COPY_IN=-71 COPY_OUT=-71 FENCE=-71 RELEASE=-71 STATUS=-71 (expect -71)
+@@CF CHECK T16 eproto_zero PASS version=0x00000000 QUERY_CAPS=-71 ALLOC=-71 COPY_IN=-71 COPY_OUT=-71 FENCE=-71 RELEASE=-71 STATUS=-71 (expect -71)
+@@CF CHECK T16 unknown_cmd_enotty PASS nr 8 -> -25
+@@CF CHECK T16 wrong_size_enotty PASS QUERY_CAPS with a 64 B size -> -25
+@@CF CHECK T16 null_arg_efault PASS QUERY_CAPS(NULL) -> -14
+@@CF CHECK T16 order_unreadable_version_efault PASS all seven on NULL and on an unmapped page -> EFAULT
+@@CF CHECK T16 order_bad_version_before_payload PASS major 2 in the last word before an unmapped page -> EPROTO
+@@CF CHECK T16 order_no_hw_before_payload PASS version 1.0 in the last word before an unmapped page -> EOPNOTSUPP, QUERY_CAPS -> EFAULT
+@@CF CHECK T16 query_caps_copy_out_efault PASS request on a read-only page -> -14
+@@CF CHECK T16 order_inherited_fd_first PASS inherited fd with a good, NULL, unmapped or major-2 request, and an unknown command -> EPERM (status=0x0)
+@@CF CHECK T16 lib_alloc_notsup PASS cf_spm_alloc=-95 handle=0
+@@CF CHECK T16 lib_copy_notsup PASS cf_spm_copy_in=-95
+@@CF CHECK T16 lib_vector_notsup PASS cf_spm_load_vector=-95
+@@CF CHECK T16 lib_gemm_rvv_cf_notsup PASS cf_gemm_fp16(RVV_CF)=-95
+@@CF CHECK T16 lib_gemm_scalar PASS cf_gemm_fp16(scalar)=0 C=3c00
+@@CF CHECK T16 lib_fd_cloexec PASS F_GETFD=0x1
+@@CF CHECK T16 fork_inherited_fd_eperm PASS child: inherited fd -> EPERM, own description -> OK (status=0x0)
+@@CF KV T16 unprivileged uid=1000 open=1 query=0 no_hw_all_commands=1 finit_module=-1 delete_module=-1
+@@CF CHECK T16 unprivileged_user PASS uid 1000 may query, gets EOPNOTSUPP for the other six, EPERM for module load/unload (status=0x0)
+@@CF CHECK T16 umode_spm_insns_sigill PASS spm_config, spm_allocate, spm_deallocate in user mode: 3 of 3 raise SIGILL, rd unchanged
+@@CF CHECK T16 umode_spm_csrs_sigill PASS read and write of CSRs 0x5c0..0x5c4 in user mode: 10 of 10 raise SIGILL, rd unchanged
+@@CF KV T16 /sys/class/misc/cacheflex/counters alloc=0 release=0 release_preserve=0 bridges=0 spills=0 exec_release=0 close_release=0 spm_trap=0 spm_ops=0 eproto=28 eperm=30 enotsup=20 einval=0 ebadf=0 efault=17 enospc=0 eio=0
+@@CF CHECK T16 counters PASS eproto=28 enotsup=20 eperm=30 efault=17 alloc=0
+@@CF CHECK T16 zero_spm_ops PASS kernel spm_ops=0 ctx_save=0
+@@CF CHECK T16 rmmod_busy PASS delete_module with open fds -> -11
+[ 1570.229524] cacheflex: /dev/cacheflex unloaded (alloc=0 release=0)
+@@CF CHECK T16 rmmod PASS delete_module=0
+@@CF RESULT T16 PASS checks=32 failed=0
+@@CF BEGIN DIAG_SWMODEL
+[ 1570.297858] cacheflex: /dev/cacheflex UAPI 1.0 backend=swmodel ways=8 x 65536 B spm_way_mask=0xfe quota_ways=4
+[ 1570.300770] cacheflex: DIAGNOSTIC software SPM model (swmodel=1, hardware absent: no sz330,cacheflex device-tree node (normal-L2 SoC)): not CacheFlex hardware, never qualification evidence
+@@CF CHECK DIAG_SWMODEL insmod_swmodel PASS finit_module(swmodel=1 quota_ways=4)=0
+@@CF KV DIAG_SWMODEL /sys/class/misc/cacheflex/features uapi_version=0x00010000 backend=swmodel(DIAGNOSTIC) hw_present=0 hw_reason="no sz330,cacheflex device-tree node (normal-L2 SoC)" boot_mode=linux_bl caps_flags=0x11 hardware_profile_id=0x0109 vlen_bits=512 l2_ways=8 way_bytes=65536 min_normal_ways=1 spm_way_mask=0xfe quota_ways=4 linux_label=LINUX_RVV
+@@CF CHECK DIAG_SWMODEL caps_never_claim_spm PASS flags=0x11
+@@CF CHECK DIAG_SWMODEL alloc PASS rc=0 handle=0x100000001 window=[0x10000,0x12000)
+@@CF CHECK DIAG_SWMODEL copy_round_trip PASS in=0 out=0
+@@CF CHECK DIAG_SWMODEL spm_off_align_einval PASS spm_off=32 -> -22
+@@CF CHECK DIAG_SWMODEL user_align_einval PASS user_addr%64=8 -> -22
+@@CF CHECK DIAG_SWMODEL size_einval PASS bytes=100 -> -22
+@@CF CHECK DIAG_SWMODEL window_einval PASS [8128, 8256) past an 8192 B window -> -22
+@@CF CHECK DIAG_SWMODEL offset_overflow_einval PASS -> -22
+@@CF CHECK DIAG_SWMODEL alloc_flags_einval PASS flags=1 -> -22
+@@CF CHECK DIAG_SWMODEL reserved_einval PASS reserved[1]=5 -> -22
+@@CF CHECK DIAG_SWMODEL order_payload_last PASS unreadable payload -> EFAULT with version 1.0, EPROTO with major 2
+@@CF CHECK DIAG_SWMODEL unprivileged_owner_alloc_release PASS uid 1000 on its own fd (status=0x0)
+@@CF CHECK DIAG_SWMODEL copy_out_ro_page_efault_no_torn_write PASS rc=-14 first-page bytes untouched=1
+@@CF CHECK DIAG_SWMODEL copy_in_unmapped_efault_spm_unchanged PASS rc=-14 spm intact=1
+@@CF CHECK DIAG_SWMODEL kernel_va_efault PASS -> -14
+@@CF CHECK DIAG_SWMODEL other_description_ebadf PASS -> -9
+@@CF CHECK DIAG_SWMODEL wrong_generation_ebadf PASS -> -9
+@@CF CHECK DIAG_SWMODEL status PASS rc=0 active_ways=0x2 bridge_count=384
+@@CF CHECK DIAG_SWMODEL release_flags_einval PASS flags=2 -> -22
+@@CF CHECK DIAG_SWMODEL stale_handle_ebadf PASS release(preserve)=0 then copy=-9
+@@CF CHECK DIAG_SWMODEL reuse_wiped_new_generation PASS same slot, new generation, zero data (no stale leak) old=0x100000001 new=0x300000001
+@@CF CHECK DIAG_SWMODEL quota_enospc PASS 5 ways -> -28
+@@CF CHECK DIAG_SWMODEL quota_full_enospc PASS 4 ways=0 then 1 more=-28
+@@CF KV DIAG_SWMODEL child alloc3=0 alloc_more=-28 inherited_status=-1 inherited_release=-1
+@@CF CHECK DIAG_SWMODEL two_processes_no_overcommit_fork_eperm PASS second process gets the other 3 ways, then ENOSPC; inherited fd -> EPERM (status=0x0)
+@@CF KV DIAG_SWMODEL /sys/class/misc/cacheflex/ways spm_way_mask=0xfe used_way_mask=0x1e live_handles=1
+@@CF CHECK DIAG_SWMODEL close_release PASS close_release 1 -> 2 used_way_mask=0
+@@CF KV DIAG_SWMODEL exec_probe old_handle_status=-9 alloc_count=0
+@@CF CHECK DIAG_SWMODEL exec_release PASS after exec the old handle is EBADF and the description holds none (status=0x0 exec_release 0 -> 1)
+@@CF KV DIAG_SWMODEL /sys/class/misc/cacheflex/counters alloc=6 release=6 release_preserve=1 bridges=385 spills=1 exec_release=1 close_release=2 spm_trap=0 spm_ops=0 eproto=7 eperm=2 enotsup=0 einval=8 ebadf=4 efault=10 enospc=3 eio=0
+@@CF CHECK DIAG_SWMODEL spill_counted PASS release_preserve=1 spills=1
+@@CF CHECK DIAG_SWMODEL kernel_zero_spm_ops PASS software model: the kernel executed spm_ops=0
+[ 1570.565368] cacheflex: /dev/cacheflex unloaded (alloc=6 release=6)
+@@CF CHECK DIAG_SWMODEL rmmod PASS delete_module=0
+@@CF RESULT DIAG_SWMODEL PASS checks=30 failed=0
+@@CF EXIT uapi rc=0
+@@CF STAGE counters uptime=1570.55
+@@CF KCOUNTER spm_ops=0
+@@CF KCOUNTER ctx_save=0
+@@CF KCOUNTER ctx_restore=0
+@@CF KCOUNTER spill=0
+@@CF KCOUNTER fill=0
+@@CF KCOUNTER spm_trap=0
+@@CF KCOUNTER exec_flush=16
+@@CF KCOUNTER fork_copy=47
+@@CF KCOUNTER task_release=33
+@@CF KCOUNTER vstate_first_use=5
+@@CF KCOUNTER vstate_save=578
+@@CF KCOUNTER vstate_restore=1442
+@@CF KCOUNTER vstate_sig_save=5
+@@CF KCOUNTER vstate_sig_restore=5
+@@CF BEGIN interrupts
+           CPU0       
+  1:          0  SiFive PLIC   1 Edge      54000000.serial
+  5:    1570464  RISC-V INTC   5 Edge      riscv-timer
+@@CF END interrupts
+@@CF STAGE done uptime=1570.62
+@@CF DONE
+@@CF STAGE poweroff uptime=1570.63
+@@CF POWEROFF
+[ 1570.692658] reboot: Power down

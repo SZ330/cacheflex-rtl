@@ -13,7 +13,10 @@ that every test passed.
 | `2026-12-30/20261230T060000Z-u50-soc-r7/SUMMARY.md` | what the receipts of that run do not say: a stopped first attempt, READY marks that were too early, the unrecorded source commit of one kernel, and which evidence is only in scripts and logs |
 | `2026-12-30/20261230T060000Z-u50-soc-r7/build_order.json` | when each of its builds started and ended, and which overlapped |
 | `2026-12-30/20261230T100300Z-u50-bundle-r14/INDEX.json` | index of the deployment bundle `u50-linux-20261230-r14`: those six `.xclbin` files, the LINUX_RVV guest of r13, the bare-metal images, the board programs; SHA-256 per file |
-| `2026-12-30/20261230T100300Z-u50-board-r15/u50-board/<test>` | the on-card tests of that bundle: BLOCKED, nothing of it has run on a card yet |
+| `u50-r7-oncard/` | **real Alveo U50 on-card runs of that bundle** on `u50-board-host.local`, as collected: session `20261230T082400Z-u50-r7-vlen128-256`, with its VLEN 128 and 256 subset (42 PASS, 0 FAIL), and session `20261230T142900Z-u50-r7-vlen512-and-all6` (50 PASS, 1 FAIL); see "On-card runs of the r7 kernels".  `SUMMARY.json` has the counts, and the status and SHA-256 of every receipt in the two rows below; `u50-r7-oncard-artifacts.json` says where the files are that the receipts name |
+| `2026-12-30/20261230T142900Z-u50-preflight-r6/u50-board-preflight/<test>` | the preflight U50-B01..B08 from the second session: 8 PASS |
+| `2026-12-30/20261230T142900Z-u50-board-r16/u50-board/<test>` | the on-card tests from both sessions: U50-V09b PASS, U50-LNX-05 FAIL, 65 BLOCKED (not run, or not on every profile they apply to) |
+| `2026-12-30/20261230T100300Z-u50-board-r15/u50-board/<test>` | the on-card tests of that bundle before it ran on the card: BLOCKED; superseded by `u50-board-r16` |
 | `2026-12-25/20261225T180000Z-u50-soc-r6/<profile>/BUILD-06`, `BUILD-07a` | the run before it, Ocelot `feb6947c`: Vivado synthesis, and placement and routing, of shell and SoC out of context |
 | `2026-12-25/20261225T180000Z-u50-soc-r6/<profile>/BUILD-07b` | `v++ --link` into `xilinx_u50_gen3x16_xdma_5_202210_1` and its sign-off inside the shell |
 | `2026-12-25/20261225T180000Z-u50-soc-r6/link_cattrip.json` | what drives pin J18 (`HBM_CATTRIP_LS`) in each linked design; the first, diagnostic record |
@@ -37,6 +40,30 @@ that every test passed.
 | `2026-12-29/20261229T110200Z-u50-bundle-r9/`, `2026-12-29/20261229T110200Z-u50-board-r10/` | the same for the bundle `u50-linux-20261229-r9`; superseded: same guest and `.xclbin` files; its test plan and README did not say yet that user programs with RVV can stop this guest, and its bare-metal images carry an older commit |
 | `2026-12-28/20261229T002100Z-u50-bundle-r8/`, `2026-12-29/20261229T002100Z-u50-board-r9/` | the same for the bundle `u50-linux-20261228-r8`; superseded: same kernel, firmware and driver, but its test plan is older than the owner's answers in `contracts/decision_log.md` R14, and its guest runs W1 to W5 at reduced sizes |
 | `2026-12-28/20261228T163000Z-u50-bundle-r7/`, `2026-12-28/20261228T163000Z-u50-board-r8/` | the same for the bundle `u50-linux-20261228-r7`; superseded: its guest kernel still has the stall in `cf_vsave`/`cf_vrestore` ([README](u50-linux-rvv/README.md)), do not run it on a card |
+
+## On-card runs of the r7 kernels (2026-12-30, bundle `u50-linux-20261230-r14`)
+
+`fpga/u50/scripts/archive_r7_oncard.py` makes the preflight and board receipts and `SUMMARY.json` from the two archived sessions.  A row of
+the matrix is PASS only when the test passed on every profile it applies to.
+
+| Test | VLEN 128, 256 (BL, CF) | VLEN 512 (BL, CF) | Receipt |
+|---|---|---|---|
+| U50-B01..B08 | PASS, once per session, on BL 128 | - | PASS |
+| U50-V09b | 4/4 PASS | does not apply | PASS |
+| U50-S01 (CF only) | 2/2 PASS | 1/1 PASS | BLOCKED: no `.xclbin` of VLEN 1024 and 2048 |
+| U50-LNX-01, 02, 03, LNX-T13, T14 | 4/4 PASS | 2/2 PASS | BLOCKED: the same |
+| U50-LNX-04 | 4/4 PASS, in session `vlen128-256` only | not run | BLOCKED: VLEN 512 not run, and the same |
+| U50-LNX-05 | 4/4 PASS | BL PASS, CF **FAIL** | FAIL |
+
+* **U50-LNX-05 on CF 512 stays FAIL, as the session recorded it.**  The session found a check `gemm_16x80x64/RVV_BL/cold65` without a verdict.
+  That is a damaged line of the console ring buffer (`cold65 pack_cycles=...`, line 205 of
+  `U50CacheFlexVLEN512/U50-LNX-05/01/console.txt`), not a wrong result: the next line is the whole check, `cold PASS`, and the
+  program ends with `@@CF RESULT U50-LNX-04/bl PASS checks=10 failed=0`.  The host tools of this bundle are older than the console
+  fix of TASK-82.  No run on the card has shown yet that this fix prevents the damage, so the test has to run again.
+* VLEN 1024 and 2048 have no `.xclbin`: in `20261224T132052Z-u50-soc-r5` they needed 841,158 (BL) and 850,604 (CF) LUTs of the 704,000 of the
+  base_5 region, and 1,820,007 and 1,827,354 LUTs of the 871,680 of the device.  `u50-soc-r7` did not build them again.
+* U50-B06: `u50-load` of this bundle does not read power and temperature.  The receipt has those of U50-B04 of the same session, three
+  seconds earlier, and says so in `config.board.telemetry_source`.
 
 ## Kernels linked into the platform (Vitis 2025.1, `xcu50-fsvh2104-2-e`, stated clock 50 MHz)
 
@@ -105,14 +132,15 @@ The `.xo` and `.xclbin` files of `20261225T180000Z-u50-soc-r6` are the exception
 The on-card receipts of `u50-g5-oncard-128-256/` and `u50-g5-oncard-all6/` name their files by the paths of the board host.
 [u50-g5-oncard-artifacts.json](u50-g5-oncard-artifacts.json) gives, for every SHA-256 in them, the file in this tree or below that
 directory which has it (`fpga/u50/scripts/locate_oncard_artifacts.py` writes it, and fails if one is missing).
+[u50-r7-oncard-artifacts.json](u50-r7-oncard-artifacts.json) does the same for `u50-r7-oncard/`.
 
-Those `receipt.json` files are the raw output of `u50-run`, one for each run.  They are not gate receipts:
+The `receipt.json` files of the two `u50-g5-oncard-*` directories are the raw output of `u50-run`, one for each run.  They are not gate receipts:
 
 * `validate_receipt` rejects every one that says PASS, because of the board host's paths and because `config.spm_ways` is missing.
 * "PASS" in the tables below is the verdict of `board_session.py` on a test, or, for the nine Linux boots, a reading of the console.
   The receipts of those nine boots say BLOCKED: `u50-run` had no host oracle for them.
 * 81 raw receipts say FAIL.  All are of tests that provoke it (HOST-T02, T05, T08, T09, T10, U50-C04, U50-P06, U50-S14), which passed.
-* The readiness matrix counts none of these runs.  Its board rows stay BLOCKED until a session with a present bundle is published.
+* The readiness matrix counts none of these runs.  Its board rows are from the sessions of the present bundle, `u50-r7-oncard/`.
 
 ## On-card Alveo U50 results (2026-12-27, `u50-board-host.local`)
 
@@ -191,8 +219,9 @@ U50-LNX-01, U50-LNX-02 and U50-S01, guest Linux with RVV (U50-LNX-04 and -05) fo
 
 ### Guest Linux with RVV: bundle `u50-linux-20261230-r14`
 
-The same steps with this bundle.  Its `.xclbin` files are new, so no signed form of U50-B03 covers them: a person fills in a new one
-(`board_session.py attest`) first, and `board_session.py` loads nothing without it.  On the board host, in the unpacked bundle:
+The same steps with this bundle.  `board_session.py` loads nothing without a form of U50-B03 that covers the `.xclbin` files.  The form of
+2026-12-30 (`OcelotReference128/U50-B03/attestation.json` of the second session in `u50-r7-oncard/`) covers these six, on that card; for
+another card or other files a person fills in a new one (`board_session.py attest`).  On the board host, in the unpacked bundle:
 
 ```sh
 python3 board_session.py check

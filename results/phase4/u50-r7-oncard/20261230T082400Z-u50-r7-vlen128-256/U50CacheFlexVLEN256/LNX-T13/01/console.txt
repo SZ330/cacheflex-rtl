@@ -1,0 +1,265 @@
+
+OpenSBI v1.2
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : ucb-bar,chipyard
+Platform Features         : medeleg
+Platform HART Count       : 1
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 500000Hz
+Platform Console Device   : u50_mailbox
+Platform HSM Device       : ---
+Platform PMU Device       : ---
+Platform Reboot Device    : u50_mailbox
+Platform Shutdown Device  : u50_mailbox
+Platform Suspend Device   : ---
+Firmware Base             : 0x80000000
+Firmware Size             : 212 KB
+Firmware RW Offset        : 0x20000
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 0
+Domain0 HARTs             : 0*
+Domain0 Region00          : 0x0000000002000000-0x000000000200ffff M: (I,R,W) S/U: ()
+Domain0 Region01          : 0x0000000080000000-0x000000008001ffff M: (R,X) S/U: ()
+Domain0 Region02          : 0x0000000080020000-0x000000008003ffff M: (R,W) S/U: ()
+Domain0 Region03          : 0x0000000000000000-0xffffffffffffffff M: (R,W,X) S/U: (R,W,X)
+Domain0 Next Address      : 0x0000000080200000
+Domain0 Next Arg1         : 0x0000000088000000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+Domain0 SysSuspend        : yes
+
+Boot HART ID              : 0
+Boot HART Domain          : root
+Boot HART Priv Version    : v1.11
+Boot HART Base ISA        : rv64imafdcv
+Boot HART ISA Extensions  : none
+Boot HART PMP Count       : 8
+Boot HART PMP Granularity : 4
+Boot HART PMP Address Bits: 30
+Boot HART MHPM Count      : 2
+Boot HART MIDELEG         : 0x0000000000000222
+Boot HART MEDELEG         : 0x000000000100b109
+Boot HART CacheFlex spm_fault (cause 24) delegated to S-mode         : yes
+[    0.000000] Linux version 6.2.0-cacheflex (cacheflex@build-host-phase3) (riscv64-unknown-linux-gnu-gcc (g2ee5e430018) 12.2.0, GNU ld (GNU Binutils) 2.39) #7 @1798761600
+[    0.000000] random: crng init done
+[    0.000000] OF: fdt: Ignoring memory range 0x80000000 - 0x80200000
+[    0.000000] Machine model: ucb-bar,chipyard
+[    0.000000] earlycon: sbi0 at I/O port 0x0 (options '')
+[    0.000000] printk: bootconsole [sbi0] enabled
+[    0.000000] Zone ranges:
+[    0.000000]   DMA32    [mem 0x0000000080200000-0x000000008fffffff]
+[    0.000000]   Normal   empty
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000080200000-0x000000008dffffff]
+[    0.000000]   node   0: [mem 0x000000008e000000-0x000000008fffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000080200000-0x000000008fffffff]
+[    0.000000] SBI specification v1.0 detected
+[    0.000000] SBI implementation ID=0x1 Version=0x10002
+[    0.000000] SBI TIME extension detected
+[    0.000000] SBI IPI extension detected
+[    0.000000] SBI RFENCE extension detected
+[    0.000000] SBI SRST extension detected
+[    0.000000] riscv: base ISA extensions acdfim
+[    0.000000] riscv: ELF capabilities acdfim
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 64135
+[    0.000000] Kernel command line: earlycon=sbi console=hvc0 rdinit=/init CF_RUN=handoff
+[    0.000000] Unknown kernel command line parameters "CF_RUN=handoff", will be passed to user space.
+[    0.000000] Dentry cache hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+[    0.000000] Memory: 207900K/260096K available (1115K kernel code, 4609K rwdata, 2048K rodata, 2104K init, 221K bss, 52196K reserved, 0K cma-reserved)
+[    0.000000] SLUB: HWalign=64, Order=0-1, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] riscv-intc: 64 local interrupts mapped
+[    0.000000] plic: interrupt-controller@c000000: mapped 1 interrupts with 1 handlers for 2 contexts.
+[    0.000000] riscv-timer: riscv_timer_init_dt: Registering clocksource cpuid [0] hartid [0]
+[    0.000000] clocksource: riscv_clocksource: mask: 0xffffffffffffffff max_cycles: 0x1d854df40, max_idle_ns: 7052723233920 ns
+[    0.000034] sched_clock: 64 bits at 500kHz, resolution 2000ns, wraps every 4398046511000ns
+[    0.003310] printk: console [hvc0] enabled
+[    0.003310] printk: console [hvc0] enabled
+[    0.005384] printk: bootconsole [sbi0] disabled
+[    0.005384] printk: bootconsole [sbi0] disabled
+[    0.008004] Calibrating delay loop (skipped), value calculated using timer frequency.. 1.00 BogoMIPS (lpj=500)
+[    0.010522] pid_max: default: 4096 minimum: 301
+[    0.012366] Mount-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+[    0.014350] Mountpoint-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+[    0.029848] ASID allocator disabled (0 bits)
+[    0.036642] devtmpfs: initialized
+[    0.057760] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns
+[    0.060442] futex hash table entries: 16 (order: -4, 384 bytes, linear)
+[    0.065304] cacheflex: boot handoff hart=0 a1=0x88000000 satp=0x0 sstatus=0x200000000 (S-mode entry, MMU off)
+[    0.068378] cacheflex: boot_mode=linux_cf_disabled hw=absent (CacheFlex present but disabled by boot mode linux_cf_disabled) l2_ways=8 l2_sets=1024 hw_vlenb=32
+[    0.071702] cacheflex: errata ocelot_sfence_addr: page TLB flushes use the full sfence.vma (NBDTLB tlb.scala:339)
+[    0.074096] cacheflex: errata ocelot_sc_fail_count: trap return clears the reservation with a second SC to another address (L1D dcache.scala:704)
+[    0.098980] cacheflex: Linux RVV user context off: V not advertised, hardware vlenb=32 -> LINUX_SCALAR_ONLY
+[    0.108932] clocksource: Switched to clocksource riscv_clocksource
+[    0.142198] Unpacking initramfs...
+[    0.146820] workingset: timestamp_bits=62 max_order=16 bucket_order=0
+[    0.188526] 54000000.serial: ttySIF0 at MMIO 0x54000000 (irq = 1, base_baud = 6250000) is a SiFive UART v0
+[    0.586520] Freeing initrd memory: 3092K
+[    0.643410] Freeing unused kernel image (initmem) memory: 2104K
+[    0.645904] Run /init as init process
+@@CF PID1 pid=1 comm=init cmdline=earlycon=sbi console=hvc0 rdinit=/init CF_RUN=handoff
+@@CF STAGE pid1 uptime=0.77
+@@CF UNAME Linux cacheflex 6.2.0-cacheflex #7 @1798761600 riscv64
+@@CF BEGIN cpuinfo
+processor	: 0
+hart		: 0
+isa		: rv64imafdc
+mmu		: sv39
+uarch		: ucb-bar,boom0
+mvendorid	: 0x0
+marchid		: 0x2
+mimpid		: 0x0
+
+@@CF END cpuinfo
+@@CF BEGIN iomem
+54000000-54000fff : 54000000.serial control
+80000000-8003ffff : Reserved
+80200000-8dffffff : System RAM
+  80201000-80cc64bf : Kernel image
+    80201000-80317f79 : Kernel code
+    80800000-809fffff : Kernel rodata
+    80c00000-80c8e73f : Kernel data
+    80c8f000-80cc64bf : Kernel bss
+8e000000-8fffffff : Reserved
+@@CF END iomem
+@@CF BEGIN meminfo
+MemTotal:         213096 kB
+MemFree:          207516 kB
+MemAvailable:     204792 kB
+Buffers:               0 kB
+Cached:             3136 kB
+SwapCached:            0 kB
+Active:              632 kB
+Inactive:           2548 kB
+Active(anon):        632 kB
+Inactive(anon):     2548 kB
+Active(file):          0 kB
+Inactive(file):        0 kB
+Unevictable:           0 kB
+Mlocked:               0 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+Dirty:                 0 kB
+Writeback:             0 kB
+AnonPages:            44 kB
+Mapped:              632 kB
+Shmem:              3136 kB
+KReclaimable:          0 kB
+Slab:                496 kB
+SReclaimable:          0 kB
+SUnreclaim:          496 kB
+KernelStack:         240 kB
+PageTables:           32 kB
+SecPageTables:         0 kB
+NFS_Unstable:          0 kB
+Bounce:                0 kB
+WritebackTmp:          0 kB
+CommitLimit:      106548 kB
+Committed_AS:       3428 kB
+VmallocTotal:   67108864 kB
+VmallocUsed:          12 kB
+VmallocChunk:          0 kB
+Percpu:               32 kB
+@@CF END meminfo
+@@CF BOOTMODE linux_cf_disabled
+@@CF ISA rv64imafdc_zicsr_zifencei_zihpm
+@@CF BEGIN cacheflex_features
+boot_mode=linux_cf_disabled hw_present=0 dt_node=1 reason="CacheFlex present but disabled by boot mode linux_cf_disabled" spm_isa_version=0x0 l2_ways=8 l2_sets=1024 hw_vlenb=32 rvv=off linux_label=LINUX_SCALAR_ONLY
+@@CF END cacheflex_features
+@@CF BEGIN boot_handoff
+hart=0 a1=0x88000000 satp=0x0 sstatus=0x200000000
+@@CF END boot_handoff
+@@CF STAGE handoff uptime=1.08
+[    1.166650] cf_hostshm: loading out-of-tree module taints kernel.
+[    1.186736] cf_hostshm: TEST ONLY: HOST_SHARED 0x8f000000+0xeff000 for root
+@@CF CHECK LNX-T13/handoff module PASS finit_module=0 mode=600 fd=3 skip=0
+@@CF CHECK LNX-T13/handoff no_dev_mem PASS mem=2 kmem=2
+@@CF CHECK LNX-T13/handoff root_only PASS open_as_uid_1000=13
+@@CF CHECK LNX-T13/handoff no_mmap PASS errno=19
+@@CF CHECK LNX-T13/handoff bounds PASS accepted=0 discard=-22 wrap=-22 hash=-22
+@@CF CHECK LNX-T13/handoff one_writer PASS accepted=0 clean_host=-1 discard_own=-1 unaligned=-22
+@@CF CHECK LNX-T13/handoff host_ready PASS rc=0 rounds=8 waited_at_most_s=120
+@@CF CHECK LNX-T13/handoff host_to_guest PASS round=1 bytes=65536 warm=0 stale_lines=0 rc=0 sha256=4b8838e528c1a14b2e40834cff5453c26c055ff2533ba6e5cddb99b85aa60296 host=4b8838e528c1a14b2e40834cff5453c26c055ff2533ba6e5cddb99b85aa60296
+@@CF CHECK LNX-T13/handoff guest_to_host PASS round=1 bytes=65536 rc=0 ack=0 sha256=ac55d69c7c6fcee5595165314f35675440f21eb7e662f869863b645a9fbf805a
+@@CF CHECK LNX-T13/handoff host_to_guest PASS round=2 bytes=65536 warm=1 stale_lines=936 rc=0 sha256=6199d2115caae6365d46d66852503eb673e53d5b3184102ad7c3cfc43c784d66 host=6199d2115caae6365d46d66852503eb673e53d5b3184102ad7c3cfc43c784d66
+@@CF CHECK LNX-T13/handoff guest_to_host PASS round=2 bytes=65536 rc=0 ack=0 sha256=f8771f5340c73af90b3328e4e4e201e1a181e5644e6b6fbfff7a179231981d86
+@@CF CHECK LNX-T13/handoff host_to_guest PASS round=3 bytes=1048576 warm=1 stale_lines=163 rc=0 sha256=ea9e9947b84953b2f0ece6e45bf771c6b02832d757666690727cdc4a563edc04 host=ea9e9947b84953b2f0ece6e45bf771c6b02832d757666690727cdc4a563edc04
+@@CF CHECK LNX-T13/handoff guest_to_host PASS round=3 bytes=1048576 rc=0 ack=0 sha256=88335cc4fb755e6acaa79d38a9495f577ed1ba9ecbad20ec13e97249389938b7
+@@CF CHECK LNX-T13/handoff host_to_guest PASS round=4 bytes=4096 warm=1 stale_lines=62 rc=0 sha256=8048d389979c17769c8d5c9c7372209bcc3e90d2ed2534bf106f5693f3f04349 host=8048d389979c17769c8d5c9c7372209bcc3e90d2ed2534bf106f5693f3f04349
+@@CF CHECK LNX-T13/handoff guest_to_host PASS round=4 bytes=4096 rc=0 ack=0 sha256=864940a5206fae5a1e1b2053cdb91366d917ef5180c624e9fbd163825a98670f
+@@CF CHECK LNX-T13/handoff host_to_guest PASS round=5 bytes=65536 warm=0 stale_lines=0 rc=0 sha256=7d8240a3ea8daa09457599ab189382ab4fe9dc1e9623eb91e1d649f1d880d1a8 host=7d8240a3ea8daa09457599ab189382ab4fe9dc1e9623eb91e1d649f1d880d1a8
+@@CF CHECK LNX-T13/handoff guest_to_host PASS round=5 bytes=65536 rc=0 ack=0 sha256=bd9c604939153ba90391dd0b552c695fe9be7cc1c74c9ed9b184cf22782de3f3
+@@CF CHECK LNX-T13/handoff host_to_guest PASS round=6 bytes=65536 warm=1 stale_lines=935 rc=0 sha256=453de84182fc6a275a3bb3cfdc602efb054b8a285b7e2bce31622df145e9fbc9 host=453de84182fc6a275a3bb3cfdc602efb054b8a285b7e2bce31622df145e9fbc9
+@@CF CHECK LNX-T13/handoff guest_to_host PASS round=6 bytes=65536 rc=0 ack=0 sha256=57b0e9f24a7b0b2669cbb5a073dff1fd3a1649e92836d66dc59565788bd0d9eb
+@@CF CHECK LNX-T13/handoff host_to_guest PASS round=7 bytes=1048576 warm=1 stale_lines=199 rc=0 sha256=d28918e2eefbb6d6fe7d392a38ee21f883d3a84adbce4677f9ab5cceafaa1ddb host=d28918e2eefbb6d6fe7d392a38ee21f883d3a84adbce4677f9ab5cceafaa1ddb
+@@CF CHECK LNX-T13/handoff guest_to_host PASS round=7 bytes=1048576 rc=0 ack=0 sha256=6d17b9b4ccfe842ad49a5d382846318bbc90ed21fb81352db7070b1550712ea0
+@@CF CHECK LNX-T13/handoff host_to_guest PASS round=8 bytes=4096 warm=1 stale_lines=62 rc=0 sha256=540e9928db9f0c6f087579a60ad82549f2d19a0be5bcebbcc95e0b23eadb3021 host=540e9928db9f0c6f087579a60ad82549f2d19a0be5bcebbcc95e0b23eadb3021
+@@CF CHECK LNX-T13/handoff guest_to_host PASS round=8 bytes=4096 rc=0 ack=0 sha256=219671b26b6072785e1d6f2de41db193c5f5650081f1bd2aa6e15dd86d5e800b
+@@CF CHECK LNX-T13/handoff guard_pages PASS pages=4 rc=0/0
+@@CF CHECK LNX-T13/handoff rounds PASS done=8 of 8 rc=0 bye=0
+@@CF CHECK LNX-T13/handoff module_removed PASS in_use=-11 delete_module=0
+@@CF RESULT LNX-T13/handoff PASS checks=26 failed=0
+@@CF EXIT handoff rc=0
+@@CF STAGE lnx_sys uptime=35.55
+@@CF BEGIN T03 pid=23
+@@CF CHECK T03 uname PASS sysname=Linux release=6.2.0-cacheflex machine=riscv64 version="#7 @1798761600"
+@@CF CHECK T03 nanosleep_2ms PASS slept_ns=2646000
+@@CF CHECK T03 clock_monotonic PASS t0=35.586666000 t1=35.589376000
+@@CF CHECK T03 clock_realtime PASS r0=35 r1=35
+@@CF CHECK T03 itimer_sigalrm PASS alarms=3 after_ns=3410000
+@@CF KV T03 uptime="35.60 0.02"
+@@CF CHECK T03 null_load_sigsegv PASS sig=11 code=1 addr=0x0
+@@CF CHECK T03 kernel_va_load_sigsegv PASS sig=11 code=1 addr=0xffffffff80000000 (user/kernel protection)
+@@CF CHECK T03 text_store_sigsegv PASS sig=11 code=2
+@@CF CHECK T03 illegal_insn_sigill PASS sig=4 code=1
+@@CF CHECK T03 ebreak_sigtrap PASS sig=5 code=1
+@@CF CHECK T03 sret_from_user_sigill PASS sig=4 (S-mode instruction denied in U-mode)
+@@CF CHECK T03 satp_from_user_sigill PASS sig=4 (S-mode CSR denied in U-mode)
+@@CF CHECK T03 demand_paging PASS minflt_delta=64 pages=64
+@@CF CHECK T03 mprotect_ro_store_sigsegv PASS sig=11 code=2 addr_ok=1
+@@CF CHECK T03 munmap_load_sigsegv PASS sig=11 code=1
+@@CF CHECK T03 pipe_rw PASS bytes=9
+@@CF CHECK T03 brk PASS grew=1048576
+@@CF CHECK T03 proc_version PASS "Linux version 6.2.0-cacheflex (cacheflex@build-host-phase3) (riscv64-unknown-linux-gnu-gcc (g2ee5e430018) 12.2.0, GNU ld (GNU Binutils) 2.39) #7 @1798761600"
+@@CF CHECK T03 getpid PASS pid=23 ppid=1 uid=0
+@@CF CHECK T03 fork_cow_wait PASS pid=24 status=0x2a00
+@@CF CHECK T03 fork_exec_wait PASS pid=25 status=0x700
+@@CF CHECK T03 kill_sigterm PASS status=0xf
+[   35.728374] cf_lnx_sys[27]: unhandled signal 11 code 0x1 at 0x0000000000000000 in cf-tools[10000+68000]
+[   35.731482] CPU: 0 PID: 27 Comm: cf_lnx_sys Tainted: G           O       6.2.0-cacheflex #7
+[   35.733718] Hardware name: ucb-bar,chipyard (DT)
+[   35.735192] epc : 0000000000011ce8 ra : 0000000000011ce6 sp : 0000003ff9486bb0
+[   35.737122]  gp : 000000000007b0d0 tp : 0000000012d937a0 t0 : 0000000000000000
+[   35.739178]  t1 : 000000000000000f t2 : 0000000000000000 s0 : 0000000000055000
+[   35.741086]  s1 : 0000000000055000 a0 : 0000000000000000 a1 : 0000000000000000
+[   35.743128]  a2 : 0000000000000000 a3 : 0000000000000000 a4 : 0000000000079b54
+[   35.745176]  a5 : 0000000000079b74 a6 : 000000000002246a a7 : 00000000000000dc
+[   35.747084]  s2 : 0000003ff9486f86 s3 : 0000000000055000 s4 : 00000000000103c8
+[   35.749130]  s5 : 0000000000000008 s6 : 000000000f693828 s7 : 0000000000000000
+[   35.751178]  s8 : 0000000000000000 s9 : 000000000f6978d0 s10: 0000000000000000
+[   35.753084]  s11: ffffffffffffffff t3 : 0000000000000000 t4 : 0000000000000000
+[   35.755142]  t5 : 0000000000000020 t6 : 0000000000000010
+[   35.756652] status: 0000000200004020 badaddr: 0000000000000000 cause: 000000000000000d
+@@CF CHECK T03 child_segv_killed PASS status=0xb
+@@CF CHECK T03 preemption PASS spins=197,236 child_nonvoluntary_switches=2,2 parent_before=7
+@@CF CHECK T03 sched_yield PASS ok
+@@CF RESULT T03 PASS checks=25 failed=0
+@@CF EXIT lnx_sys rc=0
+@@CF STAGE done uptime=35.78
+@@CF DONE
+@@CF STAGE poweroff uptime=35.79
+@@CF POWEROFF
+[   35.848546] reboot: Power down
