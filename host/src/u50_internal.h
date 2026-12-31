@@ -87,6 +87,7 @@ typedef struct u50_console {
     char line[1024];
     size_t line_len;
     FILE *out;
+    int out_errno;
     char *buf;
     size_t len, cap;
 } u50_console_t;
@@ -123,6 +124,7 @@ struct u50_device {
     double dma_seconds;
     u50_console_t con;
     FILE *log;
+    int log_errno;
     char err[256];
 };
 

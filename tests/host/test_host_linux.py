@@ -346,3 +346,52 @@ def test_lnx_console_embedded_nul_markers_and_raw_fidelity(tmp_path):
         if name == "nul_panic_unterminated":
             assert r["status"] == "FAIL" and r["correctness"]["verdict"] == "FAIL"
 
+
+def test_host_sink_io_errors(tmp_path):
+    """HOST-005 / HOST-009 / HOST-LNX-01..02: log, console-out, and receipt I/O errors must not silently PASS."""
+    import os
+    import subprocess
+
+    b = h.make_linux_bundle(tmp_path, boot_mode="linux_bl", flags=0)
+    sel = "mock:clock_mhz=1"
+
+    bad_con = tmp_path / "no_such_dir" / "console.out"
+    res = h.run(
+        "run", "--device", sel, *b.args(),
+        "--console-out", str(bad_con), "--timeout-ms", "3000",
+        tmp_path=tmp_path, expect=1,
+    )
+    assert res.r["status"] == "FAIL", res.r
+    assert res.r["host"]["outcome"] != "OK", res.r
+
+    if os.path.exists("/dev/full") and os.access("/dev/full", os.W_OK):
+        res = h.run(
+            "run", "--device", sel, *b.args(),
+            "--console-out", "/dev/full", "--timeout-ms", "3000",
+            tmp_path=tmp_path, expect=1,
+        )
+        assert res.r["status"] == "FAIL", res.r
+        assert res.r["host"]["outcome"] != "OK", res.r
+
+        good_con = tmp_path / "good_console.out"
+        res = h.run(
+            "run", "--device", sel, *b.args(),
+            "--console-out", str(good_con), "--log", "/dev/full", "--timeout-ms", "3000",
+            tmp_path=tmp_path, expect=1,
+        )
+        assert res.r["status"] != "PASS", res.r
+
+        bad_log = tmp_path / "no_such_dir" / "host.log"
+        p_log = subprocess.run(
+            [str(h.tool_path("info")), "--device", sel, "--log", str(bad_log)],
+            env=h.tool_env(tmp_path), capture_output=True, text=True, timeout=60,
+        )
+        assert p_log.returncode != 0, (p_log.returncode, p_log.stdout, p_log.stderr)
+
+        p = subprocess.run(
+            [str(h.tool_path("info")), "--device", sel, "--receipt", "/dev/full"],
+            env=h.tool_env(tmp_path), capture_output=True, text=True, timeout=60,
+        )
+        assert p.returncode != 0, (p.returncode, p.stdout, p.stderr)
+
+

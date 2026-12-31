@@ -816,7 +816,7 @@ int u50_receipt_write_out_root(const u50_json_t *r, const char *out_root, char *
     char *s = u50_json_dump(r, 2);
     size_t l = strlen(s);
     FILE *f = fopen(path, "wb");
-    int bad = !f || fwrite(s, 1, l, f) != l || fputc('\n', f) == EOF;
+    int bad = !f || fwrite(s, 1, l, f) != l || fputc('\n', f) == EOF || fflush(f) != 0 || ferror(f);
     if (f && fclose(f) != 0) bad = 1;
     free(s);
     return bad ? U50_E_IO : U50_OK;

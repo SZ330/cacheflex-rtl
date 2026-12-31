@@ -188,6 +188,7 @@ typedef struct u50_run_info {
     uint64_t console_bytes, console_dropped;
     int kernel_banner_seen, pid1_seen, panic_seen;
     int spm_enabled_seen;
+    int console_file_errno;       /* first errno on console_path write/flush/close (0 = none) */
     char recovery[48];            /* post-failure recovery action and result */
     char detail[256];
 } u50_run_info_t;
@@ -276,6 +277,7 @@ int u50_check_telemetry(u50_device_t *, u50_telemetry_t *out);
 #define U50_DMA_LOG_MAX 256
 size_t u50_dma_log(const u50_device_t *, const u50_dma_event_t **events, uint64_t *total);
 void u50_set_log_file(u50_device_t *, void *file /* FILE* */);
+int u50_log_error(const u50_device_t *);
 
 /* Async-signal-safe cancellation used by SIGINT / SIGTERM handlers (HOST-T09). */
 void u50_request_cancel(void);
