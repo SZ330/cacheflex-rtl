@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# fresh-check: TASK-82
 # fresh-check: TASK-81
 # fresh-check: TASK-33-final-land
 # fresh-check: Phase4-U50-Xclbin-OnCard (TASK-24): comment only, no behavior change.
