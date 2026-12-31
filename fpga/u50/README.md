@@ -11,8 +11,8 @@ synthesizable SystemVerilog plus the scripts that verify it; nothing on this hos
 | `rtl/` shell (HREG-MAP-1 registers, HBM range / 4 KiB guard + AXI isolation, CATTRIP, SLR slices) | Verilator suites pass; Vivado 2025.1 OOC synth + route PASS at VLEN 128..2048 |
 | Guest | **CFMG scripted guest stub** (`cf_u50_guest_stub`, mirrors `host/include/u50_mock_guest.h`), *not* a RISC-V core.  CAPABILITIES = `0x1C` (HBM, COUNTERS, GUEST_RESET): no RVV / CF / PRECISE whatever `VLEN_BITS` / `CF_ENABLE` say |
 | Ocelot BL/CF SoC at the guest port (`GUEST_KIND=1`) | Integrated (`rtl/soc/`): the Phase 1/2 Chipyard exports, co-simulated through the shell and built out of context by `run_u50_soc.py`; see "Ocelot SoC build" below and the BUILD-06 / BUILD-07a / BUILD-07b receipts for the state of each profile |
-| `.xclbin` / bitstream | VLEN 128, 256 and 512, BL and CF: linked into the platform with `v++` and signed off at 50 MHz; the BUILD-07b receipts are BLOCKED since the linked files are gone.  VLEN 1024 and 2048 do not fit the platform and have none; see "Results" |
-| Board tests | **BLOCKED** - nothing has run on a card yet: this host has no U50, and the session that linked the kernels was not allowed to open a remote shell on the one that has.  Everything they need, bitstreams included, is packaged by `scripts/make_bundle.py`; see "On-card tests" |
+| `.xclbin` / bitstream | VLEN 128, 256 and 512, BL and CF: linked into the platform with `v++` from the RTL with the fix of `OCELOT-RESERVED-OPV` and signed off at 50 MHz (BUILD-07b `PASS`).  VLEN 1024 and 2048 do not fit the platform and have none; see "Results" |
+| Board tests | **BLOCKED** for these bitstreams - nothing of them has run on a card yet: this host has no U50, and the session that linked them was not allowed to use the one that has.  The runs of earlier bitstreams are in [results/phase4/README.md](../../results/phase4/README.md).  Everything they need, bitstreams included, is packaged by `scripts/make_bundle.py`; see "On-card tests" |
 
 The receipts of `run_u50_flow.py synth | route` are shell-only (pre-SoC) receipts (U50_FPGA_HOST_SPEC.md sections 1-2):
 `runtime_mode: none`, `build_profile: none`, `variant: U50-SHELL-GUEST-STUB`, `classification:
@@ -68,6 +68,7 @@ scripts/soc_cosim.py        directed co-simulation cases judged by the host orac
 scripts/board_receipts.py   BLOCKED receipts of the on-card tests; evidence/readiness_matrix.json (every gate, every profile)
 scripts/run_u50_soc.py      resumable Vivado build of the shell with the staged SoC + BUILD-06 / 07a / 07b receipts
 scripts/link_u50.py         v++ --link of the packaged kernels, one at a time
+scripts/link_queue.py       detached queue: several packages, links and out-of-context builds at a time, audited and saved, with a STATUS.md
 scripts/link_signoff.py     judges a finished link: timing, routing, CDC, clocks and digests
 scripts/audit_link_cattrip.py
                             pin J18 in the linked designs, per .xclbin digest: who drives it, how the pad is set up (diagnostic, no receipt)
@@ -169,6 +170,11 @@ shell, which takes hours.
 
 No number of the out-of-context build is used.
 
+Never start two `link_u50.py` with one `--out` at the same time: each removes kernel netlists from `<out>/ip_cache` when it starts.
+`link_queue.py driver <control directory>` runs links side by side, each with an `--out`, an IP cache and a `TMPDIR` of its own; it counts
+FPGA jobs that it did not start toward its limit, never touches them, and holds jobs back when the disk is short.  It keeps the order
+of the starts, but does not wait for a PASS of the narrower width, which `SPEC.md` section 4 asks for.
+
 `audit_link_cattrip.py --links out/link --out <file>` checks pin J18 (`HBM_CATTRIP_LS`) in every linked design against section 1 of
 the specification, per `.xclbin` digest.  All six pass: one output port with LVCMOS18 in bank 68 (SLR1) and no pull set; an `OBUF`,
 which has no tristate, driven by one register of the static shell that samples the CATTRIP output of the HBM; no cell of the kernel
@@ -222,12 +228,13 @@ used here (351K + 353K) are right.
 
 ### Which Ocelot is in the kernels
 
-The kernels of VLEN 128, 256 and 512 are made from the pinned Ocelot `feb6947c` and Chipyard `b3186e4a`, as the
-`source_revisions` of their receipts say.  Compared with the earlier kernels (`419cb949`) they have the repaired store buffer of
-restarted vector stores, the owner of the D-cache port for page-table walks and scalar loads, segment stores of more than 256
-fields and descending store strides; `START` answers `0x02` to an image or a result buffer that reaches into the reserved
-run-parameter page; and both variants take the store buffer from the pin.  VLEN 1024 and 2048 were not built again, because the
-earlier kernels were already too large: their receipts are BLOCKED and name the earlier ones.
+The kernels of VLEN 128, 256 and 512 are made from the pinned Ocelot `abf2db00` and Chipyard `80a7bec5`, as the
+`source_revisions` of their receipts say.  Compared with the kernels before them (`feb6947c`) a word with a reserved OP-V encoding is
+an illegal instruction and no longer stops the vector unit (`OCELOT-RESERVED-OPV` below).  Those had, compared with the ones of
+`419cb949`, the repaired store buffer of restarted vector stores, the owner of the D-cache port for page-table walks and scalar
+loads, segment stores of more than 256 fields and descending store strides; `START` answers `0x02` to an image or a result buffer
+that reaches into the reserved run-parameter page; and both variants take the store buffer from the pin.  VLEN 1024 and 2048 were not
+built again, because the kernels of `419cb949` were already too large: their receipts are BLOCKED and name the earlier ones.
 
 * **RVV demand paging needs U50-V09b, a card test of its own.**  The pinned Ocelot restarts a store at any element (HW-SAFE-01
   item 3; RTL simulation in `results/phase2/vstart_rvv/`).  FPGA-HW-06 restarts stores only at registers that begin a 64-byte beat,
@@ -237,21 +244,24 @@ earlier kernels were already too large: their receipts are BLOCKED and name the 
   byte.  Within a session, U50-LNX-04 and U50-LNX-05 at a VLEN are not run before it has passed on BL and on CF at both of its widths
   up to that VLEN, so they come after the other tests of both variants; the sign-off in the readiness matrix needs all four
   profiles.  G5 and scalar Linux do not need it.
-* An earlier bundle, or an `.xo` of `/workspace/cacheflex_u50_artifacts/`, still has the old store buffer: a store that restarts
-  inside a beat can wait forever there.
+* A bundle or an `.xo` made from Ocelot `419cb949` still has the old store buffer: a store that restarts inside a beat can wait
+  forever there.
 
 ### Limits of the vector unit
 
 * Guest code must not use `vlseg` / `vlsseg` at VLEN 512 and above, nor indexed loads and stores whose index is narrower than
   the data with more than one index register (HW-SAFE-01, upstream errata).  The guest images here do neither;
   `tests/sw/test_sw_compiler.py` checks the ones that `sw/` builds.
-* **Erratum `OCELOT-RESERVED-OPV`** of every U50 bitstream so far: while `VS` is not Off, an instruction word with a reserved OP-V
+* **Erratum `OCELOT-RESERVED-OPV`** of every U50 bitstream made before Ocelot `abf2db00`: while `VS` is not Off, an instruction word with a reserved OP-V
   encoding stops the vector unit for good, even when it is only fetched on a mispredicted path; such a word should be an illegal
   instruction (ISA-DEC-01).  The guest's Linux and OpenSBI keep `VS` Off outside their vector save and restore.  User programs with
   RVV under Linux (U50-LNX-03 to 05) and bare-metal vector programs are still exposed, and a user program that hit such a word stops the
   kernel's next vector restore as well.  Both RTL boots of this guest at VLEN 128 stopped, so expect it on the card.  A run that stops is a `FAIL`; the
   session names the erratum as a possible cause and does not repeat the run.  Only new RTL and new bitstreams remove it; the work item
-  Phase2-Ocelot-OPV-Fix has the RTL change.  Every on-card receipt says how its test is exposed (`config.board.errata`).  The full
+  Phase2-Ocelot-OPV-Fix has the RTL change.  `make_bundle.py --staged <staged exports>` traces every
+  `.xclbin` to the Ocelot commit of its RTL and leaves the erratum out of the index only when all of them have the change
+  (`FIXED_IN` in `board/board_plan.py`); then the session does not name it when a guest stops.  Of a bundle that has it, every
+  on-card receipt says how its test is exposed (`config.board.errata`).  The full
   entry is `ERRATUM` in `board/board_plan.py`, the RTL runs that show it are in `results/phase4/u50-linux-rvv/README.md`.
 * The other known gaps of the Ocelot vector unit are listed in `results/phase1/bl_qualification_report.md`.
 
@@ -282,11 +292,11 @@ SHA-256.  If one is lost for good, the receipt becomes BLOCKED, and the PASS as 
 `manifest_as_landed.json`.  So keep the files of a link outside every work tree before its receipts are written:
 `test_artifacts_outlive_the_task_that_made_them` refuses a receipt that names a file inside one.
 
-The bundle whose index is committed (`bundle/INDEX.json`, id `u50-linux-20261229-r13`) has the `.xclbin` files of VLEN 128, 256 and 512,
-BL and CF, that ran on the card on 2026-12-27, the bare-metal guest images, the LINUX_RVV guest and the host sources.  The index names
+The bundle whose index is committed (`bundle/INDEX.json`, id `u50-linux-20261230-r14`) has the `.xclbin` files of VLEN 128, 256 and 512,
+BL and CF, of the BUILD-07b table below, the bare-metal guest images, the LINUX_RVV guest and the host sources.  The index names
 every file with its SHA-256.  The files themselves are not in git; [results/phase4/README.md](../../results/phase4/README.md) says where
-they are.  The `.xclbin` files are the ones of `/workspace/cacheflex_u50_artifacts/u50_link_r6/`.  The bundle before it,
-`u50-g5-20261226-r6`, had the lost ones of the BUILD-07b table below; its on-card receipts of 2026-12-26 are kept.
+they are.  No form of U50-B03 covers these six digests yet, so a person fills in a new one before the first load.  The bundle before
+it, `u50-linux-20261229-r13`, has the `.xclbin` files that ran on the card on 2026-12-27, with `OCELOT-RESERVED-OPV`.
 
 U50-S02, S03, S06, S08, S09 and S10 run directed Phase 2 programs and replay their instruction logs on the ISA model:
 [experiments/u50_rvv/README.md](../../experiments/u50_rvv/README.md).  A PASS of U50-S10 is about the results of the O-01..O-12
@@ -299,21 +309,23 @@ section 3.
 
 The device has 871,680 LUTs.  The base_5 dynamic region, where the kernel must fit once it is linked into the platform, has
 704,000 (SLR0 351,000, SLR1 353,000).  Both tables are made from the receipts in
-`results/phase4/2026-12-25/20261225T180000Z-u50-soc-r6/`; the rows of VLEN 1024 and 2048 are of the earlier run
+`results/phase4/2026-12-30/20261230T060000Z-u50-soc-r7/`; the rows of VLEN 1024 and 2048 are of the earlier run
 `evidence/2026-12-24/20261224T132052Z-u50-soc-r5/`, which those receipts cite.
 
-**Linked into the platform (BUILD-07b).**  The numbers are from the sign-off reports of the links of 2026-12-25 and 26, which are kept
-in the receipts' directories.  The receipts landed as PASS and are BLOCKED since 2026-12-28: the `.xo` and `.xclbin` files were only in
-the work tree that linked them, and it was removed.  `config.withdrawn` of each receipt names the lost files.
+**Linked into the platform (BUILD-07b).**  The numbers are from the sign-off reports of the links of 2026-12-29 and 30, which are kept
+in the receipts' directories.  The `.xo` and `.xclbin` files are outside every work tree, below `/workspace/cacheflex_u50_artifacts/`:
+`u50_link_opv_r7/`, `kernels_opv_r7/` (VLEN 128 and 256) and `t37_opv_r7/kernels/` (VLEN 512).  Keep all three: a receipt whose files
+are gone is no PASS any more.  The six links were not run one after another: up to three overlapped, and each wider one started before the
+narrower one of its variant had ended ([times](../../results/phase4/README.md)).
 
-| Profile | WNS / WHS ns, whole design | WNS ns, kernel | kernel LUT (SLR0 / SLR1) | FF | BRAM | DSP | `ap_clk` MHz | BUILD-07b | SHA-256 of the lost `.xclbin` |
+| Profile | WNS / WHS ns, whole design | WNS ns, kernel | kernel LUT (SLR0 / SLR1) | FF | BRAM | DSP | `ap_clk` MHz | BUILD-07b | SHA-256 of the `.xclbin` |
 |---|---|---|---|---|---|---|---|---|---|
-| BL 128 | +0.055 / +0.009 | +1.183 | 238,220 (115,237 / 122,983) | 93,290 | 133 | 171 | 50 | BLOCKED | `029d1bbab6516dd6` |
-| CF 128 | +0.055 / +0.009 | +2.110 | 247,395 (143,398 / 103,997) | 97,599 | 139 | 171 | 50 | BLOCKED | `0a4a153f66ded73e` |
-| BL 256 | +0.037 / +0.009 | +0.456 | 322,302 (125,540 / 196,762) | 107,115 | 133 | 277 | 50 | BLOCKED | `dbb51c0b9b03dce5` |
-| CF 256 | +0.055 / +0.009 | +0.924 | 333,832 (183,378 / 150,454) | 111,631 | 139 | 277 | 50 | BLOCKED | `63d9c584f8e064ce` |
-| BL 512 | +0.055 / +0.009 | +0.862 | 491,370 (222,083 / 269,287) | 134,656 | 133 | 489 | 50 | BLOCKED | `c0541170ea1d5e16` |
-| CF 512 | +0.033 / +0.009 | +0.586 | 499,254 (233,042 / 266,212) | 139,510 | 139 | 489 | 50 | BLOCKED | `f0b6fb5fbafb1f28` |
+| BL 128 | +0.028 / +0.009 | +1.632 | 240,272 (114,420 / 125,852) | 93,293 | 133 | 171 | 50 | PASS | `60a0415f4c0a4dcd` |
+| CF 128 | +0.055 / +0.009 | +1.741 | 249,826 (144,315 / 105,511) | 97,814 | 139 | 171 | 50 | PASS | `437bc721512bf397` |
+| BL 256 | +0.049 / +0.009 | +0.094 | 325,366 (125,512 / 199,854) | 107,195 | 133 | 277 | 50 | PASS | `b637f526aa5b3421` |
+| CF 256 | +0.055 / +0.009 | +1.319 | 334,373 (185,020 / 149,353) | 111,595 | 139 | 277 | 50 | PASS | `189765a9e662707a` |
+| BL 512 | +0.018 / +0.009 | +0.326 | 490,330 (222,692 / 267,638) | 134,603 | 133 | 489 | 50 | PASS | `e8121a98b7665432` |
+| CF 512 | +0.017 / +0.009 | +0.418 | 501,271 (233,979 / 267,292) | 140,302 | 139 | 489 | 50 | PASS | `c1dab0b0cd1e54cf` |
 
 * Whole design means the routed design with the platform in it.  Its worst paths are the platform's own, in the clocks of its
   PCIe and HBM logic; the next column is the kernel's.  Every link passed at the first implementation strategy.
@@ -324,12 +336,12 @@ the work tree that linked them, and it was removed.  `config.withdrawn` of each 
 
 | Profile | LUTs after synthesis | after `opt_design` | routed | SLR0 / SLR1 | WNS / WHS ns | Fmax MHz | BUILD-06 | BUILD-07a |
 |---|---|---|---|---|---|---|---|---|
-| BL 128 | 242,118 | 241,161 | 238,229 | 1,790 / 236,439 | +2.176 / +0.006 | 56.10 | PASS | PASS |
-| CF 128 | 252,425 | 251,448 | 248,416 | 1,815 / 246,601 | +2.866 / +0.019 | 58.36 | PASS | PASS |
-| BL 256 | 327,314 | 325,914 | 322,251 | 1,791 / 320,460 | +0.469 / +0.010 | 51.20 | PASS | PASS |
-| CF 256 | 338,444 | 336,989 | 333,467 | 1,816 / 331,651 | +1.122 / +0.008 | 52.97 | PASS | PASS |
-| BL 512 | 499,504 | 497,795 | 495,411 | 207,908 / 287,503 | +0.651 / +0.019 | 51.68 | PASS | PASS |
-| CF 512 | 503,586 | 502,203 | 497,043 | 207,689 / 289,354 | +0.302 / +0.019 | 50.77 | PASS | PASS |
+| BL 128 | 243,355 | 242,395 | 239,380 | 1,791 / 237,589 | +1.058 / +0.014 | 52.79 | PASS | PASS |
+| CF 128 | 253,566 | 252,592 | 249,516 | 1,818 / 247,698 | +1.961 / +0.019 | 55.44 | PASS | PASS |
+| BL 256 | 327,981 | 326,613 | 322,616 | 1,791 / 320,825 | +2.239 / +0.008 | 56.30 | PASS | PASS |
+| CF 256 | 338,846 | 337,449 | 333,733 | 1,816 / 331,917 | +0.957 / +0.019 | 52.51 | PASS | PASS |
+| BL 512 | 497,489 | 495,723 | 493,009 | 201,043 / 291,966 | +0.617 / +0.007 | 51.59 | PASS | PASS |
+| CF 512 | 509,864 | 508,080 | 505,385 | 239,350 / 266,035 | +0.526 / +0.019 | 51.35 | PASS | PASS |
 | BL 1024 (r5) | 876,287 | 841,158 | - | 409,606 / 417,792 | placed only: +0.506 | - | PASS | UNSUPPORTED |
 | CF 1024 (r5) | 879,370 | 850,604 | - | 420,782 / 415,297 | placed only: +0.643 | - | PASS | UNSUPPORTED |
 | BL 2048 (r5) | 1,882,832 | 1,820,007 | - | - | - | - | UNSUPPORTED | UNSUPPORTED |
@@ -346,7 +358,8 @@ the work tree that linked them, and it was removed.  `config.withdrawn` of each 
 * The verdicts of 1024 and 2048 are about this part with full-width lanes (DLEN = VLEN), and about Ocelot `419cb949`.  They were
   not built again from the current pin: their receipts in the new run are BLOCKED for that reason and cite the earlier ones.
   [HW015_LANE_DECOUPLING.md](HW015_LANE_DECOUPLING.md) estimates what narrower lanes would need.  VLEN is never reduced.
-* Earlier runs are kept unchanged.  `evidence/2026-12-24/20261224T132052Z-u50-soc-r5` is the same flow for Ocelot `419cb949`; `-r2`,
+* Earlier runs are kept unchanged.  `results/phase4/2026-12-25/20261225T180000Z-u50-soc-r6` is the same flow for Ocelot `feb6947c`; its
+  BUILD-07b receipts are BLOCKED since the linked files were lost.  `evidence/2026-12-24/20261224T132052Z-u50-soc-r5` is the same flow for Ocelot `419cb949`; `-r2`,
   `-r3` and `-r4` of that day describe its builds with an outdated reason in BUILD-07b, and
   `evidence/2026-12-23/20261223T090000Z-u50-soc` is the first build.
 * The same SoCs with this shell passed RTL co-simulation with the guest images of the bundle: 40 cases,

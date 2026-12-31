@@ -110,6 +110,8 @@ def jobs(tests, profiles):
 
 
 class Session:
+    erratum = False
+
     def __init__(self, a, root=ROOT):
         self.a, self.root, self.out = a, root, Path(a.out).resolve()
         self.bin = Path(a.tools).resolve() if a.tools else root / "build" / "bin"
@@ -117,8 +119,10 @@ class Session:
         self.covered = OrderedDict()     # {sha256: profile} that may be loaded; empty until U50-B03 passes
         self.passed = set()              # (test, profile)
         self.boots = OrderedDict()       # {vlen: the consoles of its guest Linux boots, linux_console.parse()}
+        index = json.loads((root / "INDEX.json").read_text())
+        self.erratum = plan.has_erratum(index)
         self.data = OrderedDict([("schema", "u50-board-session/1"), ("started_utc", utc()), ("host", os.uname().nodename),
-                                 ("bundle", json.loads((root / "INDEX.json").read_text())["bundle_id"]),
+                                 ("bundle", index["bundle_id"]),
                                  ("index_sha256", sha256(root / "INDEX.json")), ("device", a.device), ("tests", [])])
         self.kept = {}
         self.env = {k: v for k, v in os.environ.items() if k != "CF_ROOT"}   # receipts name the bundle's revisions
@@ -285,7 +289,7 @@ class Session:
                 console = self.console(out)
                 bad += linux_console.problems(console, step["boot_mode"], vlen, step["programs"], step["reached"])
                 ok = st != "FAIL" and h.get("outcome") == "OK" and mb.get("exit_code") == 0
-                if step["user_rvv"] and run.get("timed_out") in ("device_watchdog", "host_wall_clock", "heartbeat_stall"):
+                if self.erratum and step["user_rvv"] and run.get("timed_out") in ("device_watchdog", "host_wall_clock", "heartbeat_stall"):
                     bad.append("the guest stopped while user programs may use RVV: erratum %s of this bitstream may be the cause "
                                "(board_plan.py)" % plan.ERRATUM["id"])
                 if step.get("handoff"):                     # LNX-T13: what the host saw of the exchange

@@ -528,7 +528,7 @@ def _evaluated(tmp_path, monkeypatch, profile="U50CacheFlexVLEN128"):
     return f
 
 
-@pytest.mark.parametrize("what", ["slack", "place_failed", "clock_mismatch", "latches", "rtl_changed", "missing_step",
+@pytest.mark.parametrize("what", ["slack", "place_failed", "clock_mismatch", "latches", "rtl_changed", "adapter_changed", "missing_step",
                                   "slr_budget", "opt_missing", "unconstrained"])
 def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
     wd, rec = _soc_work(tmp_path, monkeypatch)
@@ -559,6 +559,14 @@ def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
         for x in rec:
             x["shell_rtl"] = dict(x["shell_rtl"], **{next(iter(x["shell_rtl"])): "f" * 64})
         reason, synth_status = "RTL changed", "FAIL"
+    elif what == "adapter_changed":     # built from another checkout with other adapter RTL: consistent in itself, but not this tree
+        man = json.loads((wd / "soc_manifest.json").read_text())
+        for e in man["adapter_files"]:
+            e.update(path="/elsewhere/fpga/u50/rtl/soc/" + pathlib.Path(e["path"]).name, sha256="e" * 64)
+        (wd / "soc_manifest.json").write_text(json.dumps(man))
+        for x in rec:
+            x["adapter"] = dict.fromkeys(x["adapter"], "e" * 64)
+        reason, synth_status = "RTL changed", "FAIL"
     elif what == "slr_budget":     # legal on the bare part, but more than the shell leaves in that SLR
         monkeypatch.setitem(run_u50_soc.BASE_5["SLR1"], "LUT", 10)
         reason = "SLR1 exceeds its base_5 dynamic budget"
@@ -587,6 +595,20 @@ def test_soc_receipts_fail_closed(tmp_path, monkeypatch, what):
     assert fp["fpga_category"] is None and any(reason in x for x in fp["status_reasons"]), fp["status_reasons"]
     if what in ("place_failed", "missing_step"):   # the old routed reports in the directory are not read
         assert fp["wns_ns"] is fp["total"] is fp["per_slr"] is None and not any("= None" in x for x in fp["status_reasons"])
+
+
+def test_a_build_of_another_checkout_with_the_same_rtl_has_receipts(tmp_path, monkeypatch):
+    """the manifest names the adapter files where the build found them; the receipt names them in this tree"""
+    wd, _ = _soc_work(tmp_path, monkeypatch)
+    man = json.loads((wd / "soc_manifest.json").read_text())
+    for e in man["adapter_files"]:
+        e["path"] = "/elsewhere/fpga/u50/rtl/soc/" + pathlib.Path(e["path"]).name
+    (wd / "soc_manifest.json").write_text(json.dumps(man))
+    rc, got = _soc_receipts(tmp_path, monkeypatch)
+    assert rc == 0 and got["BUILD-06"]["status"] == got["BUILD-07a"]["status"] == "PASS"
+    named = {x["path"]: x["sha256"] for x in got["BUILD-07a"]["config"]["fpga"]["rtl_files"]}
+    assert {f"fpga/u50/rtl/soc/{n}" for n in sf.ADAPTER} <= set(named)
+    assert all(h.flow.sha256_file(h.REPO_ROOT / p) == v for p, v in named.items())
 
 
 def test_soc_receipts_of_a_failed_synthesis(tmp_path, monkeypatch):

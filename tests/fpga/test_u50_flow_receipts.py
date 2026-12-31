@@ -306,6 +306,134 @@ def test_soc_builds_ran_in_ascending_order():
         assert starts == sorted(starts), (tid, rows)
 
 
+# ---- DEPENDS ON AN EXCEPTION THAT HAD NOT LANDED WHEN THIS WAS WRITTEN, from here to test_overlapping_builds_need_the_exception ----
+# SPEC.md section 4 lets the next width start only after the one before it has passed.  The exception below relaxes the start of
+# off-card FPGA builds, not the order in which their receipts are accepted.  Ascending starts and the order of acceptance are necessary
+# under either rule, so those tests always run.  They are SUFFICIENT only with the exception: while SPEC.md does not have it, the last
+# test reports builds that overlapped as an expected failure.  If the text of the exception changes, change these tests with it.
+# One point is stricter here: the exception also lets a wider receipt count when the narrower width is recorded as infeasible.  A receipt
+# does not tell that from a build that is only missing, so a wider PASS needs the PASS of the narrower width.
+OVERLAP_EXCEPTION = "DEC-SYS22-FPGA-BUILD-OVERLAP-2026-12-30"
+RAN = ("PASS", "FAIL", "UNSUPPORTED")
+
+
+def _build_order(soc):
+    """build_order.json of the run (a record beside the receipts), or {} when the run has none"""
+    run, = {p.parents[2] for p, _ in soc.values()}
+    return h.load(run / "build_order.json") if (run / "build_order.json").is_file() else {}
+
+
+def _pairs(soc):
+    """(earlier, later) receipts of one stage: the next-narrower width of the same variant, and BL before CF at the same width"""
+    prof = profile_by_id(REG)
+    at = {(prof[p]["mode"], prof[p]["vlen_bits"], t): r for (p, t), (_, r) in soc.items()}
+    for (mode, vlen, t), r in at.items():
+        i = VLENS.index(vlen)
+        for k in ([(mode, VLENS[i - 1], t)] if i else []) + ([("BL", vlen, t)] if mode == "CF" else []):
+            yield at[k], r
+
+
+def _order_faults(soc, filed):
+    """what is wrong with the order of the builds.  filed: {profile: when its receipts were committed}; a receipt has no such time, so
+    without one it counts as accepted when its build ended, the earliest moment possible"""
+    def name(r):
+        return f"{r['build_profile']} {r['test_id']}"
+
+    def accepted(r):
+        return filed.get(r["build_profile"], r["execution"]["end_utc"])
+
+    faults = [f"{name(r)}: filed before it had ended" for _, r in soc.values()
+              if r["status"] == "PASS" and accepted(r) < r["execution"]["end_utc"]]
+    for old, new in _pairs(soc):
+        if {old["status"], new["status"]} <= set(RAN) and old["execution"]["start_utc"] >= new["execution"]["start_utc"]:
+            faults.append(f"{name(new)}: started before {name(old)}")
+        if new["status"] == "PASS" and (old["status"] != "PASS" or old["execution"]["end_utc"] > accepted(new)):
+            faults.append(f"{name(new)}: accepted before {name(old)} had passed")
+    for (prof, tid), (_, link) in soc.items():
+        if tid != "BUILD-07b" or link["status"] != "PASS":
+            continue
+        for own in (soc[(prof, t)][1] for t in ("BUILD-06", "BUILD-07a")):
+            if own["status"] != "PASS" or own["execution"]["end_utc"] > accepted(link):
+                faults.append(f"{name(link)}: accepted before {name(own)} had passed")
+            # what the .xo holds is not in the receipt; this sees only a link that was given a file or directory of the other build
+            if own["execution"]["end_utc"] > link["execution"]["start_utc"] and \
+                    any(own["execution"]["cwd"] in str(a) for a in link["execution"]["argv"]):
+                faults.append(f"{name(link)}: started before {name(own)} had ended and reads its directory")
+    return faults
+
+
+def test_soc_builds_started_and_were_accepted_in_order():
+    """BUILD-07b too: starts ascend per variant with BL before CF at each width, and no receipt was accepted before the narrower one,
+    the BL one and, for a link, BUILD-06 and BUILD-07a of its profile had passed"""
+    soc = _soc()
+    assert _order_faults(soc, {x["profile"]: x["utc"] for x in _build_order(soc).get("filed", [])}) == []
+
+
+def test_build_order_record_matches_the_receipts():
+    soc = _soc()
+    for tid, stage in _build_order(soc).get("stages", {}).items():
+        built = {prof: (p, r) for (prof, t), (p, r) in soc.items() if t == tid and r["status"] in RAN}
+        assert {b["profile"] for b in stage["builds"]} == set(built), tid
+        for b in stage["builds"]:
+            p, r = built[b["profile"]]
+            assert (b["sha256"], b["status"], b["start_utc"], b["end_utc"]) == \
+                (h.flow.sha256_file(p), r["status"], r["execution"]["start_utc"], r["execution"]["end_utc"]), p
+
+
+def test_overlapping_builds_need_the_exception():
+    """a wider build that started before the narrower one of its variant had ended is outside SPEC.md section 4 unless the exception is
+    in SPEC.md; the exception also names CF beside BL at one width, for which that section gives an order but no wait"""
+    early = {"wider beside narrower": [], "CF beside BL": []}
+    for old, new in _pairs(_soc()):
+        if {old["status"], new["status"]} <= set(RAN) and old["execution"]["end_utc"] > new["execution"]["start_utc"]:
+            kind = "CF beside BL" if old["vector"]["VLEN_bits"] == new["vector"]["VLEN_bits"] else "wider beside narrower"
+            early[kind].append(f"{new['build_profile']} {new['test_id']}")
+    if any(early.values()) and OVERLAP_EXCEPTION not in (h.REPO_ROOT / "specs_cacheflex" / "SPEC.md").read_text():
+        pytest.xfail(f"{OVERLAP_EXCEPTION} is not in SPEC.md; " + "; ".join(f"{k}: {', '.join(v)}" for k, v in early.items() if v))
+
+
+def _toy_soc():
+    """BL and CF at 128 and 256, one build after the other, links last"""
+    soc, minute = {}, 0
+    ids = {(x["mode"], x["vlen_bits"]): prof for prof, x in profile_by_id(REG).items()}
+    for tid in SOC_TESTS:
+        for vlen in (128, 256):
+            for mode in ("BL", "CF"):
+                prof, start, minute = ids[(mode, vlen)], minute, minute + 10
+                soc[(prof, tid)] = (None, {
+                    "build_profile": prof, "test_id": tid, "status": "PASS",
+                    "execution": {"start_utc": f"2026-01-01T{start // 60:02}:{start % 60:02}:00Z", "cwd": f"/work/{prof}/{tid}",
+                                  "end_utc": f"2026-01-01T{minute // 60:02}:{minute % 60:02}:00Z", "argv": ["v++", f"/xo/{prof}.xo"]}})
+    return soc, ids
+
+
+@pytest.mark.parametrize("break_it,want", [
+    (lambda s, bl, cf: None, []),
+    (lambda s, bl, cf: s[(bl, "BUILD-07b")]["execution"].update(start_utc="2026-01-01T00:00:00Z"), ["started before"]),
+    (lambda s, bl, cf: s[(cf, "BUILD-07b")]["execution"].update(end_utc="2026-01-01T09:00:00Z"), []),
+    (lambda s, bl, cf: s[(bl, "BUILD-07b")]["execution"].update(end_utc="2026-01-01T09:00:00Z"), ["BUILD-07b had passed"]),
+    (lambda s, bl, cf: s[(bl, "BUILD-07b")].update(status="FAIL"), ["BUILD-07b had passed"]),
+    (lambda s, bl, cf: s[(cf, "BUILD-07a")].update(status="BLOCKED"), ["BUILD-07a had passed"]),
+    (lambda s, bl, cf: s[(cf, "BUILD-06")]["execution"].update(end_utc="2026-01-01T09:00:00Z"), ["BUILD-06 had passed"]),
+    (lambda s, bl, cf: (s[(cf, "BUILD-07a")]["execution"].update(end_utc="2026-01-01T09:00:00Z"),
+                        s[(cf, "BUILD-07b")]["execution"]["argv"].append(f"/work/{cf}/BUILD-07a/routed.dcp")),
+     ["BUILD-07a had passed", "reads its directory"]),
+], ids=["in order", "wider link first", "last link is slow", "BL link ends last", "BL link fails", "own 07a missing", "own 06 ends last",
+        "link reads 07a"])
+def test_order_faults_are_found(break_it, want):
+    soc, ids = _toy_soc()
+    break_it({k: r for k, (_, r) in soc.items()}, ids[("BL", 256)], ids[("CF", 256)])
+    got = _order_faults(soc, {})
+    assert len(got) == len(want) and all(w in g for w, g in zip(want, got)), got
+
+
+def test_receipts_filed_too_early_are_found():
+    soc, ids = _toy_soc()
+    late = {prof: "2026-01-02T00:00:00Z" for prof in ids.values()}
+    assert _order_faults(soc, late) == []
+    assert any("filed before" in f for f in _order_faults(soc, {**late, ids[("CF", 256)]: "2026-01-01T00:00:00Z"}))
+
+
 def test_readiness_matrix_matches_the_receipts():
     m = h.load(h.EVIDENCE / "readiness_matrix.json")
     assert m["complete"] is True and m["missing"] == []

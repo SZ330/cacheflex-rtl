@@ -162,6 +162,14 @@ ERRATUM = OrderedDict([
     ("evidence", ["results/phase4/u50-linux-rvv/rtl_sim/vctx_%s_vlen%d/receipt.json" % (name, n)
                   for name in ("wrongpath_shipped", "user_reserved_word") for n in (128, 256, 512)]),
 ])
+# Ocelot commits with the RTL change of ERRATUM["fix"]; make_bundle.py lists the erratum unless every .xclbin is proven to be from one
+FIXED_IN = ("abf2db00c5a40e3665d24084922e62d2a2e57fd1",)
+
+
+def has_erratum(index):
+    """do the bitstreams of a bundle (its INDEX.json) have ERRATUM; an index that does not say so either way counts as yes"""
+    return ERRATUM["id"] in [e["id"] for e in index.get("errata", [ERRATUM])]
+
 
 T = OrderedDict()
 
@@ -180,7 +188,7 @@ def test(tid, what, *steps, **kw):
 
 
 def exposure(tid):
-    """How ERRATUM can show in a test: the receipts say it for every test, because every current bitstream has it."""
+    """How ERRATUM can show in a test: the receipts say it for every test of a bundle whose bitstreams have it (has_erratum)."""
     steps = T[tid]["steps"]
     if any(s.get("user_rvv") for s in steps):
         return "exposed, a stop is likely: programs use RVV in user mode under Linux"

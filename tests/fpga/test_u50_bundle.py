@@ -708,6 +708,13 @@ def test_a_guest_that_stops_fails_and_the_known_erratum_is_named(card, tid, boot
     e = next(t for t in card.data["tests"] if (t["test_id"], t["mode"]) == (tid, "bl"))
     assert e["status"] == "FAIL" and len(e["steps"]) == 1
     assert any(plan.ERRATUM["id"] in r and "may be" in r for r in e["reasons"]) == exposed, e["reasons"]
+    if exposed:                                      # bitstreams of the fixed RTL: still a FAIL, and nothing to blame it on
+        index = json.loads((card.root / "INDEX.json").read_text())
+        (card.root / "INDEX.json").write_text(json.dumps(dict(index, errata=[])))
+        card.out = card.out.with_name("fixed")
+        card.run("--modes", "bl,cf", "--continue-after-fail", tests=",".join((tid,) + plan.T[tid]["needs"]))
+        e = next(t for t in card.data["tests"] if (t["test_id"], t["mode"]) == (tid, "bl"))
+        assert e["status"] == "FAIL" and e["reasons"] and not any(plan.ERRATUM["id"] in r for r in e["reasons"])
 
 
 def test_linux_plan_wires_heartbeat_stall_and_lnx_t14_accepts_stall(card):
@@ -952,6 +959,11 @@ def test_bundle_is_complete_and_indexed(tmp_path, monkeypatch):
     assert j2["profiles"][0]["xclbin_sha256"] == sha and {p["xclbin_sha256"] for p in j2["profiles"][1:]} == {None}
     assert [p["id"] for p in j2["profiles"] if p["xclbin"]] == ["OcelotReference128"]
     assert "OcelotReference128" not in j2["blocked"][0] and all(p["id"] in j2["blocked"][0] for p in j2["profiles"][1:])
+    assert j2["errata"] == [plan.ERRATUM] and j2["xclbin_ocelot"] is None        # nobody showed which RTL is in it
+    more[more.index("--out") + 1] = str(tmp_path / "b4")
+    assert make_bundle.main([*more, "--xclbin", str(links), "--vlens", "256,512"]) == 0        # another width: this file is not looked at
+    j4 = json.loads((tmp_path / "INDEX2.json").read_text())
+    assert not any(p["xclbin"] for p in j4["profiles"]) and "VLEN 256,512 only" in j4["blocked"][0] and j4["errata"] == [plan.ERRATUM]
     for tid, t in plan.T.items():                 # every image and script a planned command names is in the bundle
         for vlen, mode, pid in plan.order():
             for s in plan.steps(tid, mode) if plan.applies(tid, vlen, mode) else []:
@@ -962,6 +974,48 @@ def test_bundle_is_complete_and_indexed(tmp_path, monkeypatch):
         make_bundle.main(argv)
     (out / "guest" / "OcelotReference128" / "u50_accept.elf").write_text("x")
     assert make_bundle.main(["check", str(out)]) == 1 and session.main(["check"], out) == 1
+
+
+def _traced(tmp_path, ocelot, **xo):
+    """a finished link of a kernel that was packaged from the staged export of this Ocelot commit"""
+    pid, k, d, soc = "OcelotReference128", tmp_path / "k", tmp_path / "links/OcelotReference128.link", tmp_path / "staged/bl_128"
+    for x in (k, d / "signoff", soc):
+        x.mkdir(parents=True)
+    (k / "xo.json").write_text(json.dumps({"sha256": "1" * 64, "export_sha256": "2" * 64, **xo}))
+    (d / "link.json").write_text(json.dumps({"inputs": {"cacheflex_top.xo": "1" * 64}, "input_paths": {"cacheflex_top.xo": str(k / "cacheflex_top.xo")}}))
+    (d / "signoff/timing_summary_routed.rpt").write_text("WNS")
+    (soc / "soc.json").write_text(json.dumps({"export_sha256": "2" * 64, "ocelot": ocelot}))
+    (d.parent / f"{pid}.xclbin").write_text("x")
+    (d.parent / f"{pid}.xclbin.link_summary").write_text("{}")
+    return d
+
+
+def test_a_bundle_of_the_fixed_rtl_has_no_erratum_and_brings_the_reports(tmp_path, monkeypatch):
+    fixed = make_bundle.soc_filelist.ocelot_pin()
+    assert fixed in plan.FIXED_IN and plan.ERRATUM["ocelot"] not in plan.FIXED_IN
+    d = _traced(tmp_path, fixed)
+    monkeypatch.setattr(make_bundle, "stale_images", lambda built: "")
+    monkeypatch.setattr(make_bundle.link_signoff, "judge", lambda d: {"reasons": []})
+    _images(tmp_path / "img", "1" * 40)
+    (tmp_path / "pin.json").write_text(json.dumps(cattrip_audit({"OcelotReference128": session.sha256(d.parent / "OcelotReference128.xclbin")})))
+    out = tmp_path / "b"
+    assert make_bundle.main(["make", "--images", str(tmp_path / "img"), "--out", str(out), "--bundle-id", "t", "--xclbin", str(d.parent),
+                             "--cattrip", str(tmp_path / "pin.json"), "--staged", str(tmp_path / "staged")]) == 0
+    j = json.loads((out / "INDEX.json").read_text())
+    assert j["errata"] == [] and j["xclbin_ocelot"] == fixed and not plan.has_erratum(j)
+    brought = {f["path"] for f in j["files"] if f["transfer"] and f["path"].startswith("evidence/link/OcelotReference128/")}
+    assert {p.rsplit("/", 1)[1] for p in brought} == {"OcelotReference128.xclbin.link_summary", "link.json", "timing_summary_routed.rpt"}
+
+
+@pytest.mark.parametrize("ocelot, xo, why", [
+    (plan.ERRATUM["ocelot"], {}, "was not built from the pinned Ocelot commit"), (None, {"export_sha256": "3" * 64}, "not packaged from the staged"),
+    (None, {"sha256": "3" * 64}, "not packaged from the staged"), (None, None, "cannot be traced")])
+def test_a_bitstream_of_unknown_or_other_rtl_is_refused(tmp_path, ocelot, xo, why):
+    d = _traced(tmp_path, ocelot or make_bundle.soc_filelist.ocelot_pin(), **(xo or {}))
+    if xo is None:
+        (tmp_path / "k/xo.json").unlink()
+    with pytest.raises(SystemExit, match=why):
+        make_bundle.ocelot_of(d, tmp_path / "staged/bl_128")
 
 
 def test_images_of_an_earlier_commit_need_unchanged_sources(tmp_path, monkeypatch):
