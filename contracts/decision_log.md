@@ -25,6 +25,7 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 | R14, addendum | Owner answers to the three TASK-28 (reserved OP-V erratum) questions, 2026-12-29 | (1) manager sign-off: the `LINUX_SCALAR_ONLY` `G5L-RTL` receipts stay valid without a rerun after boom `abf2db00`, because that guest completes no vector instruction and the commit changes only the decoding of OP-V words and their handling in the VPU; OpenSBI enters S-mode with `VS` = 3, not Off; (2) R14 item 6 is binding without a spec edit; (3) `mtval`/`stval` = 0 on `illegal_instruction` is compliant |
 | R15 | Owner answers to three further TASK-27 (Phase-4 U50 Linux) questions, 2026-12-29 | (1) `LNX-T07b` is mandatory for `LINUX_CF_PREEMPTIVE`; (2) the guest side of `LNX-T13` is a separate, test-only kernel module for `HOST_SHARED`; (3) the reserved OP-V erratum is recorded for every current bitstream, and the RTL change belongs to the work item Phase2-Ocelot-OPV-Fix |
 | R17 | RTL fix of the work item Phase2-Ocelot-OPV-Fix (TASK-28), 2026-12-29; no spec edit | The reserved OP-V erratum is fixed in `generators/boom` (chipyard `80a7bec5`): reserved OP-V words raise `illegal_instruction` in the decoder and never reach the VPU, killed vector instructions leave no load-queue entry, and element-serial operations handle groups of more than 256 elements. Every bitstream made before has the erratum |
+| R18 | Spec edits (`SPEC.md` §§4, 6; `U50_FPGA_HOST_SPEC.md` §2; `VERIFICATION_SPEC.md` §1) ratified 2026-12-30 | `DEC-SYS22-FPGA-BUILD-OVERLAP-2026-12-30`: permits overlapped offline U50 FPGA builds (`BUILD-06`, `BUILD-07a`, `BUILD-07b`) under strict start-order, isolation, readiness-hold, rerun-on-changed-inputs, receipt-integrity, and zero-waiver safety rules; `u50_board`, RTL sim, and functional gates stay strictly ascending `128 → 2048`, BL before CF; prose-only `registry_version` `1.0.0` exception |
 
 ## R11 - DEC-SYS22-G5L-PARALLEL-2026-12-22: parallel G5L-RTL research widths
 
@@ -130,10 +131,7 @@ only `HOST_SHARED` changed: it is one page shorter (`0x00EFF000`), and the page 
 **Completion.** `host_registers.completion_rules` writes down what the shell RTL, the host library and the mock device do.
 No register, bit or error code changed.
 
-**RTL in line since TASK-24.** Until the rebuild on the Ocelot pin with the `tt_store_buffer.sv` fix, `cf_u50_hreg_ctrl.sv` did not
-compare the ranges with the page at `START`, because the change would have made every BUILD-06 / BUILD-07a receipt stale. The
-change is in the shell now. Kernels packaged before it do not have the check, and the host library refuses such a run before
-`START` in any case.
+**Card-side shell RTL enforcement (landed since TASK-24, aligned with `U50_FPGA_HOST_SPEC.md` §4).** `fpga/u50/rtl/cf_u50_hreg_ctrl.sv` validates control state first (`ERROR_CODE = 0x01`, preserving existing `ERROR_CODE` and `FAULT_PC` when `FAULT` is already latched) and then validates address/range bounds (`ERROR_CODE = 0x02`), enforcing both mutual `IMAGE`/`RESULT` overlap rejection and rejection of any `IMAGE` or `RESULT` range intersecting `[0x8FEFF000, 0x8FF00000)`. The host library permanently rejects `IMAGE`, `INPUT`, and `RESULT` ranges intersecting `[0x8FEFF000, 0x8FF00000)`, the mock device rejects `IMAGE` or `RESULT` ranges intersecting it, and guest programs check `RESULT` against it. Bitstreams packaged before that shell RTL update lacked the card-side reserved-page check and MUST disclose that historical limitation honestly when referenced; all rebuilt bitstreams include it.
 
 **Scope.** The block belongs to bare-metal runs (`run_param_layout.boot_modes`): the write, the device sync, the guest's read
 and the repeated `RESULT_ADDR` / `RESULT_SIZE` fields. A `linux_*` run gets no block. The page is reserved in every mode, because
@@ -162,11 +160,9 @@ SOLACE Manager and the independent spec review, under `SPEC.md` section 2 (TASK-
 * `scripts/check_oracle.sh`: the independent validator rejects the same versions.
 * `scripts/check_host_sw.sh`: page bounds and `START` order on the mock device, the block as the guest reads it, and
   `test_lnx_run_gets_no_run_parameter_block` for the three `linux_*` modes.
-* `scripts/check_fpga.sh`: the shell RTL and its completion deadlines, the pending `START` check for the page, and every committed
-  U50 receipt against the unchanged validator.
+* `scripts/check_fpga.sh`: the shell RTL and its completion deadlines, the landed `START` check in `fpga/u50/rtl/cf_u50_hreg_ctrl.sv` for `[0x8FEFF000, 0x8FF00000)`, and every committed U50 receipt against the unchanged validator.
 
-*Limit:* until the pending RTL change is in the bitstreams, only the host library, the mock and the guest enforce the reservation;
-the card does not.
+*Historical bitstream note:* bitstreams packaged before the `TASK-24` shell RTL update lacked the card-side reserved-page check (only the host library, mock device, and guest enforced the reservation for those bitstreams) and MUST disclose that historical limitation honestly when referenced; all rebuilt bitstreams include the card-side enforcement.
 
 ## R13 - Phase-3 Linux cross-spec clarifications
 
@@ -481,6 +477,36 @@ made.
 
 **U50.** Every bitstream made so far has the erratum (`OCELOT-RESERVED-OPV` in `fpga/u50/board/board_plan.py`). `U50-LNX-03`,
 `U50-LNX-04` and `U50-LNX-05` need new ones, built from these pins or later ones. `G5C-RTL` has to run on simulators of these pins.
+
+## R18 - DEC-SYS22-FPGA-BUILD-OVERLAP-2026-12-30: overlapped offline U50 FPGA builds
+
+*Date:* 2026-12-30
+*Spec basis:* `SPEC.md` §4 (`DEC-SYS22-FPGA-BUILD-OVERLAP-2026-12-30`), `SPEC.md` §6 (`SYS-22`), `U50_FPGA_HOST_SPEC.md` §2, `VERIFICATION_SPEC.md` §1
+*Mirrored in:* `contracts/interface_registry.json` (`hardware_profiles.qualification_order`)
+
+### Scope
+
+Offline U50 FPGA builds only — `BUILD-06` (OOC synth), `BUILD-07a` (OOC P&R), and `BUILD-07b` (Flow A `.xclbin` link) — in independent mutable build/cache/temp directories (evidenced by receipts, `build_order.json`, and committed launch scripts/args), carving out serialized/locked post-build audits (`audit_link_cattrip.py` / `link_cattrip.json`). `u50_board` (`BUILD-08`/`09`, `U50-B*..LNX*`), RTL sim (`G1`, `G3`, `G5C-RTL`), and functional gates stay strictly ascending `128 → 2048`, BL before CF.
+
+### Binding conditions
+
+1. **Ascending start order per stage and variant:** Per stage (`BUILD-06`/`07a`/`07b`) and variant, starts ascend by VLEN (`128 → 2048`), BL before CF per width, using `execution.start_utc` of the receipt-producing run and excluding stopped attempts without a receipt when disclosed in `build_order.json`.
+2. **Independence, `BUILD-07b` acceptance, readiness holds, and reruns:** `BUILD-07b` may start before `BUILD-06`/`07a` only if it consumes none of their outputs, and `BUILD-07b` is accepted as `PASS` only after `BUILD-06` and `BUILD-07a` `PASS` in its profile. Hold qualification credit and profile/bundle readiness marks until the next-narrower width of the same stage/env/variant (and same-width same-stage BL for CF) passes or has a `SPEC.md` §4 disposition (`FAIL`/`BLOCKED`/`UNSUPPORTED`, e.g., `1024/2048` per `SPEC.md` §4, `U50_FPGA_HOST_SPEC.md` §2 `FPGA-LNX-01..02`, `MICROARCH_HW_SPEC.md` §1 `HW-015`), rerunning dependent wider/CF builds if a prerequisite fix changes inputs.
+3. **Receipt integrity and full disclosure:** Every receipt is `RESULT_SCHEMA`-valid with `execution.start_utc`/`end_utc`, independent per-SLR utilization, timing (`WNS`/`TNS`/`WHS`/`THS`/`WPWS`/`TPWS`), CDC, and SHA-256 artifacts (never sharing `07a`/`07b` or cross-profile numbers), and `build_order.json` discloses all stopped/aborted/failed attempts.
+4. **Safety and signoff preservation:** Keep `BUILD_REPRO_SPEC.md` §4 safety caps and full `link_signoff.py` + `audit_link_cattrip.py` gates with zero waivers.
+
+### Pre-decision runs
+
+Pre-decision runs are judged retroactively under conditions (1)–(4): rerun in order any profile with insufficient evidence or changed prerequisite inputs, and correct/disclose premature readiness marks in pre-decision summaries.
+
+### `SPEC.md` §2 rationale and evidence
+
+* **Rationale:** Isolated EDA builds from immutable pinned inputs preserve netlists, timing, CDC, and CATTRIP safety while cutting multi-hour wall time; readiness holds and reruns on input-changing fixes preserve `SYS-22`.
+* **Evidence:** `results/phase4/2026-12-30/20261230T060000Z-u50-soc-r7/` (`build_order.json`, `SUMMARY.md`, 18 `BUILD-06`/`07a`/`07b` receipts for `128`/`256`/`512` BL/CF plus `1024`/`2048` dispositions), checked by `tests/fpga/test_u50_flow_receipts.py`, `link_signoff.py`, and `audit_link_cattrip.py`.
+
+### Registry version exception (prose-only)
+
+Per `SPEC.md` §2 and `contracts/interface_registry.json` (`registry.change_policy`), mirroring `DEC-SYS22-FPGA-BUILD-OVERLAP-2026-12-30` updates only the prose string `hardware_profiles.qualification_order` and changes no binary ABI, register/CSR offset, opcode, UAPI struct, profile table entry, or schema field in `contracts/generated/*`. Therefore `registry_version` remains `1.0.0` as an explicit prose-only exception, and the registry SHA-256 distinguishes the updated state.
 
 ## Worker-level choices (needing confirmation where noted)
 
