@@ -601,6 +601,41 @@ def test_run_param_block(reg):
     assert len(start) == 1 and "[0x8FEFF000, 0x8FF00000)" in start[0] and "state is validated first" in start[0]
 
 
+def test_reserved_run_param_page_enforcement(reg):
+    sec4 = _spec_section("U50_FPGA_HOST_SPEC.md", 4)
+    log = (CONTRACTS / "decision_log.md").read_text(encoding="utf-8")
+    r12 = re.search(r"^## R12 [^\n]*\n(.*?)(?=^## |\Z)", log, re.S | re.M).group(0)
+    rtl = (CONTRACTS.parent / "fpga/u50/rtl/cf_u50_hreg_ctrl.sv").read_text(encoding="utf-8")
+
+    for tok in (
+        "0x8FEFF000",
+        "0x8FF00000",
+        "ERROR_CODE = 0x01",
+        "ERROR_CODE = 0x02",
+        "cf_u50_hreg_ctrl.sv",
+        "TASK-24",
+        "R12",
+        "IMAGE",
+        "INPUT",
+        "RESULT",
+    ):
+        assert tok in sec4, f"U50_FPGA_HOST_SPEC.md §4 missing {tok!r}"
+    assert "historical" in sec4.lower()
+
+    for tok in (
+        "cf_u50_hreg_ctrl.sv",
+        "TASK-24",
+        "[0x8FEFF000, 0x8FF00000)",
+        "Historical bitstream note",
+    ):
+        assert tok in r12, f"decision_log.md R12 missing {tok!r}"
+    assert "the card does not" not in r12
+    assert "pending `START` check" not in r12
+
+    for tok in ("PB_LO", "PB_END", "MM_RUN_PARAMS_BASE", "MM_RUN_PARAMS_SIZE"):
+        assert tok in rtl, f"cf_u50_hreg_ctrl.sv missing {tok!r}"
+
+
 def test_completion_rules(reg):
     """one rule per phase: quiescence, guest cache flush (0x05), AXI drain (BUSY kept, 0x03), SOFT_RESET response"""
     quiet, flush, drain, reset = reg["host_registers"]["completion_rules"]
@@ -922,6 +957,49 @@ def test_spec_sys22_parallel_exception(reg):
     for needle in ("aeb5e8080d3d9aae1d51a9824a2de63f13864caa05142a561acc437131b1a776", "139,659,099", "rtl_errors=0"):
         assert needle in sec4 and needle in r11, needle
     assert "`LNX-T07b`" in r11 and "OPEN" in r11
+
+
+def test_spec_sys22_fpga_build_overlap_exception(reg):
+    dec = "DEC-SYS22-FPGA-BUILD-OVERLAP-2026-12-30"
+    sec4 = _spec_section("SPEC.md", 4)
+    sec6 = _spec_section("SPEC.md", 6)
+    u50_sec2 = _spec_section("U50_FPGA_HOST_SPEC.md", 2)
+    verif_sec1 = _spec_section("VERIFICATION_SPEC.md", 1)
+    order = reg["hardware_profiles"]["qualification_order"]
+    log = (CONTRACTS / "decision_log.md").read_text(encoding="utf-8")
+    r18 = re.search(r"^## R18 [^\n]*\n(.*?)(?=^## |\Z)", log, re.S | re.M).group(0)
+    row = re.search(r"^\| R18 \|[^\n]*", log, re.M).group(0)
+
+    assert all(dec in t for t in (sec4, sec6, u50_sec2, verif_sec1, order, r18, row))
+    assert reg["registry"]["registry_version"] == "1.0.0"
+
+    for tok in (
+        "BUILD-06",
+        "BUILD-07a",
+        "BUILD-07b",
+        "build_order.json",
+        "audit_link_cattrip.py",
+        "link_cattrip.json",
+        "execution.start_utc",
+        "link_signoff.py",
+        "committed launch scripts/args",
+        "rerun in order",
+        "premature readiness marks",
+        "u50_board",
+        "HW-015",
+        "FPGA-LNX-01..02",
+    ):
+        assert tok in order, f"qualification_order missing {tok!r}"
+        assert tok in r18, f"decision_log.md R18 missing {tok!r}"
+
+    for tok in (
+        "20261230T060000Z-u50-soc-r7",
+        "18",
+        "test_u50_flow_receipts.py",
+        "prose-only",
+        "1.0.0",
+    ):
+        assert tok in r18, f"decision_log.md R18 missing {tok!r}"
 
 
 def test_spec_l2_geometry_and_memory_map(reg):
