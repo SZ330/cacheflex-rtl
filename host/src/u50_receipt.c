@@ -722,8 +722,10 @@ int u50_receipt_finalize(u50_json_t *r, const u50_outcome_t *o) {
     if (mock) {
         /* Mock runs are bring-up diagnostics, never hardware evidence: build_only / runtime_mode none /
          * DIAGNOSTIC_BRINGUP whatever the guest asked for (its mode is kept under host.*). */
-        const char *mode = u50_jgetstr(r, "runtime_mode");
-        u50_jsetpath(r, "host.runtime_mode_requested", u50_jstr(mode ? mode : "none"));
+        if (!u50_jget(u50_jget(r, "host"), "runtime_mode_requested")) {
+            const char *mode = u50_jgetstr(r, "runtime_mode");
+            u50_jsetpath(r, "host.runtime_mode_requested", u50_jstr(mode ? mode : "none"));
+        }
         u50_jset(r, "runtime_mode", u50_jstr("none"));
         u50_jset(r, "environment", u50_jstr("build_only"));
         u50_jset(r, "classification", u50_jstr("DIAGNOSTIC_BRINGUP"));

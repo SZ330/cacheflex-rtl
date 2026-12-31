@@ -1,7 +1,7 @@
 /*
  * GENERATED FILE - DO NOT EDIT.
  * Source: contracts/interface_registry.json v1.0.0
- * Registry SHA-256: 9fc889a0328cf03f76d94aaeb7a095b498bde412baf726693f233fb2c00fd312
+ * Registry SHA-256: a393be5a29a69f0bf2fa608fd69895d4b0a6a06c3f99f9bdbb29bab5f8723745
  * Regenerate: python3 contracts/gen_contracts.py --generate ; verify: --check
  */
 #ifndef CACHEFLEX_ISA_H
@@ -22,7 +22,7 @@
 #endif
 
 #define CF_REGISTRY_VERSION "1.0.0"
-#define CF_REGISTRY_SHA256 "9fc889a0328cf03f76d94aaeb7a095b498bde412baf726693f233fb2c00fd312"
+#define CF_REGISTRY_SHA256 "a393be5a29a69f0bf2fa608fd69895d4b0a6a06c3f99f9bdbb29bab5f8723745"
 #define CF_PROJECT_ABI_VERSION 0x00010000u
 #define CF_SPM_ISA_VERSION 0x0100u
 

@@ -3197,6 +3197,165 @@
           7
         ],
         "rule": "PASS receipts whose variant starts with BL or CF report config.spm_ways as an integer. L2/benchmark grid receipts use the BENCHMARK_PERF_SPEC.md section 1 mode names: BL-FULL, BL-REDUCED and CF-OFF have 0 SPM ways, CF-SPM1/2/4 exactly 1/2/4. Functional/directed receipts may use BL / BL-* (0 SPM ways) and CF / CF-* (1..max_spm_ways SPM ways) (owner-confirmed, R8). Applies in every environment."
+      },
+      "u50_board_runtime_mode_none": {
+        "description": "SPE-704 / R19: Closed 12-ID u50_board runtime_mode=='none' contract for host-side board bring-up, preflight, bitstream load, rejected-load, and telemetry-only verification tests where no RISC-V guest runs.",
+        "allowed_test_ids": [
+          "U50-B01",
+          "U50-B02",
+          "U50-B03",
+          "U50-B04",
+          "U50-B05",
+          "U50-B06",
+          "U50-P07",
+          "HOST-T01",
+          "HOST-T02",
+          "HOST-T05",
+          "HOST-T10",
+          "HOST-T11"
+        ],
+        "verdict": "PASS",
+        "common_paths": [
+          "config.board.sku",
+          "config.board.serial",
+          "config.board.pcie_bdf",
+          "config.board.shell_version",
+          "config.board.xrt_version",
+          "config.board.bitstream_sha256"
+        ],
+        "common_artifact_kinds": [
+          "board_session"
+        ],
+        "allowed_values": {
+          "config.board.sku": [
+            "A-U50-P00G-PQ-G",
+            "A-U50-P00G-LV-G"
+          ]
+        },
+        "telemetry_source_rule": {
+          "cutoff_utc": "2026-12-31T00:00:00Z",
+          "fallback_test_ids": [
+            "U50-B06",
+            "U50-P07"
+          ],
+          "required_source_test_id": {
+            "U50-B06": "U50-B04"
+          },
+          "fields": [
+            "test_id",
+            "path",
+            "sha256"
+          ]
+        },
+        "by_test_id": {
+          "U50-B01": {
+            "paths": [
+              "measurements.power_w",
+              "measurements.thermal_status"
+            ],
+            "artifact_kinds": [
+              "host_tool_receipt"
+            ]
+          },
+          "U50-B04": {
+            "paths": [
+              "measurements.power_w",
+              "measurements.thermal_status"
+            ],
+            "artifact_kinds": [
+              "host_tool_receipt"
+            ]
+          },
+          "HOST-T01": {
+            "paths": [
+              "measurements.power_w",
+              "measurements.thermal_status"
+            ],
+            "artifact_kinds": [
+              "host_tool_receipt"
+            ]
+          },
+          "HOST-T11": {
+            "paths": [
+              "measurements.power_w",
+              "measurements.thermal_status"
+            ],
+            "artifact_kinds": [
+              "host_tool_receipt"
+            ]
+          },
+          "U50-B02": {
+            "paths": [],
+            "artifact_kinds": [
+              "board_tool_log"
+            ]
+          },
+          "U50-B05": {
+            "paths": [],
+            "artifact_kinds": [
+              "board_tool_log"
+            ]
+          },
+          "U50-B03": {
+            "paths": [],
+            "artifact_kinds": [
+              "cattrip_attestation"
+            ]
+          },
+          "U50-B06": {
+            "paths": [
+              "workload.binary_sha256",
+              "config.board.guest_image_sha256",
+              "measurements.host_transfer_s",
+              "measurements.power_w",
+              "measurements.thermal_status"
+            ],
+            "artifact_kinds": [
+              "host_tool_receipt"
+            ]
+          },
+          "U50-P07": {
+            "paths": [
+              "workload.binary_sha256",
+              "config.board.guest_image_sha256",
+              "measurements.host_transfer_s",
+              "measurements.power_w",
+              "measurements.thermal_status"
+            ],
+            "artifact_kinds": [
+              "host_tool_receipt"
+            ]
+          },
+          "HOST-T10": {
+            "paths": [
+              "workload.binary_sha256",
+              "config.board.guest_image_sha256",
+              "measurements.power_w",
+              "measurements.thermal_status"
+            ],
+            "artifact_kinds": [
+              "host_tool_receipt"
+            ]
+          },
+          "HOST-T02": {
+            "paths": [
+              "workload.binary_sha256",
+              "config.board.guest_image_sha256"
+            ],
+            "artifact_kinds": [
+              "host_tool_receipt"
+            ]
+          },
+          "HOST-T05": {
+            "paths": [
+              "workload.binary_sha256",
+              "config.board.guest_image_sha256"
+            ],
+            "artifact_kinds": [
+              "host_tool_receipt"
+            ]
+          }
+        }
       }
     },
     "consistency_rules": [

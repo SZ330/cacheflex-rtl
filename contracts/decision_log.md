@@ -26,6 +26,7 @@ Registry: `contracts/interface_registry.json` v1.0.0. Every value below is froze
 | R15 | Owner answers to three further TASK-27 (Phase-4 U50 Linux) questions, 2026-12-29 | (1) `LNX-T07b` is mandatory for `LINUX_CF_PREEMPTIVE`; (2) the guest side of `LNX-T13` is a separate, test-only kernel module for `HOST_SHARED`; (3) the reserved OP-V erratum is recorded for every current bitstream, and the RTL change belongs to the work item Phase2-Ocelot-OPV-Fix |
 | R17 | RTL fix of the work item Phase2-Ocelot-OPV-Fix (TASK-28), 2026-12-29; no spec edit | The reserved OP-V erratum is fixed in `generators/boom` (chipyard `80a7bec5`): reserved OP-V words raise `illegal_instruction` in the decoder and never reach the VPU, killed vector instructions leave no load-queue entry, and element-serial operations handle groups of more than 256 elements. Every bitstream made before has the erratum |
 | R18 | Spec edits (`SPEC.md` §§4, 6; `U50_FPGA_HOST_SPEC.md` §2; `VERIFICATION_SPEC.md` §1) ratified 2026-12-30 | `DEC-SYS22-FPGA-BUILD-OVERLAP-2026-12-30`: permits overlapped offline U50 FPGA builds (`BUILD-06`, `BUILD-07a`, `BUILD-07b`) under strict start-order, isolation, readiness-hold, rerun-on-changed-inputs, receipt-integrity, and zero-waiver safety rules; `u50_board`, RTL sim, and functional gates stay strictly ascending `128 → 2048`, BL before CF; prose-only `registry_version` `1.0.0` exception |
+| R19 | `SPE-704` (`SPE-705` on `TASK-88`, `VERIFICATION_SPEC.md` §6) | Scoped `u50_board` `runtime_mode == "none"` receipt contract for the closed 12-ID preflight/host-tooling set (`U50-B01..U50-B06`, `U50-P07`, `HOST-T01`, `HOST-T02`, `HOST-T05`, `HOST-T10`, `HOST-T11`), concrete artifact kinds, and cutoff-bounded `telemetry_source` (`2026-12-31T00:00:00Z`); compatibility exception keeping `registry_version == "1.0.0"` |
 
 ## R11 - DEC-SYS22-G5L-PARALLEL-2026-12-22: parallel G5L-RTL research widths
 
@@ -507,6 +508,36 @@ Pre-decision runs are judged retroactively under conditions (1)–(4): rerun in 
 ### Registry version exception (prose-only)
 
 Per `SPEC.md` §2 and `contracts/interface_registry.json` (`registry.change_policy`), mirroring `DEC-SYS22-FPGA-BUILD-OVERLAP-2026-12-30` updates only the prose string `hardware_profiles.qualification_order` and changes no binary ABI, register/CSR offset, opcode, UAPI struct, profile table entry, or schema field in `contracts/generated/*`. Therefore `registry_version` remains `1.0.0` as an explicit prose-only exception, and the registry SHA-256 distinguishes the updated state.
+
+## R19 - SPE-704: `u50_board` `runtime_mode == "none"` receipt contract (`TASK-88`)
+
+### What changed
+- Added `result_schema.pass_rules.u50_board_runtime_mode_none` to `contracts/interface_registry.json`, regenerated `contracts/generated/result_receipt.schema.json` via `python3 contracts/gen_contracts.py --generate`, and enforced identical validation in `contracts/cfcontracts/receipt.py` and `tests/oracle/cforacle/receipts.py`.
+- Scoped relaxation of `by_environment.u50_board.paths` (guest-execution fields such as `workload.binary_sha256`, `config.board.guest_image_sha256`, `measurements.cycles`, `measurements.clock_hz_measured`, `measurements.host_transfer_s`, `correctness.output_sha256`), SW-009 `numeric.environments`, and `cf_counter_rule` (`spm_reads`/`spm_writes`/`spm_bridge_ops`) applies **solely** to the closed 12-ID `u50_board` `runtime_mode == "none"` set:
+  - `{U50-B01, U50-B02, U50-B03, U50-B04, U50-B05, U50-B06, U50-P07, HOST-T01, HOST-T02, HOST-T05, HOST-T10, HOST-T11}`.
+- Any other `test_id` with `environment == "u50_board"`, `runtime_mode == "none"`, `status == "PASS"` (including `U50-B07`, `U50-B08`, `U50-P05`, `HOST-T03`, and all `U50-V*`/`U50-S*`/`U50-W*`/`U50-C*`/`U50-LNX*`/`FPGA-HW*` guest tests) is rejected fail-closed.
+- Guest-execution `u50_board` receipts (`runtime_mode` in `{"bare_metal", "linux_guest"}`) remain completely unchanged: full guest, numeric, and SPM counter rules still apply.
+- Concrete artifact kinds and per-ID required fields for the 12-ID `none` set:
+  - Common: `correctness.verdict == "PASS"`, `config.board.{sku, serial, pcie_bdf, shell_version, xrt_version, bitstream_sha256}`, and artifact `kind == "board_session"`.
+  - `U50-B01`, `U50-B04`, `HOST-T01`, `HOST-T11`: `measurements.{power_w, thermal_status}` + `kind == "host_tool_receipt"`.
+  - `U50-B02`, `U50-B05`: `kind == "board_tool_log"`.
+  - `U50-B03`: `kind == "cattrip_attestation"`.
+  - `U50-B06`, `U50-P07`: `workload.binary_sha256`, `config.board.guest_image_sha256`, `measurements.{host_transfer_s, power_w, thermal_status}`, `kind == "host_tool_receipt"`, plus cutoff-bounded `config.board.telemetry_source` (`execution.start_utc < 2026-12-31T00:00:00Z`; absent/null at or after cutoff or if `start_utc` is missing/unparseable; for `U50-B06`, `telemetry_source.test_id == "U50-B04"`; `(path, sha256)` must match `artifacts[]` and on-disk validation verifies `test_id`, `config.board.serial`, `measurements.{power_w, thermal_status}`, same `board_session` directory, and referenced `start_utc < 2026-12-31T00:00:00Z`).
+  - `HOST-T10`: `workload.binary_sha256`, `config.board.guest_image_sha256`, `measurements.{power_w, thermal_status}`, `kind == "host_tool_receipt"`.
+  - `HOST-T02`, `HOST-T05`: `workload.binary_sha256`, `config.board.guest_image_sha256`, `kind == "host_tool_receipt"`.
+
+### Provenance & semantic notes on specific `none` IDs
+- **`HOST-T02` and `HOST-T05` refused-ELF hashes:** Both tests verify fail-closed rejection of mismatched or invalid guest ELFs prior to execution; their `workload.binary_sha256` and `config.board.guest_image_sha256` record the SHA-256 of the refused ELF and trace to `INDEX.json` / `image_manifest` / `guest_elf`.
+- **`HOST-T02` bitstream hash:** `config.board.bitstream_sha256` records the SHA-256 of the deliberately mismatched loaded `.xclbin` against which the host library/CLI refuses to load/run the guest ELF.
+- **`HOST-T10` step 01:** Exercises a device-side `START_REJECTED` condition where the control register rejects the launch before any guest instruction runs, so no guest executes (`runtime_mode == "none"`).
+
+### Rationale and compatibility exception (`registry_version == "1.0.0"`)
+- Physical Alveo U50 preflight (`U50-B01..U50-B06`), DMA staging (`U50-P07`), and host-tooling/negative-path (`HOST-T01`, `HOST-T02`, `HOST-T05`, `HOST-T10`, `HOST-T11`) tests execute on the card without launching a guest binary, so requiring guest `cycles`, `clock_hz_measured`, `output_sha256`, numeric tolerances, or SPM counters was structurally unsatisfiable without misclassifying them as `build_only`.
+- Matching the `R12` compatibility exception pattern, `registry_version` remains `"1.0.0"`: no binary ABI, register/CSR offset, opcode, UAPI struct, or profile table entry changes; all existing `bare_metal` and `linux_guest` `u50_board` receipts remain valid with identical semantics; only the closed 12-ID `runtime_mode == "none"` branch is tightened and formalized in `result_receipt.schema.json`.
+
+### Verification evidence
+- Contract and oracle parity tests in `tests/test_receipt_schema.py` and `tests/oracle/test_oracle_receipts.py` exercise the 12-ID allow-list, fail-closed rejection of non-allowlisted IDs, per-ID required fields and artifact kinds, `telemetry_source` pre/post-cutoff and on-disk consistency checks, and validator parity.
+- Producer updates in `fpga/u50/board/board_plan.py`, `fpga/u50/scripts/run_u50_flow.py`, and `host/cli/u50_cli.c` are verified by `scripts/check_contracts.sh`, `scripts/check_oracle.sh`, `scripts/check_host_sw.sh`, `scripts/check_fpga.sh`, and `scripts/check_sw.sh`.
 
 ## Worker-level choices (needing confirmation where noted)
 

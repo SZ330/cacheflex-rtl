@@ -583,6 +583,12 @@ def _per_slr_schema(rule: Dict[str, Any]) -> Dict[str, Any]:
                         ("properties", OrderedDict((slr, counts) for slr in rule["slrs"]))])
 
 
+_NOT_U50_NONE = {"not": OrderedDict([
+    ("required", ["environment", "runtime_mode"]),
+    ("properties", OrderedDict([("environment", {"const": "u50_board"}), ("runtime_mode", {"const": "none"})])),
+])}
+
+
 def _numeric_rules(reg: Dict[str, Any], rule: Dict[str, Any]) -> List[Dict[str, Any]]:
     """SW-009 gate: the policy named by the receipt bounds its own reported numbers."""
     pols = reg["numerical_tolerances"]["policies"]
@@ -595,11 +601,13 @@ def _numeric_rules(reg: Dict[str, Any], rule: Dict[str, Any]) -> List[Dict[str, 
     base[rule["shape_path"]] = OrderedDict([("type", "object"), ("required", ["op", "dims"]), ("properties", {
         "op": {"enum": list(ops)},
         "dims": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}})])
-    out = [OrderedDict([("if", _nested(cond)), ("then", _nested(base))])]
+    out = [OrderedDict([("if", {"allOf": [_nested(cond), _NOT_U50_NONE]}), ("then", _nested(base))])]
     for name, op in ops.items():
         if op["dims"]:
-            out.append(OrderedDict([("if", _nested(OrderedDict(cond, **{rule["shape_path"] + ".op": {"const": name}}))),
-                                    ("then", _nested({rule["shape_path"] + ".dims": {"required": op["dims"]}}))]))
+            out.append(OrderedDict([
+                ("if", {"allOf": [_nested(OrderedDict(cond, **{rule["shape_path"] + ".op": {"const": name}})),
+                                  _NOT_U50_NONE]}),
+                ("then", _nested({rule["shape_path"] + ".dims": {"required": op["dims"]}}))]))
     for p in pols:
         bounds = OrderedDict([(rule["norm_path"], {"maximum": p["frobenius_rel_max"]}),
                               (rule["rtol_path"], {"maximum": p["rtol"]})])
@@ -614,8 +622,10 @@ def _numeric_rules(reg: Dict[str, Any], rule: Dict[str, Any]) -> List[Dict[str, 
                 _nested(OrderedDict([(rule["shape_path"] + ".op", {"const": name}),
                                      (rule["shape_path"] + ".dims." + d, big)]))
                 for name, op in ops.items() for d in op["reduction_dims"]]}]}
-        out.append(OrderedDict([("if", _nested(OrderedDict(cond, **{rule["policy_path"]: {"const": p["name"]}}))),
-                                ("then", then)]))
+        out.append(OrderedDict([
+            ("if", {"allOf": [_nested(OrderedDict(cond, **{rule["policy_path"]: {"const": p["name"]}})),
+                              _NOT_U50_NONE]}),
+            ("then", then)]))
     return out
 
 
@@ -640,7 +650,7 @@ def _contains_kind(kind: str) -> Dict[str, Any]:
 
 def _if(cond: Dict[str, Any], then: Dict[str, Any]) -> Dict[str, Any]:
     req = [k for k in cond if k in ("status", "environment", "runtime_mode", "classification", "backend_id",
-                                    "architecture", "build_profile", "variant")]
+                                    "architecture", "build_profile", "variant", "test_id")]
     return OrderedDict([("if", OrderedDict([("required", req), ("properties", cond)])), ("then", then)])
 
 
@@ -750,7 +760,54 @@ def build_receipt_schema(ctx: Ctx) -> Dict[str, Any]:
         then_parts = [_nested(leaves)] + [_contains_kind(k) for k in er["artifact_kinds"]]
         if env in ("rtl_sim", "isa_model"):
             then_parts.append({"properties": {"vector": {"properties": {"VLEN_bits": {"not": {"const": 0}}}}}})
-        rules.append(_if({"status": {"const": "PASS"}, "environment": {"const": env}}, {"allOf": then_parts}))
+        env_cond: Dict[str, Any] = OrderedDict([("status", {"const": "PASS"}), ("environment", {"const": env})])
+        if env == "u50_board":
+            env_cond["runtime_mode"] = {"not": {"const": "none"}}
+        rules.append(_if(env_cond, {"allOf": then_parts}))
+    nr = rs["pass_rules"]["u50_board_runtime_mode_none"]
+    none_cond = OrderedDict([("status", {"const": "PASS"}), ("environment", {"const": "u50_board"}),
+                             ("runtime_mode", {"const": "none"})])
+    none_common = OrderedDict((p, PRESENT) for p in nr["common_paths"])
+    none_common["correctness.verdict"] = {"const": nr["verdict"]}
+    for p, vals in nr.get("allowed_values", {}).items():
+        none_common[p] = {"enum": vals}
+    none_then = [
+        OrderedDict([("required", ["test_id"]), ("properties", {"test_id": {"enum": nr["allowed_test_ids"]}})]),
+        _nested(none_common),
+    ] + [_contains_kind(k) for k in nr["common_artifact_kinds"]]
+    rules.append(_if(none_cond, {"allOf": none_then}))
+    ts_rule = nr["telemetry_source_rule"]
+    fallback_ids = set(ts_rule["fallback_test_ids"])
+    req_src_tid = ts_rule.get("required_source_test_id", {})
+    for tid, tr in nr["by_test_id"].items():
+        tid_then: List[Dict[str, Any]] = []
+        if tr["paths"]:
+            tid_then.append(_nested(OrderedDict((p, PRESENT) for p in tr["paths"])))
+        tid_then += [_contains_kind(k) for k in tr["artifact_kinds"]]
+        if tid in fallback_ids:
+            ts_props = OrderedDict([
+                ("test_id", {"const": req_src_tid[tid]} if tid in req_src_tid else {"type": "string", "minLength": 1}),
+                ("path", {"type": "string", "minLength": 1}),
+                ("sha256", {"type": "string", "pattern": "^[0-9a-f]{64}$"}),
+            ])
+            ts_schema: Dict[str, Any] = {"anyOf": [
+                {"type": "null"},
+                OrderedDict([
+                    ("type", "object"),
+                                ("required", list(ts_rule["fields"])),
+                    ("properties", ts_props),
+                ]),
+            ]}
+        else:
+            ts_schema = {"type": "null"}
+        tid_then.append(OrderedDict([
+            ("properties", {"config": OrderedDict([
+                ("properties", {"board": OrderedDict([
+                    ("properties", {"telemetry_source": ts_schema}),
+                ])}),
+            ])}),
+        ]))
+        rules.append(_if(OrderedDict(none_cond, test_id={"const": tid}), {"allOf": tid_then}))
     for mode, mr in rs["pass_rules"]["by_runtime_mode"].items():
         then_parts = [_nested(OrderedDict((p, PRESENT) for p in mr["paths"]))] + [_contains_kind(k) for k in mr["artifact_kinds"]]
         rules.append(_if({"status": {"const": "PASS"}, "runtime_mode": {"const": mode}}, {"allOf": then_parts}))
@@ -765,17 +822,32 @@ def build_receipt_schema(ctx: Ctx) -> Dict[str, Any]:
     cf_then = {"allOf": [
         _nested(OrderedDict(("measurements.counters." + c, int0) for c in counters)),
         {"anyOf": [_nested({"measurements.counters." + c: {"minimum": 1}}) for c in counters]}]}
-    rules.append(_if({"status": {"const": "PASS"}, "environment": {"enum": hw_envs},
-                      "variant": {"pattern": "^CF", "not": {"const": "CF-OFF"}}}, cf_then))
+    rules.append(OrderedDict([
+        ("if", {"allOf": [
+            OrderedDict([("required", ["status", "environment", "variant"]),
+                         ("properties", {"status": {"const": "PASS"}, "environment": {"enum": hw_envs},
+                                         "variant": {"pattern": "^CF", "not": {"const": "CF-OFF"}}})]),
+            _NOT_U50_NONE,
+        ]}),
+        ("then", cf_then),
+    ]))
     zero_spm = {"anyOf": [{"pattern": "^BL"}, {"const": "CF-OFF"}]}  # CF-OFF: CF RTL present, 0 SPM ways
-    rules.append(_if({"status": {"const": "PASS"}, "environment": {"enum": hw_envs}, "variant": zero_spm},
-                     _nested(OrderedDict(("measurements.counters." + c, {"type": "integer", "const": 0}) for c in counters))))
+    rules.append(OrderedDict([
+        ("if", {"allOf": [
+            OrderedDict([("required", ["status", "environment", "variant"]),
+                         ("properties", {"status": {"const": "PASS"}, "environment": {"enum": hw_envs},
+                                         "variant": zero_spm})]),
+            _NOT_U50_NONE,
+        ]}),
+        ("then", _nested(OrderedDict(("measurements.counters." + c, {"type": "integer", "const": 0}) for c in counters))),
+    ]))
     return OrderedDict([
         ("$schema", "https://json-schema.org/draft/2020-12/schema"),
         ("$id", "urn:cacheflex:result-receipt:%s" % rs["version"]),
         ("title", "CacheFlex RESULT_SCHEMA receipt v%s" % rs["version"]),
         ("$comment", "Generated by %s from interface_registry.json v%s (sha256 %s). Artifact-on-disk SHA-256 "
-                     "verification, expected-environment checks, correctness.k == the workload.shape reduction length, "
+                     "verification, expected-environment checks, cutoff-bounded config.board.telemetry_source "
+                     "verification, correctness.k == the workload.shape reduction length, "
                      "the K-scaled SW-009 atol bound and finiteness of numbers are enforced by "
                      "contracts/validate_receipt.py. Pinned revisions come from "
                      "contracts/source_lock.json."
