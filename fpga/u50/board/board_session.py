@@ -110,6 +110,8 @@ def jobs(tests, profiles):
 
 
 class Session:
+    erratum = False
+
     def __init__(self, a, root=ROOT):
         self.a, self.root, self.out = a, root, Path(a.out).resolve()
         self.bin = Path(a.tools).resolve() if a.tools else root / "build" / "bin"
