@@ -5,6 +5,7 @@
  *   test_u50_unit --list     print test names
  *   test_u50_unit NAME...    run the named tests
  */
+#include <errno.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1123,6 +1124,82 @@ static void t_console_nul_bytes(void) {
     u50_close(d);
 }
 
+static void t_log_sink_error(void) {
+    CHECK(u50_log_error(NULL) == 0);
+    u50_device_t *d = open_dev("mock:clock_mhz=1");
+    if (!d) return;
+
+    uint8_t img[U50_PAGE_BYTES];
+    const char msg[] = "hi\n";
+    mg_image(img, U50_MG_OP_CONSOLE, 0, 0, 0, 0, 0, 0, 0, 3);
+    u50_wr32le(img + 56, U50_MG_HEADER_BYTES);
+    memcpy(img + U50_MG_HEADER_BYTES, msg, 3);
+    CHECK_RC(u50_load_raw(d, IMG_GPA, img, sizeof(img), IMG_GPA), U50_OK);
+
+    FILE *ro = fopen("/dev/null", "r");
+    CHECK(ro != NULL);
+    if (ro) {
+        u50_set_log_file(d, ro);
+        CHECK(u50_log_error(d) == 0);
+        u50_run_opts_t o;
+        u50_run_opts_init(&o);
+        o.timeout_ms = 500;
+        o.poll_us = 400;
+        CHECK_RC(u50_run_ex(d, &o), U50_OK);
+        CHECK(u50_log_error(d) != 0);
+        u50_set_log_file(d, NULL);
+        CHECK(u50_log_error(d) == 0);
+        fclose(ro);
+    }
+
+    FILE *full = fopen("/dev/full", "wb");
+    if (full) {
+        u50_set_log_file(d, full);
+        CHECK(u50_log_error(d) == 0);
+        u50_run_opts_t o;
+        u50_run_opts_init(&o);
+        o.timeout_ms = 500;
+        o.poll_us = 400;
+        CHECK_RC(u50_run_ex(d, &o), U50_OK);
+        CHECK(u50_log_error(d) == ENOSPC);
+        u50_set_log_file(d, NULL);
+        CHECK(u50_log_error(d) == 0);
+        fclose(full);
+    }
+    u50_close(d);
+}
+
+static void t_console_file_error(void) {
+    u50_device_t *d = open_dev("mock:clock_mhz=1");
+    if (!d) return;
+
+    uint8_t img[U50_PAGE_BYTES];
+    const char msg[] = "hello\n";
+    mg_image(img, U50_MG_OP_CONSOLE, 0, 0, 0, 0, 0, 0, 0, 6);
+    u50_wr32le(img + 56, U50_MG_HEADER_BYTES);
+    memcpy(img + U50_MG_HEADER_BYTES, msg, 6);
+    CHECK_RC(u50_load_raw(d, IMG_GPA, img, sizeof(img), IMG_GPA), U50_OK);
+
+    char bad[1024];
+    snprintf(bad, sizeof(bad), "%s/no_such_dir/console.out", g_tmp);
+    u50_run_opts_t o;
+    u50_run_opts_init(&o);
+    o.timeout_ms = 500;
+    o.poll_us = 400;
+    o.console_path = bad;
+    CHECK_RC(u50_run_ex(d, &o), U50_E_IO);
+    CHECK(u50_last_run(d)->console_file_errno != 0);
+
+    FILE *probe = fopen("/dev/full", "wb");
+    if (probe) {
+        fclose(probe);
+        o.console_path = "/dev/full";
+        CHECK_RC(u50_run_ex(d, &o), U50_E_IO);
+        CHECK(u50_last_run(d)->console_file_errno == ENOSPC);
+    }
+    u50_close(d);
+}
+
 static void t_heartbeat_stall(void) {
     /* (a) Default stall window is U50_DEFAULT_HEARTBEAT_STALL_MS (120000 ms). */
     u50_run_opts_t o;
@@ -1214,6 +1291,8 @@ static const test_t g_tests[] = {
     {"manifest", t_manifest},
     {"receipt_policy", t_receipt_policy},
     {"console_nul_bytes", t_console_nul_bytes},
+    {"log_sink_error", t_log_sink_error},
+    {"console_file_error", t_console_file_error},
     {"heartbeat_stall", t_heartbeat_stall},
 };
 

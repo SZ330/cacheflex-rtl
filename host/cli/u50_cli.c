@@ -5,6 +5,7 @@
  * array of receipts; u50-oracle: its report) on stdout and exits 0 PASS, 1 FAIL, 2 BLOCKED / NOT_RUN /
  * UNSUPPORTED, 130 interrupted, 64 usage error.
  */
+#include <errno.h>
 #include <getopt.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -33,6 +34,8 @@ typedef struct cli {
     int argc;
     char **argv;
     FILE *log;
+    int log_errno;
+    u50_device_t *dev;
 } cli_t;
 
 static void on_signal(int sig) {
@@ -127,23 +130,75 @@ static void artifact_dir(cli_t *c, const u50_json_t *r, char *out, size_t len) {
     mkdir(tmp, 0777);
 }
 
+static int cli_check_log(cli_t *c, u50_device_t *d) {
+    if (d) {
+        int e = u50_log_error(d);
+        if (e && !c->log_errno) c->log_errno = e;
+    }
+    if (c->log) {
+        errno = 0;
+        if (fflush(c->log) != 0 && !c->log_errno)
+            c->log_errno = errno ? errno : EIO;
+        if (ferror(c->log) && !c->log_errno)
+            c->log_errno = EIO;
+    }
+    return c->log_errno;
+}
+
+static int write_text_file(const char *path, const char *s) {
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        fprintf(stderr, "u50: cannot open %s: %s\n", path, strerror(errno));
+        return -1;
+    }
+    int err = 0;
+    errno = 0;
+    if (fputs(s, f) == EOF || fputc('\n', f) == EOF)
+        err = errno ? errno : EIO;
+    errno = 0;
+    if (fflush(f) != 0 && !err)
+        err = errno ? errno : EIO;
+    if (ferror(f) && !err)
+        err = EIO;
+    errno = 0;
+    if (fclose(f) != 0 && !err)
+        err = errno ? errno : EIO;
+    if (err) {
+        fprintf(stderr, "u50: write failed for %s: %s\n", path, strerror(err));
+        return -1;
+    }
+    return 0;
+}
+
 static int emit(cli_t *c, u50_json_t *r, const u50_outcome_t *o, u50_json_t *collect) {
-    int code = u50_receipt_finalize(r, o);
+    u50_outcome_t out = *o;
+    char log_err[256];
+    int log_e = cli_check_log(c, c->dev);
+    if (log_e && out.rc == U50_OK) {
+        out.rc = U50_E_IO;
+        snprintf(log_err, sizeof(log_err), "log file write failed: %s", strerror(log_e));
+        out.error = log_err;
+        if (out.verdict && strcmp(out.verdict, "PASS") == 0)
+            out.verdict = "FAIL";
+    }
+    int code = u50_receipt_finalize(r, &out);
     char path[4096];
-    if (c->out_root && u50_receipt_write_out_root(r, c->out_root, path, sizeof(path)) == U50_OK)
-        u50_jsetpath(r, "host.receipt_path", u50_jstr(path));
+    if (c->out_root) {
+        if (u50_receipt_write_out_root(r, c->out_root, path, sizeof(path)) == U50_OK) {
+            u50_jsetpath(r, "host.receipt_path", u50_jstr(path));
+        } else {
+            fprintf(stderr, "u50: failed to write receipt under %s: %s\n",
+                    c->out_root, strerror(errno ? errno : EIO));
+            if (code == 0) code = 1;
+        }
+    }
     if (collect) {
         u50_jpush(collect, r);
         return code;
     }
     char *s = u50_json_dump(r, 2);
-    if (c->receipt_path) {
-        FILE *f = fopen(c->receipt_path, "wb");
-        if (f) {
-            fputs(s, f);
-            fputc('\n', f);
-            fclose(f);
-        }
+    if (c->receipt_path && write_text_file(c->receipt_path, s) != 0) {
+        if (code == 0) code = 1;
     }
     if (!c->quiet) printf("%s\n", s);
     free(s);
@@ -152,14 +207,15 @@ static int emit(cli_t *c, u50_json_t *r, const u50_outcome_t *o, u50_json_t *col
 }
 
 static int emit_list(cli_t *c, u50_json_t *list, int code) {
+    int log_e = cli_check_log(c, c->dev);
+    if (log_e) {
+        if (c->log != stderr)
+            fprintf(stderr, "u50: log file write failed: %s\n", strerror(log_e));
+        if (code == 0) code = 1;
+    }
     char *s = u50_json_dump(list, 2);
-    if (c->receipt_path) {
-        FILE *f = fopen(c->receipt_path, "wb");
-        if (f) {
-            fputs(s, f);
-            fputc('\n', f);
-            fclose(f);
-        }
+    if (c->receipt_path && write_text_file(c->receipt_path, s) != 0) {
+        if (code == 0) code = 1;
     }
     if (!c->quiet) printf("%s\n", s);
     free(s);
@@ -168,8 +224,10 @@ static int emit_list(cli_t *c, u50_json_t *list, int code) {
 }
 
 static int open_device(cli_t *c, const char *selector, u50_device_t **d, char *err, size_t len) {
+    c->dev = NULL;
     int rc = u50_open_ex(selector, d, err, len);
     if (rc) return rc;
+    c->dev = *d;
     if (c->log) u50_set_log_file(*d, c->log);
     if (c->program && (rc = u50_program(*d, c->program))) {
         u50_strlcpy(err, u50_last_error(*d), len);
@@ -227,7 +285,7 @@ static int cmd_info(cli_t *c) {
     }
     u50_outcome_t o = {rc, 0, 0, "NOT_RUN", rc ? err : NULL};
     int code = emit(c, r, &o, NULL);
-    if (d) u50_close(d);
+    if (d) { cli_check_log(c, d); u50_close(d); c->dev = NULL; }
     return code;
 }
 
@@ -245,7 +303,7 @@ static int cmd_load(cli_t *c) {
     }
     u50_outcome_t o = {rc, 0, 0, "NOT_RUN", rc ? err : NULL};
     int code = emit(c, r, &o, NULL);
-    if (d) u50_close(d);
+    if (d) { cli_check_log(c, d); u50_close(d); c->dev = NULL; }
     return code;
 }
 
@@ -497,7 +555,7 @@ static int cmd_run(cli_t *c) {
         }
     }
     free(in);
-    if (d) u50_close(d);
+    if (d) { cli_check_log(c, d); u50_close(d); c->dev = NULL; }
     return list ? emit_list(c, list, worst) : worst;
 }
 
@@ -584,7 +642,7 @@ static int cmd_dump(cli_t *c) {
     }
     u50_outcome_t o = {rc, 0, 0, "NOT_RUN", rc ? err : NULL};
     int code = emit(c, r, &o, NULL);
-    if (d) u50_close(d);
+    if (d) { cli_check_log(c, d); u50_close(d); c->dev = NULL; }
     return code;
 }
 
@@ -621,7 +679,7 @@ static int cmd_reset(cli_t *c) {
     }
     u50_outcome_t o = {rc, 0, 0, "NOT_RUN", rc ? err : NULL};
     int code = emit(c, r, &o, NULL);
-    if (d) u50_close(d);
+    if (d) { cli_check_log(c, d); u50_close(d); c->dev = NULL; }
     return code;
 }
 
@@ -706,6 +764,7 @@ static int cmd_bench(cli_t *c) {
         const char *verdict = "NOT_RUN";
         int launched = 0;
         int rc = u50_open_ex(sel, &d, err, sizeof(err));
+        c->dev = rc ? NULL : d;
         if (!rc && c->log) u50_set_log_file(d, c->log);
         if (!rc) {
             cf_device_caps_t caps;
@@ -790,7 +849,7 @@ static int cmd_bench(cli_t *c) {
         u50_outcome_t o = {rc, launched, 1, verdict, rc ? err : NULL};
         int code = emit(c, r, &o, list);
         if (code > worst) worst = code;
-        if (d) u50_close(d);
+        if (d) { cli_check_log(c, d); u50_close(d); c->dev = NULL; }
     }
     return emit_list(c, list, u50_cancel_requested() ? 130 : worst);
 }
@@ -990,6 +1049,17 @@ int main(int argc, char **argv) {
         usage("u50-<info|load|run|dump|reset|bench|oracle>");
         return EXIT_USAGE;
     }
-    if (c.log && c.log != stderr) fclose(c.log);
+    cli_check_log(&c, NULL);
+    if (c.log && c.log != stderr) {
+        errno = 0;
+        if (fclose(c.log) != 0 && !c.log_errno)
+            c.log_errno = errno ? errno : EIO;
+        c.log = NULL;
+    }
+    if (c.log_errno) {
+        if (c.log != stderr)
+            fprintf(stderr, "u50: log file write/close failed: %s\n", strerror(c.log_errno));
+        if (code == 0) code = 1;
+    }
     return code;
 }

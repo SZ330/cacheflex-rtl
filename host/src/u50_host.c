@@ -44,11 +44,19 @@ void u50_set_err(u50_device_t *d, const char *fmt, ...) {
 void u50_logf(u50_device_t *d, const char *fmt, ...) {
     if (!d || !d->log) return;
     va_list ap;
+    errno = 0;
     va_start(ap, fmt);
-    vfprintf(d->log, fmt, ap);
+    int n = vfprintf(d->log, fmt, ap);
     va_end(ap);
-    fputc('\n', d->log);
-    fflush(d->log);
+    int e = (n < 0) ? (errno ? errno : EIO) : 0;
+    errno = 0;
+    int pc = fputc('\n', d->log);
+    if (!e && pc == EOF) e = errno ? errno : EIO;
+    errno = 0;
+    int fl = fflush(d->log);
+    if (!e && fl != 0) e = errno ? errno : EIO;
+    if (!e && ferror(d->log)) e = EIO;
+    if (e && !d->log_errno) d->log_errno = e;
 }
 
 const char *u50_last_error(const u50_device_t *d) { return d ? d->err : ""; }
@@ -57,7 +65,14 @@ const char *u50_selector(const u50_device_t *d) { return d ? d->selector : ""; }
 const u50_run_info_t *u50_last_run(const u50_device_t *d) { return d ? &d->last : NULL; }
 const u50_guest_info_t *u50_guest(const u50_device_t *d) { return d ? &d->guest : NULL; }
 void u50_set_log_file(u50_device_t *d, void *file) {
-    if (d) d->log = (FILE *)file;
+    if (d) {
+        d->log = (FILE *)file;
+        d->log_errno = 0;
+    }
+}
+
+int u50_log_error(const u50_device_t *d) {
+    return d ? d->log_errno : 0;
 }
 
 /* ---------------- register access ---------------- */
@@ -878,8 +893,17 @@ static void console_scan_line(u50_device_t *d, u50_run_info_t *ri) {
 static void console_append(u50_device_t *d, u50_run_info_t *ri, const char *s, size_t n) {
     u50_console_t *c = &d->con;
     if (c->out) {
-        fwrite(s, 1, n, c->out);
-        fflush(c->out);
+        errno = 0;
+        size_t nw = fwrite(s, 1, n, c->out);
+        int e = (nw != n) ? (errno ? errno : EIO) : 0;
+        errno = 0;
+        int fl = fflush(c->out);
+        if (!e && fl != 0) e = errno ? errno : EIO;
+        if (!e && ferror(c->out)) e = EIO;
+        if (e) {
+            if (!c->out_errno) c->out_errno = e;
+            if (!ri->console_file_errno) ri->console_file_errno = c->out_errno;
+        }
     }
     if (c->len + n <= U50_CONSOLE_MAX) {
         if (c->len + n + 1 > c->cap) {
@@ -1130,14 +1154,34 @@ static void host_stop(u50_device_t *d, u50_run_info_t *ri, int rc, const char *w
 }
 
 static int finish(u50_device_t *d, u50_run_info_t *ri, int rc) {
+    if (d->con.out) {
+        if (ferror(d->con.out) && !d->con.out_errno) d->con.out_errno = EIO;
+        errno = 0;
+        if (fflush(d->con.out) != 0 && !d->con.out_errno) {
+            d->con.out_errno = errno ? errno : EIO;
+        }
+        errno = 0;
+        if (fclose(d->con.out) != 0 && !d->con.out_errno) {
+            d->con.out_errno = errno ? errno : EIO;
+        }
+        d->con.out = NULL;
+    }
+    if (d->con.out_errno && !ri->console_file_errno) {
+        ri->console_file_errno = d->con.out_errno;
+    }
+    if (ri->console_file_errno) {
+        if (rc == U50_OK) rc = U50_E_IO;
+        if (!ri->detail[0]) {
+            snprintf(ri->detail, sizeof(ri->detail),
+                     "console output file write/flush/close failed: %s",
+                     strerror(ri->console_file_errno));
+        }
+        if (!d->err[0]) u50_set_err(d, "%s", ri->detail);
+    }
     ri->rc = rc;
     ri->end_ns = u50_wall_ns();
     ri->host_transfer_s = d->dma_seconds;
     d->last = *ri;
-    if (d->con.out) {
-        fclose(d->con.out);
-        d->con.out = NULL;
-    }
     if (rc && !d->err[0]) u50_set_err(d, "%s", ri->detail[0] ? ri->detail : u50_strerror(rc));
     u50_logf(d, "{\"ev\":\"run_end\",\"rc\":\"%s\",\"launched\":%d,\"status\":\"0x%x\",\"error_code\":%u}",
              u50_errname(rc), ri->launched, ri->status, ri->device_error);
@@ -1197,8 +1241,14 @@ int u50_run_ex(u50_device_t *d, const u50_run_opts_t *opts) {
     d->con.cursor = 0;
     d->con.line_len = 0;
     d->con.len = 0;
+    d->con.out_errno = 0;
+    errno = 0;
     if (o.console_path && !(d->con.out = fopen(o.console_path, "wb"))) {
-        u50_set_err(d, "cannot write console log %s", o.console_path);
+        int e = errno ? errno : EIO;
+        ri.console_file_errno = e;
+        snprintf(ri.detail, sizeof(ri.detail), "cannot write console log %s: %s",
+                 o.console_path, strerror(e));
+        u50_set_err(d, "%s", ri.detail);
         return finish(d, &ri, U50_E_IO);
     }
     ri.run_token = new_run_token();
