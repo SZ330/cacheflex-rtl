@@ -97,7 +97,6 @@ Run in RTL simulation first, then on physical U50 ascending `128 → 256 → 512
 ---
 
 ## 6. Machine-Readable Result Receipt Contract (`RESULT_SCHEMA`)
-## 6. Machine-Readable Result Receipt Contract (`RESULT_SCHEMA`)
 
 Generate JSON schema & validator directly from this section. Every test/experiment emits an immutable receipt JSON alongside raw logs:
 
