@@ -89,7 +89,7 @@ Every change in this repository went through SOLACE's spec-driven, multi-agent c
 ```text
 specs_cacheflex/          Authoritative specs (SPEC, ISA/ABI, MICROARCH, COMPILER, OS/LINUX, U50, VERIFICATION, BENCHMARK, BUILD_REPRO)
 contracts/                Single-source interface registry, receipt validator, and generated C/Scala/JSON schemas
-3rdparty/chipyard/        Pinned SZ330/chipyard (80a7bec5) + SZ330/riscv-ocelot BOOM/VPU RTL (abf2db00)
+3rdparty/chipyard/        Pinned SZ330/chipyard (1dd8f128) + SZ330/riscv-ocelot BOOM/VPU RTL (9c464d57)
 rtl/                      CacheFlex RTL integration, configs, and Verilator Phase 1/2 harnesses
 sw/                       CacheFlex runtime library, ISA intrinsics, and FP16 GEMM / FlashAttention kernels
 linux/                    OpenSBI patches, RV64 Linux 6.2 config/patches, /dev/cacheflex driver, and guest test suite
